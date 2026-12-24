@@ -525,6 +525,47 @@ console.log(JSON.stringify(actual));
                 with self.assertRaises(ValueError):
                     ui.page_fragment([{"type": "face", **bad}])
 
+    def test_face_block_styles_a_solid_ball_and_a_kaomoji(self):
+        self.assertEqual(ui.round_face_shapes(style="flat"), ui.round_face_shapes())             # the drawing as it was
+        solid = ui.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
+        self.assertTrue(solid.startswith('<svg class="ui-face" viewBox="16 8 228 232" width="96" height="98" aria-hidden="true"'))  # room for the shadow
+        self.assertIn('<defs><radialGradient id="ui-face-ball-93c5fd" cx="38%" cy="32%" r="75%">', solid)
+        self.assertIn('<stop offset=".55" stop-color="#93C5FD"/>', solid)
+        self.assertIn('class="ui-face-head" cx="130" cy="130" r="88" fill="url(#ui-face-ball-93c5fd)"', solid)
+        self.assertEqual((solid.count('class="ui-face-shadow"'), solid.count('class="ui-face-shine"')), (1, 1))
+        self.assertLess(solid.index('class="ui-face-shine"'), solid.index('class="ui-face-eyes"'))   # the shine lies under the features
+        flat = ui.round_face_shapes(expression="happy", wear=["hat"], colors={"head": "#93C5FD"})
+        self.assertEqual(solid[solid.index('<circle class="ui-face-cheek"'):], flat[flat.index('<circle class="ui-face-cheek"'):] + "</svg>")
+        stops = re.findall(r'stop-color="(#[0-9a-fA-F]{6})"', solid)
+        self.assertEqual(len(stops), 3)
+        self.assertGreater(sum(int(stops[0][at:at + 2], 16) for at in (1, 3, 5)), sum(int(stops[2][at:at + 2], 16) for at in (1, 3, 5)))  # lit, then rim
+        kaomoji = {name: ui.round_face_kaomoji(expression=name) for name in ui.round_face_expressions()}
+        self.assertEqual(len(set(kaomoji.values())), len(kaomoji))                               # every expression has its own
+        self.assertEqual([kaomoji[name] for name in ("smile", "happy", "wink", "cry", "smirk")],
+                         ["(・ω・)", "(＾▽＾)", "(・ω＜)", "(TДT)", "(￢ー￢)"])
+        for eyes in ui.round_face_looks()["eyes"]:
+            for mouth in ui.round_face_looks()["mouth"]:
+                text = ui.round_face_kaomoji(eyes=eyes, mouth=mouth)
+                self.assertEqual((text[0], text[-1], len(text)), ("(", ")", 5), text)
+        self.assertEqual(ui.round_face_kaomoji(expression="happy", wear=["sweat"]), "(＾▽＾;)")
+        self.assertEqual(ui.round_face_kaomoji(expression="sad", wear=["tear"]), "(・へ・｡)")
+        self.assertEqual(ui.round_face_kaomoji(expression="kiss", wear=["heart"]), "(・3＜)♡")
+        self.assertEqual(ui.round_face_kaomoji(expression="smirk", wear=["glasses", "hat-left"]), "(￢ー￢)👓🎩")
+        block = {"type": "face", "style": "kaomoji", "expression": "cry", "size": 128, "label": "号 <泣>"}
+        self.assertEqual(ui.page_fragment([block]), '<span class="ui-face" role="img" aria-label="号 &lt;泣&gt;" style="display:inline-block;'
+                         'font-size:32px;line-height:1;white-space:nowrap">(TДT)</span>')
+        self.assertEqual(ui.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "(TДT) 号 <泣>")
+        self.assertIn("(＾▽＾;)", ui.page_fragment([{"type": "face", "style": "kaomoji", "emoji": "😅"}]))       # a drawn emoji: its look and wear
+        self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "kaomoji", "emoji": "😅"}]').strip(), "(＾▽＾;)")
+        self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "solid", "expression": "happy"}]').strip(), "😄")
+        with self.assertRaises(ValueError):
+            ui.round_face_shapes(ids=True, style="solid")
+        for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"head": "#000000"}}, {"style": "kaomoji", "wear": ["monocle"]},
+                    {"style": "kaomoji", "emoji": "🥳", "wear": ["hat"]}):
+            with self.subTest(block=bad):
+                with self.assertRaises(ValueError):
+                    ui.page_fragment([{"type": "face", **bad}])
+
 
 class PageTextTests(unittest.TestCase):
     """🖥️ The same pswb-blocks fence as terminal text, checked by page_fragment first."""
