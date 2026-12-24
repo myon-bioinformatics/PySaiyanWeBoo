@@ -434,7 +434,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('viewBox="16 36 228 188"', ui.round_face_html(wear=["hat-eyes", "glasses"]))
         self.assertEqual(ui.round_face_shapes(wear=["hat-left"], colors={"hat": "#065f46"}).count("#065f46"), 2)
         self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
-        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask", "hat", "cap", "crown", "ribbon"])
+        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask", "heart", "hat", "cap", "crown", "ribbon"])
         hairy = ui.round_face_html(wear=["brows", "mustache", "beard"], colors={"mustache": "#78350f"})
         self.assertIn('viewBox="16 36 228 188"', hairy)                                  # none of them rises above the head
         self.assertEqual([hairy.count(f'data-wear="{name}">') for name in ("brows", "mustache", "beard")], [1, 1, 1])
@@ -496,6 +496,42 @@ console.log(JSON.stringify(actual));
         for bad in ({"expression": "angry"}, {"expression": 3}, {"eyes": "laser"}, {"mouth": "smile;x"}, {"eyes": ["open"]},
                     {"emoji": "abc"}, {"emoji": "<b>"}, {"emoji": "😀" * 9}, {"emoji": "😀", "wear": ["hat"]},
                     {"emoji": "😀", "expression": "happy"}, {"emoji": "😀", "colors": {"head": "#000000"}}, {"emoji": 1}):
+            with self.subTest(block=bad):
+                with self.assertRaises(ValueError):
+                    ui.page_fragment([{"type": "face", **bad}])
+
+    def test_face_block_takes_a_mood_word_tied_to_a_face(self):
+        moods, expressions, wearable = ui.round_face_moods(), ui.round_face_expressions(), [item["id"] for item in ui.round_face_wear()]
+        self.assertEqual(len({emoji for emoji, *_ in moods}), len(moods))                        # one entry per emoji
+        for emoji, expression, wear, words in moods:
+            with self.subTest(emoji=emoji):
+                self.assertGreaterEqual(len(words), 2)
+                self.assertEqual(ui.round_face_mood(emoji), (emoji, expression, wear, words))
+                if expression:
+                    self.assertIn(expression, expressions)
+                    self.assertEqual(ui.round_face_html(mood=emoji), ui.round_face_html(expression=expression, wear=wear))
+                    self.assertTrue(all(name.split("-")[0] in wearable for name in wear))
+                else:
+                    self.assertEqual(wear, ())
+                    self.assertEqual(ui.round_face_html(mood=emoji), ui.round_face_html(emoji=emoji))
+        drawn = {expression for _, expression, _, _ in moods if expression}
+        self.assertEqual(drawn, set(expressions))                                                # every expression is tied to a scene
+        self.assertEqual(ui.round_face_mood("ファンサ")[:3], ("😘", "kiss", ("heart",)))
+        self.assertEqual([entry[0] for entry in moods if "悲しい" in entry[3]], ["🙁", "😢", "😭"])
+        self.assertEqual(ui.round_face_mood("悲しい")[0], "🙁")                                   # the first face of a shared word
+        self.assertEqual(ui.round_face_mood("号泣")[:2], ("😭", "cry"))
+        cry = ui.round_face_shapes(expression="cry")
+        self.assertEqual(cry.count('fill="#38bdf8" opacity="0.85"'), 2)                          # a stream of tears under each eye
+        self.assertIn('<g class="ui-face-mouth"><path d="M 104 190 Q 130 146 156 190 Z"', cry)
+        block = {"type": "face", "mood": "悲しい", "wear": ["hat"], "label": "しょんぼり"}
+        self.assertEqual(ui.page_fragment([block]), ui.round_face_html(expression="sad", wear=["hat"], label="しょんぼり"))
+        self.assertEqual(ui.page_fragment([{"type": "face", "mood": "涙", "wear": ["hat"]}]),
+                         ui.round_face_html(expression="sad", wear=["tear", "hat"]))               # the mood's wear, then the block's
+        self.assertEqual(ui.page_fragment([{"type": "face", "mood": "お祝い"}]), ui.round_face_html(emoji="🥳"))
+        self.assertEqual(ui.page_fence_text(json.dumps([block, {"type": "face", "mood": "ファンサ"}, {"type": "face", "mood": "お祝い"}],
+                                                       ensure_ascii=False)).split(), ["🙁🎩", "しょんぼり", "😘", "🥳"])
+        for bad in ({"mood": "むずむず"}, {"mood": 3}, {"mood": "悲しい", "expression": "sad"}, {"mood": "悲しい", "emoji": "😭"},
+                    {"mood": "お祝い", "wear": ["hat"]}, {"mood": "お祝い", "eyes": "wide"}, {"mood": "涙", "wear": ["tear"]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
                     ui.page_fragment([{"type": "face", **bad}])

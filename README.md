@@ -595,7 +595,10 @@ with a `#RRGGBB`. `expression` gives it a named look from `round_face_expression
 `surprised` 😲, `neutral` 😐, `sad` 🙁, `worried` 😟, `dizzy` 😵, `eyeroll` 🙄, `smirk` 😏, `tongue` 😜, `grimace` 😬, `silent` 😶, `zipped` 🤐),
 and `eyes` / `mouth` name either part on its own from `round_face_looks()`; looks, wear and colors combine. Three more things to wear
 go with them: `tear` 💧, `sweat` 💦, `mask` 😷. `emoji` shows one emoji as text in the face's place instead (any face the platform's
-font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. A marked head
+font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. `mood` picks the face by a feeling or scene word instead:
+`round_face_moods()` ties 60 faces to words (😘 ファンサ・投げキッス, 😭 号泣・大泣き, 🥳 お祝い・誕生日 …), 28 of them drawn by the round
+face (an expression plus what it wears) and the rest shown as their emoji until they are drawn; `round_face_mood(word)` returns
+the first face of a word. A marked head
 in a figure takes `look-happy`, `eyes-wide` or `mouth-frown` among its `face_wear` names. A head an ascii_artist `ui-mock` image marks (`faces`) is the same face,
 with the image's `face_wear` and `face_colors`.
 
