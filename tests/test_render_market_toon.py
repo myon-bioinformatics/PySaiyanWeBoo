@@ -58,6 +58,12 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertIs(bare["mathml"], market.mathml_text)
         blocks = '[{"type": "heading", "text": "見出し"}]'
         self.assertEqual(bare["pswb-blocks"](blocks), ui.page_fence_text(blocks, width=40))
+        # 📜 A pswb-blocks body may be written in TOON too: the same blocks give the same page and terminal text.
+        toon_blocks = "[1]{type,text}:\n  heading,見出し\n"
+        self.assertEqual(ui.page_fence_html(toon_blocks), ui.page_fence_html(blocks))
+        self.assertEqual(ui.page_fence_text(toon_blocks, width=40), ui.page_fence_text(blocks, width=40))
+        with self.assertRaisesRegex(ValueError, "JSON or TOON text"):
+            ui.page_fence_html(None)
         self.assertEqual(set(market.terminal_fence_renderers(blocks=False)), {"mathml"})
         drawn = Mock(return_value="drawn")
         ascii_artist = SimpleNamespace(figure_fence_renderer=Mock(return_value=drawn), figure_render=Mock(return_value="fig"),

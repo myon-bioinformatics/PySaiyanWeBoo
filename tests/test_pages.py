@@ -8560,6 +8560,26 @@ class FeatureListTests(unittest.TestCase):
         self.assertEqual(heads[:2], ["📥 取得", "▶️ 実行"])
         self.assertEqual([h for h in heads if h.startswith("⌨️")], ["⌨️ demo.py · 全 2 コマンド"])
         self.assertIn("📄 ほか", heads)
+        # 📜 The same page and config written in TOON build the same guide; JSON files read exactly as before.
+        from pswlib.json_structure import dump_toon
+        toon_page, toon_config = self.dir / "guide.page.toon", self.dir / "guide.features.toon"
+        toon_page.write_text(dump_toon(spec), encoding="utf-8")
+        toon_config.write_text(dump_toon([{"source": module.name, "cli": [[]]}]), encoding="utf-8")
+        with contextlib.chdir(self.dir):
+            ui.guide_site(toon_page, self.dir / "site-toon", root=self.dir, features_config=toon_config)
+        self.assertEqual((self.dir / "site-toon/index.html").read_text(encoding="utf-8").replace("guide.features.toon", "guide.features.json"), built)
+        plain, plain_toon = self.dir / "plain.page.json", self.dir / "plain.page.toon"
+        plain.write_text(json.dumps(self.spec), encoding="utf-8")
+        plain_toon.write_text(dump_toon(self.spec), encoding="utf-8")
+        printed = [cli_args.run_cli(ROOT / "pysaiyanweboo.py", "--page", str(pg), "--features-config", str(cf),
+                                    python_options=("-S",), cwd=self.dir) for pg, cf in ((plain, config), (plain_toon, toon_config))]
+        self.assertEqual([done.returncode for done in printed], [0, 0], [done.stderr for done in printed])
+        same = lambda text: re.sub(r"ui-tabs-[0-9a-f]{8}", "ui-tabs-*", text.replace("guide.features.toon", "guide.features.json"))
+        self.assertEqual(same(printed[1].stdout), same(printed[0].stdout))     # the tabs id hashes the config's file name
+        broken = self.dir / "broken.page.toon"
+        broken.write_text("blocks[2]:\n  - a\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            ui._spec_file(broken)
         twice = ui._put_features(ui._put_features(spec, [{"type": "section", "title": "⌨️ x", "blocks": []}], source_key="f.json"),
                                  [{"type": "section", "title": "⌨️ y", "blocks": []}], source_key="f.json")
         self.assertEqual([b["title"] for b in twice["blocks"][0]["tabs"][0]["blocks"]], ["⌨️ y", "📄 ほか", "▶️ 実行", "📥 取得"])

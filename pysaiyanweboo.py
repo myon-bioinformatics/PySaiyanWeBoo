@@ -3227,22 +3227,22 @@ def page_fragment(blocks: list) -> str:
 
 
 def _page_fence_blocks(source: str) -> list:
-    """Apply the page fence's text budget before Ironmate decodes the JSON."""
-    from pswlib.json_structure import parse_json
+    """Apply the page fence's text budget before Ironmate decodes the JSON or TOON 📜 body."""
+    from pswlib.json_structure import parse_json_or_toon
 
     if not isinstance(source, str):
-        raise ValueError("page fence must be JSON text")
+        raise ValueError("page fence must be JSON or TOON text")
     try:
         if len(source.encode("utf-8")) > 256 * 1024:
             raise ValueError("page fence exceeds 256 KiB")
     except UnicodeError as exc:
         raise ValueError("page fence must be UTF-8") from exc
 
-    return parse_json(source)
+    return parse_json_or_toon(source)
 
 
 def page_fence_html(source: str) -> str:
-    """Strict JSON list of existing static page blocks for Markdown delegation."""
+    """Strict JSON or TOON list of existing static page blocks for Markdown delegation."""
     return page_fragment(_page_fence_blocks(source))
 
 
@@ -3999,6 +3999,15 @@ def guide_inputs(root: Any = ".") -> dict[str, Any]:
     return {}
 
 
+def _spec_file(path: Any) -> Any:
+    """📜 A page or features-config file: ``*.toon`` through Ironmate's pinned TOON reader, any other name as JSON (unchanged)."""
+    text = Path(path).read_text(encoding="utf-8")
+    if Path(path).suffix != ".toon":
+        return json.loads(text)
+    from pswlib.json_structure import parse_toon
+    return parse_toon(text)
+
+
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
                cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
@@ -4045,11 +4054,11 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             shutil.copy2(root / source, site / target)
     if brand:
         _brand_icons(brand, site, cacherecycle, root, log)
-    spec = json.loads(page.read_text(encoding="utf-8"))
+    spec = _spec_file(page)
     if features and features_config:
         raise ValueError("give features or features_config, not both")
     if features_config:
-        spec = _put_features(spec, _feature_config_sections(json.loads(Path(features_config).read_text(encoding="utf-8"))),
+        spec = _put_features(spec, _feature_config_sections(_spec_file(features_config)),
                              source_key=Path(features_config).name)     # 🧩 the hand-written sections stay beside the full lists
     else:
         modules = [Path(m) for m in features or []]
@@ -20326,12 +20335,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="print a script-free page for a pswb-catalog/1 JSON spec and exit")
     parser.add_argument("--parts", action="store_true", help="print the parts × themes × layouts page (see parts_document; --brand adds a registered theme) and exit")
     parser.add_argument("--page", type=Path, metavar="FILE",
-                        help="print a self-contained page for a pswb-page/1 JSON spec (see page_document; --brand registers its theme, --layouts adds presets) and exit")
+                        help="print a self-contained page for a pswb-page/1 JSON spec, or 📜 TOON when FILE ends in .toon (see page_document; --brand registers its theme, --layouts adds presets) and exit")
     parser.add_argument("--repository", metavar="OWNER/REPO", help="with --page: put the way back first — 🏠 the owner's portfolio · 🐙 the repository (see back_nav_html)")
     parser.add_argument("--home-screen", type=Path, metavar="DIR", help="with --page: 🏠 read the spec's icon under DIR and write icon-180/192/512.png, the manifest and the spec with home (Base64 cache) there (see home_screen)")
     parser.add_argument("--features", type=Path, action="append", default=[], metavar="FILE", help="with --page: 🧩 add every CLI command and public name of this Python file to the 機能一覧 tab (repeatable; see add_features)")
     parser.add_argument("--features-config", type=Path, metavar="FILE",
-                        help="with --page: JSON list of Python sources and required CLI invocations")
+                        help="with --page: JSON list (📜 TOON for *.toon) of Python sources and required CLI invocations")
     parser.add_argument("--guide-dir", default="", help="guide subdirectory inside --site")
     parser.add_argument("--hosted-modules", action="store_true", help="with --page and --site: publish and import the guide's runbook modules")
     parser.add_argument("--run-steps", action="store_true", help="with --page: 🤖 run the runbook steps marked run: true here first and show what came out (see run_steps)")
@@ -20481,7 +20490,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if off and args.overlay == "strict" else 0
     if args.page:
         try:
-            spec = json.loads(args.page.read_text(encoding="utf-8"))
+            spec = _spec_file(args.page)
             if args.brand:
                 brand = json.loads(args.brand.read_text(encoding="utf-8"))
                 theme_css(str(brand["name"]), dict(brand["tokens"]))
@@ -20489,7 +20498,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.features_config:
                 if args.features:
                     parser.error("--features-config cannot be combined with --features")
-                config = json.loads(args.features_config.read_text(encoding="utf-8"))
+                config = _spec_file(args.features_config)
                 spec = _put_features(spec, _feature_config_sections(config), source_key=args.features_config.name)
             for module in args.features:
                 spec = add_features(spec, module)
@@ -20497,7 +20506,12 @@ def main(argv: list[str] | None = None) -> int:
                 spec = run_steps(spec, cwd=Path.cwd(), log=sys.stderr)
             if args.home_screen:
                 spec, files = home_screen(spec, args.home_screen)
-                for name, data in {**files, args.page.name: (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}.items():
+                if args.page.suffix == ".toon":                         # 📜 the spec is written back in the language it was read in
+                    from pswlib.json_structure import dump_toon
+                    written = dump_toon(spec)
+                else:
+                    written = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
+                for name, data in {**files, args.page.name: written.encode("utf-8")}.items():
                     (args.home_screen / name).write_bytes(data)
             page = page_document(spec, layouts=layouts)
             sys.stdout.write(add_back_nav(page, args.repository, chrome=True) if args.repository else page)

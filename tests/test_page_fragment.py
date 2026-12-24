@@ -221,7 +221,7 @@ console.log(JSON.stringify(actual));
                  patch.object(json_structure, "parse_json", wraps=json_structure.parse_json) as parse, \
                  patch.object(ui, "json", wraps=json) as local:
                 self.assertEqual(render(source), expected)
-                parse.assert_called_once_with(source)
+                parse.assert_called_once_with(source, preserve_numbers=False)   # 📜 JSON first; a TOON body takes parse_toon
                 local.loads.assert_not_called()
                 with self.assertRaisesRegex(ValueError, "256 KiB"):
                     render(source + " ")
