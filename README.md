@@ -645,7 +645,12 @@ The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`)
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `brows` 🤨, `mustache` 🥸, `beard` 🧔, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀
 (drawn over the face in the order given). Headwear (`hat`, `cap`, `crown`, `ribbon`) sits small on the upper right;
 `hat-left` puts it on the upper left, `hat-eyes` pulls it down over the eyes and `hat-full` wears it full size on the top of the head. `colors` paints a part (`head`, `cheeks`, `eyes`, `mouth`) or a worn item by its id
-with a `#RRGGBB`. In a terminal it is `😃👓🎩 label`. A head an ascii_artist `ui-mock` image marks (`faces`) is the same face,
+with a `#RRGGBB`. `expression` gives it a named look from `round_face_expressions()` (`happy` 😄, `calm` 😌, `wink` 😉, `love` 😍, `star` 🤩, `sleepy` 😴,
+`surprised` 😲, `neutral` 😐, `sad` 🙁, `worried` 😟, `dizzy` 😵, `eyeroll` 🙄, `smirk` 😏, `tongue` 😜, `grimace` 😬, `silent` 😶, `zipped` 🤐),
+and `eyes` / `mouth` name either part on its own from `round_face_looks()`; looks, wear and colors combine. Three more things to wear
+go with them: `tear` 💧, `sweat` 💦, `mask` 😷. `emoji` shows one emoji as text in the face's place instead (any face the platform's
+font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. A marked head
+in a figure takes `look-happy`, `eyes-wide` or `mouth-frown` among its `face_wear` names. A head an ascii_artist `ui-mock` image marks (`faces`) is the same face,
 with the image's `face_wear` and `face_colors`.
 
 ```python
