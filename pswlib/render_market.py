@@ -260,6 +260,19 @@ _FRAME_SHADOWS = {"none": "", "soft": "0 2px 8px rgba(0,0,0,.16)", "lifted": "0 
 _FRAME_LOOK = ("border", "line", "color", "radius", "shadow", "background", "padding")
 
 
+_FACE_SLOT = re.compile(r'(<g class="aa-mock-face" transform="[^"<>]*">)<circle[^<>]*/>(?=</g>)')
+
+
+def _round_faces(fragment):
+    """🙂 A head an ascii_artist figure marks (a unit-radius ``aa-mock-face`` group holding a plain circle) gets the round face
+    (``round_face_shapes``: one drawing, the header's 🫧 and the sensory face), scaled from its 88-unit head."""
+    if 'class="aa-mock-face"' not in fragment:
+        return fragment
+    import pysaiyanweboo as ui
+    face = f'<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">{ui.round_face_shapes()}</g>'
+    return _FACE_SLOT.sub(lambda slot: slot.group(1) + face, fragment)
+
+
 def _frame_look(value):
     """The plain decoration a frame may carry without an image, as checked CSS declarations.
 
@@ -565,8 +578,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             def figure(kind):
                 def draw(body):
                     record = _ascii_record(kind, json.loads(body), ascii_artist)
-                    return ascii_artist.figure_fence_html(json.dumps(
-                        record, ensure_ascii=False, allow_nan=False))
+                    return _round_faces(ascii_artist.figure_fence_html(json.dumps(
+                        record, ensure_ascii=False, allow_nan=False)))
                 return draw
             text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
         if dragowing is not None:
