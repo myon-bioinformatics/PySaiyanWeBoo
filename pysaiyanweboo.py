@@ -24503,13 +24503,19 @@ def round_face_parts() -> tuple[dict[str, Any], ...]:
 
 def round_face_wear() -> tuple[dict[str, Any], ...]:
     """👓 What the round face can wear, each with its emoji, its default color and its drawing (``{c}`` is the color). Lenses sit on
-    the eyes (98,112 and 162,112). Headwear (an item with ``right``) is drawn full size on the top of the head, where it rises above
+    the eyes (98,112 and 162,112), brows above them, a mustache over the mouth and a beard along the chin. Headwear (an item with ``right``) is drawn full size on the top of the head, where it rises above
     the 260×260 box (``top`` is how far), and is then placed (``round_face_shapes``): by default small on the upper right
     (``right``, a transform), mirrored for the upper left, or pulled down over the eyes (``eyes``)."""
     ring = '<circle cx="98" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/><circle cx="162" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/>' \
            '<path d="M 121 112 H 139 M 75 112 L 46 102 M 185 112 L 214 102" fill="none" stroke="{c}" stroke-width="5" stroke-linecap="round"/>'
     return ({"id": "glasses", "label": "👓", "default": "#1f2937", "top": 36, "shapes": ring.replace("{lens}", 'fill="none"')},
             {"id": "sunglasses", "label": "🕶️", "default": "#111827", "top": 36, "shapes": ring.replace("{lens}", 'fill="{c}"')},
+            {"id": "brows", "label": "🤨", "default": "#1f2937", "top": 36,
+             "shapes": '<path d="M 80 82 Q 98 68 116 82 M 144 82 Q 162 68 180 82" fill="none" stroke="{c}" stroke-width="7" stroke-linecap="round"/>'},
+            {"id": "mustache", "label": "🥸", "default": "#44403c", "top": 36,
+             "shapes": '<path d="M 130 148 Q 110 134 88 150 Q 110 164 130 152 Q 150 164 172 150 Q 150 134 130 148 Z" fill="{c}"/>'},
+            {"id": "beard", "label": "🧔", "default": "#44403c", "top": 36,
+             "shapes": '<path d="M 58 150 Q 62 216 130 218 Q 198 216 202 150 Q 180 198 130 198 Q 80 198 58 150 Z" fill="{c}"/>'},
             {"id": "hat", "label": "🎩", "default": "#1f2937", "top": -16,
              "right": "translate(182 60) rotate(24) scale(.5) translate(-130 -58)", "eyes": "translate(0 68)",
              "shapes": '<rect x="82" y="-10" width="96" height="66" rx="6" fill="{c}" stroke="#6b7280" stroke-width="3"/>'
