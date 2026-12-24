@@ -1,5 +1,6 @@
 """Static Markdown blocks share the existing PSWB component/page implementation."""
-import json, unittest
+import json
+import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
@@ -433,7 +434,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('viewBox="16 36 228 188"', ui.round_face_html(wear=["hat-eyes", "glasses"]))
         self.assertEqual(ui.round_face_shapes(wear=["hat-left"], colors={"hat": "#065f46"}).count("#065f46"), 2)
         self.assertNotIn("{c}", "".join(ui.round_face_shapes(wear=[item["id"]]) for item in ui.round_face_wear()))
-        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "hat", "cap", "crown", "ribbon"])
+        self.assertEqual([item["id"] for item in ui.round_face_wear()], ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask", "hat", "cap", "crown", "ribbon"])
         hairy = ui.round_face_html(wear=["brows", "mustache", "beard"], colors={"mustache": "#78350f"})
         self.assertIn('viewBox="16 36 228 188"', hairy)                                  # none of them rises above the head
         self.assertEqual([hairy.count(f'data-wear="{name}">') for name in ("brows", "mustache", "beard")], [1, 1, 1])
@@ -449,6 +450,52 @@ console.log(JSON.stringify(actual));
                     {"wear": ["hat-top"]}, {"wear": ["hat-"]}, {"wear": [3]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
                     {"wear": ["hat"], "colors": {"hat": "black"}}, {"colors": ["#000000"]}, {"size": 16}, {"size": 300},
                     {"size": "96"}, {"href": "https://example.com"}):
+            with self.subTest(block=bad):
+                with self.assertRaises(ValueError):
+                    ui.page_fragment([{"type": "face", **bad}])
+
+    def test_face_block_takes_an_expression_or_eyes_and_mouth_or_an_emoji(self):
+        looks, expressions = ui.round_face_looks(), ui.round_face_expressions()
+        self.assertEqual(ui.round_face_shapes(expression="smile"), ui.round_face_shapes())      # its own look: the drawing as it was
+        self.assertEqual(ui.round_face_shapes(eyes="open", mouth="smile"), ui.round_face_shapes())
+        for name, (eyes, mouth, emoji) in expressions.items():
+            with self.subTest(expression=name):
+                self.assertIn(eyes, looks["eyes"])
+                self.assertIn(mouth, looks["mouth"])
+                drawn = ui.round_face_shapes(expression=name)
+                self.assertEqual(drawn, ui.round_face_shapes(eyes=eyes, mouth=mouth))
+                self.assertIsNone(re.search(r"\{[xem]", drawn))                                # every placeholder is filled
+                self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "expression": name}])).strip(), emoji)
+        self.assertEqual(len({(eyes, mouth) for eyes, mouth, _ in expressions.values()}), len(expressions))
+        self.assertEqual(len({ui.round_face_shapes(eyes=name) for name in looks["eyes"]}), len(looks["eyes"]))
+        self.assertEqual(len({ui.round_face_shapes(mouth=name) for name in looks["mouth"]}), len(looks["mouth"]))
+        happy = ui.round_face_shapes(expression="happy")
+        self.assertIn('<g class="ui-face-eyes"><path d="M 84 118 Q 98 98 112 118" fill="none" stroke="#1f2937" stroke-width="5" '
+                      'stroke-linecap="round"/><path d="M 148 118 Q 162 98 176 118"', happy)
+        self.assertNotIn("ui-face-pupils", happy)
+        wink = ui.round_face_shapes(eyes="wink")
+        self.assertIn('class="ui-face-eye" cx="98"', wink)                                       # left open, right closed in a smile
+        self.assertIn('<path d="M 148 118 Q 162 98 176 118"', wink)
+        self.assertNotIn('class="ui-face-eye" cx="162"', wink)
+        self.assertNotIn("ui-face-mouth", ui.round_face_shapes(mouth="none"))
+        painted = ui.round_face_shapes(eyes="wide", mouth="frown", colors={"eyes": "#fde68a", "mouth": "#be123c"})
+        self.assertIn('r="21" fill="#fde68a"', painted)
+        self.assertIn('<path d="M 98 178 Q 130 156 162 178" fill="none" stroke="#be123c"', painted)
+        block = {"type": "face", "expression": "sleepy", "mouth": "open", "wear": ["mask", "hat-left"], "label": "おやすみ"}
+        self.assertIn(ui.round_face_shapes(eyes="closed", mouth="open", wear=["mask", "hat-left"]), ui.page_fragment([block]))
+        self.assertEqual(ui.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "😃😷🎩 おやすみ")   # no emoji is this look
+        self.assertEqual(ui.page_fence_text('[{"type": "face", "eyes": "wide", "mouth": "open"}]').strip(), "😲")
+        self.assertEqual([item["id"] for item in ui.round_face_wear()][:8],
+                         ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask"])
+        emoji = ui.page_fragment([{"type": "face", "emoji": "😵‍💫", "size": 64, "label": "目が回る"}])
+        self.assertEqual(emoji, '<span class="ui-face" role="img" aria-label="目が回る" style="display:inline-block;font-size:56px;'
+                         'line-height:1">😵‍💫</span>')
+        self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "emoji": "🥳", "label": "祝"}], ensure_ascii=False)).strip(), "🥳 祝")
+        with self.assertRaises(ValueError):
+            ui.round_face_shapes(ids=True, expression="happy")                                   # the scripts drive the own look only
+        for bad in ({"expression": "angry"}, {"expression": 3}, {"eyes": "laser"}, {"mouth": "smile;x"}, {"eyes": ["open"]},
+                    {"emoji": "abc"}, {"emoji": "<b>"}, {"emoji": "😀" * 9}, {"emoji": "😀", "wear": ["hat"]},
+                    {"emoji": "😀", "expression": "happy"}, {"emoji": "😀", "colors": {"head": "#000000"}}, {"emoji": 1}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
                     ui.page_fragment([{"type": "face", **bad}])

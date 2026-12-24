@@ -309,6 +309,13 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         self.assertIn(ui.round_face_shapes(wear=["glasses", "hat-left"], colors={"hat": "#065f46"}), dressed)
         with self.assertRaises(ValueError):
             market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="monocle"><circle r="1"/></g>')
+        looking = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="look-sleepy mouth-open mask hat-left">'
+                                      '<circle r="1"/></g>')
+        self.assertIn(ui.round_face_shapes(expression="sleepy", mouth="open", wear=["mask", "hat-left"]), looking)
+        for names in ("look-angry", "eyes-laser", "look-happy look-sad"):
+            with self.subTest(names=names):
+                with self.assertRaises(ValueError):
+                    market._round_faces(f'<g class="aa-mock-face" transform="scale(1)" data-wear="{names}"><circle r="1"/></g>')
 
     def test_frame_emphasises_a_block_with_a_line_shadow_or_background_and_no_image(self):
         """A frame needs no image: a plain border, a corner, a named shadow, a (see-through) background and padding are
