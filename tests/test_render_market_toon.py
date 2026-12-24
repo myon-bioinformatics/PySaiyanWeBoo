@@ -348,6 +348,9 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         looking = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="look-sleepy mouth-open mask hat-left">'
                                       '<circle r="1"/></g>')
         self.assertIn(ui.round_face_shapes(expression="sleepy", mouth="open", wear=["mask", "hat-left"]), looking)
+        shaped = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="shape-heart monocle"><circle r="1"/></g>')
+        self.assertIn('<path class="ui-face-head" d="M 130 218', shaped)
+        self.assertIn('data-wear="monocle"', shaped)
         ball = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="style-solid look-happy"><circle r="1"/></g>')
         self.assertIn(ui.round_face_shapes(expression="happy", style="solid"), ball)
         for names in ("look-angry", "eyes-laser", "look-happy look-sad", "style-kaomoji"):
