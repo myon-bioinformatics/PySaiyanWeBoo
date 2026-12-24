@@ -371,6 +371,40 @@ console.log(JSON.stringify(actual));
         with self.assertRaises(ValueError):
             ui.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
 
+    def test_notice_stepper_and_list_blocks(self):
+        """The parts first tried as ui-mock pictures (toast, stepper, rows), as real static blocks."""
+        blocks = [{"type": "notice", "text": "保存 <済>", "title": "完了"}, {"type": "notice", "text": "残りわずか", "tone": "warn"},
+                  {"type": "stepper", "steps": ["入力", "確認 <b>", "完了"], "current": 2},
+                  {"type": "list", "items": [{"text": "見積もり <件>", "icon": "田", "note": "10:24", "href": "https://example.com/a?x=1&y=2"},
+                                              {"text": "請求書"}]}]
+        fragment = ui.page_fragment(blocks)
+        self.assertEqual(fragment, (
+            ui.notice("保存 <済>", title="完了") + ui.notice("残りわずか", tone="warn")
+            + '<ol class="ui-stepper" aria-label="手順"><li data-state="done">入力<span class="ui-visually-hidden">（済）</span></li>'
+            '<li aria-current="step">確認 &lt;b&gt;</li><li>完了</li></ol>'
+            '<ul class="ui-list"><li><a class="ui-list-row" href="https://example.com/a?x=1&amp;y=2"><b aria-hidden="true">田</b>'
+            '<span>見積もり &lt;件&gt;</span><small>10:24</small></a></li><li><div class="ui-list-row"><span>請求書</span></div></li></ul>'))
+        self.assertEqual(fragment, ui.page_fence_html(json.dumps(blocks, ensure_ascii=False)))
+        self.assertNotIn("<script", fragment)
+        css = ui.page_fragment_css(fragment)
+        for rule in (".ui-callout{", ".ui-stepper{", ".ui-list-row{", ".ui-visually-hidden"):
+            self.assertIn(rule, css)
+        self.assertNotIn(".ui-stepper{", ui.page_fragment_css("<p>plain</p>"))
+        self.assertIn('<li aria-current="step">a</li><li>b</li>', ui.page_fragment([{"type": "stepper", "steps": ["a", "b"]}]))
+        self.assertEqual(ui.page_fence_text(json.dumps(blocks, ensure_ascii=False)).rstrip("\n").split("\n"), [
+            "ℹ️ 完了：保存 <済>", "", "⚠️ 残りわずか", "", "✓ 1 入力", "▶ 2 確認 <b>", "  3 完了", "",
+            "田 見積もり <件> — 10:24 <https://example.com/a?x=1&y=2>", "• 請求書"])
+        for bad in ({"type": "notice"}, {"type": "notice", "text": "t", "tone": "pink"}, {"type": "notice", "text": "t", "href": "x"},
+                    {"type": "stepper", "steps": ["a"]}, {"type": "stepper", "steps": ["a"] * 9},
+                    {"type": "stepper", "steps": ["a", "b"], "current": 0}, {"type": "stepper", "steps": ["a", "b"], "current": 3},
+                    {"type": "stepper", "steps": ["a", 2]}, {"type": "stepper", "steps": ["a", "b"], "current": True},
+                    {"type": "list", "items": []}, {"type": "list", "items": ["a"]}, {"type": "list", "items": [{"icon": "a"}]},
+                    {"type": "list", "items": [{"text": "a", "href": "javascript:alert(1)"}]},
+                    {"type": "list", "items": [{"text": "a", "onclick": "x"}]}):
+            with self.subTest(block=bad):
+                with self.assertRaises(ValueError):
+                    ui.page_fragment([bad])
+
 
 class PageTextTests(unittest.TestCase):
     """🖥️ The same pswb-blocks fence as terminal text, checked by page_fragment first."""

@@ -1225,6 +1225,18 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-stat .ui-stat-value{display:block;font-size:32px;line-height:40px}.ui-stat .ui-stat-label{display:block;color:var(--ui-muted)}.ui-stat .ui-stat-hint{display:block;font-size:.75rem;color:var(--ui-muted)}"
                        ".ui-records-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.ui-records-bar .ui-input{flex:1 1 240px}.ui-records-io{display:inline-flex;gap:8px}.ui-records [data-ui-draft]{width:100%;box-sizing:border-box}"
                        ".ui-callout{border-left:8px solid var(--ui-border);padding:8px 16px;margin:8px 0;background:var(--ui-panel)}.ui-callout[data-tone=warn]{border-left-color:var(--ui-accent)}.ui-callout[data-tone=block]{border-left-color:var(--ui-danger)}"
+                       # 👣 stepper: where a person is in a process. Done steps show ✓, the current one a thick ring and bold text (never colour alone).
+                       ".ui-stepper{display:flex;gap:8px;margin:16px 0;padding:0;list-style:none;counter-reset:ui-step}"
+                       ".ui-stepper li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;overflow-wrap:anywhere;counter-increment:ui-step}"
+                       ".ui-stepper li::before{content:counter(ui-step);display:grid;place-items:center;inline-size:32px;block-size:32px;border:thin solid currentColor;border-radius:50%}"
+                       ".ui-stepper li[data-state=done]::before{content:'✓'}.ui-stepper li[aria-current]{font-weight:700}.ui-stepper li[aria-current]::before{border-width:.25rem}"
+                       # 📋 list: rows of an icon, a text and a small note; a row with href is one link at least 48px tall.
+                       ".ui-list{margin:16px 0;padding:0;list-style:none;border:thin solid var(--ui-border);border-radius:8px}"
+                       ".ui-list li+li{border-top:thin solid var(--ui-border)}"
+                       ".ui-list-row{display:flex;align-items:center;gap:8px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none}"
+                       ".ui-list-row>b{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border:thin solid var(--ui-border);border-radius:50%;font-weight:400}"
+                       ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;color:var(--ui-muted)}"
+                       "a.ui-list-row::after{content:'›'}a.ui-list-row:hover,a.ui-list-row:focus-visible{background:var(--ui-panel)}"
                        ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
                        ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
                        ".ui-step[data-status=doing] [data-ui-status-tag]{border-style:dashed;color:var(--ui-accent)}.ui-step[data-status=pass] [data-ui-status-tag]{color:var(--ui-accent)}.ui-step[data-status=block] [data-ui-status-tag]{color:var(--ui-danger)}.ui-step[data-status=todo] [data-ui-status-tag]{color:var(--ui-muted)}.ui-step[data-status=hold] [data-ui-status-tag]{border-style:dashed}"
@@ -3090,9 +3102,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen"})
+                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -3139,6 +3151,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
                "file-capacity": {"id", "label"},
+               "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
@@ -3256,6 +3269,35 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                              maximum=block.get("maximum", 1), shape=block.get("shape", "bar"),
                              indeterminate=_spec_text(block.get("indeterminate", "不定"),
                                                       "progress indeterminate", limit=100, required=True))
+    if kind == "notice":
+        title = _spec_text(block["title"], "notice title", limit=300, required=True) if "title" in block else None
+        return notice(_spec_text(block.get("text"), "notice", required=True), tone=block.get("tone", "info"), title=title)
+    if kind == "stepper":
+        steps, current = block.get("steps"), block.get("current", 1)
+        if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
+            raise ValueError("stepper has 2..8 steps")
+        if type(current) is not int or not 1 <= current <= len(steps):
+            raise ValueError("stepper current is a step number from 1")
+        label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
+        return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}">' + "".join(
+            "<li" + (' data-state="done"' if n < current else ' aria-current="step"' if n == current else "") + ">"
+            + escape(_spec_text(step, "step", limit=100, required=True))
+            + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "") + "</li>"
+            for n, step in enumerate(steps, 1)) + "</ol>")
+    if kind == "list":
+        items = block.get("items")
+        if not isinstance(items, list) or not 1 <= len(items) <= 100:
+            raise ValueError("list has 1..100 items")
+        rows = []
+        for item in items:
+            if not isinstance(item, dict) or item.keys() - {"text", "icon", "note", "href"}:
+                raise ValueError("a list item has text and optional icon, note and href")
+            inner = (f'<b aria-hidden="true">{escape(_spec_text(item["icon"], "list icon", limit=8, required=True))}</b>' if "icon" in item else "") \
+                + f'<span>{escape(_spec_text(item.get("text"), "list text", limit=300, required=True))}</span>' \
+                + (f'<small>{escape(_spec_text(item["note"], "list note", limit=100))}</small>' if "note" in item else "")
+            rows.append(f'<li><a class="ui-list-row" href="{escape(_spec_href(item["href"]), quote=True)}">{inner}</a></li>'
+                        if "href" in item else f'<li><div class="ui-list-row">{inner}</div></li>')
+        return f'<ul class="ui-list">{"".join(rows)}</ul>'
     if kind == "media-timeline":
         return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
                                    position_us=block.get("position_us", 0),
@@ -3428,6 +3470,15 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
         if kind == "tool-screen":
             return [f"🖥 tool-screen:{block.get('pattern', '?')}"]
+        if kind == "notice":
+            mark = {"warn": "⚠️", "block": "⛔"}.get(block.get("tone"), "ℹ️")
+            return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
+        if kind == "stepper":
+            current = block.get("current", 1)
+            return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
+        if kind == "list":
+            return [f"{item.get('icon', '•')} {item['text']}" + (f" — {item['note']}" if item.get("note") else "")
+                    + (f" <{item['href']}>" if "href" in item else "") for item in block["items"]]
         if kind == "media-timeline":
             spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
             at = block.get("position_us", 0)
@@ -3490,8 +3541,10 @@ def page_fragment_css(fragment: str) -> str:
         css += media_timeline_css()
     if "data-ui-tabs" in fragment:
         css += tabs_css()
-    if "data-ui-choices" in fragment or "ui-stats" in fragment:
+    if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list")):
         css += css_source("records.css")
+    if "ui-stepper" in fragment:
+        css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step
     if "data-ui-progress" in fragment:
         css += css_source("busy.css")
     if "ui-params" in fragment:
@@ -3785,7 +3838,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
     (``{text, status: pass|fail}``), ``revision`` (old, new, optional old_label, new_label and id),
-    ``stats`` (items [label, value, optional hint]),
+    ``stats`` (items [label, value, optional hint]), ``notice`` (text, optional title and tone info|warn|block: a callout),
+    ``stepper`` (2..8 steps and the current step number from 1; earlier steps show ✓), ``list`` (1..100 rows of text with an optional
+    icon, note and href; a row with href is one link),
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
     guide, see ``runbook_html``), ``journal``, ``study`` (interactive question cards), and ``file-capacity``
