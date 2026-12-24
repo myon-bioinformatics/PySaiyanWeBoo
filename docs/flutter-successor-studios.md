@@ -19,7 +19,7 @@ explicitly export/import replay JSON as text.
 | `features/irony_generator`, `data/ironies.dart` | `irony_round`, Play studio | New six-card authored quiz, without copying the old text corpus |
 | `features/coordinate_tool` | Coordinates page | Network short-link expansion intentionally excluded |
 | Clipboard / HTTP draft | Existing shelf / curl parser | Real HTTP execution/authentication and native clipboard need explicit disposition |
-| MCP (`lib/shared/mcp`, mock routes) | MCP lab | Digest/HMAC auth matrix mock (`mock_auth`, `auth_matrix`, `digest_nc`) is pending |
+| MCP (`lib/shared/mcp`, mock routes) | MCP lab | Retired with `flutter_navigation_basic` (no fleet consumers) |
 | 198 screens, Hub, locales, native patterns 136-137 / 151-175 / 183-184 | `examples/screens.html`: `screen_*`, `native_*` | Widgets are semantic HTML; screen 5's dedicated controller is not absorbed |
 | `metadata_contracts`, `header_contracts`, `gesture_paint`, `validation_http` | `pattern_run("contract")`, `--pattern-serve` | `oracle_selection`, `dart_contracts`, `android_size.dart` and the Flutter-only workflows are proposed for retirement |
 | Slides / PPTX and pixel-art tools | Not yet | Asked for; after the Digest/HMAC mock |

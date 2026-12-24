@@ -96,8 +96,6 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('vendor/gh_identity.py tooling', text)
         self.assertNotIn('fetch() {', text)
         self.assertFalse((workflows / 'auth-contract.yml').exists())
-        self.assertIn('python -S -m unittest discover -s tests -p test_mock_auth.py -v', text)
-        self.assertIn('python -S -O -m unittest discover -s tests -p test_mock_auth.py -v', text)
         smoke = (workflows / 'ui-smoke.yml').read_text(encoding='utf-8')
         for command in ('capture-ui', 'seal-ui', 'check-ui', 'probe-ui'):
             self.assertIn('scripts/ci_checks.py ' + command, smoke)
@@ -107,7 +105,11 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('path: screenshot-evidence/pswb-*.png', smoke)
         for retired in ('package.json', 'package-lock.json', 'tools/check_visual_regression.py',
                         'tools/layout_presets.py', 'docs/flutter-migration-inventory.json',
-                        'tests/fixtures/mock_auth_contract.json', 'tests/integration/hosted_modules_browser.py'):
+                        'tests/fixtures/mock_auth_contract.json', 'tests/integration/hosted_modules_browser.py',
+                        'tests/test_mock_auth.py', 'docs/local-auth-migration.md',
+                        'docs/collection-filtering.md', 'tests/fixtures/collection_filter_cases.json',
+                        'tests/integration/pylab_bfcache.py', 'tests/integration/pylab_retention.py',
+                        'docs/pylab-lifecycle.md'):
             self.assertFalse((ROOT / retired).exists(), retired)
         studio = (workflows / 'successor-studios.yml').read_text(encoding='utf-8')
         self.assertIn('nano_apt.py --list ci/apt-audio.txt --install --strict', studio)

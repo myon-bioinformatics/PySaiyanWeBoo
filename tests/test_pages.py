@@ -32,7 +32,7 @@ from urllib.parse import urljoin, urlsplit
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pysaiyanweboo import (
-    EMBEDDED_UI_JS, bundled_css, filter_request, module_asset, module_csp_hash, module_script, render_document,
+    EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
 from support import blueprobe, cli_args, fleet, flutter_case, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
@@ -8843,58 +8843,7 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertTrue(css.startswith('@layer components{'))
 
 
-# ═══ 🔎 collection filter ═════════════════════════════════════════════════════════════════════════════════
-
-FILTER_CASES = json.loads((ROOT / "tests/fixtures/collection_filter_cases.json").read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize("case", FILTER_CASES["cases"], ids=lambda c: c["name"])
-def test_python_filter_and_cli(case):
-    request = copy.deepcopy(case["request"])
-    assert filter_request(request) == case["expected"]
-    assert request == case["request"]
-    result = pswb_cli("--collection", stdin=json.dumps(request, ensure_ascii=False))
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    assert json.loads(result.stdout) == case["expected"]
-    assert result.stdout.endswith("\n")
-
-
-@pytest.mark.parametrize("payload", FILTER_CASES["invalid"])
-def test_invalid_request_fails_closed(payload):
-    result = pswb_cli("--collection", stdin=json.dumps(payload))
-    assert result.returncode == 2
-    assert result.stdout == ""
-    assert result.stderr.startswith("error: ")
-
-
-def test_malformed_json_fails_without_partial_output():
-    for data in ("{", '{"items": [], "query": NaN}', '{"items": []} trailing'):
-        result = pswb_cli("--collection", stdin=data)
-        assert result.returncode == 2
-        assert result.stdout == ""
-
-
-@pytest.mark.skipif(not node26(), reason="Node 26+ is optional in Python-only environments")
-def test_node_reaches_the_same_tool_through_the_shared_launcher():
-    # No Node twin: Node runs pysaiyanweboo.py --collection via vendor/py_launch.cjs, so both routes share one implementation.
-    env = {**os.environ, "PYTHON": sys.executable}
-    run = lambda request: cli_args.run_node(ROOT / "vendor/py_launch.cjs", "--", ROOT / "pysaiyanweboo.py", "--collection", env=env, stdin=request, timeout=60)
-    for case in FILTER_CASES["cases"]:
-        result = run(json.dumps(case["request"], ensure_ascii=False))
-        assert result.returncode == 0, (case["name"], result.stderr)
-        assert json.loads(result.stdout) == case["expected"]
-    for request in FILTER_CASES["invalid"]:
-        result = run(json.dumps(request))
-        assert result.returncode == 2
-        assert result.stdout == ""
-
-    for malformed in ("{", '{"items": [], "query": NaN}', '{"items": []} trailing'):
-        result = run(malformed)
-        assert result.returncode == 2
-        assert result.stdout == ""
-        assert result.stderr.startswith("error: ")
-
+# ═══ 🔎 collection.js ═════════════════════════════════════════════════════════════════════════════════════
 
 @pytest.mark.skipif(not node26(), reason="Node 26+ is optional in Python-only environments")
 def test_collection_js_contract_in_node():

@@ -1594,37 +1594,6 @@ class PylabRecoveryBrowserTests(unittest.TestCase):
         self.assertEqual(page.locator('[data-pylab-figures] > div').evaluate('el => el.data[0].y'), [1])
         expect(page.locator('[data-ui-pylab]')).to_have_attribute('aria-busy', 'false')
 
-    def test_heap_snapshot_identity_uses_one_exact_read(self):
-        # The parser is pure observation; do not start a Worker or another browser.
-        from pylab_retention import parse_snapshot
-
-        document = {
-            "snapshot": {"meta": {
-                "node_fields": ["type", "name", "self_size", "edge_count"],
-                "node_types": [["object"], "string", "number", "number"],
-                "edge_fields": ["type", "name_or_index", "to_node"],
-                "edge_types": [["property", "weak"], "string_or_number", "node"],
-            }},
-            "strings": ["root", "Worker", "__pswbRetentionWorker", "held", "marker"],
-            "nodes": [0, 0, 0, 1, 0, 1, 16, 1, 0, 4, 0, 0],
-            "edges": [0, 3, 4, 0, 2, 8],
-        }
-        for weak in (False, True):
-            with self.subTest(weak=weak):
-                document["edges"][0] = int(weak)
-                raw = (json.dumps(document) + "\n").encode("utf-8")
-                path = mock.Mock(spec=Path, name="snapshot")
-                path.name = "fixture.heapsnapshot"
-                path.read_bytes.return_value = raw
-                report = parse_snapshot(path)
-                path.read_bytes.assert_called_once_with()
-                path.read_text.assert_not_called()
-                path.stat.assert_not_called()
-                self.assertEqual(report["bytes"], len(raw))
-                self.assertEqual(report["sha256"], hashlib.sha256(raw).hexdigest())
-                self.assertEqual(report["marked_worker_wrappers"], 1)
-                self.assertEqual(report["marked_worker_paths"][0]["strong_path_found"], not weak)
-
     def test_renderer_initial_request_failure_retries_on_explicit_apply(self):
         page, requests = self.lab_page('renderer')
         expect(page.locator('[data-pylab-status]')).to_contain_text('「適用」')
@@ -12173,75 +12142,6 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("[data-is=board]")).touchAction'), 'pan-y')
         self.tool(page, 'rect')
         self.assertEqual(page.evaluate('getComputedStyle(document.querySelector("[data-is=board]")).touchAction'), 'none', 'placing needs the touch for itself')
-
-
-class MockAuthBrowserTests(unittest.TestCase):
-    """Real same-origin fetches, public fixtures, no external authentication."""
-    setUp = PatternBridgeBrowserTests.setUp
-    start_bridge = PatternBridgeBrowserTests.start_bridge
-    tearDown = PatternBridgeBrowserTests.tearDown
-
-    def page(self):
-        page = self.context.new_page()
-        page.on('pageerror', lambda e: self.errors.append(str(e)))
-        page.on('request', lambda r: self.external.append(r.url) if r.url.startswith('http') and not r.url.startswith(self.origin + '/') else None)
-        page.goto(self.origin + '/auth.html')
-        page.wait_for_function('document.getElementById("auth-request").value.includes("demo-bearer-token")')
-        return page
-
-    def prepare(self, page, scenario):
-        page.locator('#auth-scenario').select_option(scenario)
-        page.locator('#auth-result').evaluate('(el) => el.textContent = ""')
-        page.locator('#auth-prepare').click()
-        page.wait_for_function('document.getElementById("auth-result").textContent === "Fresh public demo request prepared."')
-        return json.loads(page.locator('#auth-request').input_value())
-
-    def run_mock(self, page):
-        page.locator('#auth-result').evaluate('(el) => el.textContent = ""')
-        page.locator('#auth-run').click()
-        page.wait_for_function('document.getElementById("auth-result").textContent.startsWith("{")')
-        return json.loads(page.locator('#auth-result').inner_text())
-
-    def test_all_demo_presets_and_actual_http_status_headers(self):
-        page = self.page()
-        statuses = dict(zip(self.pysaiyanweboo.AUTH_SCENARIOS, [404,200,401,403,200,200,200,401,200,200,429]))
-        for scenario, status in statuses.items():
-            with self.subTest(scenario=scenario):
-                self.prepare(page, scenario)
-                result = self.run_mock(page)
-                self.assertEqual(result['status'], status)
-                if scenario == 'digestChallengeOnly':
-                    self.assertEqual(result['headers']['www-authenticate'], self.pysaiyanweboo.AUTH_DIGEST_CHALLENGE)
-                if scenario == 'rateLimited':
-                    self.assertEqual(result['headers']['retry-after'], '1')
-                if scenario in ('digest', 'hmac'):
-                    replay = self.run_mock(page)
-                    self.assertEqual((replay['status'], replay['body']['reason']), (401, 'digest_replay' if scenario == 'digest' else 'replay'))
-
-    def test_edits_fail_without_consuming_nonce_and_json_is_text(self):
-        page = self.page()
-        original = self.prepare(page, 'hmac')
-        changed = {**original, 'body': '<img src=x onerror=alert(1)>'}
-        page.locator('#auth-request').fill(json.dumps(changed))
-        result = self.run_mock(page)
-        self.assertEqual((result['status'],result['body']['reason']), (401,'invalid_signature'))
-        page.locator('#auth-request').fill(json.dumps(original))
-        self.assertEqual(self.run_mock(page)['status'],200)
-        page.locator('#auth-request').fill('{')
-        page.locator('#auth-run').click()
-        page.wait_for_function('document.getElementById("auth-result").textContent.includes("SyntaxError")')
-        self.assertEqual(page.locator('#auth-result img').count(),0)
-
-    def test_controls_and_output_fit_320_pixels(self):
-        page = self.page()
-        page.set_viewport_size({'width':320,'height':900})
-        self.prepare(page,'digest')
-        self.assertEqual(self.run_mock(page)['status'],200)
-        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),320)
-        for selector in ('#auth-scenario','#auth-prepare','#auth-request','#auth-run','#auth-result'):
-            bounds=page.locator(selector).bounding_box()
-            self.assertGreaterEqual(bounds['x'],-0.5)
-            self.assertLessEqual(bounds['x']+bounds['width'],320.5)
 
 
 class GifOrderPointerBrowserTests(unittest.TestCase):
