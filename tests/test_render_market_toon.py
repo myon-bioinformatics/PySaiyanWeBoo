@@ -286,6 +286,36 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             with self.assertRaises(ValueError):
                 page(spec | body)
 
+    def test_a_face_mood_is_resolved_by_the_hosts_vocabulary(self):
+        from pswlib import render_market as market
+        import pysaiyanweboo as ui
+        words = {"号泣": "😭", "お祝い": "🥳"}
+        asked = []
+
+        def moods(word):
+            asked.append(word)
+            if word not in words:
+                raise ValueError(f"no face is tied to {word!r}")
+            return words[word]
+        body = json.dumps([{"type": "face", "mood": "号泣", "wear": ["hat"]}, {"type": "card", "title": "t", "blocks": [{"type": "face", "mood": "お祝い"}]},
+                           {"type": "face", "expression": "happy"}], ensure_ascii=False)
+        html = market.fence_renderers(moods=moods)["pswb-blocks"](body)
+        self.assertEqual(asked, ["号泣", "お祝い"])
+        self.assertIn(ui.round_face_html(expression="cry", wear=["hat"]), html)
+        self.assertIn(ui.round_face_html(emoji="🥳"), html)
+        self.assertIn(ui.round_face_html(expression="happy"), html)
+        text = market.terminal_fence_renderers(moods=moods, color=False)["pswb-blocks"](body)
+        self.assertIn("😭🎩", text)
+        self.assertIn("🥳", text)
+        self.assertIs(market.fence_renderers()["pswb-blocks"], ui.page_fence_html)                # no vocabulary: the renderer as it is
+        with self.assertRaises(ValueError):
+            market.fence_renderers()["pswb-blocks"](body)                                         # and a mood is an unknown field
+        for bad in ([{"type": "face", "mood": "むずむず"}], [{"type": "face", "mood": "号泣", "emoji": "😭"}],
+                    [{"type": "face", "mood": "号泣", "expression": "cry"}]):
+            with self.subTest(blocks=bad):
+                with self.assertRaises(ValueError):
+                    market.fence_renderers(moods=moods)["pswb-blocks"](json.dumps(bad, ensure_ascii=False))
+
     def test_a_head_marked_by_a_figure_gets_the_round_face(self):
         from pswlib import render_market as market
         import pysaiyanweboo as ui
