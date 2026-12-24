@@ -39,7 +39,7 @@ rejected on the local module path even if they look versioned.
 
 ### Pinned assets
 
-For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/ac63e2c42deeb871062c8f5c0cefa66f3f39931f/docs/browser-modules.md): `plotly.js` (the official full Plotly.js bundle, minified) and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
+For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/a26dc63136e4567a8ad04cf28ffd097077f2b3de/docs/browser-modules.md): `plotly.js` (the official full Plotly.js bundle, minified) and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
 
 `verify_pinned_asset(raw, integrity)` and `fetch_pinned_asset(url, integrity)` take
 either a 64-hex SHA-256 or an SRI value (`sha256-`/`sha384-`/`sha512-`), so one pin
