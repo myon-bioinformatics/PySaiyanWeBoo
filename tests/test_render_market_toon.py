@@ -555,7 +555,7 @@ for theme in ("modern", "github-like"):
     # TOON and native chart fences must share one sequence, including cards.
     from pswlib.browser import mount_html
     def mount_figure(spec, *, div_id):
-        return mount_html("div", id=div_id, module="./assets/plotly.min.mjs", entry="newPlot",
+        return mount_html("div", id=div_id, module="./assets/plotly.js", entry="newPlot",
                           args=(spec["data"], spec.get("layout", {}), spec.get("config", {})),
                           attrs={"class": "ui-panel"})
     options = dict(markdown=md, toon=toon, dragowing=dw, theme=theme, figure_renderer=mount_figure)
@@ -569,7 +569,7 @@ for theme in ("modern", "github-like"):
     scripts = tree.css("script")
     assert len(scripts) == 3
     assert all(node.attributes.get("type") == "module" and
-               "./assets/plotly.min.mjs" in node.text() and 'provider["newPlot"]' in node.text()
+               "./assets/plotly.js" in node.text() and 'provider["newPlot"]' in node.text()
                for node in scripts)
     assert not any(node.attributes.get("src") for node in scripts)
     fresh = bp.HtmlTree(market.render_document(encoded, **options))

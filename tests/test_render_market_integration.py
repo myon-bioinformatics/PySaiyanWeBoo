@@ -1218,7 +1218,7 @@ assert render(aa.figure_markdown(restored)) == render(aa.figure_markdown(grid))
 from pswlib.browser import mount_html
 
 def mount_figure(spec, *, div_id):
-    return mount_html("div", id=div_id, module="./assets/plotly.min.mjs", entry="newPlot",
+    return mount_html("div", id=div_id, module="./assets/plotly.js", entry="newPlot",
                       args=(spec["data"], {**spec.get("layout", {}), "height": 360}, spec.get("config", {})),
                       attrs={"class": "ui-panel"})
 
@@ -1231,7 +1231,7 @@ scripts = interactive_tree.css("script")
 assert len(scripts) == 6
 assert any("scatter3d" in node.attributes["data-pswb-args"] for node in interactive_tree.css("main div[data-pswb-args]"))
 assert all(node.attributes.get("type") == "module" and
-           "./assets/plotly.min.mjs" in node.text() and 'provider["newPlot"]' in node.text()
+           "./assets/plotly.js" in node.text() and 'provider["newPlot"]' in node.text()
            for node in scripts)
 assert not any(node.attributes.get("src") for node in scripts)
 # Verify direct caller-side file/stdin transport without a public CLI.

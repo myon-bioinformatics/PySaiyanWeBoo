@@ -1534,9 +1534,9 @@ class PylabRecoveryBrowserTests(unittest.TestCase):
         root = Path(temporary.name)
         definition = 'invalid' if fault == 'load' else 'valid'
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=PYLAB_RUNTIME,
-                                         renderer='./plotly.min.mjs', renderer_options=PYLAB_RENDERER_OPTIONS,
+                                         renderer='./plotly.js', renderer_options=PYLAB_RENDERER_OPTIONS,
                                          presets=[{'label': 'Recovery', 'text': definition}])
-        shutil.copyfile(PYLAB_RENDERER, root / 'plotly.min.mjs')
+        shutil.copyfile(PYLAB_RENDERER, root / 'plotly.js')
         (root / 'lab.html').write_text(document, encoding='utf-8')
         (root / 'python.json').write_text(json.dumps({'lab.py': PYLAB_LAB if lab_source is None else lab_source}), encoding='utf-8')
         origin = self.enterContext(serve_static(root))
@@ -1548,7 +1548,7 @@ class PylabRecoveryBrowserTests(unittest.TestCase):
 
         def asset(route):
             url = route.request.url
-            if url.split('?')[0] == origin + '/plotly.min.mjs':
+            if url.split('?')[0] == origin + '/plotly.js':
                 requests['renderer'] += 1
                 if fault == 'renderer' and requests['renderer'] == 1:
                     return route.abort('failed')
@@ -12885,13 +12885,13 @@ class PlotlyBrowserTests(unittest.TestCase):
                            'paper_bgcolor': 'rgba(0,0,0,0)', 'plot_bgcolor': 'rgba(0,0,0,0)',
                            'margin': {'l': 50, 'r': 25, 't': 60, 'b': 50},
                            'xaxis': {'tickmode': 'array', 'tickvals': [1, 2], 'ticktext': self.X_LABELS}}}
-        document = ui.render_document(trusted_html=mount_html('div', id='plot', module='./plotly.min.mjs',
+        document = ui.render_document(trusted_html=mount_html('div', id='plot', module='./plotly.js',
                                       entry='renderFigure', args=[spec], attrs={'class': 'ui-panel'}),
                                       theme=theme, css=ui.core_css(theme))
         def serve(route):
             if route.request.url == 'https://plotly-test.invalid/':
                 route.fulfill(status=200, content_type='text/html', body=document)
-            elif route.request.url == 'https://plotly-test.invalid/plotly.min.mjs':
+            elif route.request.url == 'https://plotly-test.invalid/plotly.js':
                 if fail:
                     route.abort('failed')
                 else:
@@ -12925,7 +12925,7 @@ class PlotlyBrowserTests(unittest.TestCase):
                     page = self.page_for(self.raw, width=width, theme=theme)
                     page.wait_for_selector('#plot .point')
                     page.evaluate('document.fonts.ready')
-                    version = page.evaluate('import("./plotly.min.mjs").then(module => module.default.version)')
+                    version = page.evaluate('import("./plotly.js").then(module => module.default.version)')
                     case['plotly_version'] = version
                     self.assertIsInstance(version, str)
                     self.assertRegex(version, r'^\d+\.\d+\.\d+')

@@ -671,7 +671,7 @@ Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `pswlib.mathml.formula_line("x_1/2")`.
 ∑ `pswlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/c53afa9a9de7388c4cec3d7269ac8b9065bdb2d9/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/ac63e2c42deeb871062c8f5c0cefa66f3f39931f/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,
@@ -1000,8 +1000,8 @@ from Node, `require("./vendor/py_launch.cjs").run("vendor/pysaiyanweboo.py", ["-
 📜 the definition (typed or 📂 a file), ▶️ ⏭ 🔄 🎲 ⚡ 🧊 (`actions` picks them), 📊 one display per item that says what it holds (`[value, label, shown]`) and 🎛 one input per knob,
 both on one grid of equal cells (a case with more tanks or pipes adds cells, not a layout). Calls go one at a time (`aria-busy` while any
 waits); ▶️ does not tick while the lab is hidden. The module is the lab (github.io's 🌊 flow lab: FFSS's engine with DRAgoWing's figures):
-`component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", renderer="./vendor/plotly.min.mjs", renderer_options={"inheritTheme": True}, presets=[…])`.
-The caller serves the MAKIMONO-built renderer and chooses its options. PSWB passes each figure and the same JSON options to the module's
+`component_parts("pylab", sources="python.json", module="flow_lab", pyodide="https://cdn.jsdelivr.net/npm/pyodide@…/full/", renderer="./vendor/plotly.js", renderer_options={"inheritTheme": True}, presets=[…])`.
+The caller serves the MAKIMONO-built renderer (`plotly.js`, the official full Plotly.js bundle, minified) and chooses its options. PSWB passes each figure and the same JSON options to the module's
 `renderFigure(root, figure, options)` export. It has no Plotly CDN URL, classic script loader, global runtime or library-specific layout adapter.
 The existing task boundary cancels pending imports and rendering when the page is left; late work cannot replace the next experiment's nodes.
 

@@ -10384,7 +10384,7 @@ if __name__ == "__main__":
 
 
 PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
-         "renderer": "../vendor/plotly.min.mjs"}
+         "renderer": "../vendor/plotly.js"}
 
 
 def test_pylab_is_one_component_its_config_says_what_to_run():

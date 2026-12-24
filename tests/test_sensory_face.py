@@ -30,7 +30,7 @@ class SensoryFaceTests(unittest.TestCase):
         self.series = mock.Mock(side_effect=lambda x, y, **kw: {
             "data": [{"x": list(x), "y": list(y), **kw}], "layout": {}})
         self.options = dict(compare_waveforms=self.compare, series_figure=self.series,
-                            renderer="./plotly.min.mjs", module_base=".")
+                            renderer="./plotly.js", module_base=".")
 
     def test_renders_all_six_senses_and_delegates_only_at_assembly(self):
         waves = default_sense_waveforms()
@@ -50,7 +50,7 @@ class SensoryFaceTests(unittest.TestCase):
             for node in part["targets"]:
                 self.assertIn(f'id="{node}"', html)
         self.assertIn('type="module"', html)
-        self.assertIn("./plotly.min.mjs", html)
+        self.assertIn("./plotly.js", html)
         for removed in ("computeMetrics(", "drawWave(", "wave-canvas", "getContext('2d')"):
             self.assertNotIn(removed, html)
         # 🔊 one Web Audio implementation (#602): the tone is the shared sfx.js, never a context of its own
@@ -119,7 +119,7 @@ class SensoryFaceBrowserTests(unittest.TestCase):
         self.assertEqual(ssis.compare_waveforms([0.0, 0.0], [0.0, 0.0])["peak_shift"], 0)
         self.assertAlmostEqual(ssis.compare_waveforms([-10, 10], [10, -10])["cosine_similarity"], -1.0)
         options = dict(compare_waveforms=ssis.compare_waveforms, series_figure=dragowing.series_figure,
-                       renderer="./plotly.min.mjs", module_base=".", waveforms=waves)
+                       renderer="./plotly.js", module_base=".", waveforms=waves)
         for invalid in (math.nan, math.inf, True):
             bad = default_sense_waveforms()
             bad["sight"]["observed"][0] = invalid
@@ -133,7 +133,7 @@ class SensoryFaceBrowserTests(unittest.TestCase):
                "play-tone-btn", "m-l2", "m-cos", "m-shift")
         with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
             site = Path(directory)
-            shutil.copyfile(ROOT / "build/browser-modules/plotly.min.mjs", site / "plotly.min.mjs")
+            shutil.copyfile(ROOT / "build/browser-modules/plotly.js", site / "plotly.js")
             (site / "js").mkdir()
             (site / "js/sfx.js").write_text(ui.js_source("sfx.js"), encoding="utf-8")
             from btklib.gif_recorder import launch_chromium
