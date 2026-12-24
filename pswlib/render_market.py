@@ -260,6 +260,26 @@ _FRAME_SHADOWS = {"none": "", "soft": "0 2px 8px rgba(0,0,0,.16)", "lifted": "0 
 _FRAME_LOOK = ("border", "line", "color", "radius", "shadow", "background", "padding")
 
 
+def _faces_by_mood(body, moods):
+    """💭 A ``face`` block's ``mood`` (a feeling or scene word) becomes the ``emoji`` the host's ``moods(word)`` answers: the
+    vocabulary is its owner's (TaxOntOy ``taxolib.emoji_moods.emoji_for``), the drawing the round face's."""
+    document = json.loads(body)
+
+    def walk(value):
+        if isinstance(value, list):
+            for item in value:
+                walk(item)
+        elif isinstance(value, dict):
+            if value.get("type") == "face" and "mood" in value:
+                if "emoji" in value or "expression" in value:
+                    raise ValueError("a face takes one of mood, emoji and expression")
+                value["emoji"] = moods(value.pop("mood"))
+            for item in value.values():
+                walk(item)
+    walk(document)
+    return json.dumps(document, ensure_ascii=False, allow_nan=False)
+
+
 _FACE_SLOT = re.compile(r'(<g class="aa-mock-face" transform="[^"<>]*"(?: data-wear="([^"<>]*)")?(?: style="([^"<>]*)")?>)'
                         r'<circle[^<>]*/>(?=</g>)')
 
@@ -544,7 +564,7 @@ def hypothesis_records(value, *, cases=None, timeline=None):
 
 
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
-                    kinds=None):
+                    kinds=None, moods=None):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. An optional
@@ -570,7 +590,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     renderers = {"mathml": mathml_block_html}
     if blocks:
         import pysaiyanweboo as ui
-        renderers["pswb-blocks"] = ui.page_fence_html
+        renderers["pswb-blocks"] = ui.page_fence_html if moods is None else (lambda body: ui.page_fence_html(_faces_by_mood(body, moods)))
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:
@@ -635,7 +655,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
 
 
 def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, blocks=True,
-                             kinds=None, color=True, width=80):
+                             kinds=None, color=True, width=80, moods=None):
     """Return the terminal counterparts of fence_renderers for markdown_to_terminal.
 
     The same document and providers as the HTML page, each drawn by its owner:
@@ -660,7 +680,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
         import pysaiyanweboo as ui
 
         def page(body):
-            return ui.page_fence_text(body, width=width)
+            return ui.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width)
         renderers["pswb-blocks"] = page
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_renderer(target, width=width)
@@ -722,12 +742,12 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
 
 
 def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon=None, kinds=None,
-                    color=True, width=80):
+                    color=True, width=80, moods=None):
     """The terminal counterpart of render_document: the same Markdown source,
     drawn by Markdown's markdown_to_terminal with terminal_fence_renderers."""
     renderers = terminal_fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, kinds=kinds, color=color, width=width,
+        toon=toon, kinds=kinds, color=color, width=width, moods=moods,
     )
     return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers)
 
@@ -759,7 +779,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Module selection stays with
@@ -768,6 +788,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional cards are up to eight (plain title, Markdown source) pairs.
     Their bodies precede source, in the existing responsive UI grid.
     Optional kinds are the caller's further TOON names (see fence_renderers).
+    Optional moods(word) answers the emoji of a face block's mood word.
     """
     import pysaiyanweboo as ui
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
@@ -778,7 +799,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         raise ValueError("cards require up to eight (title, Markdown source) pairs")
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, figure_renderer=figure_renderer, kinds=kinds,
+        toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers)
