@@ -478,6 +478,20 @@ console.log(JSON.stringify(actual));
         self.assertIn('<path d="M 148 118 Q 162 98 176 118"', wink)
         self.assertNotIn('class="ui-face-eye" cx="162"', wink)
         self.assertNotIn("ui-face-mouth", ui.round_face_shapes(mouth="none"))
+        oval = ui.round_face_shapes(eyes="oval", mouth="none", cheeks="none", colors={"head": "#83deed", "eyes": "#172f40"})
+        self.assertEqual(oval.count('<ellipse cx="98" cy="112" rx="8" ry="16" fill="#172f40"/>')
+                         + oval.count('<ellipse cx="162" cy="112" rx="8" ry="16" fill="#172f40"/>'), 2)
+        self.assertNotIn("ui-face-cheek", oval)
+        self.assertNotIn("ui-face-mouth", oval)
+        self.assertNotIn("ui-face-pupil", oval)
+        self.assertEqual(ui.round_face_shapes(cheeks="round"), ui.round_face_shapes())
+        old = {"type": "face", "shape": "blob", "style": "solid", "eyes": "oval", "mouth": "none", "cheeks": "none",
+               "colors": {"head": "#83deed", "eyes": "#172f40"}}
+        drawn = ui.page_fragment([old])
+        self.assertIn('fill="url(#ui-face-ball-83deed)"', drawn)
+        self.assertIn('<ellipse cx="98" cy="112" rx="8" ry="16" fill="#172f40"/>', drawn)
+        self.assertNotIn("ui-face-cheek", drawn)
+        self.assertEqual(ui.page_fence_text(json.dumps([old])).strip(), "😃")
         painted = ui.round_face_shapes(eyes="wide", mouth="frown", colors={"eyes": "#fde68a", "mouth": "#be123c"})
         self.assertIn('r="21" fill="#fde68a"', painted)
         self.assertIn('<path d="M 98 178 Q 130 156 162 178" fill="none" stroke="#be123c"', painted)
@@ -493,7 +507,10 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "emoji": "🥳", "label": "祝"}], ensure_ascii=False)).strip(), "🥳 祝")
         with self.assertRaises(ValueError):
             ui.round_face_shapes(ids=True, expression="happy")                                   # the scripts drive the own look only
+        with self.assertRaises(ValueError):
+            ui.round_face_shapes(ids=True, cheeks="none")
         for bad in ({"expression": "angry"}, {"expression": 3}, {"eyes": "laser"}, {"mouth": "smile;x"}, {"eyes": ["open"]},
+                    {"cheeks": "pink"}, {"cheeks": 1},
                     {"emoji": "abc"}, {"emoji": "<b>"}, {"emoji": "😀" * 9}, {"emoji": "🥳", "wear": ["hat"]},
                     {"emoji": "🥳", "expression": "happy"}, {"emoji": "🥳", "colors": {"head": "#000000"}}, {"emoji": 1}):
             with self.subTest(block=bad):
