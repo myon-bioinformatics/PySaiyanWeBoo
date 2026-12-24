@@ -557,7 +557,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         import pysaiyanweboo as ui
         renderers["pswb-blocks"] = ui.page_fence_html
     if ascii_artist is not None:
-        renderers["ascii-figure"] = lambda body: _round_faces(ascii_artist.figure_fence_html(body))
+        renderers["ascii-figure"] = ascii_artist.figure_fence_html
     if dragowing is not None:
         if figure_renderer is not None:
             sequence = count(1)
