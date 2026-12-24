@@ -280,6 +280,18 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             with self.assertRaises(ValueError):
                 page(spec | body)
 
+    def test_a_head_marked_by_a_figure_gets_the_round_face(self):
+        from pswlib import render_market as market
+        import pysaiyanweboo as ui
+        slot = '<g class="aa-mock-face" transform="translate(0.35 -2.66) scale(0.22)">'
+        drawn = market._round_faces('<svg>' + slot + '<circle vector-effect="non-scaling-stroke" r="1"/></g>'
+                                    '<circle vector-effect="non-scaling-stroke" cx="1" cy="1" r="1"/></svg>')
+        self.assertEqual(drawn, '<svg>' + slot + '<g transform="scale(0.011364) translate(-130 -130)" stroke="none">'
+                         + ui.round_face_shapes() + '</g></g><circle vector-effect="non-scaling-stroke" cx="1" cy="1" r="1"/></svg>')
+        self.assertEqual(drawn.count('class="ui-face-eye"'), 2)
+        plain = '<svg><circle r="1"/></svg>'
+        self.assertIs(market._round_faces(plain), plain)
+
     def test_frame_emphasises_a_block_with_a_line_shadow_or_background_and_no_image(self):
         """A frame needs no image: a plain border, a corner, a named shadow, a (see-through) background and padding are
         checked values turned into exactly those declarations. The terminal keeps the block's own text."""
