@@ -635,6 +635,12 @@ links and CSS-only tabs still use the same page renderer. Full `page_document`
 also accepts these new block kinds. Script-dependent runbooks and journals are
 not accepted inside static fragments.
 
+Three static blocks began as `ui-mock` pictures in ascii_artist and are real parts here: `notice`
+(`{text, title?, tone?}`, the `notice()` callout), `stepper` (`{steps, current?, label?}`: an ordered list whose
+current step, counted from 1, carries `aria-current="step"`; earlier steps show ✓) and `list`
+(`{items: [{text, icon?, note?, href?}]}`: rows; a row with `href` is one link at least 48px tall). No script.
+In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認` and `• text — note <href>`.
+
 ```python
 import markdown as md
 import toon_format
