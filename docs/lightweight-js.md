@@ -39,7 +39,7 @@ rejected on the local module path even if they look versioned.
 
 ### Pinned assets
 
-For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/217aa93c024b94bdcb446226437a781dc423868b/docs/browser-modules.md): `plotly.min.mjs` and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
+For browser-library assets, use [MAKIMONO's verified browser modules](https://github.com/myon-bioinformatics/MAKIMONO/blob/ac63e2c42deeb871062c8f5c0cefa66f3f39931f/docs/browser-modules.md): `plotly.js` (the official full Plotly.js bundle, minified) and `entry_module()` supply the runtime and native imports. PSWB composes HTML through `mount_html()` or `module_script()`. Rendering performs no download.
 
 `verify_pinned_asset(raw, integrity)` and `fetch_pinned_asset(url, integrity)` take
 either a 64-hex SHA-256 or an SRI value (`sha256-`/`sha384-`/`sha512-`), so one pin
@@ -183,7 +183,7 @@ figure = {
     "layout": {"height": 400, "font": {"family": UI_FONT}},
     "config": {"responsive": True},
 }
-body = mount_html("div", id="chart", module="./assets/plotly.min.mjs",
+body = mount_html("div", id="chart", module="./assets/plotly.js",
                   entry="renderFigure", args=[figure], attrs={"class": "ui-panel"})
 print(render_document(title="Chart", trusted_html=body))
 ```

@@ -131,10 +131,10 @@ def fixture(ui, *, lab_source=None, gate=False, mirror=None):
                 (root / "assets").symlink_to(Path(mirror).resolve(), target_is_directory=True)
             document = ui.component_document(
                 "pylab", sources="python.json", module="lab", pyodide=PYLAB_RUNTIME,
-                renderer="./plotly.min.mjs", renderer_options=PYLAB_RENDERER_OPTIONS,
+                renderer="./plotly.js", renderer_options=PYLAB_RENDERER_OPTIONS,
                 presets=[{"label": "BFCache", "text": "original"}],
             )
-            (root / "plotly.min.mjs").write_bytes(PYLAB_RENDERER.read_bytes())
+            (root / "plotly.js").write_bytes(PYLAB_RENDERER.read_bytes())
             if mirror:
                 # The public generator validates HTTPS CDN URLs. Only this
                 # local fixture repoints those same real assets to its server,

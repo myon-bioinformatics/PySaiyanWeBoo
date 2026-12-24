@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Shared real Pylab input; browser probes must not import another test suite.
 PYLAB_RUNTIME = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
-PYLAB_RENDERER = ROOT / 'build/browser-modules/plotly.min.mjs'
+PYLAB_RENDERER = ROOT / 'build/browser-modules/plotly.js'
 PYLAB_RENDERER_OPTIONS = {'inheritTheme': True, 'layout': {'autosize': True, 'margin': {'t': 48, 'l': 48, 'r': 16, 'b': 40}},
                         'config': {'responsive': True, 'displaylogo': False}}
 PYLAB_LAB = '''import json

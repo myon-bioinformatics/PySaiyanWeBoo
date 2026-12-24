@@ -34,7 +34,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/c53afa9a9de7388c4cec3d7269ac8b9065bdb2d9/makimonolib/render_sources.json),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/ac63e2c42deeb871062c8f5c0cefa66f3f39931f/makimonolib/render_sources.json),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
@@ -338,7 +338,7 @@ use the existing generic HTML mount with MAKIMONO's delivered Plotly module:
 from pswlib.browser import mount_html
 
 def mount_figure(spec, *, div_id):
-    return mount_html("div", id=div_id, module="./assets/plotly.min.mjs",
+    return mount_html("div", id=div_id, module="./assets/plotly.js",
                       entry="newPlot", args=(spec["data"], spec.get("layout", {}),
                                              spec.get("config", {})),
                       attrs={"class": "ui-panel"})
@@ -562,7 +562,7 @@ and tab IDs should be unique within a document.
 The integration test uses the actual, test-only fixed source files from
 Markdown, ascii_artist, DRAgoWing and QueRyu and compares the same document
 rendered from a string, TemporaryFile and verified cache. The ascii_artist generic figure API is checked at merged commit `fd3e60c8b65e0815e6b0577d5f5d809a28e69129` (blob `68e8d49842d2f7e1895efa459c9705218e94a746`).
-DRAgoWing is pinned at `13b50e4c51632b8f0af7391bb2cf2b884bf20ba8` with its corresponding plotly_min blob; Markdown retains its existing test-only snapshot. CI checks the
+DRAgoWing is pinned by that MAKIMONO definition at `bf94e12d67bb5c53d21285b0cee531e462d0f2f0`, including its own stdlib static SVG renderer `dragolib/static_svg.py`; Markdown retains its existing test-only snapshot. CI checks the
 exact Git blob for each staged file and exercises 3.12/3.15. No new runtime vendor.
 RenderMarket registers one ascii_artist figure callback instead of separate flow
 and axis callbacks; ascii_artist continues to own its independent producer APIs.

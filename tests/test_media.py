@@ -30,12 +30,12 @@ ROOT = Path(__file__).resolve().parents[1]
 class BrowserScriptTests(unittest.TestCase):
     def test_rendering_does_not_acquire_the_module(self):
         with patch('urllib.request.urlopen', side_effect=AssertionError('render must not fetch')):
-            fragment = mount_html('div', id='chart', module='./assets/plotly.min.mjs',
+            fragment = mount_html('div', id='chart', module='./assets/plotly.js',
                                   entry='renderFigure', args=[{'data': [{'type': 'bar', 'y': [1]}]}])
             document = render_document(trusted_html=fragment)
         head, body = document.split('</head>', 1)
         self.assertNotIn('<script', head)
-        self.assertIn('import * as provider from "./assets/plotly.min.mjs"', body)
+        self.assertIn('import * as provider from "./assets/plotly.js"', body)
         self.assertIn('provider["renderFigure"]', body)
         self.assertNotIn('window.Plotly', document)
 
@@ -48,7 +48,7 @@ class BrowserScriptTests(unittest.TestCase):
             "from pswlib.browser import mount_html; from pysaiyanweboo import render_document; "
             "spec={'data':[{'type':'scatter','x':[1],'y':[2]}], 'layout':{'title':'</script>日本語'}}; "
             "print(render_document(trusted_html=mount_html('div', id='chart', "
-            "module='./assets/plotly.min.mjs', entry='renderFigure', args=[spec], "
+            "module='./assets/plotly.js', entry='renderFigure', args=[spec], "
             "attrs={'class':'ui-panel'}, nonce='test-nonce')), end='')"
         )
         run = subprocess.run([sys.executable, "-S", "-c", code], text=True, capture_output=True, cwd=ROOT)

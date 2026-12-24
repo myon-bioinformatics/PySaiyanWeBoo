@@ -391,10 +391,10 @@ class Probe:
         website = self.output / 'fixture'
         website.mkdir(exist_ok=True)
         document = ui.component_document('pylab', sources='python.json', module='lab', pyodide=PYLAB_RUNTIME,
-                                        renderer='./plotly.min.mjs', renderer_options=PYLAB_RENDERER_OPTIONS,
+                                        renderer='./plotly.js', renderer_options=PYLAB_RENDERER_OPTIONS,
                                         presets=[{'label': 'Recovery', 'text': 'valid'}], interval_ms=100)
         renderer_bytes = PYLAB_RENDERER.read_bytes()
-        (website / 'plotly.min.mjs').write_bytes(renderer_bytes)
+        (website / 'plotly.js').write_bytes(renderer_bytes)
         self.result['renderer_sha256'] = hashlib.sha256(renderer_bytes).hexdigest()
         del renderer_bytes
         (website / 'lab.html').write_text(document, encoding='utf-8')
@@ -422,8 +422,8 @@ def view(*args):
         types = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm'}
 
         def record_asset(url):
-            if url.split('?')[0] == f'{origin}/plotly.min.mjs':
-                relative = Path('plotly.min.mjs')
+            if url.split('?')[0] == f'{origin}/plotly.js':
+                relative = Path('plotly.js')
             elif url.startswith(PYLAB_RUNTIME):
                 relative = Path('pyodide') / url.removeprefix(PYLAB_RUNTIME).split('?')[0]
             else:
@@ -463,7 +463,7 @@ def view(*args):
                 self.pcdp = context.new_cdp_session(self.page)
                 self.page.goto(f'{origin}/lab.html')
                 self.ready()
-                self.result['plotly_version'] = self.page.evaluate('import("./plotly.min.mjs").then(module => module.default.version)')
+                self.result['plotly_version'] = self.page.evaluate('import("./plotly.js").then(module => module.default.version)')
                 assert self.page.evaluate('typeof globalThis.Plotly') == 'undefined'
                 self.result['runtime_python'] = self.page.evaluate('__pswbRetention.python')
                 self.page.locator('details').filter(has=self.page.locator('[data-pylab-load]')).locator('summary').click()
