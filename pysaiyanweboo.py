@@ -10576,7 +10576,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
-    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
+    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it). A solid face's
+    gradient id is only its head color, so a later view that draws the same ball keeps that paint server under its own view name."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
     views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
     names = [view["name"] for view in views]
@@ -10616,6 +10617,19 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         title, markup, classes = _view_join(view["document"], view["source"], name, at)
         ids = set(re.findall(r'\bid="([^"]+)"', _VIEW_SCRIPT.sub("", markup)))
         clash = sorted(i for i in ids if owners.get(i, name) != name)
+        # 🔮 the same solid face may be drawn in more than one view; its gradient id is only the head color, so the later view keeps its own paint server
+        balls = [item for item in clash if re.fullmatch(r"ui-face-ball-[0-9a-f]{6}", item)]
+        if balls and balls == clash:
+            renamed = True
+            for old in balls:
+                new = f"{name}-{old}"
+                if new in owners or new in ids or markup.count(f'id="{old}"') != 1:
+                    renamed = False
+                    break
+                markup = markup.replace(f'id="{old}"', f'id="{new}"').replace(f"url(#{old})", f"url(#{new})")
+            if renamed:
+                ids = set(re.findall(r'\bid="([^"]+)"', _VIEW_SCRIPT.sub("", markup)))
+                clash = sorted(i for i in ids if owners.get(i, name) != name)
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
