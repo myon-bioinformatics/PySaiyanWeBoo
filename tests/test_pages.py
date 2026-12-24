@@ -3715,7 +3715,7 @@ def test_one_way_to_copy_and_one_way_to_ask():
         writes = source.count("navigator.clipboard.writeText(")
         assert writes == (1 if "async function copyText(" in source else 0), name
         assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
-    for name in ("chat.js", "coordinates.js", "imagestudio.js"):
+    for name in ("chat.js", "coordinates.js", "report.js", "imagestudio.js"):
         assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
     assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "imagestudio.js"}
     with pytest.raises(KeyError):
@@ -4283,6 +4283,17 @@ def test_a_pages_copies_move_into_the_clip_menu():
     assert "doc.addEventListener('pswb-copied',keep)" in js and "clipMenu.hidden" not in js and "clipping" not in js   # 💾 stays put, like ⋯
     assert "saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]')" in js                       # a copy no longer keeps 💾 up
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
+
+
+def test_embedded_report_stays_available_without_runner_or_persistent_history():
+    part = ui.component_parts("report", module_base="./vendor/pswb")
+    assert "data-ui-report data-chrome-private data-chrome-no-export" in part["html"]
+    assert "globalThis.pswbReport=" in part["js"] and "copyText(text,false)" in part["js"]
+    assert ui._js_take("ui.js", "copyText") in part["js"]
+    assert "localStorage" not in part["js"] and "fetch(" not in part["js"]
+    assert "failureLedgerUpdate" not in part["js"] and "attemptHistory" not in part["js"]
+    assert not hasattr(ui, "run_test_suite") and "examples/test-report.html" not in ui.example_pages()
+    assert '[data-chrome-no-export]' in ui.js_source("chrome.js")
 
 
 def test_a_pages_own_way_in_and_out_moves_into_the_header():
