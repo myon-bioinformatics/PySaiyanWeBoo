@@ -41,7 +41,8 @@ class RenderMarketTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
         config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
-        self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib'])
+        self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib', 'toon_format'])
+        self.assertEqual(config['tool']['setuptools']['package-dir'], {'toon_format': 'vendor/toon_format'})   # 📜 pinned TOON codec
         self.assertEqual(config['tool']['setuptools']['py-modules'], ['pysaiyanweboo'])
         self.assertEqual(config['project']['dependencies'], [])
         for retired in ('render_market.py', 'rich_markdown.py', 'examples'):

@@ -27,4 +27,11 @@ dev = [
 
 [tool.setuptools]
 py-modules = ["pysaiyanweboo"]
-packages = ["pswlib"]
+# 📜 The pinned TOON codec ships beside pswlib, so an installed renderer reads .toon pages (json_structure._toon).
+packages = ["pswlib", "toon_format"]
+
+[tool.setuptools.package-dir]
+toon_format = "vendor/toon_format"
+
+[tool.setuptools.package-data]
+toon_format = ["LICENSE"]

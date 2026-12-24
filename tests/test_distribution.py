@@ -22,6 +22,11 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py",
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+# 📜 The pinned TOON codec (vendor.lock.json: toon-format/toon-python) installs as toon_format beside pswlib,
+# where pswlib/json_structure._toon() looks; the sdist keeps it at its vendored place.
+CODEC = tuple(sorted(p.name for p in (ROOT / "vendor/toon_format").glob("*.py"))) + ("LICENSE",)
+WHEEL_CODEC = tuple(f"toon_format/{name}" for name in CODEC)
+SDIST_CODEC = tuple(f"vendor/toon_format/{name}" for name in CODEC)
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -56,27 +61,32 @@ def test_built_distribution_outside_checkout(tmp_path):
     wheel, = dist.glob("*.whl")
     sdist, = dist.glob("*.tar.gz")
 
-    def payload_contract(artifact, required):
+    def payload_contract(artifact, required, codec=WHEEL_CODEC):
         # CCCC owns archive observation. PSWB owns the exact runtime file
         # allowlist, so a newly added module needs an explicit distribution decision.
-        receipt = audit(artifact, required=required, forbidden=FORBIDDEN)
+        # The sdist carries the codec under vendor/; every other vendor/ member stays forbidden.
+        forbidden = FORBIDDEN if codec == WHEEL_CODEC else tuple(p for p in FORBIDDEN if p != "vendor/*")
+        receipt = audit(artifact, required=(*required, *codec), forbidden=forbidden)
         extra_python = sorted(
             path for path in receipt["members"]
-            if path.endswith((".py", ".pyi")) and path not in LIBRARY_PATHS
+            if (path.endswith((".py", ".pyi")) or path.startswith("vendor/"))
+            and path not in LIBRARY_PATHS and path not in codec
         )
         return receipt, extra_python
 
-    for archive, required in (
-        (wheel, LIBRARY_PATHS),
-        (sdist, (*LIBRARY_PATHS, "pyproject.toml", "LICENSE")),
+    for archive, required, codec in (
+        (wheel, LIBRARY_PATHS, WHEEL_CODEC),
+        (sdist, (*LIBRARY_PATHS, "pyproject.toml", "LICENSE"), SDIST_CODEC),
     ):
-        report, extra_python = payload_contract(archive, required)
+        report, extra_python = payload_contract(archive, required, codec)
         assert report["passed"] and not extra_python, (report, extra_python)
 
     # Byte equality is deliberately separate from CCCC's path inventory.
     with zipfile.ZipFile(wheel) as archive:
         for path in LIBRARY_PATHS:
             assert archive.read(path) == (ROOT / path).read_bytes(), path
+        for path in WHEEL_CODEC:
+            assert archive.read(path) == (ROOT / "vendor" / path).read_bytes(), path
         assert any(name.endswith(".dist-info/licenses/LICENSE")
                    or name.endswith(".dist-info/LICENSE")
                    for name in archive.namelist())
@@ -87,7 +97,7 @@ def test_built_distribution_outside_checkout(tmp_path):
     with tarfile.open(sdist, "r:gz") as archive:
         # The canonical inventory already validated a single enclosing root.
         prefix = archive.getnames()[0].split("/", 1)[0]
-        for path in (*LIBRARY_PATHS, "pyproject.toml", "LICENSE"):
+        for path in (*LIBRARY_PATHS, *SDIST_CODEC, "pyproject.toml", "LICENSE"):
             with archive.extractfile(f"{prefix}/{path}") as member:
                 assert member.read() == (ROOT / path).read_bytes(), path
 
