@@ -260,17 +260,22 @@ _FRAME_SHADOWS = {"none": "", "soft": "0 2px 8px rgba(0,0,0,.16)", "lifted": "0 
 _FRAME_LOOK = ("border", "line", "color", "radius", "shadow", "background", "padding")
 
 
-_FACE_SLOT = re.compile(r'(<g class="aa-mock-face" transform="[^"<>]*">)<circle[^<>]*/>(?=</g>)')
+_FACE_SLOT = re.compile(r'(<g class="aa-mock-face" transform="[^"<>]*"(?: style="([^"<>]*)")?>)<circle[^<>]*/>(?=</g>)')
 
 
 def _round_faces(fragment):
     """🙂 A head an ascii_artist figure marks (a unit-radius ``aa-mock-face`` group holding a plain circle) gets the round face
-    (``round_face_shapes``: one drawing, the header's 🫧 and the sensory face), scaled from its 88-unit head."""
+    (``round_face_shapes``: one drawing, the header's 🫧 and the sensory face), scaled from its 88-unit head. The group's
+    ``--face-<part>`` colors paint that face's parts; a part the round face does not have is refused."""
     if 'class="aa-mock-face"' not in fragment:
         return fragment
     import pysaiyanweboo as ui
-    face = f'<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">{ui.round_face_shapes()}</g>'
-    return _FACE_SLOT.sub(lambda slot: slot.group(1) + face, fragment)
+
+    def face(slot):
+        colors = dict(pair.removeprefix("--face-").split(":", 1) for pair in (slot.group(2) or "").split(";") if pair)
+        return (f'{slot.group(1)}<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">'
+                f'{ui.round_face_shapes(colors=colors)}</g>')
+    return _FACE_SLOT.sub(face, fragment)
 
 
 def _frame_look(value):
