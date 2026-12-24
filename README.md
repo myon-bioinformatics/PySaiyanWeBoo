@@ -641,6 +641,12 @@ current step, counted from 1, carries `aria-current="step"`; earlier steps show 
 (`{items: [{text, icon?, note?, href?}]}`: rows; a row with `href` is one link at least 48px tall). No script.
 In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認` and `• text — note <href>`.
 
+The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
+`wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀
+(drawn over the face in the order given). `colors` paints a part (`head`, `cheeks`, `eyes`, `mouth`) or a worn item by its id
+with a `#RRGGBB`. In a terminal it is `😃👓🎩 label`. A head an ascii_artist `ui-mock` image marks (`faces`) is the same face,
+with the image's `face_wear` and `face_colors`.
+
 ```python
 import markdown as md
 import toon_format
