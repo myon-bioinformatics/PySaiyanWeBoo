@@ -3012,7 +3012,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                "media-timeline": {"tracks", "duration_us", "position_us", "label"},
                "file-capacity": {"id", "label"},
                "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
-               "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "emoji"},
+               "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "emoji", "style"},
                "revision": {"old", "new", "old_label", "new_label", "id"},
                "details": {"summary", "open", "blocks"},
                 "study": {"id", "title", "questions", "page_size"},
@@ -3139,7 +3139,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             raise ValueError("face wear is a list and colors a mapping")
         return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""),
                                expression=block.get("expression"), eyes=block.get("eyes"), mouth=block.get("mouth"),
-                               emoji=block.get("emoji", ""))
+                               emoji=block.get("emoji", ""), style=block.get("style", "flat"))
     if kind == "stepper":
         steps, current = block.get("steps"), block.get("current", 1)
         if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
@@ -3343,8 +3343,13 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
         if kind == "face":
             emoji = {item["id"]: item["label"] for item in round_face_wear()}
+            named = " " + block["label"] if block.get("label") else ""
+            if block.get("style") == "kaomoji":           # the same text as the page shows
+                drawn = round_face_emoji().get(block.get("emoji"), (block.get("expression"), ()))
+                return [round_face_kaomoji(expression=drawn[0], eyes=block.get("eyes"), mouth=block.get("mouth"),
+                                           wear=[*drawn[1], *block.get("wear", ())]) + named]
             head = block.get("emoji") or _round_face_look(block.get("expression"), block.get("eyes"), block.get("mouth"))[2]
-            return [head + "".join(emoji[item] for item, _ in _round_face_worn(block.get("wear", ()))) + (" " + block["label"] if block.get("label") else "")]
+            return [head + "".join(emoji[item] for item, _ in _round_face_worn(block.get("wear", ()))) + named]
         if kind == "stepper":
             current = block.get("current", 1)
             return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
@@ -18292,8 +18297,23 @@ def _round_face_look(expression: str | None, eyes: str | None, mouth: str | None
     return look[0], look[1], next((emoji for a, b, emoji in known.values() if (a, b) == (look[0], look[1])), "😃")
 
 
+def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None, wear: Sequence[str] = ()) -> str:
+    """(・ω・) The round face as a kaomoji: one glyph per eye and for the mouth (the same looks as ``round_face_looks``), in
+    brackets. Sweat and a tear go inside the right bracket, a heart after it; other things it wears follow as their emoji."""
+    eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
+    eye = {"open": "・", "happy": "＾", "closed": "－", "wide": "°", "dots": "･", "x": "×", "up": "￣", "side": "￢", "hearts": "♡",
+           "stars": "☆", "crying": "T"}
+    mouths = {"smile": "ω", "none": " ", "grin": "▽", "flat": "_", "frown": "へ", "open": "o", "small": "。", "wavy": "～", "smirk": "ー",
+              "tongue": "ｐ", "teeth": "皿", "zip": "×", "wail": "Д", "kiss": "3"}
+    left, right = ("・", "＜") if eye_look == "wink" else (eye[eye_look], eye[eye_look])
+    worn = [item for item, _ in _round_face_worn(wear)]
+    emoji = {item["id"]: item["label"] for item in round_face_wear()}
+    return ("(" + left + mouths[mouth_look] + right + ("｡" if "tear" in worn else "") + (";" if "sweat" in worn else "") + ")"
+            + ("♡" if "heart" in worn else "") + "".join(emoji[item] for item in worn if item not in ("tear", "sweat", "heart")))
+
+
 def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = (),
-                      expression: str | None = None, eyes: str | None = None, mouth: str | None = None) -> str:
+                      expression: str | None = None, eyes: str | None = None, mouth: str | None = None, style: str = "flat") -> str:
     """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
     🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
     shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
@@ -18304,7 +18324,9 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     ``expression`` (``round_face_expressions``) or ``eyes`` and ``mouth`` (``round_face_looks``) change its look; its own look
     (open eyes, a smile) is the drawing the 🫧 animates and the only one that takes ``ids``."""
     eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
-    if ids and (eye_look, mouth_look) != ("open", "smile"):
+    if style not in ("flat", "solid"):
+        raise ValueError(f"a drawn round face is flat or solid: {style!r}")
+    if ids and ((eye_look, mouth_look) != ("open", "smile") or style != "flat"):
         raise ValueError("only the round face's own look takes ids")
     worn = {item["id"]: item for item in round_face_wear()}
     placed = _round_face_worn(wear)
@@ -18333,7 +18355,19 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     mouth_shapes = (f'<path{at("face-mouth")} class="ui-face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="{color["mouth"]}" '
                     'stroke-width="4" stroke-linecap="round"/>' if mouth_look == "smile" else
                     "" if mouth_look == "none" else f'<g class="ui-face-mouth">{looks["mouth"][mouth_look].replace("{m}", color["mouth"])}</g>')
-    return (f'<circle{at("face-head")} class="ui-face-head" cx="130" cy="130" r="88" fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
+    head = f'<circle{at("face-head")} class="ui-face-head" cx="130" cy="130" r="88" fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
+    gloss = ""
+    if style == "solid":                                # 🔮 a ball: light from the upper left, a darker rim, a shine and a shadow on the ground
+        red, green, blue = (int(color["head"][at:at + 2], 16) / 255 for at in (1, 3, 5))
+        hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
+        tone = lambda level: "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))  # noqa: E731
+        name = "ui-face-ball-" + color["head"][1:].lower()
+        head = (f'<defs><radialGradient id="{name}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="{tone(light + .18)}"/>'
+                f'<stop offset=".55" stop-color="{color["head"]}"/><stop offset="1" stop-color="{tone(light - .22)}"/></radialGradient></defs>'
+                '<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
+                f'<circle class="ui-face-head" cx="130" cy="130" r="88" fill="url(#{name})" stroke="#1f2937" stroke-width="4"/>')
+        gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
+    return (head + gloss
             + cheeks + f'<g class="ui-face-eyes">{eye_shapes}</g>' + mouth_shapes
             + "".join(f'<g class="ui-face-wear" data-wear="{item}"'
                       + {"right": f' transform="{worn[item].get("right", "")}"', "eyes": f' transform="{worn[item].get("eyes", "")}"',
@@ -18359,13 +18393,18 @@ def _round_face_worn(wear: Sequence[str]) -> list[tuple[str, str]]:
 
 
 def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None, size: int = 96, label: str = "",
-                    expression: str | None = None, eyes: str | None = None, mouth: str | None = None, emoji: str = "") -> str:
+                    expression: str | None = None, eyes: str | None = None, mouth: str | None = None, emoji: str = "",
+                    style: str = "flat") -> str:
     """🙂 The round face as one static picture: ``size`` px wide (32..256), taller when it wears something on its head. With a
     ``label`` it is an image with that name; without one it is decoration. ``emoji`` asks for the face of one emoji: an emoji the
     round face can draw (``round_face_emoji``) is drawn, wearing what its entry lists and then ``wear``; any other is shown as
-    text in the face's place (every face the platform's font has, but not drawn here: no wear, colors or look goes with it)."""
+    text in the face's place (every face the platform's font has, but not drawn here: no wear, colors or look goes with it).
+    ``style`` is ``flat`` (the drawing), ``solid`` (the same face as a shaded ball with a shine and a ground shadow) or
+    ``kaomoji`` (``round_face_kaomoji`` as text: no colors)."""
     if type(size) is not int or not 32 <= size <= 256:
         raise ValueError("a round face is 32..256 px wide")
+    if style not in ("flat", "solid", "kaomoji"):
+        raise ValueError(f"a round face style is flat, solid or kaomoji: {style!r}")
     name = _spec_text(label, "face label", limit=100) if label else ""
     named = f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"'
     if emoji:
@@ -18380,10 +18419,17 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
             raise ValueError("a face emoji is one emoji; one the round face cannot draw takes no wear, colors or look")
         else:
             return f'<span class="ui-face" {named} style="display:inline-block;font-size:{size * 7 // 8}px;line-height:1">{escape(emoji)}</span>'
-    shapes = round_face_shapes(colors=colors, wear=wear, expression=expression, eyes=eyes, mouth=mouth)
+    if style == "kaomoji":
+        if colors:
+            raise ValueError("a kaomoji face takes no colors")
+        text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)
+        return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap">'
+                f'{escape(text)}</span>')
+    shapes = round_face_shapes(colors=colors, wear=wear, expression=expression, eyes=eyes, mouth=mouth, style=style)
     tops = {item["id"]: item["top"] for item in round_face_wear()}
     top = min([36] + [tops[item] if place == "full" else 8 for item, place in _round_face_worn(wear) if place in ("full", "left", "right")])
-    return (f'<svg class="ui-face" viewBox="16 {top} 228 {224 - top}" width="{size}" height="{round(size * (224 - top) / 228)}" '
+    bottom = 240 if style == "solid" else 224             # the ball's shadow lies under it
+    return (f'<svg class="ui-face" viewBox="16 {top} 228 {bottom - top}" width="{size}" height="{round(size * (bottom - top) / 228)}" '
             f'{named} focusable="false">{shapes}</svg>')
 
 

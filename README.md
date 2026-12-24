@@ -565,7 +565,10 @@ with a `#RRGGBB`. `expression` gives it a named look from `round_face_expression
 `surprised` 😲, `neutral` 😐, `sad` 🙁, `worried` 😟, `dizzy` 😵, `eyeroll` 🙄, `smirk` 😏, `tongue` 😜, `grimace` 😬, `silent` 😶, `zipped` 🤐),
 and `eyes` / `mouth` name either part on its own from `round_face_looks()`; looks, wear and colors combine. Three more things to wear
 go with them: `tear` 💧, `sweat` 💦, `mask` 😷. `emoji` shows one emoji as text in the face's place instead (any face the platform's
-font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. An `emoji` the round face can draw (`round_face_emoji()`: 28 of them, each an expression plus what it wears, 😅 = `happy` + `sweat`)
+font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. `style` draws the same face another way: `solid` shades it as a ball (a radial gradient from the head color, a shine and a
+ground shadow; `round_face_shapes(style="solid")`), `kaomoji` writes it as text, one glyph per eye and for the mouth
+(`round_face_kaomoji()`: `(・ω・)`, `(＾▽＾)`, `(TДT)`; sweat `;` and a tear `｡` go inside the bracket, a heart after it), in the
+page and in a terminal alike. An `emoji` the round face can draw (`round_face_emoji()`: 28 of them, each an expression plus what it wears, 😅 = `happy` + `sweat`)
 is drawn and takes wear, colors, `eyes` and `mouth` on top. Which feelings and scenes an emoji suits is TaxOntOy's vocabulary
 (`taxolib.emoji_moods`), not kept here: the Market renderer takes it as `moods=` (a `word -> emoji` callable such as
 `emoji_moods.emoji_for`) and then a `face` block may say `mood: 号泣` instead of an emoji. A marked head

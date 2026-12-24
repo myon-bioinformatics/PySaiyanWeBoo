@@ -288,7 +288,7 @@ def _round_faces(fragment):
     """🙂 A head an ascii_artist figure marks (a unit-radius ``aa-mock-face`` group holding a plain circle) gets the round face
     (``round_face_shapes``: one drawing, the header's 🫧 and the sensory face), scaled from its 88-unit head. The group's
     ``data-wear`` names what it wears and its ``--face-<part>`` colors paint it; a name the round face does not have is refused.
-    A ``look-<expression>``, ``eyes-<kind>`` or ``mouth-<kind>`` among the names sets the face's look."""
+    A ``look-<expression>``, ``eyes-<kind>`` or ``mouth-<kind>`` among the names sets the face's look, ``style-solid`` its shading."""
     if 'class="aa-mock-face"' not in fragment:
         return fragment
     import pysaiyanweboo as ui
@@ -298,13 +298,13 @@ def _round_faces(fragment):
         look, wear = {}, []
         for name in (slot.group(2) or "").split():                         # look-happy, eyes-wide and mouth-frown ride with the wear
             part, _, value = name.partition("-")
-            if part in ("look", "eyes", "mouth") and value and part not in look:
+            if part in ("look", "eyes", "mouth", "style") and value and part not in look:
                 look[part] = value
             else:
                 wear.append(name)
         return (f'{slot.group(1)}<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">'
                 + ui.round_face_shapes(colors=colors, wear=wear, expression=look.get("look"), eyes=look.get("eyes"),
-                                       mouth=look.get("mouth")) + "</g>")
+                                       mouth=look.get("mouth"), style=look.get("style", "flat")) + "</g>")
     return _FACE_SLOT.sub(face, fragment)
 
 
