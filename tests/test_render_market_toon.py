@@ -291,6 +291,19 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         self.assertEqual(drawn.count('class="ui-face-eye"'), 2)
         plain = '<svg><circle r="1"/></svg>'
         self.assertIs(market._round_faces(plain), plain)
+        painted = market._round_faces('<svg><g class="aa-mock-face" transform="scale(2)" style="--face-head:#93c5fd;--face-mouth:#B91C1C">'
+                                      '<circle r="1"/></g></svg>')
+        self.assertIn(ui.round_face_shapes(colors={"head": "#93c5fd", "mouth": "#B91C1C"}), painted)
+        self.assertIn('class="ui-face-head" cx="130" cy="130" r="88" fill="#93c5fd"', painted)
+        self.assertIn('stroke="#B91C1C"', painted)
+        self.assertIn('class="ui-face-eye" cx="98" cy="112" r="16" fill="#ffffff"', painted)   # an unnamed part keeps its default
+        self.assertEqual(ui.round_face_shapes(colors={}), ui.round_face_shapes())
+        for bad in ({"hair": "#000000"}, {"head": "red"}, {"head": "#fff"}, {"head": '#000000" onload="x'}):
+            with self.subTest(colors=bad):
+                with self.assertRaises(ValueError):
+                    ui.round_face_shapes(colors=bad)
+        with self.assertRaises(ValueError):
+            market._round_faces('<g class="aa-mock-face" transform="scale(1)" style="--face-hair:#000000"><circle r="1"/></g>')
 
     def test_frame_emphasises_a_block_with_a_line_shadow_or_background_and_no_image(self):
         """A frame needs no image: a plain border, a corner, a named shadow, a (see-through) background and padding are

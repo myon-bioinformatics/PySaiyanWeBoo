@@ -24915,11 +24915,16 @@ def round_face_parts() -> tuple[dict[str, Any], ...]:
             {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
 
 
-def round_face_shapes(*, ids: bool = False) -> str:
+def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None) -> str:
     """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
     🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
-    shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way."""
+    shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
+    (``round_face_parts`` ids, each ``#RRGGBB``) in place of their defaults, for a face drawn where no stylesheet reaches it."""
     color = {p["id"]: p["default"] for p in round_face_parts()}
+    for part, value in (colors or {}).items():
+        if part not in color or not isinstance(value, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is None:
+            raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
+        color[part] = value
     def at(name: str) -> str:
         return f' id="{name}"' if ids else ""
     eyes = "".join(f'<circle{at("eye-" + side)} class="ui-face-eye" cx="{x}" cy="112" r="16" fill="{color["eyes"]}" stroke="#1f2937" stroke-width="3"/>'
