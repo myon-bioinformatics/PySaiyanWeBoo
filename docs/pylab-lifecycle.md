@@ -8,7 +8,7 @@
 ## 再実行
 
 リポジトリの root で、既存の依存グループと lock を使う。
-固定 MAKIMONO（`ac63e2c42deeb871062c8f5c0cefa66f3f39931f`）と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.js`（公式の全部入りを圧縮した Plotly.js）と build receipt を生成する。
+固定 MAKIMONO（`a26dc63136e4567a8ad04cf28ffd097077f2b3de`）と、親の `main` に追従する js_adopt から、先に `build/browser-modules/plotly.js`（公式の全部入りを圧縮した Plotly.js）と build receipt を生成する。
 親の revision は実行時に確認する。
 取得・ESM化は同提供元の既存 builder に任せ、3本のブラウザ検査で同じ生成物を共有する。
 
