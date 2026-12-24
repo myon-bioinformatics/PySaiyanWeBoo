@@ -987,6 +987,9 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "pswlib/html.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
         ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "pswlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
         ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),
+        *(("toon-format/toon-python", f"src/toon_format/{name}", f"vendor/toon_format/{name}")   # 📜 the TOON codec json_structure finds beside pswlib
+          for name in ("__init__.py", "_api.py", "_decoder.py", "_encoder.py", "_errors.py", "_text.py")),
+        ("toon-format/toon-python", "LICENSE", "vendor/toon_format/LICENSE"),
         ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "pswlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
         ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "pswlib/page_ooxml.py"),  # canonical OOXML writing
         ("myon-bioinformatics/Ironmate", "ironlib/svg_dsl.py", "pswlib/svg_dsl.py"),  # 🖨️ SVG raster profile is Ironmate's (#451)
