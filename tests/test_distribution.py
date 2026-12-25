@@ -5,7 +5,6 @@ import sys
 import tarfile
 import zipfile
 from email.parser import BytesParser
-from pathlib import Path
 
 import pytest
 

@@ -7,7 +7,6 @@ import io
 import copy
 import hashlib
 import html
-import importlib.util
 import json
 import math
 import os
@@ -36,7 +35,7 @@ from pysaiyanweboo import (
     shared_scripts,
 )
 from pswlib.json_structure import parse_toon
-from support import blueprobe, cli_args, fleet, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
 

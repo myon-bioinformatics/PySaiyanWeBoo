@@ -565,6 +565,70 @@ def hypothesis_records(value, *, cases=None, timeline=None):
     return records
 
 
+def _validate_fence_options(kinds, toon, markdown):
+    kinds = dict(kinds or {})
+    if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
+                                      for name, callback in kinds.items())):
+        raise ValueError("kinds require TOON and named callables")
+    if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
+        raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
+    return kinds
+
+
+def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, ascii_artist, ascii_draw,
+                         dragowing, chart_draw, math_draw, frame_prose, frame_terminal, caption_draw,
+                         doc_block_draw, montage_draw, preview_draw):
+    text_renderers = {"blocks": blocks_renderer} if blocks else {}
+    if ascii_artist is not None:
+        if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
+            raise ValueError("selected providers have conflicting TOON figure names")
+
+        def figure(kind):
+            def draw(body):
+                return ascii_draw(_ascii_record(kind, json.loads(body), ascii_artist))
+            return draw
+        text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
+    if dragowing is not None:
+        chart_kinds = tuple(dragowing.FIGURE_KINDS)
+        if text_renderers.keys() & set(chart_kinds):
+            raise ValueError("selected providers have conflicting TOON figure names")
+
+        def source(_):
+            return None
+
+        def chart(kind):
+            def draw(body):
+                return chart_draw(json.dumps({"kind": kind, "args": json.loads(body)},
+                                             ensure_ascii=False, allow_nan=False))
+            return draw
+        text_renderers.update({kind: chart(kind) if chart_draw is not None else source for kind in chart_kinds})
+    value_renderers = {
+        "math": lambda value: math_draw(_formula_markup(value)),
+        "frame": lambda value: _frame(value, block, names, frame_prose, terminal=frame_terminal),
+        "caption": caption_draw,
+        "document-block": doc_block_draw,
+        "montage": lambda value: montage_draw(value, block, names),
+    }
+    if blocks:
+        value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
+        value_renderers["preview"] = lambda value: preview_draw(value, block, names)
+    if (text_renderers.keys() & value_renderers.keys()
+            or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
+        raise ValueError("selected providers have conflicting TOON figure names")
+    names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
+
+    def block(name, value):
+        if name in text_renderers:
+            return text_renderers[name](json.dumps(value, ensure_ascii=False, allow_nan=False))
+        return (value_renderers | kinds)[name](value)
+    return markdown.toon_fence_renderer(
+        toon,
+        text_renderers=text_renderers,
+        value_renderers=value_renderers | kinds,
+        plain_renderer=lambda body: math_draw(formula_line(body)),
+    )
+
+
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
                     kinds=None, moods=None):
     """Return a fresh map of trusted callbacks for the selected providers.
@@ -580,14 +644,9 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     example a simulation that its owner computes and DRAgoWing draws). A
     name already taken by a selected provider is refused, not replaced.
     """
-    kinds = dict(kinds or {})
-    if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
-                                      for name, callback in kinds.items())):
-        raise ValueError("kinds require TOON and named callables")
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
-    if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
-        raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
+    kinds = _validate_fence_options(kinds, toon, markdown)
 
     renderers = {"mathml": mathml_block_html}
     if blocks:
@@ -595,6 +654,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         renderers["pswb-blocks"] = ui.page_fence_html if moods is None else (lambda body: ui.page_fence_html(_faces_by_mood(body, moods)))
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
+    charts = None
     if dragowing is not None:
         if figure_renderer is not None:
             sequence = count(1)
@@ -608,50 +668,20 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             charts = dragowing.figure_fence_html
         renderers["dragowing-figure"] = charts
     if toon is not None:
-        text_renderers = ({"blocks": renderers["pswb-blocks"]} if blocks else {})
-        if ascii_artist is not None:
-            if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
-                raise ValueError("selected providers have conflicting TOON figure names")
-            def figure(kind):
-                def draw(body):
-                    record = _ascii_record(kind, json.loads(body), ascii_artist)
-                    return _round_faces(ascii_artist.figure_fence_html(json.dumps(
-                        record, ensure_ascii=False, allow_nan=False)))
-                return draw
-            text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
-        if dragowing is not None:
-            chart_kinds = tuple(dragowing.FIGURE_KINDS)
-            if text_renderers.keys() & set(chart_kinds):
-                raise ValueError("selected providers have conflicting TOON figure names")
-            def chart(kind):
-                def draw(body):
-                    return charts(json.dumps({"kind": kind, "args": json.loads(body)},
-                                             ensure_ascii=False, allow_nan=False))
-                return draw
-            text_renderers.update({kind: chart(kind) for kind in chart_kinds})
-        value_renderers = {"math": lambda value: mathml_block_html(_formula_markup(value)),
-                           "frame": lambda value: _frame(value, block, names, markdown.markdown_to_html),
-                           "caption": lambda value: caption_html(value, markdown=markdown),
-                           "document-block": lambda value: document_block_html(value, markdown=markdown),
-                           "montage": lambda value: montage_html(value, block, names)}
-        if blocks:
-            value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
-            previews = count(1)
-            value_renderers["preview"] = lambda value: preview_html(value, block, names, id=f"market-preview-{next(previews)}")
-        if (text_renderers.keys() & value_renderers.keys()
-                or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
-            raise ValueError("selected providers have conflicting TOON figure names")
-        names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
-
-        def block(name, value):
-            if name in text_renderers:
-                return text_renderers[name](json.dumps(value, ensure_ascii=False, allow_nan=False))
-            return (value_renderers | kinds)[name](value)
-        renderers["toon"] = markdown.toon_fence_renderer(
-            toon,
-            text_renderers=text_renderers,
-            value_renderers=value_renderers | kinds,
-            plain_renderer=lambda body: mathml_block_html(formula_line(body)),
+        previews = count(1)
+        renderers["toon"] = _toon_fence_renderer(
+            markdown=markdown, toon=toon, kinds=kinds, blocks=blocks,
+            blocks_renderer=renderers.get("pswb-blocks"),
+            ascii_artist=ascii_artist,
+            ascii_draw=(lambda record: _round_faces(ascii_artist.figure_fence_html(
+                json.dumps(record, ensure_ascii=False, allow_nan=False)))) if ascii_artist is not None else None,
+            dragowing=dragowing, chart_draw=charts,
+            math_draw=mathml_block_html,
+            frame_prose=markdown.markdown_to_html, frame_terminal=False,
+            caption_draw=lambda value: caption_html(value, markdown=markdown),
+            doc_block_draw=lambda value: document_block_html(value, markdown=markdown),
+            montage_draw=montage_html,
+            preview_draw=lambda value, draw, names: preview_html(value, draw, names, id=f"market-preview-{next(previews)}"),
         )
     return renderers
 
@@ -670,12 +700,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     Optional kinds map further TOON names to the caller's owners; each
     callback receives the decoded value and returns text or None.
     """
-    kinds = dict(kinds or {})
-    if kinds and (toon is None or any(not isinstance(name, str) or not name or not callable(callback)
-                                      for name, callback in kinds.items())):
-        raise ValueError("kinds require TOON and named callables")
-    if toon is not None and not callable(getattr(markdown, "toon_fence_renderer", None)):
-        raise TypeError("TOON rendering requires the Markdown toon_fence_renderer provider")
+    kinds = _validate_fence_options(kinds, toon, markdown)
     target = "ansi" if color else "text"
     renderers = {"mathml": mathml_text}
     if blocks:
@@ -692,53 +717,19 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             return dragowing.figure_fence_text(body, width=width, ascii_artist=ascii_artist)
         renderers["dragowing-figure"] = charts
     if toon is not None:
-        def source(_):
-            return None
-        text_renderers = {"blocks": renderers["pswb-blocks"]} if blocks else {}
-        if ascii_artist is not None:
-            if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
-                raise ValueError("selected providers have conflicting TOON figure names")
-            def figure(kind):
-                def draw(body):
-                    record = _ascii_record(kind, json.loads(body), ascii_artist)
-                    return ascii_artist.figure_render(record, target, width=width)
-                return draw
-            text_renderers.update({kind: figure(kind) for kind in ascii_artist.FIGURE_KINDS})
-        if dragowing is not None:
-            chart_kinds = tuple(dragowing.FIGURE_KINDS)
-            if text_renderers.keys() & set(chart_kinds):
-                raise ValueError("selected providers have conflicting TOON figure names")
-            def chart(kind):
-                def draw(body):
-                    return charts(json.dumps({"kind": kind, "args": json.loads(body)},
-                                             ensure_ascii=False, allow_nan=False))
-                return draw
-            text_renderers.update({kind: chart(kind) if charts else source for kind in chart_kinds})
-        value_renderers = {
-            "math": lambda value: mathml_text(_formula_markup(value)),
-            "frame": lambda value: _frame(value, block, names, lambda text: markdown.markdown_to_terminal(
-                text, color=color, width=width), terminal=True),
-            "caption": lambda value: caption_text(value, markdown=markdown, color=color, width=width),
-            "document-block": lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
-            "montage": lambda value: montage_text(value, block, names),
-        }
-        if blocks:
-            value_renderers["hypothesis"] = lambda value: block("blocks", hypothesis_records(value)[0]["blocks"])
-            value_renderers["preview"] = lambda value: preview_text(value, block, names)
-        if (text_renderers.keys() & value_renderers.keys()
-                or kinds.keys() & (text_renderers.keys() | value_renderers.keys())):
-            raise ValueError("selected providers have conflicting TOON figure names")
-        names = text_renderers.keys() | value_renderers.keys() | kinds.keys()
-
-        def block(name, value):
-            if name in text_renderers:
-                return text_renderers[name](json.dumps(value, ensure_ascii=False, allow_nan=False))
-            return (value_renderers | kinds)[name](value)
-        renderers["toon"] = markdown.toon_fence_renderer(
-            toon,
-            text_renderers=text_renderers,
-            value_renderers=value_renderers | kinds,
-            plain_renderer=lambda body: mathml_text(formula_line(body)),
+        renderers["toon"] = _toon_fence_renderer(
+            markdown=markdown, toon=toon, kinds=kinds, blocks=blocks,
+            blocks_renderer=renderers.get("pswb-blocks"),
+            ascii_artist=ascii_artist,
+            ascii_draw=(lambda record: ascii_artist.figure_render(record, target, width=width)) if ascii_artist is not None else None,
+            dragowing=dragowing, chart_draw=charts,
+            math_draw=mathml_text,
+            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width),
+            frame_terminal=True,
+            caption_draw=lambda value: caption_text(value, markdown=markdown, color=color, width=width),
+            doc_block_draw=lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
+            montage_draw=montage_text,
+            preview_draw=preview_text,
         )
     return renderers
 
