@@ -4516,6 +4516,21 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
     other = ui.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])
     assert "⏸ この道具は id がほかとぶつかる" in other and "https://github.com/me/b" in other    # another repository's (listed first): ⏸, not a broken page
+    # 🪶 a deferred view: an empty <template data-src>, its markup a file for the host to publish, its ids kept as routes
+    doc = lambda body: f"<!doctype html><html><head><title>t</title></head><body>{body}</body></html>"  # noqa: E731
+    pair = [{"source": "tools/#a", "document": doc('<h2 id="a-top">A</h2><p id="deep">x</p>')}, {"source": "tools/#b", "document": doc('<p id="bb">B</p>')}]
+    whole = ui.views_html(pair)
+    assert ui.views_html(pair, deferred={}) == whole and ui.view_files(pair) == {}
+    light, files = ui.views_html(pair, deferred={"a": "views/a.html"}), ui.view_files(pair, deferred={"a": "views/a.html"})
+    far = '<section id="a" data-ui-view data-title="t" data-routes="a-top deep" hidden><template data-src="views/a.html"></template></section>'
+    assert far in light and files == {"views/a.html": '<h2 id="a-top">A</h2><p id="deep">x</p>'}
+    assert light.replace(far, f'<section id="a" data-ui-view data-title="t" hidden><template>{files["views/a.html"]}</template></section>') == whole
+    assert ui.component_parts("views", pair, deferred={"a": "views/a.html"})["html"] == light
+    for bad in ({"z": "x.html"}, {"a": "../x.html"}, {"a": "/x.html"}, {"a": "x.html", "b": "x.html"}, {"a": 1}, {"a": "x y.html"}):
+        with pytest.raises(ValueError):
+            ui.views_html(pair, deferred=bad)
+    script = ui.js_source("views.js")
+    assert ":scope>template[data-src]" in script and "far.innerHTML=text;far.removeAttribute('data-src')" in script and "uiViewLoading" in script
     missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
     assert "⏸ この道具は、このビルドでは作っていない。" in missing and "https://github.com/me/c" in missing   # ⏸ a tool this build did not make
     assert ui.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
