@@ -876,7 +876,7 @@ The named TOON record `preview` is a PSWB host component (enabled with page
 blocks). It places already-rendered provider screens inside either a plain
 panel (`standard`) or an original handheld-inspired frame (`handheld`).
 No game engine, physics solver, external JS, or new public page is required.
-The first regression input is [three stick-figure poses](../tests/fixtures/interactive_preview.json):
+The first regression input is [three stick-figure poses](../tests/fixtures/interactive_preview.toon):
 DRAgoWing's existing `spatial` figure draws the supplied lines and circles.
 The fixed coordinates are artwork, not an FFSS gait calculation or a
 measurement. Use FFSS / PythDRagoras / SSIS output instead when physical

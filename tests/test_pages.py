@@ -35,6 +35,7 @@ from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
+from pswlib.json_structure import parse_toon
 from support import blueprobe, cli_args, fleet, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -5542,8 +5543,7 @@ for(const value of ['javascript:alert(1)','data:text/html,x','ftp://example.test
 let opened;const win={open:(...args)=>opened=args};ui.openExternalURL('https://example.test/',win);assert.deepEqual(opened,['https://example.test/','_blank','noopener,noreferrer']);
 assert.equal(ui.bindViews,undefined);assert.equal(ui.viewFromLocation,undefined);   // 🗂️ views switch with views.js only
 
-// Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.json).
-const cases=require(REPO+'/tests/fixtures/route_table_cases.json');
+// Route table: shared cases with pysaiyanweboo.route_table (tests/fixtures/route_table_cases.toon, bound by Python as cases).
 for(const c of cases.valid){const t=ui.routeTable(c.registry);for(const [k,v] of Object.entries(c.lookups))assert.equal(t.lookup(k),v,c.name+': '+k);}
 for(const c of cases.invalid)assert.throws(()=>ui.routeTable(c.registry),undefined,c.name);
 assert.equal(ui.routeHref('/map'),'#/map');
@@ -5567,7 +5567,7 @@ assert.throws(()=>ui.routeHref('/map',{routing:'query'}));
   h.destroy();assert.equal(listeners.hashchange,undefined);assert.equal(docListeners.click,undefined);
 }
 console.log('navigation.js ok');"""
-    assert 'navigation.js ok' in node_js(navigation_js).stdout
+    assert 'navigation.js ok' in node_js(f'const cases={json.dumps(ROUTE_CASES)};\n' + navigation_js).stdout
 def test_source_link_is_escaped_and_explicit():
     html=ui.source_link('source-url',label='<script>bad</script>')
     assert 'data-ui-source-for="source-url"' in html
@@ -5597,7 +5597,7 @@ def test_adopt_static_export_preserves_data_and_script_bodies():
     assert adapted==ui.adopt_document(adapted)
 
 
-ROUTE_CASES = __import__('json').loads((ROOT / 'tests/fixtures/route_table_cases.json').read_text(encoding='utf-8'))
+ROUTE_CASES = parse_toon((ROOT / 'tests/fixtures/route_table_cases.toon').read_text(encoding='utf-8'))
 
 
 @pytest.mark.parametrize('case', ROUTE_CASES['valid'], ids=lambda c: c['name'])
@@ -6114,11 +6114,11 @@ console.log('collection filtering contract passed');"""
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
 # The generic source panel: a name (one GET) or pasted JSON read through a consumer's declarative spec into Markdown tables.
 #
-# Python (``pysaiyanweboo.source_*``) is the reference; ``source.js`` must agree: ``tests/fixtures/source/cases.json`` is run by both.
+# Python (``pysaiyanweboo.source_*``) is the reference; ``source.js`` must agree: ``tests/fixtures/source/cases.toon`` is run by both.
 
 FIX = ROOT / "tests" / "fixtures" / "source"
 
-SOURCE_CASES = json.loads((FIX / "cases.json").read_text(encoding="utf-8"))
+SOURCE_CASES = parse_toon((FIX / "cases.toon").read_text(encoding="utf-8"))
 POKEMON = json.loads((FIX / "pokeapi.spec.json").read_text(encoding="utf-8"))
 DITTO = (FIX / "ditto.json").read_text(encoding="utf-8")
 DITTO_MD = (FIX / "ditto.md").read_text(encoding="utf-8")
@@ -6275,12 +6275,11 @@ def test_spec_is_not_mutated():
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
 def test_node_source_contract():
-    # source.js in Node: the same cases (tests/fixtures/source/cases.json), loadSource with a fake fetch and bindSource on a fake panel.
+    # source.js in Node: the same cases (tests/fixtures/source/cases.toon, bound by Python), loadSource with a fake fetch and bindSource on a fake panel.
     source_js = r"""const assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path');
 const ui=require('./js/source.js');
 const read=n=>fs.readFileSync(path.join(REPO,'tests','fixtures','source',n),'utf8');
-const cases=JSON.parse(read('cases.json'));
 
 // Same cases as tests/test_source_panel.py: identical Markdown, or the identical error text.
 for(const c of cases.extract){
@@ -6348,7 +6347,7 @@ assert.throws(()=>ui.sourceExtract(pokemon,'{"name":"x","id":1}'),e=>e.message==
   bare.parts.text.value=ditto;bare.listeners['extract:click']();assert.equal(bare.parts.output.textContent,read('ditto.md'));
   console.log('source.js ok');
 })().catch(e=>{console.error(e);process.exit(1);});"""
-    assert "source.js ok" in node_js(source_js).stdout
+    assert "source.js ok" in node_js(f"const cases={json.dumps(SOURCE_CASES)};\n" + source_js).stdout
 
 
 # ═══ 🎲 theme seed ════════════════════════════════════════════════════════════════════════════════════════

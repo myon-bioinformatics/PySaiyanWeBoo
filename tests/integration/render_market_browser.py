@@ -290,7 +290,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         md = _markdown()
         sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
         import toon_format
-        case = json.loads((Path(__file__).resolve().parents[1] / "fixtures/link_chain.json").read_text())
+        case = toon_format.loads((Path(__file__).resolve().parents[1] / "fixtures/link_chain.toon").read_text(encoding="utf-8"), strict=True)
         frames = ff.simulate_link_chain(**case)["frames"]
         args = dict(frames=frames, title="連結物体 🐍", width=160, height=120, delay_cs=11, color="#38bdf8",
                     axes={axis: {"type": "continuous", "unit": "cm", "label": label}
@@ -1053,8 +1053,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
         import toon_format
         dragowing = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
-        spec = json.loads((Path(__file__).resolve().parents[1] /
-                           "fixtures/interactive_preview.json").read_text())
+        spec = toon_format.loads((Path(__file__).resolve().parents[1] /
+                                  "fixtures/interactive_preview.toon").read_text(encoding="utf-8"), strict=True)
         source = "\n\n".join(md.code_block(toon_format.dumps(
             {"preview": dict(spec, layout=layout)}), "toon") for layout in ("handheld", "standard"))
         for theme in ui.THEMES:
