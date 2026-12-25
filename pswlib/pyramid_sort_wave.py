@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "ALGORITHMS",
@@ -99,6 +99,7 @@ def pyramid_sort_wave_html(
     element_id: str = "pyramid-sort-wave",
     bars: int | None = None,
     traces: Iterable[Mapping[str, object]] = (),
+    design: bool = False,
 ) -> str:
     """Return a self-contained HTML fragment replaying FFSS sort traces.
 
@@ -110,7 +111,11 @@ def pyramid_sort_wave_html(
     ``bar_count`` (``DEFAULT_BARS`` without traces) and must match it. With no
     traces only the wave sweep over the ordered pyramid is offered. ``title``
     is rendered as text.
+    ``design`` exposes only closed host layout regions and static labels;
+    the existing rendering, event handling and data remain unchanged.
     """
+    if type(design) is not bool:
+        raise ValueError("design must be a boolean")
     eid = _validate_part_scope(element_id, "element_id")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = escape(str(title), quote=True)
@@ -158,7 +163,21 @@ def pyramid_sort_wave_html(
         f"#{eid} .psw-speed{{display:flex;align-items:center;gap:6px;"
         "font-size:12px;color:var(--muted);padding:0 6px}"
     )
+    if design:
+        css += (f"#{eid} [data-ui-design-workspace]{{display:contents}}"
+                f"#{eid} .psw-controls{{gap:var(--ui-game-control-gap,8px)}}"
+                f"#{eid} .psw-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
+                f"#{eid} .psw-sub{{font-size:var(--ui-game-status-size,12px)}}")
     _refuse_style_end(css)
+    # Optional host-controlled design regions: unchanged player and canvas nodes.
+    workspace = '<div data-ui-design-workspace>' if design else ""
+    workspace_end = "</div>" if design else ""
+    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
+    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
+    control_design = ' data-ui-design-region="controls" data-ui-design-movable' if design else ""
+    play_design = design_label_attrs("▶️ Play / Restart") if design else ""
+    next_design = design_label_attrs("⏭️ Next") if design else ""
+    wave_design = design_label_attrs("🌊 Wave Sweep") if design else ""
 
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
 
@@ -167,25 +186,25 @@ def pyramid_sort_wave_html(
         f'<section id="{eid}" class="pyramid-sort-wave" '
         f'data-pyramid-config="{config_json}" aria-label="{safe_title}">'
         f'<script type="application/json" data-psw-traces>{replay_json}</script>'
-        '<header class="psw-head">'
+        + workspace + f'<header class="psw-head"{head_design}>'
         f'<p class="psw-step" data-psw-step>{min(1, len(replay))} / {len(replay)}</p>'
         f'<h1 class="psw-title" data-psw-title>{first}</h1>'
         "</header>"
-        '<div class="psw-stage">'
+        f'<div class="psw-stage"{stage_design}>'
         '<canvas data-psw-canvas width="420" height="440"></canvas>'
         '<p class="psw-ops" data-psw-ops>0 operations</p>'
         f'<p class="psw-sub" data-psw-status>Shape: Pyramid · {n} bars · '
         f"{start}</p>"
         "</div>"
-        '<section class="psw-controls" aria-label="Controls">'
+        f'<section class="psw-controls" aria-label="Controls"{control_design}>'
         f'<select data-psw-algo aria-label="Algorithm"{disabled}>{options}</select>'
-        f'<button type="button" class="psw-primary" data-psw-play{disabled}>'
+        f'<button type="button" class="psw-primary" data-psw-play{disabled}{play_design}>'
         "Play / Restart</button>"
-        f'<button type="button" data-psw-next{disabled}>Next</button>'
-        '<button type="button" data-psw-wave>Wave Sweep</button>'
+        f'<button type="button" data-psw-next{disabled}{next_design}>Next</button>'
+        f'<button type="button" data-psw-wave{wave_design}>Wave Sweep</button>'
         '<label class="psw-speed">Speed '
         '<input type="range" min="1" max="64" value="8" data-psw-speed>'
-        "</label></section></section>"
+        "</label></section>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )
 

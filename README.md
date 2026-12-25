@@ -521,7 +521,7 @@ with a common settings selector if present. It changes labels and existing node 
 restores focus. Fixed regions never move; movable regions containing live canvas, iframe, video, audio, object/embed, Plotly or
 `data-ui-design-live` are rejected (also at switch time). Keep a live result in a fixed region. Bind the root once; call its
 returned disposer only when permanently removing that root, not when temporarily hiding or switching views — the disposed
-root cannot be rebound. The legacy global layout and labels controls are unchanged.
+root cannot be rebound. The legacy global layout and labels controls are unchanged. A design-local preference is excluded from outer draft binding, collection and import; only its own wrapper owns it. Resetting or exporting an editor’s drafts cannot reset or include that workspace design.
 📄 A whole page from data: `page_document(spec)` renders a `pswb-page/1` JSON — title, description, icon and blocks
 (`heading`, `text`, `output`, `table` (↔️ in its own scroll box, as a Markdown table), `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts

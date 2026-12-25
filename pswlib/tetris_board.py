@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs
 
 __all__ = ["tetris_board_html"]
 
@@ -92,13 +92,18 @@ def tetris_board_html(
     title: str = "Tetris board",
     element_id: str = "tetris-board",
     trace: Mapping[str, object] | None = None,
+    design: bool = False,
 ) -> str:
     """Return a fragment that replays one FFSS ``tetris-board/v1`` record.
 
     Frames are embedded and drawn in order. After the last frame the same
     record starts again. With no trace the board stays empty and Play is off.
     ``title`` is rendered as text.
+    ``design`` exposes only closed host layout regions and static labels;
+    the existing rendering, event handling and data remain unchanged.
     """
+    if type(design) is not bool:
+        raise ValueError("design must be a boolean")
     eid = _validate_part_scope(element_id, "element_id")
     safe_title = escape(str(title), quote=True)
     replay = None if trace is None else _replay(trace)
@@ -132,7 +137,20 @@ def tetris_board_html(
         "color:var(--muted);padding:0 6px}"
         f"#{eid} .tb-speed input{{min-height:44px}}"
     )
+    if design:
+        css += (f"#{eid} [data-ui-design-workspace]{{display:contents}}"
+                f"#{eid} .tb-controls{{gap:var(--ui-game-control-gap,8px)}}"
+                f"#{eid} .tb-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
+                f"#{eid} .tb-read{{font-size:var(--ui-game-status-size,16px)}}")
     _refuse_style_end(css)
+    # Optional host-controlled design regions: unchanged player and canvas nodes.
+    workspace = '<div data-ui-design-workspace>' if design else ""
+    workspace_end = "</div>" if design else ""
+    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
+    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
+    control_design = ' data-ui-design-region="controls" data-ui-design-movable' if design else ""
+    play_design = design_label_attrs("▶️ Play / Pause") if design else ""
+    restart_design = design_label_attrs("↩️ Restart") if design else ""
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
     canvas_w = width * 16
     canvas_h = height * 16
@@ -140,19 +158,19 @@ def tetris_board_html(
         f"<style>{css}</style>"
         f'<section id="{eid}" class="tetris-board" aria-label="{safe_title}">'
         f'<script type="application/json" data-tb-trace>{replay_json}</script>'
-        '<header class="tb-head">'
+        + workspace + f'<header class="tb-head"{head_design}>'
         f'<h1 class="tb-title" data-tb-title>{escape(str(title))}</h1>'
         "</header>"
-        '<div class="tb-stage">'
+        f'<div class="tb-stage"{stage_design}>'
         f'<canvas data-tb-canvas width="{canvas_w}" height="{canvas_h}"></canvas>'
         '<p class="tb-read" data-tb-read></p>'
         "</div>"
-        '<section class="tb-controls" aria-label="Controls">'
-        f'<button type="button" class="tb-primary" data-tb-play{disabled}>Play / Pause</button>'
-        f'<button type="button" data-tb-restart{disabled}>Restart</button>'
+        f'<section class="tb-controls" aria-label="Controls"{control_design}>'
+        f'<button type="button" class="tb-primary" data-tb-play{disabled}{play_design}>Play / Pause</button>'
+        f'<button type="button" data-tb-restart{disabled}{restart_design}>Restart</button>'
         '<label class="tb-speed">Speed '
         '<input type="range" min="1" max="16" value="4" data-tb-speed>'
-        "</label></section></section>"
+        "</label></section>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )
 

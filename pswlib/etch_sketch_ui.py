@@ -6,7 +6,7 @@ from html import escape
 import json
 import math
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "DEFAULT_WIDTH",
@@ -53,6 +53,7 @@ def etch_sketch_html(
     line_width: float = 2.2,
     font: str = UI_FONT,
     words: dict[str, str] | None = None,
+    design: bool = False,
 ) -> str:
     """Return a self-contained HTML fragment with inline CSS/JS for a 2-dial Etch A Sketch UI.
 
@@ -61,7 +62,11 @@ def etch_sketch_html(
     🔤 ``font`` is the CSS font-family stack, the shared ``pysaiyanweboo.UI_FONT`` unless given. 🌐 ``words`` overrides any of the
     visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
     (the dials' aria-labels); each is HTML-escaped. Defaults render exactly as before.
+    ``design`` exposes only closed host layout regions and static labels;
+    the existing rendering, event handling and data remain unchanged.
     """
+    if type(design) is not bool:
+        raise ValueError("design must be a boolean")
     eid = _validate_part_scope(element_id, "element_id")
     w = _validate_positive_int("width", width)
     h = _validate_positive_int("height", height)
@@ -79,6 +84,8 @@ def etch_sketch_html(
            "horizontal": "Horizontal dial", "vertical": "Vertical dial", **(words or {})}
     if len(say) != 6 or not all(isinstance(v, str) and v.strip() for v in say.values()):
         raise ValueError("etch words are shake, sensor, dial_x, dial_y, horizontal and vertical, each some text")
+    shake_design = design_label_attrs(say["shake"]) if design else ""
+    sensor_design = design_label_attrs(say["sensor"]) if design else ""
     say = {k: escape(v, quote=True) for k, v in say.items()}
     config = {
         "width": w,
@@ -109,7 +116,19 @@ def etch_sketch_html(
         f"#{eid} .es-btn{{padding:.45rem .8rem;border-radius:8px;border:1px solid #fecaca;"
         "background:#7f1d1d;color:#fef2f2;cursor:pointer;font-size:.8rem;font-weight:600}"
     )
+    if design:
+        css += (f"#{eid} [data-ui-design-workspace]{{display:contents}}"
+                f"#{eid}{{gap:var(--ui-game-control-gap,.75rem)}}"
+                f"#{eid} .es-btn{{padding:var(--ui-game-control-padding,.45rem) .8rem}}"
+                f"#{eid} .es-dial{{font-size:var(--ui-game-status-size,.75rem)}}")
     _refuse_style_end(css)
+    # Optional host-controlled design regions: unchanged player and canvas nodes.
+    workspace = '<div data-ui-design-workspace>' if design else ""
+    workspace_end = "</div>" if design else ""
+    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
+    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
+    control_design = ' data-ui-design-region="controls" data-ui-design-live' if design else ""
+
 
     script = f"""(() => {{
   const root = document.getElementById({json.dumps(eid)});
@@ -249,13 +268,13 @@ def etch_sketch_html(
     return (
         f"<style>{css}</style>"
         f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}">'
-        f'<div class="es-head"><strong>{safe_title}</strong>'
-        f'<div><button type="button" class="es-btn es-shake">{say["shake"]}</button> '
-        f'<button type="button" class="es-btn es-motion">{say["sensor"]}</button></div></div>'
-        f'<canvas class="es-canvas" width="{w}" height="{h}"></canvas>'
-        '<div class="es-controls">'
+        + workspace + f'<div class="es-head"{head_design}><strong>{safe_title}</strong>'
+        f'<div><button type="button" class="es-btn es-shake"{shake_design}>{say["shake"]}</button> '
+        f'<button type="button" class="es-btn es-motion"{sensor_design}>{say["sensor"]}</button></div></div>'
+        f'<canvas class="es-canvas" width="{w}" height="{h}"{stage_design}></canvas>'
+        f'<div class="es-controls"{control_design}>'
         f'<div class="es-dial" data-axis="x" role="slider" aria-label="{say["horizontal"]}">{say["dial_x"]}</div>'
         f'<div class="es-dial" data-axis="y" role="slider" aria-label="{say["vertical"]}">{say["dial_y"]}</div>'
-        "</div></section>"
+        "</div>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )

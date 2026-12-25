@@ -18,6 +18,26 @@ class Fragment(HTMLParser):
 
 
 class EtchSketchTests(unittest.TestCase):
+    def test_opt_in_design_keeps_canvas_sensor_and_dials_fixed(self):
+        words = {"shake": "🫨 振る", "sensor": "📳 センサー"}
+        default = etch_sketch_html(words=words)
+        self.assertEqual(default, etch_sketch_html(words=words, design=False))
+        self.assertNotIn("data-ui-design-workspace", default)
+        designed = etch_sketch_html(words=words, design=True)
+        self.assertEqual(default.split("<script>", 1)[1], designed.split("<script>", 1)[1])
+        fragment = Fragment()
+        fragment.feed(designed)
+        regions = {attrs["data-ui-design-region"]: attrs for _, attrs in fragment.elements
+                   if "data-ui-design-region" in attrs}
+        self.assertEqual(list(regions), ["head", "stage", "controls"])
+        self.assertTrue(all("data-ui-design-live" in attrs and "data-ui-design-movable" not in attrs
+                            for attrs in regions.values()))
+        self.assertEqual([attrs["data-ui-design-words"] for _, attrs in fragment.elements
+                          if "data-ui-design-words" in attrs], ["振る", "センサー"])
+        with self.assertRaises(ValueError):
+            etch_sketch_html(design="true")
+
+
     def test_rendered_config_and_controls(self):
         fragment = Fragment()
         fragment.feed(etch_sketch_html(element_id="dial-fixture", width=320, height=180))
