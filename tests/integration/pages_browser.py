@@ -10585,6 +10585,10 @@ class NativeIOBrowserTests(unittest.TestCase):
                 try:
                     for width, theme in ((320, "light"), (320, "dark"), (1280, "light"), (1280, "dark")):
                         page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
+                        # Keep the native chooser event subscribed throughout this page's life.
+                        # Repeated one-shot subscriptions can race Chromium's chooser interception.
+                        seen_choosers = []
+                        page.on("filechooser", seen_choosers.append)
                         page.goto(origin + "/top.html")
                         page.wait_for_selector('.ui-chrome[data-js]')
                         opener = page.locator('.ui-chrome [data-menu="open"]')
@@ -10616,6 +10620,7 @@ class NativeIOBrowserTests(unittest.TestCase):
                             with page.expect_file_chooser() as chooser:
                                 page.keyboard.press(press)
                             self.assertTrue(chooser.value.is_multiple())
+                            self.assertTrue(chooser.value.element.evaluate("el=>el.matches('[data-chrome-io-row] input[type=file]')"))
                             chosen = {"name": f"key-{index}.txt", "mimeType": "text/plain", "buffer": f"payload-{index}".encode()}
                             chooser.value.set_files(chosen)
                             page.wait_for_function("wanted=>document.body.dataset.forwarded===wanted", arg=json.dumps([[chosen["name"], f"payload-{index}"]], separators=(",", ":")))
@@ -10627,6 +10632,7 @@ class NativeIOBrowserTests(unittest.TestCase):
                         tab_to(restore)
                         with page.expect_file_chooser() as rejected:
                             page.keyboard.press("Enter")
+                        self.assertTrue(rejected.value.element.evaluate("el=>el.hasAttribute('data-save-load')"))
                         rejected.value.set_files({"name": "wrong.json", "mimeType": "application/json", "buffer": b'{"schema":"wrong"}'})
                         expect(opener.locator('[data-open-said]')).to_contain_text("⚠️")
                         self.assertIsNone(page.evaluate("key=>localStorage.getItem(key)", key))
@@ -10634,6 +10640,8 @@ class NativeIOBrowserTests(unittest.TestCase):
                         tab_to(restore)
                         with page.expect_file_chooser() as valid:
                             page.keyboard.press("Space")
+                        self.assertTrue(valid.value.element.evaluate("el=>el.hasAttribute('data-save-load')"))
+                        self.assertEqual(len(seen_choosers), 4)
                         data = {"schema": "pswb-page-save/1", "state": {"scope": scope, "📜": {key: "保存値"}}}
                         with page.expect_navigation():
                             valid.value.set_files({"name": "restore.json", "mimeType": "application/json", "buffer": json.dumps(data, ensure_ascii=False).encode()})
