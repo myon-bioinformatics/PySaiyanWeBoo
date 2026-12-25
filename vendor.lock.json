@@ -58,11 +58,11 @@
     {
       "repository": "myon-bioinformatics/MAKIMONO",
       "ref": "main",
-      "commit": "a624c75179309505b08f26ec07157c2bd65f0d57",
+      "commit": "6db25e6aa9694941d960177f9275b3a93b68c4f8",
       "source": "makimonolib/pyodide.py",
       "destination": "pswlib/makimono_pyodide.py",
-      "blob_sha": "aa7ed80f509463b6295aec2b22ea38e2e1be8d7e",
-      "sha256": "affa55e9e96103fc769b6d8ae557a3a21b67668b0c253f52491fd4f17a3b63f6"
+      "blob_sha": "82d7da4882bd565a61dc8b981adc92709bebadf0",
+      "sha256": "850e4fb5e305d830d642c2fc9f604cd47c504b5e42edd63af338639312b86d29"
     },
     {
       "repository": "myon-bioinformatics/MAKIMONO",
