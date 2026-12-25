@@ -117,6 +117,40 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
 @media(orientation:landscape) and (max-height:560px),not all and (max-width:960px){:where([data-page~="slides"]) .slides{flex-direction:row;max-width:none}:where([data-page~="slides"]) .ui-stage{max-width:72vw;--ui-stage-room:100dvh}:where([data-page~="slides"]) .slides-deck{flex-direction:column;flex-wrap:nowrap}:where([data-page~="slides"]) .slides-tools,:where([data-page~="slides"]) .slides-status{flex:none}}
 @media not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
 
+@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}
+/* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
+@layer theme{
+body[data-ui-theme="github-like"]{
+  --ui-bg:#ffffff;
+  --ui-panel:#f6f8fa;
+  --ui-fg:#1f2328;
+  --ui-muted:#59636e;
+  --ui-border:#d0d7de;
+  --ui-accent:#0969da;
+  --ui-danger:#cf222e;
+}
+body[data-ui-theme="github-like"] .ui-panel,
+body[data-ui-theme="github-like"] .ui-card{
+  background:var(--ui-panel);
+  border-radius:.375rem;
+  box-shadow:none;
+}
+body[data-ui-theme="github-like"] .ui-button,
+body[data-ui-theme="github-like"] .ui-input{
+  background:#ffffff;
+}
+body[data-ui-theme="github-like"] .ui-title{
+  border-bottom:1px solid var(--ui-border);
+  padding-bottom:.5rem;
+}
+body[data-ui-theme="github-like"] .ui-tag{
+  border-radius:999px;
+  color:var(--ui-accent);
+}
+}
+
+/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], dark output). */
+@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}
 
     :where([data-page~="slides"]) .object-element-appearance { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
     :where([data-page~="slides"]) .object-element-appearance label { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; min-height: 48px; }
