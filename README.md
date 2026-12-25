@@ -860,7 +860,8 @@ other image dimensions checked after bitmap creation), and 32 million prepared o
 dependency or independent GIF decoder is needed.
 
 🎞 `gif_maker_html()` is the same encoder for people: 📂 pick images → 📐 size / ⏱ delay / 🏷 file-name captions → ▶ one looping GIF
-in the page → ⬇ save; nothing leaves the browser (gif.js's `UiGif.bindMaker` binds it). `gif_maker_document()` is a page of one
+in the page → ⬇ save; nothing leaves the browser (gif.js's `UiGif.bindMaker` binds it). `gif_maker_html(text_labels=True)` adds words to the icon-only native input labels without changing the encoder or IDs.
+`gif_maker_document()` is a page of one
 (the portfolio's 🎞 GIF工房). 🔁 Its order control plays the pictures forward, in reverse or there and back (pingpong); `gif_frame_order(n, order)` and gif.js's `frameOrder` give the indices, and `btklib.gif_recorder.encode_gif(shots, order=)` does the same for recordings (#269 idea B). 👆 One pointer overlay goes over every frame with its hotspot on X %, Y % of the picture: its asset is any picture, SVG or text (`UiGif.pointerAsset({image | svg | text | preset, hotspot, size, x, y})`), and the finger emoji, the arrow and the callout with its words are only presets (`UiGif.POINTERS`), next to the visitor's own picture. 📱 `home_label(page, label, icon=, touch_icon=)` names any page's home-screen shortcut (a long title
 is cut off under the icon) and swaps its icons, for pages other generators made.
 
