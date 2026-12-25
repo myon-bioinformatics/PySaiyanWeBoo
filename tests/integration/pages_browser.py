@@ -10559,5 +10559,95 @@ class NativeIOBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_native_file_and_json_restore_are_keyboard_operable(self):
+        """Use real Tab and native Enter/Space file choosers, including the ordinary JSON restore."""
+        body = (
+            '<main><input type="file" id="native-file" data-chrome-io="TXT" accept=".txt" multiple>'
+            '<section id="unavailable" hidden><input type="file" data-chrome-io="Hidden"></section>'
+            '<input type="file" data-chrome-io="Disabled" disabled>'
+            '<button type="button" id="after">After</button>'
+            '<script>const input=document.getElementById("native-file");'
+            'for(const kind of ["input","change"])input.addEventListener(kind,e=>{document.body.dataset.events=(document.body.dataset.events||"")+kind+","});'
+            'input.addEventListener("change",async()=>{document.body.dataset.forwarded=JSON.stringify(await Promise.all([...input.files].map(async f=>[f.name,await f.text()])))})</script></main>'
+        )
+        built = ui.render_document(trusted_html=body, title="Keyboard I/O", css=ui.bundled_css())
+        built = built.replace('<body ', '<body data-page="studio slides" ', 1)  # both existing editor rules normally hide file inputs
+        scope = "keyboard-file"
+        key = "keyboard-file:draft"
+        spec = {"spell": {"scope": scope, "keys": [key]}}
+        files = {
+            "top.html": ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome"),
+            "artifact.html": ui.add_part(built, ui.component_parts("chrome", {**spec, "page_formats": []}), at="top", scope=".ui-chrome"),
+        }
+        with serve_pages(files) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width, theme in ((320, "light"), (320, "dark"), (1280, "light"), (1280, "dark")):
+                        page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
+                        page.goto(origin + "/top.html")
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        opener = page.locator('.ui-chrome [data-menu="open"]')
+                        summary = opener.locator(":scope > summary")
+                        native = opener.locator('[data-chrome-io-row] input[type="file"]')
+                        restore = opener.locator('[data-save-load]')
+
+                        def open_menu():
+                            summary.focus()
+                            if not opener.evaluate("el=>el.open"):
+                                page.keyboard.press("Enter")
+                            expect(opener).to_have_attribute("open", "")
+                            summary.focus()
+
+                        def tab_to(control):
+                            page.keyboard.press("Tab")
+                            expect(control).to_be_focused()
+                            self.assertTrue(control.evaluate("""el=>!el.hidden && !el.disabled &&
+                                getComputedStyle(el).display!=='none' &&
+                                getComputedStyle(el).clipPath==='inset(50%)' &&
+                                getComputedStyle(el.closest('label')).outlineStyle==='solid' &&
+                                Number.parseFloat(getComputedStyle(el.closest('label')).outlineWidth)>=2"""))
+
+                        for index, press in enumerate(("Enter", "Space")):
+                            open_menu()
+                            self.assertEqual(native.count(), 1)  # other native sources are unavailable
+                            tab_to(restore)
+                            tab_to(native)
+                            with page.expect_file_chooser() as chooser:
+                                page.keyboard.press(press)
+                            self.assertTrue(chooser.value.is_multiple())
+                            chosen = {"name": f"key-{index}.txt", "mimeType": "text/plain", "buffer": f"payload-{index}".encode()}
+                            chooser.value.set_files(chosen)
+                            page.wait_for_function("wanted=>document.body.dataset.forwarded===wanted", arg=json.dumps([[chosen["name"], f"payload-{index}"]], separators=(",", ":")))
+                            self.assertEqual(page.evaluate("document.body.dataset.events"), "input,change," * (index + 1))
+                        open_menu()
+                        page.evaluate("document.getElementById('native-file').disabled=true")
+                        opener.evaluate("el=>el.dispatchEvent(new Event('toggle'))")
+                        self.assertEqual(native.count(), 0)
+                        tab_to(restore)
+                        with page.expect_file_chooser() as rejected:
+                            page.keyboard.press("Enter")
+                        rejected.value.set_files({"name": "wrong.json", "mimeType": "application/json", "buffer": b'{"schema":"wrong"}'})
+                        expect(opener.locator('[data-open-said]')).to_contain_text("⚠️")
+                        self.assertIsNone(page.evaluate("key=>localStorage.getItem(key)", key))
+                        open_menu()
+                        tab_to(restore)
+                        with page.expect_file_chooser() as valid:
+                            page.keyboard.press("Space")
+                        data = {"schema": "pswb-page-save/1", "state": {"scope": scope, "📜": {key: "保存値"}}}
+                        with page.expect_navigation():
+                            valid.value.set_files({"name": "restore.json", "mimeType": "application/json", "buffer": json.dumps(data, ensure_ascii=False).encode()})
+                        self.assertEqual(page.evaluate("key=>localStorage.getItem(key)", key), "保存値")
+                        page.goto(origin + "/artifact.html")
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        open_menu()
+                        if restore.count():
+                            expect(restore).to_be_disabled()
+                            expect(restore.locator("xpath=ancestor::li")).to_be_hidden()
+                        tab_to(native)  # disabled JSON row cannot take a Tab stop
+                        page.close()
+                finally:
+                    browser.close()
+
 if __name__ == "__main__":
     unittest.main()
