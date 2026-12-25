@@ -15,6 +15,54 @@ def test_workbench_pages_load_model_before_controls_and_escape_data():
         assert b'\\u003c/script>' in page
 
 
+def test_workbench_layout_reorders_only_the_existing_regions():
+    import re
+    from collections import Counter
+    import pytest
+
+    shell = {"test": "</script>"}
+    presets = ([], {"grids": {}})
+    default = {"page": ["canvas", "deck"],
+               "deck": ["library", "editor", "pager", "status", "toolbar", "paste", "pixel"],
+               "toolbar": [name for name, _ in ui.workbench_toolbar()[0]]}
+    normal = ui.workbench_pages(shell, presets)["index.html"]
+    assert ui.workbench_pages(shell, presets, layout=default)["index.html"] == normal
+    layout = {"page": ["deck", "canvas"],
+              "deck": ["toolbar", "library", "status", "pager", "editor", "pixel", "paste"],
+              "toolbar": list(reversed(default["toolbar"]))}
+    from pswlib.json_structure import parse_toon
+    authored = parse_toon("page[2]: deck,canvas\n"
+                          "deck[7]: toolbar,library,status,pager,editor,pixel,paste\n"
+                          "toolbar[7]: detail,file,pages,order,update,adjust,create\n")
+    assert authored == layout
+    changed = ui.workbench_pages(shell, presets, layout=authored)["index.html"]
+    assert changed != normal
+    assert changed.index(b'class="slides-deck"') < changed.index(b'id="slides-stage"') < changed.index(b'id="slides-grid"')
+    markers = {
+        "toolbar": b'id="slides-toolbar"', "library": b'id="pixel-library"', "status": b'id="slides-status"',
+        "pager": b'id="slides-pager"', "editor": b'id="slides-edit"', "pixel": b'id="pixel-editor"', "paste": b'id="slides-paste"',
+    }
+    indexes = [changed.index(markers[name]) for name in layout["deck"]]
+    assert indexes == sorted(indexes)
+    assert re.findall(rb'class="ui-toolbar-row" data-ui-group="(\w+)"', changed) == [name.encode() for name in layout["toolbar"]]
+    # Each toolbar's subordinate controls (layers, pages, inspector, labels), CSP, download actions, inert data and script order remain intact.
+    for key in (b'id', b'data-act', b'data-ui-pager-go', b'data-ui-pager-to', b'data-property'):
+        assert Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', changed)) == Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', normal)), key
+    for id_ in (b'workbench-shell', b'workbench-presets', b'ui-chrome-rows'):
+        pattern = rb'<script[^>]*id="' + id_ + rb'"[^>]*>(.*?)</script>'
+        assert re.search(pattern, changed, re.S)[1] == re.search(pattern, normal, re.S)[1]
+    assert changed.split(b'</head>')[0] == normal.split(b'</head>')[0]
+    assert b"connect-src 'none'" in changed and b' style="' not in changed
+    for group in default:
+        order = default[group]
+        for bad in (order[:-1], order + order[:1], order[:-1] + order[:1], order[:-1] + ["<script>"], None, "bad", [{}]):
+            with pytest.raises(ValueError, match="workbench layout"):
+                ui.workbench_pages(shell, presets, layout={**default, group: bad})
+    for bad in ({}, {**default, "handler": "x"}, {"page": default["page"]}):
+        with pytest.raises(ValueError, match="workbench layout"):
+            ui.workbench_pages(shell, presets, layout=bad)
+
+
 def test_workbench_pixel_editor_uses_shared_grid_projection():
     script = ui.workbench_static_assets()["studio.js"].decode()
     assert script.count("function pixelGridRGBA(") == 1

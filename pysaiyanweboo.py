@@ -19668,7 +19668,17 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
     return groups, {}, after
 
 
-def workbench_slides_html(parts) -> str:
+def _workbench_order(order, regions):
+    """Order the named native regions without restating their markup or action definitions."""
+    if order is None:
+        return list(regions)
+    if (not isinstance(order, list) or not all(isinstance(key, str) for key in order)
+            or len(order) != len(regions) or set(order) != set(regions)):
+        raise ValueError(f"workbench layout must use each region once: {', '.join(regions)}")
+    return order
+
+
+def workbench_slides_html(parts, *, page_order=None, deck_order=None) -> str:
     pixel_panel = r"""        <details id="pixel-editor">
               <summary>👾 ドット絵</summary>
           <section id="pixels">
@@ -19808,24 +19818,32 @@ def workbench_slides_html(parts) -> str:
     <script defer src="studio.js"></script>
   '''
     scale = " ".join(f"{v:g}" for v in WORKBENCH_TEXT["scale"])
+    # The live stage and its four-page grid stay together: the existing controller moves the stage into the grid
+    # and restores it immediately before that grid when closing. No author-supplied markup or action is accepted.
+    deck_regions = {
+        "library": workbench_library_html(),
+        "editor": '<textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>',
+        "pager": parts["pager"],
+        "status": '<p id="slides-status" class="slides-status" role="status"></p>',
+        "toolbar": f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n',
+        "paste": ('<dialog id="slides-paste" aria-label="クリップボードから貼り付け"><form id="slides-paste-form">'
+                  '<label>Markdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
+                  '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
+                  '<p id="slides-paste-status" role="status"></p></form></dialog>'),
+        "pixel": pixel_panel,
+    }
+    page_regions = {
+        "canvas": (f'      {parts["stage"].replace("{slide}", slide)}\n'
+                   '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'),
+        "deck": ('      <div class="slides-deck">'
+                 + "".join(deck_regions[name] for name in _workbench_order(deck_order, deck_regions)) + '</div>\n'),
+    }
     return (head + "</head>\n"
             f'  <body class="ui-elements" data-ui-theme="green" data-page="slides" data-text-size="{WORKBENCH_TEXT["size"]}" data-text-scale="{scale}">\n'
             f'    {parts.get("slides-rows", "")}\n'                     # 🧰 its rows for a host's header (studio_rows)
             '    <main class="slides">\n'
-            f'      {parts["stage"].replace("{slide}", slide)}\n'
-            '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'
-            '      <div class="slides-deck">'
-            f'{workbench_library_html()}'                                  # 📚 the shapes to try, at the top of the deck
-            '<textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>'
-            f'{parts["pager"]}'
-            '<p id="slides-status" class="slides-status" role="status"></p>'
-            f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n'
-            '<dialog id="slides-paste" aria-label="クリップボードから貼り付け"><form id="slides-paste-form">'
-            '<label>Markdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
-            '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
-            '<p id="slides-paste-status" role="status"></p></form></dialog>'
-            f'{pixel_panel}</div>\n'                                       # 👾 the dot-art editor; its ➕ puts the art on this page
-            "    </main>\n  </body>\n</html>\n")
+            + "".join(page_regions[name] for name in _workbench_order(page_order, page_regions))
+            + "    </main>\n  </body>\n</html>\n")
 
 
 def workbench_library_html() -> str:
@@ -19839,8 +19857,10 @@ def workbench_library_html() -> str:
 _WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
 
 
-def workbench_parts():
+def workbench_parts(*, toolbar_order=None):
     groups, inside, after = workbench_toolbar()
+    grouped = dict(groups)
+    groups = [(name, grouped[name]) for name in _workbench_order(toolbar_order, grouped)]
     inside["file"] = inside.get("file", "") + labels_switch_html(id="labels-switch")
     return {
         "stage": stage_html("{slide}", label="スライド", id="slides-stage"),
@@ -19871,15 +19891,24 @@ def _workbench_classic(name):
     return script
 
 
-def workbench_pages(slide_shell, presets):
-    """Render HTML using inert JSON and the workbench's separately distributed static assets."""
+def workbench_pages(slide_shell, presets, *, layout=None):
+    """Render native workbench HTML. Optional layout is parsed author data (e.g. TOON):
+    lists named page, deck and toolbar, each containing every existing region exactly once.
+    The default retains the original HTML; the editor, CSP, assets and persistence are unchanged.
+    """
+    if layout is None:
+        layout = {}
+    elif (not isinstance(layout, Mapping) or set(layout) != {"page", "deck", "toolbar"}
+          or not all(isinstance(order, list) for order in layout.values())):
+        raise ValueError("workbench layout must name page, deck and toolbar region lists")
     def script_data(name, value):
         payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
         return f'<script type="application/json" id="{name}">{payload}</script>'
 
     tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
     data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
-    page = workbench_slides_html(workbench_parts())
+    page = workbench_slides_html(workbench_parts(toolbar_order=layout.get("toolbar")),
+                                 page_order=layout.get("page"), deck_order=layout.get("deck"))
     return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
 
 
