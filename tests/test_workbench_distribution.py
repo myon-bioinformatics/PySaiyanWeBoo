@@ -8,6 +8,69 @@ def test_workbench_distribution_matches_provider():
     assert {p.name: p.read_bytes() for p in root.iterdir()} == ui.workbench_static_assets()
 
 
+# The 81-byte RGB PNG used by Portfolio's native chooser regression (19x13).
+WORKBENCH_CHOOSER_PNG = "iVBORw0KGgoAAAANSUhEUgAAABMAAAANCAIAAADE7sJwAAAAGElEQVR4nGP4z8CAC+GWAaNRnaM6h6BOAF529gqiPmhaAAAAAElFTkSuQmCC"
+
+
+def workbench_file_dispatch_source():
+    script = ui.workbench_static_assets()["studio.js"].decode()
+    start = script.index("function press(name, value)")
+    return script[start:script.index("const toolbar =", start)]
+
+
+def test_workbench_file_dispatch_checks_the_blob_brand_not_its_prototype():
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        import pytest
+        pytest.skip("Node is needed to exercise the file dispatch JS")
+    scenario = r'''
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const {source, png} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const bytes = Buffer.from(png, "base64");
+const calls = [], errors = [];
+const size = Object.getOwnPropertyDescriptor(Blob.prototype, "size").get;
+const accept = name => async value => {
+  assert.deepEqual(Buffer.from(await Blob.prototype.arrayBuffer.call(value)), bytes);
+  calls.push([name, size.call(value)]);
+};
+const run = async fn => { try { await fn(); return true; } catch(e) { errors.push(e.message); return false; } };
+const stamp = text => { calls.push(["stamp", [...text].join("")]); };
+const press = new Function("finishEdit", "files", "acts", "run", "record", "stamp", source + "\nreturn press;")(
+  () => {}, {image: accept("image"), open: accept("open"), markdown: accept("markdown")},
+  {rect: () => calls.push(["rect"])}, run, () => {}, stamp
+);
+(async () => {
+  const same = new Blob([bytes], {type:"image/png"});
+  const other = new Blob([bytes], {type:"image/png"});
+  // A genuine Blob with a foreign prototype, so instanceof fails but the native brand survives.
+  Object.setPrototypeOf(other, vm.runInNewContext("Object.prototype"));
+  assert.equal(other instanceof Blob, false);
+  assert.equal(await press("image", same), true);
+  assert.equal(await press("camera", other), true);
+  assert.equal(await press("open", other), true);
+  assert.equal(await press("markdown", other), true);
+  assert.equal(await press("stamp", "日本語"), true);
+  assert.equal(await press("rect"), true);
+  for (const bad of [null, 3, Object.create(Blob.prototype),
+      {size: 81, arrayBuffer() {}, [Symbol.toStringTag]: "File"}]) {
+    assert.equal(await press("image", bad), false);
+  }
+  assert.equal(await press("constructor", same), false); // inherited property is not a file action
+  assert.deepEqual(calls, [["image",81],["image",81],["open",81],["markdown",81],["stamp","日本語"],["rect"]]);
+  assert.equal(errors.length, 5);
+  assert.ok(errors.slice(0,4).every(message => message === "ファイルまたは文字列が必要です。"));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    subprocess.run([node, "-e", scenario], input=json.dumps({
+        "source": workbench_file_dispatch_source(), "png": WORKBENCH_CHOOSER_PNG,
+    }), text=True, check=True, capture_output=True)
+
+
 def test_workbench_pages_load_model_before_controls_and_escape_data():
     pages = ui.workbench_pages({"test": "</script>"}, ([], {"grids": {}}))
     for page in pages.values():

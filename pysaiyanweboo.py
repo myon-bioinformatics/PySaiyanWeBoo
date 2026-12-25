@@ -21058,8 +21058,16 @@ function press(name, value) {
   // 🧰 the one way in: a toolbar press (PySaiyanWeBoo's bindToolbar; 🔷 🎨 🔃 📥 📤 open their candidates themselves), a picked
   // 😊 (^^) (its face), a file 📥's chooser (the toolbar's) chose (its File: 画像 カメラ JSON) and IronmateSlideStudio.act — the same act
   if (name !== "edit") finishEdit();
-  if (value instanceof Blob) return run(() => files[name === "camera" ? "image" : name](value)); // 📷 a photo is an image
-  if (value !== undefined) return run(() => record(stamp(value)));
+  if (typeof value === "string") return run(() => record(stamp(value)));
+  if (value !== undefined) return run(() => {
+    // A native chooser or host can supply a File from another JavaScript realm.
+    // Web IDL's Blob accessor checks the actual brand, not the prototype, shape or toStringTag.
+    try { Object.getOwnPropertyDescriptor(Blob.prototype, "size").get.call(value); }
+    catch { throw Error("ファイルまたは文字列が必要です。"); }
+    const action = name === "camera" ? "image" : name; // 📷 a photo is an image
+    if (!Object.hasOwn(files, action)) throw Error("このファイル操作には対応していません。");
+    return files[action](value);
+  });
   if (acts[name]) return run(acts[name]);
 }
 const toolbar = PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press);
