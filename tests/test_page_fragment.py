@@ -488,7 +488,7 @@ console.log(JSON.stringify(actual));
         old = {"type": "face", "shape": "blob", "style": "solid", "eyes": "oval", "mouth": "none", "cheeks": "none",
                "colors": {"head": "#83deed", "eyes": "#172f40"}}
         drawn = ui.page_fragment([old])
-        self.assertIn('fill="url(#ui-face-ball-83deed)"', drawn)
+        self.assertIn('<g class="ui-face-light">', drawn)
         self.assertIn('<ellipse cx="98" cy="112" rx="8" ry="16" fill="#172f40"/>', drawn)
         self.assertNotIn("ui-face-cheek", drawn)
         self.assertEqual(ui.page_fence_text(json.dumps([old])).strip(), "😃")
@@ -561,7 +561,8 @@ console.log(JSON.stringify(actual));
                 self.assertTrue(all(16 <= n <= 244 for n in numbers), name)                           # inside the view box
                 self.assertIn(f'viewBox="16 {head["top"]} 228 {224 - head["top"]}"', face)
         solid = ui.page_fragment([{"type": "face", "shape": "heart", "style": "solid", "colors": {"head": "#C084FC"}}])
-        self.assertIn(f'<path class="ui-face-head" d="{heads["heart"]["path"]}" stroke-linejoin="round" fill="url(#ui-face-ball-c084fc)"', solid)
+        self.assertIn(f'<path class="ui-face-head" d="{heads["heart"]["path"]}" stroke-linejoin="round" fill="#', solid)
+        self.assertEqual(solid.count(f'd="{heads["heart"]["path"]}"'), 3)                               # the outline and two steps of light
         worn = {item["id"]: item for item in ui.round_face_wear()}
         self.assertLessEqual({"monocle", "bowtie", "headphones", "beret"}, set(worn))
         dressed = ui.page_fragment([{"type": "face", "shape": "blob", "wear": ["beret", "monocle", "bowtie", "headphones"]}])
@@ -601,16 +602,19 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.round_face_shapes(style="flat"), ui.round_face_shapes())             # the drawing as it was
         solid = ui.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
         self.assertTrue(solid.startswith('<svg class="ui-face" viewBox="16 8 228 232" width="96" height="98" aria-hidden="true"'))  # room for the shadow
-        self.assertIn('<defs><radialGradient id="ui-face-ball-93c5fd" cx="38%" cy="32%" r="75%">', solid)
-        self.assertIn('<stop offset=".55" stop-color="#93C5FD"/>', solid)
-        self.assertIn('class="ui-face-head" cx="130" cy="130" r="88" fill="url(#ui-face-ball-93c5fd)"', solid)
+        self.assertNotIn(" id=", solid)                                                          # nothing to share with another face on the page
+        self.assertNotIn("url(#", solid)
+        self.assertIn('<circle cx="130" cy="130" r="88" fill="#93C5FD" transform="translate(108 100) scale(.9) translate(-108 -100)"/>', solid)
+        self.assertEqual(solid.count('<circle cx="130" cy="130" r="88" fill="#'), 2)                 # the head's own color, then a lighter one
+        self.assertIn('<g class="ui-face-light">', solid)
         self.assertEqual((solid.count('class="ui-face-shadow"'), solid.count('class="ui-face-shine"')), (1, 1))
         self.assertLess(solid.index('class="ui-face-shine"'), solid.index('class="ui-face-eyes"'))   # the shine lies under the features
         flat = ui.round_face_shapes(expression="happy", wear=["hat"], colors={"head": "#93C5FD"})
         self.assertEqual(solid[solid.index('<circle class="ui-face-cheek"'):], flat[flat.index('<circle class="ui-face-cheek"'):] + "</svg>")
-        stops = re.findall(r'stop-color="(#[0-9a-fA-F]{6})"', solid)
+        stops = re.findall(r'<circle [^>]*cx="130" cy="130" r="88" fill="(#[0-9a-fA-F]{6})"', solid)   # the rim, the head's color, the light
         self.assertEqual(len(stops), 3)
-        self.assertGreater(sum(int(stops[0][at:at + 2], 16) for at in (1, 3, 5)), sum(int(stops[2][at:at + 2], 16) for at in (1, 3, 5)))  # lit, then rim
+        tones = [sum(int(stop[at:at + 2], 16) for at in (1, 3, 5)) for stop in stops]
+        self.assertEqual(tones, sorted(tones))
         kaomoji = {name: ui.round_face_kaomoji(expression=name) for name in ui.round_face_expressions()}
         self.assertEqual(len(set(kaomoji.values())), len(kaomoji))                               # every expression has its own
         self.assertEqual([kaomoji[name] for name in ("smile", "happy", "wink", "cry", "smirk")],

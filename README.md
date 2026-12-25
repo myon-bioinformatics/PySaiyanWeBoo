@@ -568,7 +568,7 @@ and `eyes` / `mouth` name either part on its own from `round_face_looks()` (`eye
 go with them: `tear` 💧, `sweat` 💦, `mask` 😷. `emoji` shows one emoji as text in the face's place instead (any face the platform's
 font has; no wear, colors or look). In a terminal it is `😃👓🎩 label`, with the expression's emoji for the head. `shape` gives a drawn face another outline around the same features (`round_face_heads()`: `round`, `blob`, `cloud`, `flower`, `square`,
 `triangle`, `diamond`, `heart`, `drop`), and `monocle`, `bowtie`, `headphones` and `beret` (a headwear: `-left`, `-eyes`, `-full`) join the wear. `badge` puts one small emoji at the lower right of any face (💤, 💬, 🔔), and a `kaomoji` face takes `colors` for `head` (a tinted ground
-behind the text), `eyes` and `mouth`. Every field of `face` is optional: a bare `type: face` is the round face. `style` draws the same face another way: `solid` shades it as a ball (a radial gradient from the head color, a shine and a
+behind the text), `eyes` and `mouth`. Every field of `face` is optional: a bare `type: face` is the round face. `style` draws the same face another way: `solid` shades it as a ball (the outline drawn again in two lighter steps toward the upper left, with no id to share, a shine and a
 ground shadow; `round_face_shapes(style="solid")`), `kaomoji` writes it as text, one glyph per eye and for the mouth
 (`round_face_kaomoji()`: `(・ω・)`, `(＾▽＾)`, `(TДT)`; sweat `;` and a tear `｡` go inside the bracket, a heart after it), in the
 page and in a terminal alike. An `emoji` the round face can draw (`round_face_emoji()`: 28 of them, each an expression plus what it wears, 😅 = `happy` + `sweat`)

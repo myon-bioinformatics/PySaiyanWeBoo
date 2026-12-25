@@ -4509,11 +4509,9 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
         ui.views_html([{"source": "tools/#a", "document": '<p id="x"></p>'}, {"source": "tools/#b", "document": '<p id="x"></p>'}])
     ball = ui.round_face_html(style="solid", shape="blob", eyes="oval", mouth="none", cheeks="none",
                               colors={"head": "#83deed", "eyes": "#172f40"}, label="旧い丸顔")
-    joined = ui.views_html([{"source": "tools/#a", "document": ball}, {"source": "tools/#b", "document": ball}])
-    assert joined.count('id="ui-face-ball-83deed"') == 1 and 'id="b-ui-face-ball-83deed"' in joined
-    assert 'fill="url(#ui-face-ball-83deed)"' in joined and 'fill="url(#b-ui-face-ball-83deed)"' in joined
-    with pytest.raises(ValueError, match="the b view shares ids"):
-        ui.views_html([{"source": "tools/#a", "document": ball}, {"source": "tools/#b", "document": ball + ball}])
+    assert " id=" not in ball                             # 🔮 a solid face shares no id, however many of it a page or its views draw
+    joined = ui.views_html([{"source": "tools/#a", "document": ball + ball}, {"source": "tools/#b", "document": ball}])
+    assert joined.count('class="ui-face-light"') == 3
     with pytest.raises(ValueError, match="shares ids"):
         ui.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
     other = ui.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])

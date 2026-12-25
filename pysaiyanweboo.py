@@ -10576,8 +10576,7 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
-    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it). A solid face's
-    gradient id is only its head color, so a later view that draws the same ball keeps that paint server under its own view name."""
+    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
     views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
     names = [view["name"] for view in views]
@@ -10617,19 +10616,6 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
         title, markup, classes = _view_join(view["document"], view["source"], name, at)
         ids = set(re.findall(r'\bid="([^"]+)"', _VIEW_SCRIPT.sub("", markup)))
         clash = sorted(i for i in ids if owners.get(i, name) != name)
-        # 🔮 the same solid face may be drawn in more than one view; its gradient id is only the head color, so the later view keeps its own paint server
-        balls = [item for item in clash if re.fullmatch(r"ui-face-ball-[0-9a-f]{6}", item)]
-        if balls and balls == clash:
-            renamed = True
-            for old in balls:
-                new = f"{name}-{old}"
-                if new in owners or new in ids or markup.count(f'id="{old}"') != 1:
-                    renamed = False
-                    break
-                markup = markup.replace(f'id="{old}"', f'id="{new}"').replace(f"url(#{old})", f"url(#{new})")
-            if renamed:
-                ids = set(re.findall(r'\bid="([^"]+)"', _VIEW_SCRIPT.sub("", markup)))
-                clash = sorted(i for i in ids if owners.get(i, name) != name)
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
@@ -18540,11 +18526,12 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
         red, green, blue = (int(color["head"][at:at + 2], 16) / 255 for at in (1, 3, 5))
         hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
         tone = lambda level: "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))  # noqa: E731
-        name = "ui-face-ball-" + color["head"][1:].lower()
-        head = (f'<defs><radialGradient id="{name}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="{tone(light + .18)}"/>'
-                f'<stop offset=".55" stop-color="{color["head"]}"/><stop offset="1" stop-color="{tone(light - .22)}"/></radialGradient></defs>'
-                '<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
-                f'<{drawn} class="ui-face-head" {outline} fill="url(#{name})" stroke="#1f2937" stroke-width="4"/>')
+        # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
+        head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
+                f'<{drawn} class="ui-face-head" {outline} fill="{tone(light - .16)}" stroke="#1f2937" stroke-width="4"/>'
+                '<g class="ui-face-light">'
+                + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
+                          for scale, x, y, paint in ((".9", 108, 100, color["head"]), (".6", 100, 88, tone(light + .1)))) + "</g>")
         gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
     return (head + gloss
             + cheeks + f'<g class="ui-face-eyes">{eye_shapes}</g>' + mouth_shapes
