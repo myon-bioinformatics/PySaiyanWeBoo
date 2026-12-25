@@ -15645,7 +15645,10 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   // 📋 Copies go to 📋, above 🕘 (_chrome_clip_html): a text field stays and its row copies what it holds now,
   // a link leaves for 🔗 (open) and 📋 (its address), a button leaves and its row presses it (what it copies is kept below the rows).
   // ⋯ A copy also marked data-chrome-share (a map's point and its Maps addresses) is listed in ⋯ instead, above the page's address, quote and X.
-  adopt=()=>{for(const n of el.querySelectorAll('[data-chrome-io-row]'))n.remove();
+  // Keep a native proxy row while its source and its presentation stay the same: opening a details menu
+  // dispatches toggle asynchronously, and deleting a focused button or an open file picker there loses the operation.
+  ioRows=new Map(),
+  adopt=()=>{const next=new Map();
    const root=view&&view!==document?(view.body||view):document;
    const copyable=src=>!src.disabled&&!src.closest('[hidden],[aria-hidden="true"]')&&src.dataset.chromeCopy.trim();
    for(const n of root.querySelectorAll('[data-chrome-twin]'))if(!el.contains(n)&&el.querySelector('[data-clip-held]')){n.style.display='none';n.dataset.chromeAdopted=''}
@@ -15657,8 +15660,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
      for(const own of[src.closest('label')||src,...(src.id?root.querySelectorAll('label[for="'+CSS.escape(src.id)+'"]'):[])]){own.style.display='none';own.dataset.chromeAdopted=''}   // out of sight, and out of what 💾 says is shown
      if(!file&&(src.hidden||src.disabled||src.matches('a:not([href])')||copy&&!copyable(src)))continue;
      if(src.parentElement?.closest('[hidden],[aria-hidden="true"]'))continue;}   // a file input may hide itself, but not the part of the page it is in (another choice, a section not yet shown)
+    if(file&&src.disabled)continue;
+    const below=(copy||shared)?panel.querySelector(shared?':scope>[data-share-rows]':':scope>[data-clip-held]'):null,
+     key=JSON.stringify([copy,text,file,shared,src.tagName,src.dataset.chromeIo,src.dataset.chromeCopy,src.dataset.chromeShare,
+      file?src.accept:null,file?src.multiple:null,file?src.getAttribute('capture'):null,copy&&src.matches('a')?src.href:null]),
+     old=ioRows.get(src);
+    if(old&&old.panel===panel&&old.key===key&&old.rows.parentElement===panel){next.set(src,{...old,below});continue}
     const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
-    if(file){if(src.disabled)continue;const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
+    if(file){const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
      input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
@@ -15672,7 +15681,13 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
       a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}
      else if(copy){a.dataset.chromeCopyRow='';a.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=panel.querySelector('[data-clip-said],[data-share-said]');if(o)o.textContent='';src.click()})}   // the page copies; 🕘 keeps what it copied
      else{if(shared)a.dataset.chromeShareAction='';a.addEventListener('click',e=>{e.preventDefault();src.click();shut()})}}
-    const below=(copy||shared)&&panel.querySelector(shared?':scope>[data-share-rows]':':scope>[data-clip-held]');if(below)below.before(rows);else panel.append(rows)}
+    next.set(src,{key,panel,rows,below})}
+   for(const [src,old] of ioRows)if(next.get(src)?.rows!==old.rows)old.rows.remove();
+   // Place rows in the current source order, without detaching those already in place.
+   const tails=new Map();
+   for(const row of [...next.values()].reverse()){const {panel,rows,below}=row,tail=tails.has(panel)?tails.get(panel):below;
+    if(rows.parentElement!==panel||rows.nextElementSibling!==tail)panel.insertBefore(rows,tail);tails.set(panel,rows)}
+   ioRows.clear();for(const [src,row] of next)ioRows.set(src,row);
    const saving=el.querySelector('[data-menu="save"]'),opening=el.querySelector('[data-menu="open"]');
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
