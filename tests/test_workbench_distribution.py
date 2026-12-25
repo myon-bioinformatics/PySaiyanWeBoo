@@ -301,3 +301,152 @@ def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
     assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
     script = ui.workbench_static_assets()["studio.js"].decode()
     assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
+
+
+def workbench_design_spec():
+    regions = "library editor pager status toolbar paste pixel".split()
+    return {
+        "schema": "pswb-design-presets/1", "scope": "workbench", "default": "standard",
+        "presets": [
+            {"id": "standard", "label": "標準", "labels": "iconic", "regions": regions,
+             "vars": {"--ui-workbench-gap": "16px", "--ui-workbench-padding": "16px"}},
+            {"id": "compact", "label": "文字 <見本>", "labels": "words",
+             "regions": ["status"] + [r for r in regions if r != "status"],
+             "vars": {"--ui-workbench-gap": "8px", "--ui-workbench-padding": "8px"}},
+        ],
+    }
+
+
+def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
+    import json
+    import re
+    from collections import Counter
+    from copy import deepcopy
+
+    import pytest
+
+    spec = workbench_design_spec()
+    normal = ui.workbench_pages({}, ([], {"grids": {}}))["index.html"]
+    page = ui.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"]
+    assets = ui.workbench_static_assets(design_presets=spec)
+    assert b' data-ui-design-scope="workbench" data-ui-design="standard" data-ui-labels="emoji"' in page
+    assert b'<label for="workbench-design">' in page
+    assert page.count(b'data-ui-draft="workbench-design"') == 1
+    assert "文字 &lt;見本&gt;" in page.decode()
+    assert re.findall(rb'data-ui-design-region="([^"]+)"', page) == [r.encode() for r in spec["presets"][0]["regions"]]
+    assert page.count(b'data-ui-design-movable') == 1
+    assert b'data-ui-design-region="status" data-ui-design-movable' in page
+    assert page.index(b'id="slides-stage"') < page.index(b'id="slides-grid"')
+    # Preserve every operational ID (only the replaced manual label control changes) and all action names.
+    for key in (b'id', b'data-act', b'data-ui-pager-go', b'data-ui-pager-to', b'data-property'):
+        old = Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', normal))
+        new = Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', page))
+        if key == b'id':
+            old.pop(b'labels-switch', None)
+            new.pop(b'workbench-design', None)
+            new.pop(b'workbench-design-presets', None)
+        assert old == new, key
+    assert b"connect-src 'none'" in page and b' style="' not in page
+    assert b'workbench-design-presets' in page and b'\\u003c' in page
+    rows = json.loads(re.search(rb'<script[^>]*id="ui-chrome-rows"[^>]*>(.*?)</script>', page, re.S)[1])
+    assert all(row["key"] != "labels" for row in rows["screen"])
+    assert b"PySaiyanWeBoo.bindLabels();" not in assets["studio.js"]
+    assert b"PySaiyanWeBoo.bindDesignPresets(document.body" in assets["studio.js"]
+    assert b'[data-ui-design-scope="workbench"][data-ui-design="compact"]' in assets["style.css"]
+    for path, value in (
+        (("scope",), "another"), (("default",), "unknown"),
+        (("presets", 1, "regions"), "library pager editor status toolbar paste pixel".split()),
+        (("presets", 1, "vars", "--ui-workbench-gap"), "0px"),
+        (("presets", 1, "vars", "--ui-workbench-gap"), "8px;}body{color:red"),
+    ):
+        bad = deepcopy(spec)
+        item = bad
+        for k in path[:-1]:
+            item = item[k]
+        item[path[-1]] = value
+        for build in (lambda: ui.workbench_pages({}, ([], {}), design_presets=bad),
+                      lambda: ui.workbench_static_assets(design_presets=bad)):
+            with pytest.raises(ValueError):
+                build()
+    layout = {"page": ["canvas", "deck"], "deck": spec["presets"][1]["regions"],
+              "toolbar": [name for name, _ in ui.workbench_toolbar()[0]]}
+    with pytest.raises(ValueError, match="deck order"):
+        ui.workbench_pages({}, ([], {}), layout=layout, design_presets=spec)
+
+
+def test_workbench_design_actual_classic_runtime_keeps_live_nodes(tmp_path):
+    import json
+    import re
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to exercise the workbench classic runtime")
+    spec = workbench_design_spec()
+    page = ui.workbench_pages({}, ([], {}), design_presets=spec)["index.html"].decode()
+    script = ui.workbench_static_assets(design_presets=spec)["studio.js"].decode()
+    # Execute the emitted classic runtime and its exact design boot call. Browser model startup is
+    # not mocked as a successful render; it is separate from this focused node identity regression.
+    boot = next(line.split("; //")[0] + ";" for line in script.splitlines()
+                if line.startswith("PySaiyanWeBoo.bindDesignPresets(document.body"))
+    (tmp_path / "studio.js").write_text(script)
+    data = re.search(r'<script[^>]*id="workbench-design-presets"[^>]*>(.*?)</script>', page, re.S)[1]
+    scenario = r'''
+import assert from "node:assert/strict";
+await import("./studio.js");
+const spec=JSON.parse(process.argv[2]), memory=new Map([
+  ["pswb-labels","words"], ["pswb-drafts:workbench-design","compact"]
+]);
+globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+let moved=0, resizes=0;
+globalThis.dispatchEvent=e=>{assert.equal(e.type,"resize");resizes++};
+class Node {
+ constructor(dataset={},children=[]){this.dataset=dataset;this.children=children;this.isConnected=true;this.ev={};for(const n of children)n.parent=this}
+ get nextElementSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]??null}
+ matches(){return false}
+ querySelector(s){return s==="select[data-ui-draft]"?this.children[0]:this.liveChild??null}
+ querySelectorAll(s){return s==="[data-ui-draft]"?this.children.filter(n=>n.dataset.uiDraft):[]}
+ insertBefore(node,next){assert.equal(node.dataset.uiDesignRegion,"status");moved++;this.children.splice(this.children.indexOf(node),1);this.children.splice(next?this.children.indexOf(next):this.children.length,0,node)}
+ addEventListener(t,fn){(this.ev[t]??=[]).push(fn)}
+ removeEventListener(){}
+ dispatchEvent(e){for(const fn of this.ev[e.type]??[])fn(e)}
+}
+const field=new Node({uiDraft:"workbench-design"});field.value="standard";
+const local=new Node({},[field]), stage=new Node(), grid=new Node(), canvas=new Node();
+const editor=new Node({uiDesignRegion:"editor"});editor.value="編集中";editor.selectionStart=1;editor.selectionEnd=3;
+const status=new Node({uiDesignRegion:"status",uiDesignMovable:""});
+const originals=spec.regions.map(r=>r==="editor"?editor:r==="status"?status:new Node({uiDesignRegion:r},r==="pixel"?[canvas]:[]));
+const workspace=new Node({},[...originals]), root=new Node({uiDesignScope:"workbench",uiDesign:"standard",uiLabels:"emoji"},[stage,grid,workspace]);
+root.querySelector=s=>local;
+root.querySelectorAll=s=>s==="[data-ui-design-workspace]"?[workspace]:[];
+globalThis.document={body:root,activeElement:editor,querySelectorAll:()=>[],
+ getElementById:()=>({textContent:JSON.stringify(spec)}),addEventListener(){},removeEventListener(){}};
+'''
+    scenario += "\n" + boot + r'''
+assert.equal(root.dataset.uiDesign,"compact");assert.equal(root.dataset.uiLabels,"words");
+assert.equal(field.value,"compact");assert.equal(local.hidden,false);
+assert.equal(workspace.children[0],status);assert.equal(moved,1);
+function change(value){field.value=value;field.dispatchEvent(new Event("input"))}
+change("standard");
+assert.equal(root.dataset.uiLabels,"emoji");assert.deepEqual(workspace.children,originals);
+assert.equal(editor.value,"編集中");assert.equal(editor.selectionStart,1);assert.equal(editor.selectionEnd,3);
+assert.equal(document.activeElement,editor);
+status.liveChild=canvas;change("compact");assert.equal(root.dataset.uiDesign,"standard");assert.equal(field.value,"standard");
+assert.equal(memory.get("pswb-drafts:workbench-design"),"standard");
+status.liveChild=null;change("compact");assert.equal(root.dataset.uiLabels,"words");
+assert.equal(root.children[0],stage);assert.equal(root.children[1],grid);
+assert.deepEqual(workspace.children.filter(n=>n!==status),originals.filter(n=>n!==status));
+assert.equal(originals.at(-1).children[0],canvas);
+assert.equal(moved,3);assert.equal(resizes,3);
+assert.equal(memory.get("pswb-drafts:workbench-design"),"compact");
+assert.equal(memory.get("pswb-labels"),"words");assert.equal(memory.size,2);
+console.log("workbench design runtime ok");
+'''
+    (tmp_path / "check.mjs").write_text(scenario)
+    subprocess.run([node, "--check", str(tmp_path / "studio.js")], check=True)
+    result = subprocess.run([node, str(tmp_path / "check.mjs"), data], check=True,
+                            text=True, capture_output=True)
+    assert "workbench design runtime ok" in result.stdout
