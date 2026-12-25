@@ -15120,6 +15120,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-board-post .ui-input{flex:1;min-width:0;width:auto;padding:.2rem .5rem}:where(.ui-chrome) .ui-board-post .ui-button{padding:.2rem .6rem}"
     "@keyframes ui-board-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}"
     ":where(.ui-chrome) .ui-world-side{display:flex;flex-direction:column;gap:8px;padding:8px;z-index:2;border-left:1px solid var(--ui-border);background:var(--ui-panel)}"
+    ":where(.ui-chrome)[data-ui-view-loading] .ui-world-side [data-menu=tool]{visibility:hidden}"
     ":where(.ui-chrome) .ui-world-menu[hidden]{display:none}:where(.ui-chrome) .ui-world-spots{display:block}"   # 🗒️'s rows: a world on the page hides its own .ui-world-spots per floor
     ":where(.ui-chrome) .ui-world-menu>summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;box-sizing:border-box;list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none;font-size:1.25rem;line-height:1;border:1px solid var(--ui-border);background:var(--ui-bg);color:var(--ui-fg);border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-world-menu>summary::-webkit-details-marker{display:none}:where(.ui-chrome) .ui-world-menu[open]>summary{background:var(--ui-accent);color:var(--ui-bg)}"
@@ -15641,11 +15642,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    }
    for(const kind of Object.values(helpMenus)){const menu=el.querySelector('[data-menu="'+kind+'"]');
     if(menu){menu.hidden=!menu.querySelector('[data-chrome-help-row]');if(menu.hidden)menu.open=false}}},
-  host=(name,root)=>{spellEpoch++;if(view&&view!==(root||document))closeHelp(view);listen(root?.ownerDocument||root);
+  host=(name,root,loading=false)=>{spellEpoch++;el.toggleAttribute('data-ui-view-loading',loading);if(view&&view!==(root||document))closeHelp(view);listen(root?.ownerDocument||root);
   for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
-  const own=[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
-   auto=[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
-  activeFormats=own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
+  const own=loading?[]:[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
+   auto=loading?[]:[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
+  activeFormats=loading?[]:own[0]?.dataset.pageFormats!==undefined?own[0].dataset.pageFormats.split(',').filter(Boolean):hostFormats;
   const ownSpell=!!own[0]?.content.querySelector('[data-artifact-spell]');
   for(const n of el.querySelectorAll('[data-artifact-spell-root]')){n.hidden=!!(name&&name!=='home')||ownSpell;if(n.hidden){n.open=false;n.querySelector('[data-spell-text]').value=''}}
   artifactMode=el.hasAttribute('data-page-formats')||own[0]?.dataset.pageFormats!==undefined||ownSpell||!!el.querySelector('[data-artifact-spell-root]');
@@ -15718,6 +15719,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
+ document.addEventListener('ui-view-loading',e=>{shut(el.querySelector('[data-menu=chat]'));host(e.detail?.name,e.detail?.root,true)});
  for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="clip"],[data-menu="more"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
  for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
   const one=m.querySelectorAll('[data-chrome-help-row] button');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
@@ -15903,6 +15905,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   save({fav});show()});
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
  document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
+ document.addEventListener('ui-view-loading',e=>{place(e.detail?.name,e.detail?.root);show()});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});
  // 💬 a chat among the emoji: ✖️ or Escape shuts it (on a phone a tap beside it too; from 960px it stays open while you work beside it,
@@ -16049,7 +16052,7 @@ if(typeof document!=="undefined")bindCoordinates();
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order; 🪶 a <template data-src> is empty until then:
-its markup is fetched from that address first (the view before it stays while it loads, the root element's data-ui-view-loading names the one on its way,
+its markup is fetched from that address first (the previous view rests, a loading status names the requested view, the root element's data-ui-view-loading names the one on its way,
 ⏸ stands in if it cannot be had). A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
 ♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
@@ -16066,7 +16069,7 @@ export function bindViews(){
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
  const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
-  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
+  const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(asked?.view.id)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
  const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
@@ -16091,28 +16094,34 @@ export function bindViews(){
   run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}))};
  const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
   if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
- document.addEventListener('ui-chrome-ready',()=>{const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
+ document.addEventListener('ui-chrome-ready',()=>{if(asked){document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:asked.view.id,root:asked.view}}));return}const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
   for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
   (joined.get(v)??Promise.resolve()).then(()=>{if(!v.hidden||held.has(v)||v.querySelector(':scope>template,iframe:not([data-ui-reloads]),object,embed'))return;   // ♻️ out of the document once its scripts ran, a plain section at once (a nested frame would reload: it stays, unless it says data-ui-reloads; one never opened is its <template>)
    const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
- const fetched=new WeakMap();let asked=null;   // 🪶 a deferred view's markup on its way; the view asked for last (another show takes its place)
- const show=(view,target,fragment)=>{const far=view.querySelector(':scope>template[data-src]');asked=null;
-  if(far){asked=view;document.documentElement.dataset.uiViewLoading=view.id;
-   if(!fetched.has(view))fetched.set(view,fetch(new URL(far.dataset.src,document.baseURI)).then(r=>{if(!r.ok)throw Error(r.status);return r.text()})
-    .catch(()=>'<main class="ui-page"><p>⏸</p></main>').then(text=>{far.innerHTML=text;far.removeAttribute('data-src')}));
-   return fetched.get(view).then(()=>{if(asked===view)show(view,target,fragment)})}
-  delete document.documentElement.dataset.uiViewLoading;mount(view);for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;   // the first show rests every other view (a plain section starts in the document)
+ const fetched=new WeakMap();let asked=null;   // 🪶 a deferred view's markup on its way; only the latest request (even to the same view) wins
+ const activate=view=>{for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
-  for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]');
+  for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]')};
+ const show=(view,target,fragment)=>{const far=view.querySelector(':scope>template[data-src]');
+  if(asked){asked.view.querySelector(':scope>[data-ui-view-wait]')?.remove();asked.view.removeAttribute('aria-busy');asked=null}
+  if(far){const request={view};asked=request;document.documentElement.dataset.uiViewLoading=view.id;
+   const wait=document.createElement('p');wait.dataset.uiViewWait='';wait.className='ui-page';wait.setAttribute('role','status');
+   wait.textContent=(document.documentElement.lang==='ja'?'⏳ 読み込み中: ':'⏳ Loading: ')+(view.dataset.title||view.id);
+   view.append(wait);view.setAttribute('aria-busy','true');activate(view);scrollTo(0,0);mark();
+   document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:view.id,root:view}}));
+   if(!fetched.has(view))fetched.set(view,fetch(new URL(far.dataset.src,document.baseURI)).then(r=>{if(!r.ok)throw Error(r.status);return r.text()})
+    .catch(()=>'<main class="ui-page"><p>⏸</p></main>').then(text=>{far.innerHTML=text;far.removeAttribute('data-src')}));
+   return fetched.get(view).then(()=>{if(asked===request)show(view,target,fragment)})}
+  delete document.documentElement.dataset.uiViewLoading;mount(view);activate(view);
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{const fragment=location.hash;let name='';
   try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
   if(names.includes(name))return show(document.getElementById(name));
   const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name))||held.get(v)?.getElementById(name));
-  if(owner)return show(owner,name,fragment);if(!name||!current)show(home)};
+  if(owner)return show(owner,name,fragment);if(!name||!current)show(home);else if(asked)show(document.getElementById(current))};
  addEventListener('hashchange',route);addEventListener('pageshow',()=>setTimeout(mark));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();
  return globalThis.uiViews={mount,show,get current(){return current}};
