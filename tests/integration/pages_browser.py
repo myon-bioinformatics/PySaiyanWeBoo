@@ -9945,6 +9945,53 @@ class GifBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_gif_maker_readable_labels_fit_and_control_native_output(self):
+        """The labelled variant shares the actual browser encoder, including its original save link."""
+        import io
+        from PIL import Image, ImageSequence
+        from pysaiyanweboo import gif_maker_document
+        data = []
+        for name, colour in (("red.png", "red"), ("blue.png", "blue")):
+            picture = io.BytesIO(); Image.new("RGB", (16, 16), colour).save(picture, format="PNG")
+            data.append({"name": name, "mimeType": "image/png", "buffer": picture.getvalue()})
+        origin = self.enterContext(serve_pages({"classic.html": gif_maker_document(), "text.html": gif_maker_document(text_labels=True)}))
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ("light", "dark"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 760}, color_scheme=theme)
+                            outputs = []
+                            for variant in ("classic", "text"):
+                                page.goto(origin + "/" + variant + ".html")
+                                if variant == "text":
+                                    for name, control, role in (("📐 サイズ", "size", "combobox"), ("⏱ 間隔", "delay", "combobox"), ("🔁 再生順", "order", "combobox"), ("👆 ポインタ", "pointer", "combobox"), ("X 横位置 %", "pointer-x", "spinbutton"), ("Y 縦位置 %", "pointer-y", "spinbutton"), ("💬 吹き出し", "pointer-label", "textbox")):
+                                        self.assertEqual(page.get_by_role(role, name=name, exact=True).get_attribute("id"), "gif-" + control)
+                                    page.get_by_role("combobox", name="📐 サイズ", exact=True).focus()
+                                    page.keyboard.press("Tab")
+                                    expect(page.get_by_role("combobox", name="⏱ 間隔", exact=True)).to_be_focused()
+                                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                                page.set_input_files("#gif-files", data)
+                                page.select_option("#gif-size", "320x240")
+                                page.select_option("#gif-delay", "400")
+                                page.select_option("#gif-order", "reverse")
+                                page.locator("#gif-make").click()
+                                expect(page.locator("#gif-status")).to_contain_text("✅ 2枚")
+                                with page.expect_download() as download:
+                                    page.locator("#gif-save").click()
+                                content = Path(download.value.path()).read_bytes()
+                                self.assertTrue(content.startswith(b"GIF89a"))
+                                self.assertEqual(download.value.suggested_filename, "gif.gif")
+                                image = Image.open(io.BytesIO(content))
+                                self.assertEqual((image.size, image.info.get("loop")), ((320, 240), 0))
+                                self.assertEqual(len(list(ImageSequence.Iterator(image))), 2)
+                                outputs.append(content)
+                            self.assertEqual(outputs[0], outputs[1])
+                            page.close()
+            finally:
+                browser.close()
+
     def test_the_gif_maker_turns_picked_images_into_one_looping_gif(self):
         """🎞 gif_maker_document: two picked PNGs (one size, one delay, file names as captions) → one GIF89a in the page, ⬇ saved.
         ``PSWB_GIFS`` keeps page-gif-maker.gif of it."""

@@ -489,6 +489,26 @@ def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
             pysaiyanweboo.gif_maker_html(**bad)
 
 
+def test_gif_maker_text_labels_preserve_native_control_contract():
+    import re
+    plain = pysaiyanweboo.gif_maker_html()
+    labelled = pysaiyanweboo.gif_maker_html(text_labels=True)
+    assert plain == pysaiyanweboo.gif_maker_html(text_labels=False)
+    for label, role in (("📂 画像", "files"), ("📐 サイズ", "size"), ("⏱ 間隔", "delay"),
+                        ("🔁 再生順", "order"), ("👆 ポインタ", "pointer"), ("X 横位置", "pointer-x"),
+                        ("Y 縦位置", "pointer-y"), ("💬 吹き出し", "pointer-label"), ("🖼 ポインタ画像", "pointer-file")):
+        assert re.search(r"<label[^>]*>" + re.escape(label) + r' <(?:input|select) id="gif-' + role + '"', labelled)
+    contracts = lambda source: re.findall(r'id="gif-([a-z-]+)" data-ui-gif="([a-z-]+)"', source)
+    assert contracts(plain) == contracts(labelled)
+    assert re.findall(r'<option[^>]*>[^<]*</option>', plain) == re.findall(r'<option[^>]*>[^<]*</option>', labelled)
+    assert re.findall(r'data-chrome-io="[^"]+"', plain) == re.findall(r'data-chrome-io="[^"]+"', labelled)
+    assert "<script" not in labelled
+    assert labelled in pysaiyanweboo.gif_maker_document(text_labels=True)
+    for value in (None, 1, "yes"):
+        with pytest.raises(ValueError):
+            pysaiyanweboo.gif_maker_html(text_labels=value)
+
+
 def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
     js_dir = tmp_path / "js"
     js_dir.mkdir()

@@ -1609,8 +1609,8 @@ def gif_frame_order(n: int, order: str = "forward") -> list[int]:
 
 def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x240", "480x360", "640x480", "392x704"),
                    size: str = "480x360", delays: Sequence[int] = (200, 400, 600, 1000, 1500), delay: int = 600,
-                   filename: str = "gif.gif", order: str = "forward", smear: bool = False) -> str:
-    """🎞 Images → one looping GIF in the page: 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
+                   filename: str = "gif.gif", order: str = "forward", smear: bool = False, text_labels: bool = False) -> str:
+    """🎞 Images → one looping GIF in the page (``text_labels`` adds words to the icon-only controls): 📂 pick images, 📐 a canvas size (``WxH``, the default ones multiples of 8),
     ⏱ a delay in ms, 🏷 the file name as a caption, 💨 a motion-smear transition inside the original delay between different composed frames,
     🔁 the playback ``order`` (▶ forward, ◀ reverse, 🔁 pingpong — #269 idea B),
     👆 a pointer over every frame (none, a finger emoji, an arrow or a callout with its 💬 words — presets of one overlay — or 🖼 the
@@ -1619,6 +1619,8 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
     ``{id}-size``, ``{id}-delay``, ``{id}-names``, ``{id}-smear``, ``{id}-order``, ``{id}-pointer``, ``{id}-pointer-x``, ``{id}-pointer-y``,
     ``{id}-pointer-label``, ``{id}-pointer-file``, ``{id}-make``, ``{id}-save``, ``{id}-status`` and ``{id}-preview``."""
     key = _element_id(id)
+    if type(text_labels) is not bool:
+        raise ValueError("text_labels must be a boolean")
     if type(smear) is not bool:
         raise ValueError("smear must be a boolean")
     if order not in GIF_ORDERS:
@@ -1628,21 +1630,22 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
     if not all(type(d) is int and 20 <= d <= 60000 for d in delays):
         raise ValueError("a delay is 20..60000 ms")
     option = lambda value, label, chosen: f'<option value="{value}"{" selected" if chosen else ""}>{escape(label)}</option>'
+    label = lambda icon, text: f"{icon} {text}" if text_labels else icon
     return (f'<div class="ui-gif-maker" data-ui-gif-maker data-ui-gif-unit="枚" data-ui-gif-empty="📂 画像を選んでください"'
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
             '<div class="ui-grid" data-ui-gif-workspace><section aria-label="画像と生成条件" data-ui-gif-controls style="min-width:0">'
-            f'<div class="ui-studio-row"><label style="min-width:0;max-width:100%">📂 <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple style="max-width:calc(100% - 2em)"></label></div>'
-            f'<div class="ui-studio-row"><label>📐 <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
-            + f'</select></label> <label>⏱ <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
+            f'<div class="ui-studio-row"><label style="min-width:0;max-width:100%">{label("📂", "画像")} <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple style="max-width:{"100%" if text_labels else "calc(100% - 2em)"}"></label></div>'
+            f'<div class="ui-studio-row"><label>{label("📐", "サイズ")} <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
+            + f'</select></label> <label>{label("⏱", "間隔")} <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label>'
             f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></div>'
-            f'<div class="ui-studio-row"><label>🔁 <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
-            + f'</select></label> <label>👆 <select id="{key}-pointer" data-ui-gif="pointer">'
+            f'<div class="ui-studio-row"><label>{label("🔁", "再生順")} <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
+            + f'</select></label> <label>{label("👆", "ポインタ")} <select id="{key}-pointer" data-ui-gif="pointer">'
             + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
-            + f'</select></label> <label>X <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
-            f' <label>Y <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
-            f' <label>💬 <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
-            f' <label style="min-width:0;max-width:100%">🖼 <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*" style="max-width:calc(100% - 2em)"></label></div></section>'
+            + f'</select></label> <label>{label("X", "横位置")} <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>{label("Y", "縦位置")} <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>{label("💬", "吹き出し")} <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
+            f' <label style="min-width:0;max-width:100%">{label("🖼", "ポインタ画像")} <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*" style="max-width:{"100%" if text_labels else "calc(100% - 2em)"}"></label></div></section>'
             '<section aria-label="生成結果" data-ui-gif-result style="min-width:0">'
             f'<div class="ui-studio-row"><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
             f'<a id="{key}-save" data-ui-gif="save" data-chrome-io="🎞 GIF" class="ui-button" download="{escape(filename, quote=True)}" hidden>⬇ 保存</a> '
