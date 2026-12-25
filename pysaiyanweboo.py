@@ -20174,7 +20174,12 @@ def workbench_css():
     from pswlib.element_appearance import element_appearance_controls_css
 
     sheets = dict.fromkeys(sheet for name in _WORKBENCH_COMPONENTS for sheet in COMPONENTS[name]["css"])
-    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css")]
+    # A hosted workbench already receives the parent theme through the shared
+    # chrome. Include the canonical named theme sheets as well as the tokens;
+    # otherwise github-like changes the attribute but leaves dark root colours.
+    # The standalone green default and the authored white slide stay unchanged.
+    themes = tuple(f"themes/{name}.css" for name in (*THEMES, "terminal"))
+    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css", *themes)]
     return bundle_css(theme="green", extra_css="\n".join([
         *extra,
         element_appearance_controls_css(host_selector=":where([data-page~=\"slides\"])"),
