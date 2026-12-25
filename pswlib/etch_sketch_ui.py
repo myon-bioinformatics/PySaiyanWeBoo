@@ -6,7 +6,7 @@ from html import escape
 import json
 import math
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "DEFAULT_WIDTH",
@@ -65,8 +65,7 @@ def etch_sketch_html(
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
-    if type(design) is not bool:
-        raise ValueError("design must be a boolean")
+    workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design, controls="live")
     eid = _validate_part_scope(element_id, "element_id")
     w = _validate_positive_int("width", width)
     h = _validate_positive_int("height", height)
@@ -122,13 +121,6 @@ def etch_sketch_html(
                 f"#{eid} .es-btn{{padding:var(--ui-game-control-padding,.45rem) .8rem}}"
                 f"#{eid} .es-dial{{font-size:var(--ui-game-status-size,.75rem)}}")
     _refuse_style_end(css)
-    # Optional host-controlled design regions: unchanged player and canvas nodes.
-    workspace = '<div data-ui-design-workspace>' if design else ""
-    workspace_end = "</div>" if design else ""
-    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
-    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
-    control_design = ' data-ui-design-region="controls" data-ui-design-live' if design else ""
-
 
     script = f"""(() => {{
   const root = document.getElementById({json.dumps(eid)});

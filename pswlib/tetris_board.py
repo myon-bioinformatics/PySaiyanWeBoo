@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs
+from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs
 
 __all__ = ["tetris_board_html"]
 
@@ -102,8 +102,7 @@ def tetris_board_html(
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
-    if type(design) is not bool:
-        raise ValueError("design must be a boolean")
+    workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design)
     eid = _validate_part_scope(element_id, "element_id")
     safe_title = escape(str(title), quote=True)
     replay = None if trace is None else _replay(trace)
@@ -143,12 +142,6 @@ def tetris_board_html(
                 f"#{eid} .tb-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
                 f"#{eid} .tb-read{{font-size:var(--ui-game-status-size,16px)}}")
     _refuse_style_end(css)
-    # Optional host-controlled design regions: unchanged player and canvas nodes.
-    workspace = '<div data-ui-design-workspace>' if design else ""
-    workspace_end = "</div>" if design else ""
-    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
-    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
-    control_design = ' data-ui-design-region="controls" data-ui-design-movable' if design else ""
     play_design = design_label_attrs("▶️ Play / Pause") if design else ""
     restart_design = design_label_attrs("↩️ Restart") if design else ""
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
