@@ -10588,7 +10588,7 @@ class NativeIOBrowserTests(unittest.TestCase):
                         # Keep the native chooser event subscribed throughout this page's life.
                         # Repeated one-shot subscriptions can race Chromium's chooser interception.
                         seen_choosers = []
-                        page.on("filechooser", seen_choosers.append)
+                        page.on("filechooser", lambda chooser: seen_choosers.append(chooser))
                         page.goto(origin + "/top.html")
                         page.wait_for_selector('.ui-chrome[data-js]')
                         opener = page.locator('.ui-chrome [data-menu="open"]')
