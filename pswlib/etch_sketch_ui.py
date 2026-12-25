@@ -5,7 +5,6 @@ from __future__ import annotations
 from html import escape
 import json
 import math
-from typing import Any
 
 from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope   # 🪪 one id check and style guard (#602)
 
