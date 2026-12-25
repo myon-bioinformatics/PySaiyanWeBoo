@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pysaiyanweboo as ui
+import pytest
 
 
 def test_workbench_distribution_matches_provider():
@@ -380,6 +381,60 @@ def workbench_design_spec():
     }
 
 
+def workbench_card_design_spec():
+    spec = workbench_design_spec()
+    for row in spec["presets"]:
+        row["vars"]["--ui-workbench-rail"] = "0px"
+    spec["presets"].append({
+        "id": "cards", "label": "カード操作卓", "labels": "words",
+        "regions": list(spec["presets"][0]["regions"]),
+        "vars": {"--ui-workbench-gap": "16px", "--ui-workbench-padding": "16px",
+                 "--ui-workbench-rail": "400px"},
+    })
+    return spec
+
+
+def test_workbench_cards_are_opt_in_checked_and_keep_existing_runtime():
+    import re
+    from collections import Counter
+    from copy import deepcopy
+
+    legacy = workbench_design_spec()
+    cards = workbench_card_design_spec()
+    args = ({}, ([], {"grids": {}}))
+    old = ui.workbench_pages(*args, design_presets=legacy)["index.html"]
+    page = ui.workbench_pages(*args, design_presets=cards)["index.html"]
+    old_assets = ui.workbench_static_assets(design_presets=legacy)
+    assets = ui.workbench_static_assets(design_presets=cards)
+    # An added design is CSS and one option, never another runtime or control.
+    assert assets["studio.js"] == old_assets["studio.js"]
+    for key in (b"id", b"data-act", b"data-ui-file", b"data-ui-pager-go", b"data-ui-pager-to", b"data-property"):
+        assert Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', old)) == Counter(re.findall(rb'\b' + key + rb'="([^"]+)"', page)), key
+    assert page.count(b'<option value="cards"') == 1
+    assert b'data-ui-design-scope="workbench" data-ui-design="standard"' in page
+    assert b' style="' not in page
+    css = assets["style.css"]
+    assert b'.slides-deck{flex:0 0 var(--ui-workbench-rail)' in css
+    assert b'.ui-toolbar-row:is([data-ui-group],[data-ui-candidates]):not([hidden])' in css
+    # The complementary queries share one boundary, including fractional CSS pixels.
+    assert b'@media not all and (max-width:960px)' in css and b'@media(max-width:960px)' in css
+    assert b'@media(min-width:961px)' not in css
+    assert b'--ui-workbench-rail' not in old_assets["style.css"]
+    card_rules = css.split(b':where([data-ui-design-scope="workbench"][data-ui-design="cards"])', 1)[1]
+    assert b'data-ui-design="standard"' not in card_rules and b'data-ui-design="compact"' not in card_rules
+    for bad in ("1px", "401px", "400px;}body{color:red", "100vw"):
+        invalid = deepcopy(cards)
+        invalid["presets"][2]["vars"]["--ui-workbench-rail"] = bad
+        with pytest.raises(ValueError):
+            ui.workbench_pages(*args, design_presets=invalid)
+        with pytest.raises(ValueError):
+            ui.workbench_static_assets(design_presets=invalid)
+    invalid = deepcopy(cards)
+    del invalid["presets"][0]["vars"]["--ui-workbench-rail"]
+    with pytest.raises(ValueError):
+        ui.workbench_static_assets(design_presets=invalid)
+
+
 def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
     import json
     import re
@@ -441,7 +496,8 @@ def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
         ui.workbench_pages({}, ([], {}), layout=layout, design_presets=spec)
 
 
-def test_workbench_design_actual_classic_runtime_keeps_live_nodes(tmp_path):
+@pytest.mark.parametrize("cards", (False, True))
+def test_workbench_design_actual_classic_runtime_keeps_live_nodes(tmp_path, cards):
     import json
     import re
     import shutil
@@ -452,7 +508,7 @@ def test_workbench_design_actual_classic_runtime_keeps_live_nodes(tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node is needed to exercise the workbench classic runtime")
-    spec = workbench_design_spec()
+    spec = workbench_card_design_spec() if cards else workbench_design_spec()
     page = ui.workbench_pages({}, ([], {}), design_presets=spec)["index.html"].decode()
     script = ui.workbench_static_assets(design_presets=spec)["studio.js"].decode()
     # Execute the emitted classic runtime and its exact design boot call. Browser model startup is
@@ -510,6 +566,16 @@ assert.equal(originals.at(-1).children[0],canvas);
 assert.equal(moved,3);assert.equal(resizes,3);
 assert.equal(memory.get("pswb-drafts:workbench-design"),"compact");
 assert.equal(memory.get("pswb-labels"),"words");assert.equal(memory.size,2);
+if (spec.presets.some(p=>p.id==="cards")) {
+  change("cards");assert.equal(root.dataset.uiDesign,"cards");assert.equal(root.dataset.uiLabels,"words");
+  assert.deepEqual(workspace.children,originals);
+  assert.equal(memory.get("pswb-drafts:workbench-design"),"cards");
+  assert.equal(editor.value,"編集中");assert.equal(editor.selectionStart,1);assert.equal(editor.selectionEnd,3);
+  assert.equal(document.activeElement,editor);assert.equal(root.children[0],stage);assert.equal(root.children[1],grid);
+  assert.equal(originals.at(-1).children[0],canvas);assert.equal(moved,4);assert.equal(resizes,4);
+  change("standard");assert.equal(root.dataset.uiDesign,"standard");assert.equal(root.dataset.uiLabels,"emoji");
+  assert.deepEqual(workspace.children,originals);assert.equal(moved,4);assert.equal(resizes,5);
+}
 console.log("workbench design runtime ok");
 '''
     (tmp_path / "check.mjs").write_text(scenario)

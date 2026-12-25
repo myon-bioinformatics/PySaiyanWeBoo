@@ -195,6 +195,100 @@ class ControlsBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_workbench_card_rail_keeps_native_regions_and_controls_at_two_widths_and_themes(self):
+        from test_workbench_distribution import workbench_card_design_spec
+
+        spec = workbench_card_design_spec()
+        generated = ui.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"].decode()
+        assets = ui.workbench_static_assets(design_presets=spec)
+        # Provider layout fixture: use the generated real workbench HTML/CSS and
+        # exact emitted binding call with its canonical records module. The
+        # Ironmate model is a separate consumer-owned dependency, not mocked.
+        # Native File dispatch has its own real browser regression just above.
+        boot = next(line.split("; //")[0] + ";" for line in assets["studio.js"].decode().splitlines()
+                    if line.startswith("PySaiyanWeBoo.bindDesignPresets(document.body"))
+        generated = generated.replace('<script defer src="model.js"></script>', '')
+        generated = generated.replace('<script defer src="studio.js"></script>', '<script type="module" src="design-check.js"></script>')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "index.html").write_text(generated, encoding="utf-8")
+            (root / "style.css").write_bytes(assets["style.css"])
+            (root / "design-check.js").write_text(
+                'import {bindDesignPresets} from "./js/records.js";const PySaiyanWeBoo={bindDesignPresets};\n' + boot,
+                encoding="utf-8")
+            ui.write_js(root)
+            with serve_static(directory) as origin, sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        for theme, scheme in (("github-like", "light"), ("modern", "dark")):
+                            with self.subTest(width=width, theme=theme):
+                                context = browser.new_context(viewport={"width":width, "height":800}, color_scheme=scheme)
+                                try:
+                                    page = context.new_page()
+                                    errors = []
+                                    page.on("pageerror", lambda error: errors.append(str(error)))
+                                    page.goto(origin + "/index.html")
+                                    page.evaluate("theme=>document.body.dataset.uiTheme=theme", theme)
+                                    body, chooser = page.locator("body"), page.locator("#workbench-design")
+                                    expect(body).to_have_attribute("data-ui-design", "standard")
+                                    expect(chooser).to_be_visible()
+                                    page.evaluate("""() => {
+                                      const ids=['slides-stage','slides-grid','slides-svg','slides-pick','slides-edit',
+                                        'slides-pager','slides-toolbar','grid','pixel-editor'];
+                                      window.workbenchBefore=ids.map(id=>document.getElementById(id));
+                                      window.workbenchActions=[...document.querySelectorAll('[data-act],[data-ui-file]')];
+                                      window.workbenchLabels=window.workbenchActions.map(n=>n.getAttribute('aria-label'));
+                                    }""")
+                                    for preset, words in (("compact","words"),("cards","words"),("standard","emoji"),("cards","words")):
+                                        chooser.select_option(preset)
+                                        expect(body).to_have_attribute("data-ui-design", preset)
+                                        expect(body).to_have_attribute("data-ui-labels", words)
+                                        self.assertTrue(page.evaluate("""() => {
+                                          const before=window.workbenchBefore, actions=window.workbenchActions;
+                                          return before.every(n=>n===document.getElementById(n.id)) &&
+                                            [...document.querySelectorAll('[data-act],[data-ui-file]')].every((n,i)=>
+                                              n===actions[i] && n.getAttribute('aria-label')===window.workbenchLabels[i])
+                                            && document.querySelectorAll('[data-act],[data-ui-file]').length===actions.length;
+                                        }"""))
+                                        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                                        if preset == "cards":
+                                            deck = page.locator(".slides-deck")
+                                            stage = page.locator("#slides-stage")
+                                            self.assertTrue(page.evaluate("""() => {
+                                              const groups=[...document.querySelectorAll('#slides-toolbar [data-ui-group]')];
+                                              return groups.length===7 && groups.every(row=>getComputedStyle(row).borderTopStyle==='solid'
+                                                && row.scrollWidth<=row.clientWidth+1);
+                                            }"""))
+                                            db, sb = deck.bounding_box(), stage.bounding_box()
+                                            if width == 1280:
+                                                self.assertAlmostEqual(db["width"], 400, delta=1)
+                                                self.assertGreaterEqual(db["x"], sb["x"] + sb["width"] - 1)
+                                            else:
+                                                self.assertGreaterEqual(db["y"], sb["y"] + sb["height"] - 1)
+                                                self.assertLessEqual(db["width"], width + 1)
+                                            # The last real action remains reachable in the scrollable deck.
+                                            last = page.locator("#slides-toolbar [data-ui-group] [data-act]:visible").last
+                                            last.scroll_into_view_if_needed()
+                                            expect(last).to_be_in_viewport()
+                                    editor = page.locator("#slides-edit")
+                                    editor.evaluate("el=>{el.hidden=false;el.value='編集中';el.focus();el.setSelectionRange(1,3)}")
+                                    page.evaluate("""() => document.dispatchEvent(new CustomEvent('ui-chrome-action',
+                                        {detail:{key:'workbench-design',value:'standard'}}))""")
+                                    expect(body).to_have_attribute("data-ui-design", "standard")
+                                    self.assertEqual(editor.evaluate("el=>[el.value,el.selectionStart,el.selectionEnd,document.activeElement===el]"),
+                                                     ["編集中",1,3,True])
+                                    chooser.select_option("cards")
+                                    page.reload()
+                                    expect(body).to_have_attribute("data-ui-design", "cards")
+                                    expect(chooser).to_have_value("cards")
+                                    chooser.select_option("standard")
+                                    self.assertEqual(errors, [])
+                                finally:
+                                    context.close()
+                finally:
+                    browser.close()
+
     def test_generated_page_mount_and_binding_lifecycle(self):
         hostile = '</script><script>globalThis.pwned=true</script><img src="https://example.invalid/pixel">'
         sections = (('同名', 'first section'), ('同名', hostile))
