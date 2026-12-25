@@ -5399,6 +5399,58 @@ class SiteChromeBrowserTests(unittest.TestCase):
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), 🗒️ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
+    def test_ticker_leaves_clear_clock_boundary_in_both_themes_and_widths(self):
+        """The moving ink must not approach the clock's border: preserve the fade and a 16px clear strip."""
+        from PIL import Image
+        import math
+        words = ["テキスト・HTML・画像・PDFを端末で読み、行ごとに判定する。", "内容は判定サーバへ送らない。",
+                 "Document tools", "📄 PDF studio", "📽 Image & slide studio"]
+        pages = {theme + ".html": ui.add_part(
+            ui.render_document(title="Fixture", theme=theme, trusted_html="<main><h1>Fixture</h1></main>", css=ui.bundled_css()),
+            ui.component_parts("chrome", {"board": {"title": "TOOLS", "items": [{"text": word} for word in words]}}),
+            at="top", scope=".ui-chrome") for theme in ("terminal", "github-like")}
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ("terminal", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 800}, device_scale_factor=1)
+                            page.goto(f"{origin}/{theme}.html")
+                            board = page.locator(".ui-board")
+                            expect(board.locator("[data-clock]")).to_have_text(re.compile(r"^\d\d:\d\d:\d\d$"))
+                            expect(board.locator(".ui-board-item:not([aria-hidden])")).to_have_text(words)
+                            expect(board.locator(".ui-board-item[aria-hidden]")).to_have_text(words)
+                            track = board.locator(".ui-board-track")
+                            self.assertIn("linear-gradient", track.evaluate("t=>getComputedStyle(t).maskImage"))
+                            self.assertEqual(track.evaluate("t=>getComputedStyle(t).overflowX"), "hidden")
+                            visible_ink = 0
+                            for phase in (0, 2000, 4000, 8000, 14000, 20000):
+                                # Measure real composited pixels while stepping the existing animation (no new player/clock).
+                                page.evaluate("""phase=>{const animation=document.querySelector('.ui-board-run').getAnimations()[0];
+                                    animation.pause();animation.currentTime=phase}""", phase)
+                                clock, ticker, outer = [page.locator(selector).bounding_box() for selector in
+                                                        (".ui-board-clock", ".ui-board-track", ".ui-board")]
+                                self.assertGreaterEqual(ticker["x"] - clock["x"] - clock["width"], 16 - 0.01)
+                                self.assertGreater(ticker["width"], 64)
+                                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                                shot = Image.open(io.BytesIO(board.screenshot())).convert("RGB")
+                                row = int(clock["y"] - outer["y"] + clock["height"] / 2)
+                                left = math.ceil(clock["x"] + clock["width"] - outer["x"]) + 1
+                                right = math.floor(ticker["x"] - outer["x"]) - 1
+                                gap = shot.crop((left, row - 3, right, row + 4))
+                                self.assertGreaterEqual(gap.width, 12)
+                                self.assertEqual(len(gap.getcolors()), 1)  # no composited glyph in the strip
+                                ink = shot.crop((right + 17, row - 5, math.floor(ticker["x"] + ticker["width"] - outer["x"]) - 16, row + 6))
+                                visible_ink += int(ink.getcolors() is None or len(ink.getcolors()) > 1)
+                            self.assertGreater(visible_ink, 0)  # the gap did not hide the ticker itself
+                            page.emulate_media(reduced_motion="reduce")
+                            self.assertEqual(track.evaluate("t=>getComputedStyle(t).overflowX"), "auto")
+                            self.assertGreater(track.evaluate("t=>t.scrollWidth-t.clientWidth"), 0)
+                            page.close()
+            finally:
+                browser.close()
+
     def test_a_guide_page_carries_the_header_side_and_foot(self):
         from pysaiyanweboo import add_back_nav, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",

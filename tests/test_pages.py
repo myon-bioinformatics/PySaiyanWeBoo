@@ -4780,6 +4780,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     assert "overflow:hidden" in track and "padding-inline:16px" in track and "mask-image:linear-gradient(90deg,transparent,#000 16px," in track
     assert "contain:paint" in track and "-webkit-mask-image:" in track                       # 🕰 never painted over the clock, which sits above (#761)
     assert "position:relative;z-index:1;" in re.search(r":where\(\.ui-chrome\) \.ui-board-clock\{([^}]*)\}", css)[1]
+    assert ":where(.ui-chrome) .ui-board-clock+.ui-board-track{margin-inline-start:8px}" in css
     reduced = css[css.index("@media(prefers-reduced-motion:reduce){:where(.ui-chrome)"):]   # ⏸️ standing still, it scrolls sideways instead
     assert ":where(.ui-chrome) .ui-board-track{overflow-x:auto}}" in reduced
     assert ".ui-chrome[data-motion-paused] .ui-board-track{overflow-x:auto}" in css
