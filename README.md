@@ -744,6 +744,11 @@ native output actions, including Base64. A row with `native: True` sends only ke
 reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
 its duplicate import/export controls only when hosted.
 The existing `workbench_pages(shell, presets, layout=...)` can also accept an authored layout mapping (for example from TOON).
+The optional whole-workbench `design_presets` may add the closed `--ui-workbench-rail` variable to **every** preset:
+`0px` keeps the existing layout, `400px` uses the existing toolbar groups as cards with a fixed desktop side rail.
+The latter stacks the same stage, page grid and controls vertically below 961px; no model, editor, export or DOM
+controller is added. Two-variable designs (gap and padding only) retain their current output.
+
 `page` orders `canvas,deck`; `deck` orders `library,editor,pager,status,toolbar,paste,pixel`; `toolbar` orders the groups of
 `workbench_toolbar()`. Each list must contain every existing name exactly once. Reordering does not add markup or action handlers;
 the canvas and its alternate grid are kept together, and the toolbar's layers, pages and inspector keep their owning group.

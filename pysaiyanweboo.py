@@ -20165,12 +20165,54 @@ _WORKBENCH_DESIGN = {
 }
 
 
+_WORKBENCH_RAIL = "--ui-workbench-rail"
+
+
+def _workbench_design_vocabulary(spec):
+    # Optional workbench-specific rail. Old two-variable documents retain
+    # exactly their existing data and CSS. If used, every preset declares it.
+    rows = spec.get("presets") if isinstance(spec, dict) else None
+    extended = isinstance(rows, list) and any(
+        isinstance(row, dict) and isinstance(row.get("vars"), dict) and _WORKBENCH_RAIL in row["vars"]
+        for row in rows)
+    return ({**_WORKBENCH_DESIGN, "variables": (*_WORKBENCH_DESIGN["variables"], _WORKBENCH_RAIL)}
+            if extended else _WORKBENCH_DESIGN)
+
+
 def _workbench_design(spec):
-    data = validate_design_presets(spec, **_WORKBENCH_DESIGN)
-    if data["scope"] != "workbench" or any(value not in ("8px", "16px", "24px")
-            for row in data["presets"] for value in row["vars"].values()):
-        raise ValueError("workbench design requires scope workbench and 8/16/24px spacing")
+    data = validate_design_presets(spec, **_workbench_design_vocabulary(spec))
+    if data["scope"] != "workbench" or any(
+            value not in (("0px", "400px") if key == _WORKBENCH_RAIL else ("8px", "16px", "24px"))
+            for row in data["presets"] for key, value in row["vars"].items()):
+        raise ValueError("workbench design requires scope workbench, 8/16/24px spacing and optional 0/400px rail")
     return data
+
+
+def _workbench_card_css(design):
+    # Only the closed nonzero rail design has grouped cards and a desktop
+    # rail. The stage, page grid, toolbar groups and native controls are
+    # untouched DOM nodes. In a narrow viewport the reading order is vertical.
+    rules = []
+    for preset in design["presets"]:
+        if preset["vars"].get(_WORKBENCH_RAIL) != "400px":
+            continue
+        scope = f':where([data-ui-design-scope="workbench"][data-ui-design="{preset["id"]}"])'
+        rules.extend((
+            f'{scope} .slides-deck{{box-sizing:border-box;min-width:0;flex-direction:column;flex-wrap:nowrap;align-items:stretch;align-content:stretch}}',
+            f'{scope} .slides-deck>[data-ui-design-region]:not(dialog){{flex:none;width:100%;max-width:100%;min-width:0;box-sizing:border-box}}',
+            f'{scope} .ui-toolbar-row:is([data-ui-group],[data-ui-candidates]):not([hidden])'
+            '{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel)}',
+            f'{scope} .ui-toolbar-row>:is(button,a){{max-width:100%;overflow-wrap:anywhere}}',
+            f'@media(min-width:961px){{{scope} .slides{{flex-direction:row;max-width:none}}'
+            f'{scope} .slides-deck{{flex:0 0 var({_WORKBENCH_RAIL});width:var({_WORKBENCH_RAIL});max-width:var({_WORKBENCH_RAIL})}}'
+            f'{scope} .slides>.ui-stage{{max-width:calc(100vw - var({_WORKBENCH_RAIL}))}}'
+            f'{scope} #slides-grid:not([hidden]){{width:calc(100vw - var({_WORKBENCH_RAIL}))}}}}',
+            f'@media(max-width:960px){{{scope} .slides{{flex-direction:column;max-width:960px}}'
+            f'{scope} .slides-deck{{flex:1;width:100%}}'
+            f'{scope} .slides>.ui-stage{{max-width:100%;--ui-stage-room:64dvh}}'
+            f'{scope} #slides-grid:not([hidden]){{width:100%;max-height:64dvh;overflow:auto}}}}',
+        ))
+    return "\n" + "\n".join(rules) + "\n" if rules else ""
 
 
 def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
@@ -20210,7 +20252,7 @@ def workbench_static_assets(*, design_presets=None):
     controls = "".join(_workbench_classic(name) for name in modules)
     extra = ""
     if design_presets is not None:
-        _workbench_design(design_presets)
+        design = _workbench_design(design_presets)
         # A classic-script projection of the canonical shared module, in its own lexical scope.
         controls += "const bindDesignPresets = (() => {\n" + _workbench_classic("records.js") + "\nreturn bindDesignPresets;})();\n"
         extra = ", bindDesignPresets"
@@ -20233,10 +20275,11 @@ def workbench_static_assets(*, design_presets=None):
         slides_js = slides_js.replace("PySaiyanWeBoo.bindLabels();",
             'PySaiyanWeBoo.bindDesignPresets(document.body, JSON.parse(document.getElementById("workbench-design-presets").textContent), '
             '{chromeKey:"workbench-design", onApplied: design => {document.body.dataset.uiLabels=design.labels==="words"?"words":"emoji";}});', 1)
-        css += "\n" + design_presets_css(design_presets, **_WORKBENCH_DESIGN)
+        css += "\n" + design_presets_css(design_presets, **_workbench_design_vocabulary(design_presets))
         css += ('\n:where([data-ui-design-scope="workbench"]) .slides-deck{gap:var(--ui-workbench-gap,16px);padding:var(--ui-workbench-padding,16px)}'
                 '\n:where([data-ui-design-scope="workbench"]) [data-ui-design-local]{display:inline-flex;flex-wrap:wrap;gap:8px;max-width:100%}'
                 '\n:where([data-ui-design-scope="workbench"]) #workbench-design{min-width:0;max-width:100%}\n')
+        css += _workbench_card_css(design)
     script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, slides_js))
     return {"studio.js": script.encode(), "style.css": css.encode()}
 
