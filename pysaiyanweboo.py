@@ -19935,8 +19935,9 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=Non
         choice = select(tuple((row["id"], row["label"]) for row in design["presets"]),
                         id="workbench-design", label="画面デザイン", selected=design["default"])
         choice = choice.replace('id="workbench-design"', 'id="workbench-design" data-ui-draft="workbench-design"', 1)
-        deck_regions["library"] = deck_regions["library"].replace(
-            "</p>", f'<span data-ui-design-local>{choice}</span></p>', 1)
+        # A host can move the actual library picker into its sidebar and hide its original
+        # wrapper. Keep the design preference outside that picker, but inside the fixed region.
+        deck_regions["library"] = '<div>' + deck_regions["library"] + f'<div data-ui-design-local>{choice}</div></div>'
         for name, markup in deck_regions.items():
             attrs = f' data-ui-design-region="{name}"' + (' data-ui-design-movable' if name == "status" else '')
             deck_regions[name] = re.sub(r"<([A-Za-z][\w-]*)(?=[\s>])", lambda match: match[0] + attrs, markup, count=1)

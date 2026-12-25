@@ -332,6 +332,10 @@ def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
     assert b' data-ui-design-scope="workbench" data-ui-design="standard" data-ui-labels="emoji"' in page
     assert b'<label for="workbench-design">' in page
     assert page.count(b'data-ui-draft="workbench-design"') == 1
+    # The host can adopt/hide the library picker without hiding the independent design control.
+    library = re.search(rb'<p class="library-picker">(.*?)</p>', page, re.S)[1]
+    assert b'id="pixel-library"' in library and b'id="workbench-design"' not in library
+    assert re.search(rb'</p><div data-ui-design-local>.*?id="workbench-design"', page, re.S)
     assert "文字 &lt;見本&gt;" in page.decode()
     assert re.findall(rb'data-ui-design-region="([^"]+)"', page) == [r.encode() for r in spec["presets"][0]["regions"]]
     assert page.count(b'data-ui-design-movable') == 1
