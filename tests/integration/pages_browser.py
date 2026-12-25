@@ -48,6 +48,9 @@ class sync_playwright:
 _sync_api.sync_playwright = sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
+# Reads any CSS colour back as #rrggbb through a 1×1 canvas (shared by the colour-contrast browser tests).
+RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
+       " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
@@ -423,9 +426,6 @@ class ThemeWallBrowserTests(unittest.TestCase):
 class DangerTokenBrowserTests(unittest.TestCase):
     """modern's --ui-danger is text (error messages, count badges), so it reads at 4.5:1 on the page and panel in every theme."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
-
     def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
@@ -437,7 +437,7 @@ class DangerTokenBrowserTests(unittest.TestCase):
                     page.goto(origin + '/danger.html')
                     def colours():
                         return page.evaluate(
-                            f"() => {{ const rgb = {self.RGB}, s = getComputedStyle(document.body);"
+                            f"() => {{ const rgb = {RGB}, s = getComputedStyle(document.body);"
                             " return [rgb(s.getPropertyValue('--ui-danger')), rgb(s.backgroundColor),"
                             " rgb(getComputedStyle(document.getElementById('panel')).backgroundColor)] }")
                     for theme in (*THEMES, *CANDIDATE_THEMES):
@@ -535,7 +535,7 @@ class ComponentStateBrowserTests(unittest.TestCase):
             trusted_html=body, title='Parameter choice colors', theme=theme,
             css=bundled_css() if mode == 'bundle' else ui.core_css(theme) + ui.parameter_controls_css(),
         ) for mode in ('fragment', 'bundle') for theme in ('github-like', 'terminal')}
-        colors = (f"e => {{ const rgb = {DangerTokenBrowserTests.RGB}, s = getComputedStyle(e);"
+        colors = (f"e => {{ const rgb = {RGB}, s = getComputedStyle(e);"
                   "return {fg: rgb(s.color), bg: rgb(s.backgroundColor),"
                   "accent: rgb(s.getPropertyValue('--ui-accent')), base: rgb(s.getPropertyValue('--ui-bg'))}; }")
         with serve_pages(pages) as origin:
@@ -2050,8 +2050,6 @@ class InputErrorBrowserTests(unittest.TestCase):
     invalid, the message sits next to it and is the describedby, the keyboard can reach the field and hear the message, setInputError
     and the ui-input-error event set or clear it, and nothing shakes."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
-
     def test_the_error_is_on_the_field_on_both_sizes(self):
         parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
         clear = ui.input_field(id='name', label='名前', value='a')
@@ -2111,7 +2109,7 @@ class InputErrorBrowserTests(unittest.TestCase):
                                     let e = msg, fill = 'transparent';
                                     while (e) { const b = getComputedStyle(e).backgroundColor;
                                     if (b && b !== 'transparent' && !b.endsWith(', 0)')) { fill = b; break } e = e.parentElement }
-                                    return [rgb(color), rgb(fill)] }""".replace("RGB_FN", self.RGB))
+                                    return [rgb(color), rgb(fill)] }""".replace("RGB_FN", RGB))
                             for theme in (*THEMES, *CANDIDATE_THEMES):
                                 page.evaluate('t => document.body.dataset.uiTheme = t', theme)
                                 fg, bg = error_colours()
@@ -3385,8 +3383,6 @@ class CountBadgeBrowserTests(unittest.TestCase):
     """🔔 count_badge_html (#269 投稿 2-13) on a phone (mobile-390x844) and a PC (desktop-1440x900): the accessible name includes
     the count, the number is visible on the icon, and a keyboard user can reach a control that holds it."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
-
     def test_the_count_is_read_on_both_sizes(self):
         badge = ui.component_parts('count-badge', '🔔', 3, label='通知', id='news')
         empty = ui.count_badge_html('📬', 0, label='メール')
@@ -3427,7 +3423,7 @@ class CountBadgeBrowserTests(unittest.TestCase):
                                     """() => { const rgb = RGB_FN;
                                     const n = document.querySelector('#news .ui-count-badge-count');
                                     const s = getComputedStyle(n);
-                                    return [rgb(s.color), rgb(s.backgroundColor)] }""".replace("RGB_FN", self.RGB))
+                                    return [rgb(s.color), rgb(s.backgroundColor)] }""".replace("RGB_FN", RGB))
                             for theme in (*THEMES, *CANDIDATE_THEMES):
                                 page.evaluate('t => document.body.dataset.uiTheme = t', theme)
                                 fg, bg = count_colours()
@@ -4115,8 +4111,6 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     a box at the top right on the PC, ● LIVE in white on red, "Step n/m · m:ss.t", the detection state readable in every theme, a 2x2 grid of
     the supplied images, 🙈 Hide (a tap or a click, 44px), Alt+H and the ui-capture event (hide, show, toggle, remove, set); nothing moves."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
     PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
     SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#246"/></svg>'
 
@@ -4172,7 +4166,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             self.assertTrue(cells[0][1] == cells[1][1] < cells[2][1] == cells[3][1], cells)         # two rows
                             self.assertTrue(cells[0][0] == cells[2][0] < cells[1][0] == cells[3][0], cells)         # of two columns
                             self.assertTrue(all(b["x"] <= c[0] and c[0] + c[2] <= b["x"] + b["width"] + 1 for c in cells), cells)
-                            colours = page.evaluate(f"""() => {{ const rgb = {self.RGB}, s = e => getComputedStyle(document.querySelector(e));
+                            colours = page.evaluate(f"""() => {{ const rgb = {RGB}, s = e => getComputedStyle(document.querySelector(e));
                                 return {{live: [rgb(s('[data-ui-capture-live]').color), rgb(s('[data-ui-capture-live]').backgroundColor)],
                                         motion: [...document.querySelectorAll('[data-ui-capture] *, [data-ui-capture]')].filter(e => {{ const c = getComputedStyle(e);
                                           return c.animationName !== 'none' || c.transitionDuration.split(',').some(d => parseFloat(d) > 0) }}).length,
@@ -4183,7 +4177,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             marks = {}
                             for theme in ("", *CANDIDATE_THEMES):
                                 for state in ("waiting", "found", "missing"):
-                                    pair = page.evaluate(f"""([theme, state]) => {{ const rgb = {self.RGB}; theme ? document.body.dataset.uiTheme = theme : delete document.body.dataset.uiTheme;
+                                    pair = page.evaluate(f"""([theme, state]) => {{ const rgb = {RGB}; theme ? document.body.dataset.uiTheme = theme : delete document.body.dataset.uiTheme;
                                         const d = document.querySelector('[data-ui-capture-detect]'); d.dataset.state = state;
                                         return [rgb(getComputedStyle(d).color), rgb(getComputedStyle(document.querySelector('[data-ui-capture]')).backgroundColor),
                                                 rgb(getComputedStyle(d).borderInlineStartColor), getComputedStyle(d).borderInlineStartWidth] }}""", [theme, state])
@@ -4266,7 +4260,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
         page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
         page_html = ui.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
-        glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {self.RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
+        glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
             return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
                            rgb(look('[data-ui-capture-live]').color), rgb(look('[data-ui-capture-live]').backgroundColor),
                            document.querySelector('[data-ui-capture-live]').textContent, look('[data-ui-capture-live]').display,
@@ -4450,9 +4444,6 @@ class HighlightBrowserTests(unittest.TestCase):
     """highlight_html (#269 投稿3-12) in Chromium on a phone (390x844) and a PC (1440x900): the marker follows every theme with readable text
     (WCAG 4.5:1 against the marker), a phrase broken over two lines is marked on both, nothing moves and nothing spills out of the window."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
-
     def test_the_marker_is_readable_in_every_theme_and_wraps_at_both_sizes(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
         text = 'Plain words, then a key phrase that is long enough to break over two lines on a narrow phone screen, and a deadline at the end.'
@@ -4484,8 +4475,8 @@ class HighlightBrowserTests(unittest.TestCase):
                             for theme in (*THEMES, *CANDIDATE_THEMES):
                                 page.evaluate('t => document.body.dataset.uiTheme = t', theme)
                                 for i in (0, 2):
-                                    fg, bg = marks.nth(i).evaluate(f"m => {{ const rgb = {self.RGB}, s = getComputedStyle(m); return [rgb(s.color), rgb(s.backgroundColor)] }}")
-                                    page_bg = page.evaluate(f"(rgb => rgb(getComputedStyle(document.body).backgroundColor))({self.RGB})")
+                                    fg, bg = marks.nth(i).evaluate(f"m => {{ const rgb = {RGB}, s = getComputedStyle(m); return [rgb(s.color), rgb(s.backgroundColor)] }}")
+                                    page_bg = page.evaluate(f"(rgb => rgb(getComputedStyle(document.body).backgroundColor))({RGB})")
                                     self.assertNotEqual(bg, page_bg, (theme, i))                  # the marker shows ...
                                     self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, i, fg, bg))   # ... and the words stay readable
                                     seen.add((i, bg))
@@ -4495,8 +4486,8 @@ class HighlightBrowserTests(unittest.TestCase):
                             page.close()
                     page = browser.new_page(viewport={'width': 390, 'height': 844}, forced_colors='active')
                     page.goto(origin + '/highlight.html')
-                    self.assertEqual(page.locator('mark').first.evaluate(f"m => ({self.RGB})(getComputedStyle(m).backgroundColor)"),
-                                     page.evaluate(f"({self.RGB})('Mark')"))
+                    self.assertEqual(page.locator('mark').first.evaluate(f"m => ({RGB})(getComputedStyle(m).backgroundColor)"),
+                                     page.evaluate(f"({RGB})('Mark')"))
                 finally:
                     browser.close()
 
@@ -4619,7 +4610,7 @@ class AnnotationBrowserTests(unittest.TestCase):
                                 fg, bg, stroke, accent = page.evaluate(
                                     f"(rgb => {{ const n = getComputedStyle(document.querySelector('.ui-leader-note')), b = getComputedStyle(document.body);"
                                     " return [rgb(n.color), rgb(n.backgroundColor), rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
-                                    f" rgb(b.getPropertyValue('--ui-accent'))] }})({HighlightBrowserTests.RGB})")
+                                    f" rgb(b.getPropertyValue('--ui-accent'))] }})({RGB})")
                                 self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
                                 self.assertEqual(stroke, accent, theme)
                             self.assertEqual(errors, [])
@@ -4629,7 +4620,7 @@ class AnnotationBrowserTests(unittest.TestCase):
                     forced = page.evaluate(f"(rgb => [rgb(getComputedStyle(document.querySelector('.ui-leader-line')).borderTopColor),"
                                            " getComputedStyle(document.getElementById('frame')).forcedColorAdjust,"
                                            " getComputedStyle(document.getElementById('frame')).backgroundImage.split('linear-gradient').length - 1,"
-                                           f" rgb('CanvasText')])({HighlightBrowserTests.RGB})")
+                                           f" rgb('CanvasText')])({RGB})")
                     self.assertEqual(forced, [forced[3], 'none', 8, forced[3]])                   # the strokes keep showing, in the system's text colour
                 finally:
                     browser.close()
@@ -7476,8 +7467,6 @@ class BubbleBrowserTests(unittest.TestCase):
     toward the text), full width between paragraphs on a phone; the slot holds a card, an image and a link without spilling; readable in
     every theme; Tab reaches the link inside; nothing moves."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
     BESIDE = ("(b, p) => { const r = document.createRange(); r.selectNodeContents(p); const box = b.getBoundingClientRect();"
               " const lines = [...r.getClientRects()].filter(l => l.bottom > box.top && l.top < box.bottom);"
               " return [lines.length, lines.every(l => l.right <= box.left - 20 || l.left >= box.right + 20)] }")
@@ -7549,7 +7538,7 @@ class BubbleBrowserTests(unittest.TestCase):
                             self.assertEqual(page.evaluate('document.activeElement.id'), 'inside')
                             for theme in (*THEMES, *CANDIDATE_THEMES):
                                 page.evaluate('t => document.body.dataset.uiTheme = t', theme)
-                                fg, who, bg = b1.evaluate(f"b => {{ const rgb = {self.RGB}; return [rgb(getComputedStyle(b).color),"
+                                fg, who, bg = b1.evaluate(f"b => {{ const rgb = {RGB}; return [rgb(getComputedStyle(b).color),"
                                                           f" rgb(getComputedStyle(b.querySelector('.ui-bubble-who')).color), rgb(getComputedStyle(b).backgroundColor)] }}")
                                 self.assertGreaterEqual(contrast_ratio(fg, bg), 4.5, (theme, fg, bg))
                                 self.assertGreaterEqual(contrast_ratio(who, bg), 4.5, (theme, who, bg))
@@ -7836,9 +7825,6 @@ class ConclusionBrowserTests(unittest.TestCase):
     """conclusion_html (#269 投稿3-16) in Chromium on a phone (390x844) and a PC (1440x900): a full-width box with a thick starting bar in
     the theme's colour, a bold title, readable text and title in every theme (warn in its own colour), no overflow, nothing moves."""
 
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
-
     def test_the_box_is_full_width_and_readable_in_every_theme(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
         page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
@@ -7883,7 +7869,7 @@ class ConclusionBrowserTests(unittest.TestCase):
                                 seen = []
                                 for i in (0, 1):
                                     fg, title, bg, bar, accent, page_bg = boxes.nth(i).evaluate(
-                                        f"b => {{ const rgb = {self.RGB}, s = getComputedStyle(b), d = getComputedStyle(document.body);"
+                                        f"b => {{ const rgb = {RGB}, s = getComputedStyle(b), d = getComputedStyle(document.body);"
                                         " return [rgb(s.color), rgb(getComputedStyle(b.querySelector('strong')).color), rgb(s.backgroundColor),"
                                         " rgb(s.borderLeftColor), rgb(d.getPropertyValue(b.dataset.uiTone ? '--ui-danger' : '--ui-accent')),"
                                         " rgb(d.backgroundColor)] }")
@@ -7903,9 +7889,6 @@ class NoticeBrowserTests(unittest.TestCase):
     """notice_html (#269 投稿3-19) in Chromium on a phone (390x844, touch) and a PC (1440x900, mouse and keys): the band stands still and
     wraps, its link is at least 44px and is reached by a tap, a click or Tab and Enter, it is readable in every theme, and a pinned band
     stays at the bottom of the window while the page scrolls."""
-
-    RGB = ("c => { const g = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1);"
-           " return '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }")
 
     def test_the_band_stands_still_wraps_and_its_link_works_by_tap_click_and_keys(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
@@ -7960,7 +7943,7 @@ class NoticeBrowserTests(unittest.TestCase):
                                 bars = []
                                 for name in ('Notice', 'Warning'):
                                     fg, label, linkc, bg, bar, page_bg = page.get_by_role('region', name=name).evaluate(
-                                        f"b => {{ const rgb = {self.RGB}, s = getComputedStyle(b), a = b.querySelector('a') || b;"
+                                        f"b => {{ const rgb = {RGB}, s = getComputedStyle(b), a = b.querySelector('a') || b;"
                                         " return [rgb(s.color), rgb(getComputedStyle(b.firstElementChild).color), rgb(getComputedStyle(a).color),"
                                         " rgb(s.backgroundColor), rgb(s.borderTopColor), rgb(getComputedStyle(document.body).backgroundColor)] }")
                                     for colour in (fg, label, linkc):
@@ -10430,78 +10413,6 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
             self.assertEqual(downloaded_input(), {"kind": "file", "name": "local.html"})
             page.locator("#sample").click()
             self.assertEqual(downloaded_input(), {"kind": "sample", "name": None})
-
-
-def studio_norm(value):
-    if isinstance(value, float):
-        return int(value) if value.is_integer() and abs(value) < 2 ** 53 else value
-    if isinstance(value, (list, tuple)):
-        return [studio_norm(v) for v in value]
-    if isinstance(value, dict):
-        return {k: studio_norm(v) for k, v in value.items()}
-    return value
-
-
-def studio_canon(value):
-    return json.dumps(studio_norm(value), sort_keys=True, ensure_ascii=False, allow_nan=False)
-
-
-STUDIO_TEXTS = ['hello world', "Hello, world! can't stop", 'a very long line of ordinary words that should wrap into several lines', 'supercalifragilisticexpialidocious_is_a_word', 'café naïve résumé',
-                '3.14 e.g. a.b example.com', '<tag> & "quote" \'single\'', '한국어 텍스트 입니다', 'x\ny\n\nz', 'tab\there', '🌱 emoji 👍🏽 flag 🇯🇵', 'line one\r\nline two', '']
-
-
-def studio_random_scene(r, wrap=True):
-    import pysaiyanweboo as w
-    scene = w.studio_blank()
-    scene.update(width=r.randint(64, 900), height=r.randint(64, 700), background=r.choice(['none', '#FFFFFF', '#18A7A1', '#f8f7f2']))
-    number = lambda low, high: r.choice([r.randint(low, high), round(r.uniform(low, high), r.choice([1, 2, 3]))])
-    for i in range(r.randint(0, 7)):
-        kind = r.choice(['rect', 'ellipse', 'triangle', 'arrow', 'clock', 'text', 'text', 'heatmap', 'image'])
-        lid = f'L{i}' + r.choice(['', 'é', '😀'])
-        if kind == 'heatmap':
-            cols = r.randint(1, 4)
-            layer = w.studio_matrix_layer({'z': [[None if r.random() < 0.15 else r.choice([r.randint(-5, 9), round(r.uniform(-5, 9), 3)]) for _ in range(cols)] for _ in range(r.randint(1, 4))]}, lid)
-            layer['levels'] = r.choice([0, 0, 2, 5, 256])
-            layer['labels'] = r.choice([True, False])
-        elif kind == 'image':
-            layer = w.studio_image_layer('data:image/png;base64,' + base64.b64encode(w.studio_png_encode(2, 2, bytes(r.randrange(256) for _ in range(16)))).decode('ascii'), 2, 2, lid, scene['width'])
-            layer.update(cell=r.choice([1, 2, 8]), levels=r.choice([256, 4]), sampling=r.choice(['pixelated', 'smooth']), mono=r.choice([True, False]), fill=r.choice(['#18a7a1', '#FFFFFF']))
-        elif kind == 'text':
-            layer = w.studio_place('text', lid, 0, 0, fill=r.choice(['#18a7a1', '#FFFFFF', 'none']), text=r.choice(STUDIO_TEXTS), font=r.choice(['sans', 'mono']), mono=r.choice([True, False]), wrap=wrap and r.choice([True, False]))
-            layer.update(fontSize=number(6, 96), w=r.choice([40, 120, 300, 700]))
-            if r.random() < 0.3:
-                layer['bold'] = r.choice([True, False])
-        else:
-            layer = w.studio_place(kind, lid, 0, 0, outline=r.random() < 0.3, arrow_style=r.choice(['beginner', 'triangle']), arrow_placement=r.choice(['tip', 'middle']),
-                                   clock_time=f'{r.randint(0, 23)}:{r.randint(0, 59):02d}', fill=r.choice(['#18a7a1', '#FFFFFF', 'none']))
-            layer.update(strokeWidth=r.choice([0, 1, 3, 6, 64]))
-            if kind == 'arrow':
-                layer['headSize'] = r.choice([1, 28, 40, 512, 7.5])
-        layer.update(x=number(-300, 1400), y=number(-300, 800), rotation=r.choice([0, 0, 15, -90, 33.5, 360, -360]), opacity=r.choice([1, 1, 0.5, 0.25, 0]))
-        if kind != 'heatmap' and kind != 'image' and kind != 'text' or kind == 'text':
-            layer.update(w=layer['w'] if kind == 'text' else number(8, 900), h=number(8, 600))
-        else:
-            layer.update(w=number(8, 900), h=number(8, 600))
-        scene['layers'].append(layer)
-    return scene
-
-
-def studio_damage(r, scene):
-    import pysaiyanweboo as w
-    scene = w.studio_clone(scene)
-    bad = [None, 0, -1, 9999, 'x', True, [], {}, 1.5, '#12345g', '', 2 ** 40, 0.5, 100000, 'none', '#FFFFFF']
-    layers = scene['layers']
-    if not layers or r.random() < 0.3:
-        scene[r.choice(['width', 'height', 'background', 'schema', 'layers'])] = r.choice(bad)
-    elif r.random() < 0.9:
-        layer = r.choice(layers)
-        key = r.choice(list(layer))
-        layer[key] = r.choice(bad)
-        if r.random() < 0.3:
-            del layer[key]
-    else:
-        layers.append(layers[0])
-    return scene
 
 
 if __name__ == "__main__":
