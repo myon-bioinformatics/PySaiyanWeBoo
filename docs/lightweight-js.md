@@ -161,7 +161,7 @@ current page gets `aria-current`, `[data-ui-go=KEY]` buttons navigate, and
 `pswbNavigation.bindRouteTable(window, {}).go(KEY)` moves by emoji, name or route.
 Keys compare without U+FE0F, so both spellings of a heading emoji name one route; a key
 naming two routes, a repeated route, or a relative/`//`/`#` route is rejected (the same
-cases in `tests/fixtures/route_table_cases.json` run against Python and JS).
+cases in `tests/fixtures/route_table_cases.toon` run against Python and JS).
 Hash routing (`#/route`, the default) works from `file://`; there, load
 `navigation.js` with a classic `<script src>`, because browsers block
 `type="module"` scripts from `file://`. `tests/integration/pages_browser.py`

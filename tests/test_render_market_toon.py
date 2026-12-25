@@ -784,7 +784,7 @@ from fluidlib import link_chain
 from pythlib import conditions
 assert Path(link_chain.__file__).resolve() == staged / "FluidFullSpeedSimulation/fluidlib/link_chain.py"
 assert Path(conditions.__file__).resolve() == staged / "PythDRagoras/pythlib/conditions.py"
-case = json.loads((root / "tests/fixtures/link_chain.json").read_text())
+case = toon.loads((root / "tests/fixtures/link_chain.toon").read_text(encoding="utf-8"), strict=True)
 result = link_chain.simulate_link_chain(**case)
 frames = result["frames"]
 args = dict(frames=frames, title="連結物体 🐍", width=160, height=120, delay_cs=11, color="#38bdf8",
@@ -957,7 +957,7 @@ print(json.dumps({"rejected": len(invalid), "escaped": 2}))
         code = _IMPORTS + r'''
 from copy import deepcopy
 from pswlib.interactive_preview import preview_spec
-spec = json.loads((root / "tests/fixtures/interactive_preview.json").read_text())
+spec = toon.loads((root / "tests/fixtures/interactive_preview.toon").read_text(encoding="utf-8"), strict=True)
 options = dict(markdown=md, toon=toon, dragowing=dw)
 source = md.code_block(toon.dumps({"preview": spec}), "toon")
 assert toon.loads(toon.dumps({"preview": spec}), strict=True) == {"preview": spec}

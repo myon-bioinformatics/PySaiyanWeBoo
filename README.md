@@ -209,7 +209,7 @@ Source panel: `source_panel_html(spec)` is a name box (**Fetch**, **Open JSON**)
 declarative `spec` the consumer owns (name pattern, one `https://…{name}` address, a title and table layout; see `docs/source-panel.md`). Python is the reference
 (`source_spec`, `source_name`, `source_url`, `source_extract`, `source_markdown`); `source.js` and `_CSS["source.css"]` are Python data like the other modules, so a consumer
 writes no JavaScript or CSS of its own. Fetch sends one GET per press and never retries; every failure is a message, and pasting needs no network. Chromium checks the page offline
-and over HTTP (`tests/integration/pages_browser.py`); `tests/fixtures/source/cases.json` runs through both languages.
+and over HTTP (`tests/integration/pages_browser.py`); `tests/fixtures/source/cases.toon` runs through both languages.
 
 `ui.js` (`js_source("ui.js")`) is the shared helper module: `setText`, `prettyJson`, `copyText` (with a fallback where the async
 clipboard is missing), 💾 `keeper(key)` (`[read, write]`: the one way a part keeps a value in this browser, best effort — storage that

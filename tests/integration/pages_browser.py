@@ -53,6 +53,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
+from pswlib.json_structure import parse_toon
 from pysaiyanweboo import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,
@@ -10090,7 +10091,7 @@ class RouteTableBrowserTests(unittest.TestCase):
 # message. Invoked explicitly by the browser CI job; missing Playwright/browser is an error.
 
 FIX = ROOT / 'tests' / 'fixtures' / 'source'
-SOURCE_SPEC = json.loads((FIX / 'pokeapi.spec.json').read_text(encoding='utf-8'))
+SOURCE_SPEC = parse_toon((FIX / 'pokeapi.spec.toon').read_text(encoding='utf-8'))
 DITTO = (FIX / 'ditto.json').read_text(encoding='utf-8')
 DITTO_MD = (FIX / 'ditto.md').read_text(encoding='utf-8')
 API = 'https://pokeapi.co/api/v2/pokemon/'
