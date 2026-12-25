@@ -5707,6 +5707,105 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
     assert pysaiyanweboo.bundle_css(layouts=spec).count(':root{--ui-text:16px') == 1
 
 
+
+DESIGN_SPEC = {"schema": ui.DESIGN_PRESETS_SCHEMA, "scope": "simulation", "default": "iconic", "presets": [
+    {"id": "iconic", "label": "標準", "labels": "iconic", "regions": ["conditions", "observation", "result"], "vars": {"--ui-space": "8px"}},
+    {"id": "words", "label": "観測先", "labels": "words", "regions": ["observation", "result", "conditions"], "vars": {"--ui-space": "14px"}},
+]}
+DESIGN_VOCABULARY = dict(regions=("conditions", "observation", "result"), movable=("conditions",), variables=("--ui-space",))
+
+
+def test_design_presets_use_closed_scoped_values_and_existing_labels():
+    data = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+    assert data["default"] == "iconic" and data["movable"] == ["conditions"]
+    assert ui.design_presets_css(DESIGN_SPEC, **DESIGN_VOCABULARY) == (
+        '[data-ui-design-scope="simulation"][data-ui-design="iconic"]{--ui-space:8px}\n'
+        '[data-ui-design-scope="simulation"][data-ui-design="words"]{--ui-space:14px}')
+    for label, words in (("🌊 物理", "物理"), ("日本語実験", "日本語実験"), ("A B", "A B"), ("🎨 <x>", "&lt;x&gt;")):
+        attrs = ui.design_label_attrs(label)
+        assert f'data-ui-design-words="{words}"' in attrs and f'aria-label="{html.escape(label, quote=True)}"' in attrs
+    for invalid in (
+        {"scope": 'a"]body'}, {"schema": "other"}, {"default": "unknown"}, {"presets": []},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], labels="custom")]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], regions=["conditions", "result", "observation"])]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], regions=["conditions", "observation", "observation"])]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], regions=["conditions", "observation", "<script>"])]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], vars={"--ui-space": "8px;}body{color:red"})]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], vars={"--ui-unknown": "8px"})]},
+        {"presets": [dict(DESIGN_SPEC["presets"][0], html="<b>")]},
+    ):
+        with pytest.raises(ValueError):
+            ui.validate_design_presets({**DESIGN_SPEC, **invalid}, **DESIGN_VOCABULARY)
+
+
+DESIGN_PRESET_JS = r"""
+import assert from "node:assert/strict";
+import {bindDesignPresets} from "./js/records.js";
+const spec=JSON.parse(process.argv[2]), memory=new Map([["pswb-drafts:simulation-design","words"]]);
+globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+const listeners=new Map();
+globalThis.Event=class{constructor(type,options={}){this.type=type;Object.assign(this,options)}};
+globalThis.document={
+ activeElement:null,querySelectorAll:()=>[chrome],
+ addEventListener:(type,fn)=>{const f=listeners.get(type)??new Set();f.add(fn);listeners.set(type,f)},
+ removeEventListener:(type,fn)=>listeners.get(type)?.delete(fn)
+};
+let resizes=0,moves=0,focused=0;
+globalThis.dispatchEvent=e=>{assert.equal(e.type,"resize");resizes++};
+class Node{
+ constructor(dataset={},children=[]){this.dataset=dataset;this.children=children;this.isConnected=true;this.events=new Map();this.textContent="";for(const n of children)n.parent=this}
+ get nextElementSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]??null}
+ matches(){return Boolean(this.live)}
+ querySelector(s){return s==="select[data-ui-draft]"?this.children[0]:this.liveChild??null}
+ querySelectorAll(s){if(s==="[data-ui-draft]")return this.children.filter(x=>x.dataset.uiDraft);return []}
+ insertBefore(node,next){assert.equal(node.dataset.uiDesignRegion,"conditions");moves++;this.children.splice(this.children.indexOf(node),1);this.children.splice(next?this.children.indexOf(next):this.children.length,0,node);document.activeElement=null}
+ focus(){document.activeElement=this;focused++}
+ addEventListener(type,fn){const fs=this.events.get(type)??new Set();fs.add(fn);this.events.set(type,fs)}
+ removeEventListener(type,fn){this.events.get(type)?.delete(fn)}
+ dispatchEvent(e){for(const fn of this.events.get(e.type)??[])fn(e)}
+}
+const field=new Node({uiDraft:"simulation-design"});field.value="iconic";
+const local=new Node({},[field]),chrome=new Node({chromeChoice:"simulation-design"});
+const groups=Array.from({length:3},()=>{
+ const number=new Node(),canvas=new Node(),iframe=new Node(),input=new Node();
+ return {number,canvas,iframe,input,workspace:new Node({},[
+ new Node({uiDesignRegion:"conditions",uiDesignMovable:""},[number,input]),
+ new Node({uiDesignRegion:"observation"},[canvas,iframe]),new Node({uiDesignRegion:"result"})
+ ])}
+});
+const label=new Node({uiDesignIconic:"🌊 物理",uiDesignWords:"物理"});label.textContent="🌊 物理";
+const root=new Node({uiDesignScope:"simulation",uiDesign:"iconic"});
+root.querySelector=s=>local;root.querySelectorAll=s=>s==="[data-ui-design-workspace]"?groups.map(g=>g.workspace):[label];
+const originals=groups.map(g=>[...g.workspace.children]);
+document.activeElement=groups[0].input;
+const dispose=bindDesignPresets(root,spec,{chromeKey:"simulation-design"});
+assert.equal(root.dataset.uiDesign,"words");assert.equal(field.value,"words");assert.equal(chrome.value,"words");
+assert.equal(label.textContent,"物理");assert.equal(moves,3);assert.equal(focused,1);assert.equal(local.hidden,true);
+assert.equal(bindDesignPresets(root,spec,{chromeKey:"simulation-design"}),null);
+function choose(key,value){for(const fn of listeners.get("ui-chrome-action"))fn({detail:{key,value}})}
+choose("other","iconic");choose("simulation-design","unknown");assert.equal(moves,3);
+choose("simulation-design","iconic");assert.equal(moves,6);assert.equal(label.textContent,"🌊 物理");
+assert.equal(memory.get("pswb-drafts:simulation-design"),"iconic");assert.equal(memory.size,1);
+for(let i=0;i<groups.length;i++)assert.deepEqual(groups[i].workspace.children,originals[i]);
+groups[1].workspace.children[0].liveChild=new Node();choose("simulation-design","words");
+assert.equal(root.dataset.uiDesign,"iconic");assert.equal(moves,6);assert.equal(field.value,"iconic");assert.equal(memory.get("pswb-drafts:simulation-design"),"iconic");
+groups[1].workspace.children[0].liveChild=null;choose("simulation-design","words");assert.equal(moves,9);assert.equal(resizes,3);
+for(let i=0;i<groups.length;i++){
+ assert.equal(groups[i].workspace.children[0],originals[i][1]);assert.equal(groups[i].workspace.children[1],originals[i][2]);
+ assert.equal(groups[i].workspace.children[2],originals[i][0]);assert.equal(originals[i][1].children[0],groups[i].canvas);
+ assert.equal(originals[i][1].children[1],groups[i].iframe);assert.equal(originals[i][0].children[0],groups[i].number);
+}
+dispose();choose("simulation-design","iconic");assert.equal(moves,9);
+assert.equal(listeners.get("ui-chrome-action").size,0);
+console.log("design presets ok");
+"""
+
+
+@pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
+def test_design_presets_apply_actual_shared_records_module_without_moving_live_nodes():
+    data = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+    assert "design presets ok" in node_js(DESIGN_PRESET_JS, json.dumps(data)).stdout
+
 # ═══ 🗂️ catalog ══════════════════════════════════════════════════════════════════════════════════════════
 # Consumer data stays data: catalog generation needs only the standard library.
 

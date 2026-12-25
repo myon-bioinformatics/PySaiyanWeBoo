@@ -508,6 +508,21 @@ Layout is a preset too: the core reads `--ui-text` / `--ui-space` / `--ui-max`, 
 (comfortable, compact, wide, device; 8 px spacing grid) and `write_bundle(..., layouts=spec)` + `layout_switch_html(spec)`
 make them switchable without a reload — people and Playwright try each, and the [sweep](docs/layout-presets.md) keeps every
 one that holds as a candidate.
+A whole live-workshop design is a separate opt-in `pswb-design-presets/1` TOON/JSON object:
+`{schema, scope, default, presets:[{id, label, labels, regions, vars}]}` with `labels` either `iconic` or
+`words`. Validate via `validate_design_presets(spec, regions=("conditions", "observation"),
+movable=("conditions",), variables=("--ui-space",))`; the trusted consumer supplies these closed vocabularies, not the
+manuscript. `design_presets_css(spec, ...)` emits scoped checked lengths (same keyword arguments); no authored selectors, scripts
+or markup. Put `data-ui-design-scope="simulation" data-ui-design="iconic"` on the root, then a native `draft_select` with one
+preference key in a `data-ui-design-local` wrapper. Set `data-ui-design-workspace` on each layout container and mark its direct
+children by `data-ui-design-region`; only the explicitly allowed movable child has `data-ui-design-movable`.
+Use `design_label_attrs(label)` on text-only controls with the complete accessible label. The existing `records.js` export
+`bindDesignPresets(root, validated, {chromeKey:"simulation-design", view:"simulation"})` shares the draft/keeper preference
+with a common settings selector if present. It changes labels and existing node order, not application data or renderers, and
+restores focus. Fixed regions never move; movable regions containing live canvas, iframe, video, audio, object/embed, Plotly or
+`data-ui-design-live` are rejected (also at switch time). Keep a live result in a fixed region. Bind the root once; call its
+returned disposer only when permanently removing that root, not when temporarily hiding or switching views — the disposed
+root cannot be rebound. The legacy global layout and labels controls are unchanged.
 📄 A whole page from data: `page_document(spec)` renders a `pswb-page/1` JSON — title, description, icon and blocks
 (`heading`, `text`, `output`, `table` (↔️ in its own scroll box, as a Markdown table), `card`, `section`, `links`, `image`, `kv`, `badges`, 🗂️ `tabs` — 2..8 `{label, blocks}` switched by radios with no script, e.g. 🎞 GIF demo / 🧩 features — 🔬 `runbook`, below — and 🧾 `journal`) — as one self-contained page,
 every string escaped and every link relative or HTTPS, with a brand theme (`theme_css`) and switchable layouts
