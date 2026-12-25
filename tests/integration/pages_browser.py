@@ -6550,6 +6550,73 @@ class ChromeBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_native_io_rows_keep_their_identity_until_the_source_changes(self):
+        """Asynchronous menu toggle must not discard a focused action or native file picker."""
+        body = (
+            '<main><input type="file" id="native-file" data-chrome-io="TXT" accept=".txt">'
+            '<button type="button" id="native-png" data-chrome-io="PNG">PNG</button>'
+            '<section id="native-extra"><button type="button" id="other-save" data-chrome-io="CSV">CSV</button></section>'
+            '<canvas id="native-animation"></canvas>'
+            '<script>document.getElementById("native-png").addEventListener("click",()=>document.body.dataset.saved="first");'
+            'document.getElementById("native-file").addEventListener("change",e=>document.body.dataset.file=e.target.files[0].name);'
+            'const ctx=document.getElementById("native-animation").getContext("2d");'
+            'function frame(t){ctx.fillRect(0,0,t%100,8);requestAnimationFrame(frame)}requestAnimationFrame(frame)</script></main>'
+        )
+        built = ui.render_document(trusted_html=body, title="Native I/O", css=ui.bundled_css())
+        spec = {"page_formats": []}
+        with serve_pages({"top.html": ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width, theme in ((320, "light"), (320, "dark"), (1280, "light"), (1280, "dark")):
+                        page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
+                        page.goto(origin + "/top.html")
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        save = page.locator('.ui-chrome [data-menu="save"]')
+                        opener = page.locator('.ui-chrome [data-menu="open"]')
+                        png = save.locator('[data-chrome-io-row] button', has_text="PNG")
+                        upload = opener.locator('[data-chrome-io-row] input')
+                        png.evaluate("el=>window.nativeSaveProxy=el")
+                        upload.evaluate("el=>window.nativeFileProxy=el")
+                        save.locator(":scope > summary").click()
+                        png.focus()
+                        for _ in range(3):
+                            save.evaluate("el=>el.dispatchEvent(new Event('toggle'))")
+                            self.assertTrue(png.evaluate("el=>el===window.nativeSaveProxy && document.activeElement===el"))
+                            self.assertTrue(upload.evaluate("el=>el===window.nativeFileProxy"))
+                        page.evaluate("document.getElementById('native-extra').hidden=true")
+                        save.evaluate("el=>el.dispatchEvent(new Event('toggle'))")
+                        self.assertEqual(save.locator('[data-chrome-io-row] button').all_text_contents(), ["PNG"])
+                        self.assertTrue(png.evaluate("el=>el===window.nativeSaveProxy"))
+                        page.evaluate("document.getElementById('native-extra').hidden=false")
+                        save.evaluate("el=>el.dispatchEvent(new Event('toggle'))")
+                        self.assertEqual(save.locator('[data-chrome-io-row] button').all_text_contents(), ["PNG", "CSV"])
+                        self.assertTrue(png.evaluate("el=>el===window.nativeSaveProxy"))
+                        png.click()
+                        self.assertEqual(page.evaluate("document.body.dataset.saved"), "first")
+                        opener.locator(":scope > summary").click()
+                        with page.expect_file_chooser() as chooser:
+                            opener.locator('[data-chrome-io-row] label').click()
+                        opener.evaluate("el=>el.dispatchEvent(new Event('toggle'))")
+                        self.assertTrue(upload.evaluate("el=>el===window.nativeFileProxy"))
+                        chooser.value.set_files({"name": "native.txt", "mimeType": "text/plain", "buffer": b"native"})
+                        self.assertEqual(page.evaluate("document.body.dataset.file"), "native.txt")
+                        page.evaluate("""() => {
+                            const old=document.getElementById('native-png'),next=old.cloneNode(true);
+                            next.dataset.chromeIo='PNG2';old.replaceWith(next);
+                            next.addEventListener('click',()=>document.body.dataset.saved='second');
+                            document.getElementById('native-file').accept='.md';
+                        }""")
+                        save.locator(":scope > summary").click()
+                        expect(save.locator('[data-chrome-io-row] button').first).to_have_text("PNG2")
+                        self.assertFalse(page.evaluate("window.nativeSaveProxy.isConnected || window.nativeFileProxy.isConnected"))
+                        self.assertEqual(upload.get_attribute("accept"), ".md")
+                        save.locator('[data-chrome-io-row] button').first.click()
+                        self.assertEqual(page.evaluate("document.body.dataset.saved"), "second")
+                        page.close()
+                finally:
+                    browser.close()
+
     def test_the_header_saves_this_page_as_markdown_html_and_json_and_takes_the_json_back(self):
         """💾 on any page: what is shown as Markdown, the page as HTML, both and the registered state as JSON; 📂 takes that JSON
         back and no other; a page's own format is its own to answer, and its row hears what is shown (title, Markdown, blocks).
