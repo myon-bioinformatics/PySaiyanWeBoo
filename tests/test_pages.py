@@ -1187,7 +1187,7 @@ class ShowcaseTests(unittest.TestCase):
             self.assertEqual(("data-ui-toggle" in html, "data-ui-theme-switch" in html), (expect, expect))
 
 
-CURL_CASES = json.loads((Path(__file__).resolve().parent / "fixtures" / "curl_request_cases.json").read_text(encoding="utf-8"))["cases"]
+CURL_CASES = parse_toon((Path(__file__).resolve().parent / "fixtures" / "curl_request_cases.toon").read_text(encoding="utf-8"))["cases"]
 
 
 def curl_fuzz_inputs(count: int = 1500, seed: int = 20261103) -> list[str]:
@@ -6218,7 +6218,7 @@ console.log('collection filtering contract passed');"""
 FIX = ROOT / "tests" / "fixtures" / "source"
 
 SOURCE_CASES = parse_toon((FIX / "cases.toon").read_text(encoding="utf-8"))
-POKEMON = json.loads((FIX / "pokeapi.spec.json").read_text(encoding="utf-8"))
+POKEMON = parse_toon((FIX / "pokeapi.spec.toon").read_text(encoding="utf-8"))
 DITTO = (FIX / "ditto.json").read_text(encoding="utf-8")
 DITTO_MD = (FIX / "ditto.md").read_text(encoding="utf-8")
 
@@ -6374,7 +6374,7 @@ def test_spec_is_not_mutated():
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
 def test_node_source_contract():
-    # source.js in Node: the same cases (tests/fixtures/source/cases.toon, bound by Python), loadSource with a fake fetch and bindSource on a fake panel.
+    # source.js in Node: the same cases (tests/fixtures/source/cases.toon) and Pokémon spec (pokeapi.spec.toon), bound by Python, loadSource with a fake fetch and bindSource on a fake panel.
     source_js = r"""const assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path');
 const ui=require('./js/source.js');
@@ -6391,7 +6391,7 @@ for(const text of n.invalid)assert.equal(ui.sourceName(n.spec,text),'',JSON.stri
 for(const [text,want] of n.urls)assert.equal(ui.sourceUrl(n.spec,text),want,text);
 
 // The Pokémon spec reproduces the Markdown MAKIMONO writes for the same JSON, byte for byte.
-const pokemon=JSON.parse(read('pokeapi.spec.json')),ditto=read('ditto.json');
+const pokemon=POKEMON,ditto=read('ditto.json');
 assert.equal(ui.sourceMarkdown(ui.sourceExtract(pokemon,ditto)),read('ditto.md'));
 assert.equal(ui.sourceMarkdown(ui.sourceExtract(pokemon,JSON.parse(ditto))),read('ditto.md'));
 assert.equal(ui.sourceUrl(pokemon,' Ditto '),'https://pokeapi.co/api/v2/pokemon/ditto');
@@ -6446,7 +6446,7 @@ assert.throws(()=>ui.sourceExtract(pokemon,'{"name":"x","id":1}'),e=>e.message==
   bare.parts.text.value=ditto;bare.listeners['extract:click']();assert.equal(bare.parts.output.textContent,read('ditto.md'));
   console.log('source.js ok');
 })().catch(e=>{console.error(e);process.exit(1);});"""
-    assert "source.js ok" in node_js(f"const cases={json.dumps(SOURCE_CASES)};\n" + source_js).stdout
+    assert "source.js ok" in node_js(f"const cases={json.dumps(SOURCE_CASES)},POKEMON={json.dumps(POKEMON)};\n" + source_js).stdout
 
 
 # ═══ 🎲 theme seed ════════════════════════════════════════════════════════════════════════════════════════

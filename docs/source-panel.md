@@ -1,11 +1,11 @@
 # Source panel
 
-A reusable panel that reads **one JSON response** (asked for by name, or pasted) into **Markdown tables**. The consumer supplies only a small JSON `spec`; the panel, its
+A reusable panel that reads **one JSON response** (asked for by name, or pasted) into **Markdown tables**. The consumer supplies only a small `spec` (a 📜 TOON original here); the panel, its
 script and its stylesheet are `pysaiyanweboo.py` data, so a consumer writes no JavaScript or CSS for it.
 
 ```python
 import pysaiyanweboo
-spec = json.loads(Path("pokeapi.spec.json").read_text(encoding="utf-8"))
+spec = parse_toon(Path("pokeapi.spec.toon").read_text(encoding="utf-8"))  # pswlib.json_structure
 page_html = pysaiyanweboo.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
 pysaiyanweboo.bundled_css()                                  # includes source.css (or css_source / --css-bundle)
 pysaiyanweboo.js_source("source.js")                         # classic <script>; binds every [data-ui-source]
@@ -47,7 +47,7 @@ In Markdown cells `|` becomes `\|` and line breaks become spaces. The shared beh
 
 ## Example: PokéAPI
 
-`tests/fixtures/source/pokeapi.spec.json` is the whole PokéAPI consumer. For `ditto` it gives the Markdown that MAKIMONO's `adapters/pokeapi.py` writes, byte for byte
+`tests/fixtures/source/pokeapi.spec.toon` is the whole PokéAPI consumer. For `ditto` it gives the Markdown that MAKIMONO's `adapters/pokeapi.py` writes, byte for byte
 (`tests/fixtures/source/ditto.md`), so a consumer can drop its own panel, script and stylesheet and keep only this spec.
 
 ## Tests

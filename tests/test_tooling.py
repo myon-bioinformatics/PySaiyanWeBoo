@@ -976,7 +976,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/MAKIMONO", "makimonolib/pyodide.py", "pswlib/makimono_pyodide.py"),   # 🐍 the Pyodide room (shipped in the wheel)
         ("myon-bioinformatics/MAKIMONO", "LICENSE", "vendor/MAKIMONO-LICENSE"),
         ("myon-bioinformatics/MAKIMONO", "makimonolib/curl_request.py", "vendor/makimono_curl.py"),   # 📋 the curl parser: test-only oracle for curl.js
-        ("myon-bioinformatics/MAKIMONO", "tests/fixtures/curl_request_cases.json", "tests/fixtures/curl_request_cases.json"),   # 📋 its 47 golden cases
+        ("myon-bioinformatics/MAKIMONO", "tests/fixtures/curl_request_cases.toon", "tests/fixtures/curl_request_cases.toon"),   # 📋 its 47 golden cases
         ("myon-bioinformatics/CaChereCyCle", "cccc.py", "pswlib/cacherecycle.py"),
         ("myon-bioinformatics/BrowserTestKit", "btklib/rgba.py", "pswlib/rgba.py"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),

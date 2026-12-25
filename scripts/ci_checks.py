@@ -33,8 +33,8 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 # The scroll owns reusable renderer/provider source definitions. The host
 # owns the fixture-only sources used by its integration tests.
 RENDER_SOURCE_DEFINITION = (
-    "myon-bioinformatics/MAKIMONO", "700fd882f298fc630aa116ce08149bb6b7c99f16",
-    "makimonolib/render_sources.json", "8c22b92199f223e7b9de4fc6660000b878e1e523",
+    "myon-bioinformatics/MAKIMONO", "148a59fcf4d0b8470571595684de0ff7c8ba549d",
+    "makimonolib/render_sources.toon", "3558d39561eb9b2fda10aef2e7acf4ded48e0a10",
 )
 
 RENDER_MARKET_FIXTURE_PINS = (
@@ -64,17 +64,19 @@ RENDER_MARKET_FIXTURE_PINS = (
 
 
 def render_market_pins(provider):
-    """Read the immutable MAKIMONO declaration using the existing source verifier.
+    """Read the immutable MAKIMONO declaration (📜 TOON) using the existing source verifier.
 
     The declaration is data, not executable configuration. Host-local
     providers are assembled by PSWB; external sources are staged by the
     existing Git blob gate. Test-only fixtures remain local to this CI.
     """
+    from pswlib.json_structure import parse_toon  # the checkout's Ironmate copy; a sparse CI entry never needs it
+
     repository, revision, path, blob = RENDER_SOURCE_DEFINITION
     data = provider.public_github_raw_bytes(repository, path, revision)
     if provider.git_blob_sha(data) != blob:
         raise ValueError("render source definition blob mismatch")
-    definition = json.loads(data)
+    definition = parse_toon(data)
     if definition["schema"] != "makimono-render-sources/1":
         raise ValueError("unsupported render source definition")
     recipe = definition["recipes"]["rich-markdown"]

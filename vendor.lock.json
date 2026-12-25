@@ -75,21 +75,21 @@
     },
     {
       "repository": "myon-bioinformatics/MAKIMONO",
-      "ref": "main",
-      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
+      "ref": "148a59fcf4d0b8470571595684de0ff7c8ba549d",
+      "commit": "148a59fcf4d0b8470571595684de0ff7c8ba549d",
       "source": "makimonolib/curl_request.py",
       "destination": "vendor/makimono_curl.py",
-      "blob_sha": "d835b53a20b2b93b40a852caf851e1d8320f9ebf",
-      "sha256": "41fae7fe46f7e14043de26e98dc7048befe6dc007a76c14176908db3576fa6c2"
+      "blob_sha": "3a415645b271438c9b9d3e2d0d0a5497467d2282",
+      "sha256": "faab01e896e63a9896a4dc3ed21d380185ea3a0d0aaadb9d3e63386b66154cea"
     },
     {
       "repository": "myon-bioinformatics/MAKIMONO",
       "ref": "main",
-      "commit": "edfbe8f0aca2b574153b010e9ef91e9ccb9f1fe9",
-      "source": "tests/fixtures/curl_request_cases.json",
-      "destination": "tests/fixtures/curl_request_cases.json",
-      "blob_sha": "c1a45cd55fe65199710a24d4b3ac92eed44805d4",
-      "sha256": "5cac1e24b117d3b2ef57cce95dfd21ad92be62141a159e7fadb2d587388530fc"
+      "commit": "148a59fcf4d0b8470571595684de0ff7c8ba549d",
+      "source": "tests/fixtures/curl_request_cases.toon",
+      "destination": "tests/fixtures/curl_request_cases.toon",
+      "blob_sha": "8c0493e50bc8686b161358face5b90814d9691c8",
+      "sha256": "71124fb6e4c424e446e416d15c0e4178ec6806057b68f3456e00249985ec55ca"
     },
     {
       "repository": "myon-bioinformatics/BrowserTestKit",
