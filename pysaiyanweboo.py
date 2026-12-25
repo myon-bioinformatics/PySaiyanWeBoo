@@ -83,6 +83,58 @@ export function bindFilter(root=document){const targets=new Map();for(const cont
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** Fields with data-ui-draft="key" restore from and save to this browser (keeper) under scope:key. Returns the bound fields. */
 export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",root.querySelectorAll("[data-ui-draft]")).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const[read,write]=keeper(scope+":"+field.dataset.uiDraft),saved=read();if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}return fields}
+/** A whole authored design (validated by validate_design_presets) over existing regions. Only explicitly movable, media-free
+ * regions may be reattached; live siblings never move. The existing draft field is the one preference; no other app data is saved.
+ * A root may have several [data-ui-design-workspace] containers with the same direct region children. Returns dispose(), or null
+ * for an already bound root. Names are fixed tokens, never authored selectors or HTML. */
+export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scope}={}){
+ const local=root.querySelector("[data-ui-design-local]"),control=local?.querySelector("select[data-ui-draft]");
+ const designs=new Map(spec.presets.map(p=>[p.id,p])),workspaces=[...root.querySelectorAll("[data-ui-design-workspace]")];
+ if(!control||root.dataset.uiDesignScope!==spec.scope||!designs.has(spec.default))throw Error("invalid design host");
+ const live="canvas,iframe,video,audio,object,embed,.js-plotly-plot,[data-ui-design-live]";
+ const groups=workspaces.map(workspace=>{
+  const nodes=[...workspace.children],regions=new Map(nodes.map(node=>[node.dataset.uiDesignRegion,node]));
+  if(nodes.length!==spec.regions.length||regions.size!==nodes.length||spec.regions.some(id=>!regions.has(id)))throw Error("invalid design regions");
+  for(const id of spec.movable){const node=regions.get(id);if(!("uiDesignMovable" in node.dataset)||node.matches(live)||node.querySelector(live))throw Error("unsafe movable design region")}
+  const fixed=nodes.filter(n=>!spec.movable.includes(n.dataset.uiDesignRegion)).map(n=>n.dataset.uiDesignRegion);
+  for(const design of designs.values())if(design.regions.filter(id=>!spec.movable.includes(id)).join("|")!==fixed.join("|"))throw Error("design moves a fixed region");
+  return{workspace,regions};
+ });
+ const labels=[...root.querySelectorAll("[data-ui-design-iconic][data-ui-design-words]")];
+ if(labels.some(node=>node.children.length))throw Error("design labels must be text-only");
+ if(!once("design-presets",root))return null;
+ const sync=e=>{
+  if(e?.detail?.name&&e.detail.name!==view)return;
+  const choice=[...document.querySelectorAll("[data-chrome-choice]")].find(node=>node.dataset.chromeChoice===chromeKey);
+  local.hidden=Boolean(choice);if(choice)choice.value=control.value;
+ };
+ const apply=()=>{
+  const design=designs.get(control.value)??designs.get(spec.default);control.value=design.id;
+  // Recheck at each change: an initially empty control region may have acquired live media since binding.
+  if(labels.some(node=>node.children.length))return false;
+  for(const{workspace,regions}of groups){
+   if(workspace.children.length!==regions.size||[...workspace.children].some(node=>regions.get(node.dataset.uiDesignRegion)!==node))return false;
+   for(const id of spec.movable){const node=regions.get(id);if(node.matches(live)||node.querySelector(live))return false}
+  }
+  const changed=root.dataset.uiDesign!==design.id,focused=document.activeElement;
+  root.dataset.uiDesign=design.id;
+  for(const node of labels){const text=design.labels==="words"?node.dataset.uiDesignWords:node.dataset.uiDesignIconic;if(node.textContent!==text)node.textContent=text}
+  for(const{workspace,regions}of groups){
+   let next=null;
+   for(const id of [...design.regions].reverse()){const node=regions.get(id);
+    if(spec.movable.includes(id)&&node.nextElementSibling!==next)workspace.insertBefore(node,next);
+    next=node;
+   }
+  }
+  if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
+  sync();if(changed)dispatchEvent(new Event("resize"));return true;
+ };
+ const onInput=()=>{if(!apply()){control.value=root.dataset.uiDesign;sync()}};
+ const choose=e=>{if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
+ control.addEventListener("input",onInput);document.addEventListener("ui-chrome-action",choose);document.addEventListener("ui-chrome-view",sync);
+ onInput();bindDrafts(local);
+ return()=>{control.removeEventListener("input",onInput);document.removeEventListener("ui-chrome-action",choose);document.removeEventListener("ui-chrome-view",sync)};
+}
 /** Non-empty draft values keyed by their data-ui-draft name. */
 export function collectDrafts(root=document){const out={};for(const field of root.querySelectorAll("[data-ui-draft]")){const text=value(field);if(text!=="")out[field.dataset.uiDraft]=text}return out}
 /** Apply {key: text} to the matching draft fields; unknown keys are ignored. Returns the number applied. */
@@ -6773,6 +6825,51 @@ def layout_presets_css(spec: Any) -> str:
                  "padding:8px;margin:16px 0}.ui-layout-switch label{display:inline-flex;gap:4px;align-items:center}"
                  ".ui-layout-switch small{color:var(--ui-muted)}")
     return "\n".join(rules) + "\n"
+
+
+DESIGN_PRESETS_SCHEMA = "pswb-design-presets/1"
+
+
+def validate_design_presets(spec: Any, *, regions: Sequence[str], movable: Sequence[str], variables: Sequence[str]) -> dict[str, Any]:
+    """A whole design preset: known region IDs in DOM reading order, label mode and checked layout lengths.
+    The consumer supplies the closed region/variable sets and movable subset, never the manuscript."""
+    if not isinstance(spec, dict) or spec.get("schema") != DESIGN_PRESETS_SCHEMA or set(spec) != {"schema", "scope", "default", "presets"}:
+        raise ValueError(f"expected schema {DESIGN_PRESETS_SCHEMA}")
+    scope = spec["scope"]
+    if not isinstance(scope, str) or not _LAYOUT_ID.fullmatch(scope):
+        raise ValueError("invalid design scope")
+    if (not regions or len(set(regions)) != len(regions) or any(not isinstance(r, str) or not _LAYOUT_ID.fullmatch(r) for r in regions)
+            or len(set(movable)) != len(movable) or not set(movable) < set(regions)):
+        raise ValueError("invalid design region vocabulary")
+    rows = spec["presets"]
+    if not isinstance(rows, list) or not rows or not isinstance(spec["default"], str):
+        raise ValueError("design presets and default must be listed")
+    fixed = [r for r in regions if r not in movable]
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"id", "label", "labels", "regions", "vars"}
+                or row["labels"] not in ("iconic", "words") or not isinstance(row["regions"], list)
+                or any(not isinstance(r, str) for r in row["regions"]) or sorted(row["regions"]) != sorted(regions)
+                or [r for r in row["regions"] if r not in movable] != fixed
+                or not isinstance(row["vars"], dict) or set(row["vars"]) != set(variables)):
+            raise ValueError("invalid design preset")
+    checked = validate_layout_presets({"schema": LAYOUT_PRESETS_SCHEMA, "default": spec["default"],
+                                       "presets": [{k: row[k] for k in ("id", "label", "vars")} for row in rows]})
+    return {"scope": scope, "regions": list(regions), "movable": list(movable), "default": checked["default"],
+            "presets": [{**p, "labels": row["labels"], "regions": row["regions"]} for p, row in zip(checked["presets"], rows, strict=True)]}
+
+
+def design_presets_css(spec: Any, *, regions: Sequence[str], movable: Sequence[str], variables: Sequence[str]) -> str:
+    """Scoped CSS from validated lengths only; other workshops and the global layout switch are unaffected."""
+    data = validate_design_presets(spec, regions=regions, movable=movable, variables=variables)
+    return "\n".join(f'[data-ui-design-scope="{data["scope"]}"][data-ui-design="{p["id"]}"]{{' +
+                     ";".join(f"{key}:{value}" for key, value in p["vars"].items()) + "}" for p in data["presets"])
+
+
+def design_label_attrs(label: str) -> str:
+    """One complete authored accessible label; strip only a leading non-alphanumeric symbolic token for words mode."""
+    face, space, word = label.partition(" ")
+    textual = word if space and word and any(ord(c) > 127 for c in face) and not any(c.isalnum() for c in face) else label
+    return f' data-ui-design-iconic="{escape(label, quote=True)}" data-ui-design-words="{escape(textual, quote=True)}" aria-label="{escape(label, quote=True)}"'
 
 
 def _layout_note(preset: dict[str, Any], candidates: dict[str, Any] | None) -> str:
