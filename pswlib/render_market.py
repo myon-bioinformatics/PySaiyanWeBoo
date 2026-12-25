@@ -677,7 +677,9 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                 json.dumps(record, ensure_ascii=False, allow_nan=False)))) if ascii_artist is not None else None,
             dragowing=dragowing, chart_draw=charts,
             math_draw=mathml_block_html,
-            frame_prose=markdown.markdown_to_html, frame_terminal=False,
+            # Registering a named fence does not require a Markdown prose
+            # renderer until the selected frame actually contains prose.
+            frame_prose=lambda text: markdown.markdown_to_html(text), frame_terminal=False,
             caption_draw=lambda value: caption_html(value, markdown=markdown),
             doc_block_draw=lambda value: document_block_html(value, markdown=markdown),
             montage_draw=montage_html,

@@ -263,6 +263,18 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         simulation.assert_not_called()
 
 
+    def test_named_frame_resolves_markdown_prose_only_when_selected(self):
+        md = SimpleNamespace(toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"])
+        page = market.fence_renderers(markdown=md, toon=object(), blocks=False)["toon"]
+        self.assertIn("<mfrac>", page({"border": 2, "math": {"frac": ["x", 2]}}))
+        # No Markdown renderer is needed for registration or a provider block.
+        # But Markdown prose must still go through its real selected owner.
+        with self.assertRaises(AttributeError):
+            page({"border": 2, "markdown": "**本文**"})
+        md.markdown_to_html = Mock(return_value="<strong>本文</strong>")
+        self.assertIn("<strong>本文</strong>", page({"border": 2, "markdown": "**本文**"}))
+        md.markdown_to_html.assert_called_once_with("**本文**")
+
     def test_frame_only_decorates_one_checked_block(self):
         md = SimpleNamespace(toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"],
                              markdown_to_html=Mock(return_value="<p>本文</p>"))
