@@ -202,7 +202,7 @@ shelf is `examples/clipboard-shelf.html`). BTK adapters: `pswb-image-studio`, `p
 
 📋 curl import: the parser is MAKIMONO's (`makimono.parse_curl` / `mask_curl`: the editor's subset `-X -H -d --data-urlencode -u -G -I -A -e --url`, quoting, line continuations,
 full-width characters; credentials marked `sensitive` and shown as `***`; nothing is run or sent). PSWB keeps the panel (`curl_panel_html`) and its `curl.js` (front page, "Request draft"):
-Chromium checks the page against MAKIMONO's parser, vendored as `vendor/makimono_curl.py`, on flutter_navigation_basic's 47 golden cases (`tests/fixtures/curl_request_cases.json`,
+Chromium checks the page against MAKIMONO's parser, vendored as `vendor/makimono_curl.py`, on flutter_navigation_basic's 47 golden cases (`tests/fixtures/curl_request_cases.toon`,
 vendored from MAKIMONO) and 1,500 seeded inputs.
 
 Source panel: `source_panel_html(spec)` is a name box (**Fetch**, **Open JSON**) plus a paste box (**Extract**) that turn one JSON response into Markdown tables, read through a
@@ -629,7 +629,7 @@ Python can pass the same data directly to
 `pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `pswlib.mathml.formula_line("x_1/2")`.
 ∑ `pswlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/700fd882f298fc630aa116ce08149bb6b7c99f16/makimonolib/render_sources.json). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/148a59fcf4d0b8470571595684de0ff7c8ba549d/makimonolib/render_sources.toon). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,

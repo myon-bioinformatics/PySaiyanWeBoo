@@ -198,6 +198,7 @@ class CanonicalCI(unittest.TestCase):
         import json
         from types import SimpleNamespace
         from unittest.mock import patch
+        from pswlib.json_structure import dump_toon
         from scripts import ci_checks
 
         def blob_sha(data):
@@ -214,7 +215,7 @@ class CanonicalCI(unittest.TestCase):
             },
             "recipes": {"rich-markdown": {"required": ["markdown", "mathml"], "optional": []}},
         }
-        data = json.dumps(source).encode()
+        data = dump_toon(source).encode()
         calls = []
         def fetch(*args):
             calls.append(args)
