@@ -7011,6 +7011,19 @@ def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, st
             ' data-ui-design-region="stage" data-ui-design-live', f' data-ui-design-region="controls" data-ui-design-{controls}')
 
 
+def _game_stage_css(eid: str) -> str:
+    """🎮 The dark, centred stage a Canvas game part's scoped CSS opens with (tetris board, pyramid sort wave)."""
+    return (
+        f"#{eid}{{--bg:#07080d;--panel:#10131d;--line:#23283b;--text:#eef1f8;"
+        "--muted:#98a2b8;--accent:#6ce5ff;display:flex;flex-direction:column;"
+        "align-items:center;padding:20px 14px 32px;box-sizing:border-box;"
+        "background:radial-gradient(circle at 50% 25%,#121728 0%,var(--bg) 68%);"
+        "color:var(--text);"
+        f"font-family:{UI_FONT}}}"
+        f"#{eid} *{{box-sizing:border-box}}"
+    )
+
+
 def design_label_attrs(label: str) -> str:
     """One complete authored accessible label; strip only a leading non-alphanumeric symbolic token for words mode."""
     face, space, word = label.partition(" ")

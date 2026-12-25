@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs
+from pysaiyanweboo import _design_regions, _game_stage_css, _refuse_style_end, _validate_part_scope, design_label_attrs
 
 __all__ = ["tetris_board_html"]
 
@@ -112,13 +112,7 @@ def tetris_board_html(
     height = 16 if replay is None else replay["height"]
 
     css = (
-        f"#{eid}{{--bg:#07080d;--panel:#10131d;--line:#23283b;--text:#eef1f8;"
-        "--muted:#98a2b8;--accent:#6ce5ff;display:flex;flex-direction:column;"
-        "align-items:center;padding:20px 14px 32px;box-sizing:border-box;"
-        "background:radial-gradient(circle at 50% 25%,#121728 0%,var(--bg) 68%);"
-        "color:var(--text);"
-        f"font-family:{UI_FONT}}}"
-        f"#{eid} *{{box-sizing:border-box}}"
+        _game_stage_css(eid) +
         f"#{eid} .tb-head{{text-align:center;margin-bottom:12px}}"
         f"#{eid} .tb-title{{font-size:clamp(22px,4vw,30px);margin:0}}"
         f"#{eid} .tb-stage{{width:min(100%,280px);background:var(--panel);"
