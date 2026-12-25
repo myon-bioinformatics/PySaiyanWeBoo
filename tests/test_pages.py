@@ -5729,9 +5729,10 @@ import {bindDesignPresets,bindDrafts,collectDrafts,applyDrafts} from "./js/recor
 const spec=JSON.parse(process.argv[2]), memory=new Map([["pswb-drafts:simulation-design","words"]]);
 globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
 const listeners=new Map();
+let hosted=false;
 globalThis.Event=class{constructor(type,options={}){this.type=type;Object.assign(this,options)}};
 globalThis.document={
- activeElement:null,querySelectorAll:()=>[chrome],
+ activeElement:null,querySelectorAll:()=>hosted?[chrome]:[],
  addEventListener:(type,fn)=>{const f=listeners.get(type)??new Set();f.add(fn);listeners.set(type,f)},
  removeEventListener:(type,fn)=>listeners.get(type)?.delete(fn)
 };
@@ -5776,8 +5777,18 @@ root.querySelector=s=>local;root.querySelectorAll=s=>s==="[data-ui-design-worksp
 const originals=groups.map(g=>[...g.workspace.children]);
 document.activeElement=groups[0].input;
 const dispose=bindDesignPresets(root,spec,{chromeKey:"simulation-design"});
-assert.equal(root.dataset.uiDesign,"words");assert.equal(field.value,"words");assert.equal(chrome.value,"words");
-assert.equal(label.textContent,"物理");assert.equal(moves,3);assert.equal(focused,1);assert.equal(local.hidden,true);
+assert.equal(root.dataset.uiDesign,"words");assert.equal(field.value,"words");
+assert.equal(label.textContent,"物理");assert.equal(moves,3);assert.equal(focused,1);assert.equal(local.hidden,false);
+// The view module can bind before the chrome host. In that event-listener order,
+// the hosted selector is not present until the later ui-chrome-view listener runs.
+const showView=name=>{for(const fn of listeners.get("ui-chrome-view")??[])fn({detail:{name}})};
+document.addEventListener("ui-chrome-view",e=>{hosted=e.detail.name==="simulation"});
+showView("simulation");await Promise.resolve();
+assert.equal(local.hidden,true);assert.equal(chrome.value,"words");
+// Leaving and revisiting the view must retain the same preference and nodes.
+showView("other");await Promise.resolve();
+showView("simulation");await Promise.resolve();
+assert.equal(local.hidden,true);assert.equal(chrome.value,"words");
 assert.equal(bindDesignPresets(root,spec,{chromeKey:"simulation-design"}),null);
 function choose(key,value){for(const fn of listeners.get("ui-chrome-action"))fn({detail:{key,value}})}
 choose("other","iconic");choose("simulation-design","unknown");assert.equal(moves,3);
@@ -5796,8 +5807,12 @@ for(let i=0;i<groups.length;i++){
  assert.equal(groups[i].workspace.children[2],originals[i][0]);assert.equal(originals[i][1].children[0],groups[i].canvas);
  assert.equal(originals[i][1].children[1],groups[i].iframe);assert.equal(originals[i][0].children[0],groups[i].number);
 }
-dispose();choose("simulation-design","iconic");assert.equal(moves,9);
+// A view event queued before disposal must not change the detached owner's selector.
+showView("simulation");dispose();local.hidden=false;chrome.value="iconic";await Promise.resolve();
+assert.equal(local.hidden,false);assert.equal(chrome.value,"iconic");
+choose("simulation-design","iconic");assert.equal(moves,9);
 assert.equal(listeners.get("ui-chrome-action").size,0);
+assert.equal(listeners.get("ui-chrome-view").size,1); // only the host listener remains
 console.log("design presets ok");
 """
 

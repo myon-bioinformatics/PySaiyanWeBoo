@@ -5945,6 +5945,69 @@ class ChromeBrowserTests(unittest.TestCase):
     (itself, its sections), ⭐ and 🌐 follow through the door to the next page, ⋯ ⬇️ goes to the end, and a phone or a desktop keeps
     the page's width. ``PSWB_GIFS`` keeps component-chrome.gif (btklib.gif_recorder.gif_targets_from)."""
 
+    def test_design_choice_follows_late_and_early_chrome_hosting(self):
+        """The same real controls work when a view binds before or after the chrome."""
+        from test_pages import DESIGN_SPEC, DESIGN_VOCABULARY
+        design = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+        choices = [(p["id"], p["label"]) for p in design["presets"]]
+        setting = {"key": "simulation-design", "label": "Design",
+                   "options": [{"value": key, "label": label} for key, label in choices]}
+        chrome = ui.component_parts("chrome", {"views": {"simulation": {"settings": [setting]}}})
+        local = ui.draft_select(choices, key="simulation-design", id="local-design", label="Design", selected="iconic")
+        body = (chrome["html"] + '<main id="simulation" data-ui-design-scope="simulation" data-ui-design="iconic">'
+                '<div data-ui-design-local>' + local + '</div><div data-ui-design-workspace>'
+                '<section data-ui-design-region="conditions" data-ui-design-movable><input id="draft" value="keep"></section>'
+                '<section data-ui-design-region="observation"><canvas id="live" width="8" height="8"></canvas></section>'
+                '<section data-ui-design-region="result">Result</section></div></main><main id="other" hidden>Other</main>')
+        script = """
+import {bindDesignPresets} from './js/records.js';
+import {bindChrome} from './js/chrome.js';
+const root=document.getElementById('simulation'),other=document.getElementById('other');
+const say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:root.id,root}}));
+document.addEventListener('ui-chrome-ready',say);
+const bind=()=>bindDesignPresets(root,SPEC,{chromeKey:'simulation-design'});
+if(location.search==='?early'){bindChrome();bind()}else{bind();bindChrome()}
+globalThis.originalCanvas=document.getElementById('live');
+globalThis.revisit=()=>{root.hidden=true;other.hidden=false;document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:other.id,root:other}}));other.hidden=true;root.hidden=false;say()};
+document.body.dataset.designReady='';
+""".replace("SPEC", json.dumps(design, ensure_ascii=False))
+        with tempfile.TemporaryDirectory() as directory:
+            ui.write_js(directory)
+            for theme in ("modern", "github-like"):
+                (Path(directory) / (theme + ".html")).write_text(ui.render_document(
+                    trusted_html=body + ui.module_script(script), theme=theme,
+                    css=ui.bundled_css() + chrome["css"]), encoding="utf-8")
+            with serve_static(directory) as origin, sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ("modern", "github-like"):
+                            for order in ("early", "late"):
+                                with self.subTest(width=width, theme=theme, order=order):
+                                    context = browser.new_context(viewport={"width": width, "height": 800})
+                                    page = context.new_page()
+                                    errors = []
+                                    page.on("pageerror", lambda error: errors.append(str(error)))
+                                    page.goto(f"{origin}/{theme}.html?{order}")
+                                    expect(page.locator("body")).to_have_attribute("data-design-ready", "")
+                                    expect(page.locator("#local-design")).to_be_hidden()
+                                    settings = page.locator('[data-menu="settings"]')
+                                    settings.locator(":scope > summary").click()
+                                    choice = settings.locator('[data-chrome-choice="simulation-design"]')
+                                    expect(choice).to_have_count(1)
+                                    expect(choice).to_have_value("iconic")
+                                    choice.select_option("words")
+                                    expect(page.locator("#simulation")).to_have_attribute("data-ui-design", "words")
+                                    expect(page.locator("#draft")).to_have_value("keep")
+                                    self.assertTrue(page.locator("#live").evaluate("el=>el===originalCanvas"))
+                                    page.evaluate("revisit()")
+                                    expect(page.locator("#local-design")).to_be_hidden()
+                                    expect(choice).to_have_value("words")
+                                    self.assertEqual(errors, [])
+                                    context.close()
+                finally:
+                    browser.close()
+
     def test_native_menu_groups_keep_shells_independent_with_and_without_scripts(self):
         """Generated details names provide exclusive opening, including before JS; explicit Escape/link dismissal stays in the shell."""
         shells = [ui.component_parts('chrome', {'id': key, 'tools': {
