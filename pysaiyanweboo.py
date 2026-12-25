@@ -10552,7 +10552,7 @@ def _view_about(text: Any) -> list[str]:
 
 
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = ()) -> str:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
     styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
@@ -10576,7 +10576,23 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
 
     🆔 One owner per id (``reserved``: the host's own, ``home`` and the names), the site's own views first: a joined view that shares
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
-    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it)."""
+    the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it).
+
+    🪶 ``deferred`` maps a view's name to the address (as the page links it) of a file the host publishes with that view's
+    markup (``view_files`` gives those files): the page then carries an empty ``<template data-src>`` for it and views.js fetches
+    it when the view is first opened, so a heavy view costs the page nothing until it is asked for. Its ids are listed in
+    ``data-routes`` so a link to a ``#section`` inside it still opens it."""
+    return _views(views, at, site, home, reserved, groups, deferred or {})[0]
+
+
+def view_files(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None) -> dict[str, str]:
+    """🪶 The files ``views_html`` (same arguments) leaves out of the page: each ``deferred`` address → that view's markup, to publish
+    there as it is."""
+    return _views(views, at, site, home, reserved, groups, deferred or {})[1]
+
+
+def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
     views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
     names = [view["name"] for view in views]
@@ -10590,6 +10606,10 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     members = [name for group in groups for name in group]
     if len(set(members)) != len(members):
         raise ValueError("view groups must be disjoint")
+    if (not isinstance(deferred, Mapping) or set(deferred) - set(names) or len(set(deferred.values())) != len(deferred)
+            or any(not isinstance(address, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", address) or ".." in address
+                   for address in deferred.values())):
+        raise ValueError("deferred maps existing view names to distinct relative addresses")
     children = {name for group in groups for name in group[1:]}
     entry_titles = home.get("entry_titles", {})
     if not isinstance(entry_titles, dict) or any(name not in names or name in children or not isinstance(title, str) or not title.strip()
@@ -10623,8 +10643,8 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
                                                 view["source"], name, at)
             ids = set()
         owners.update(dict.fromkeys(ids, name))
-        made[name] = title, markup, classes, set()
-    index, sections, titles = [], [], {}
+        made[name] = title, markup, classes, {i for i in ids if re.fullmatch(r"[^\s\"]+", i)} - {name} if name in deferred else set()
+    index, sections, titles, files = [], [], {}, {}
     for view in views:
         name, (title, markup, classes, own) = view["name"], made[view["name"]]
         title, about = view["title"] or title, _view_about(view["about"])
@@ -10633,11 +10653,15 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
             index.append(f'<li><a href="#{name}">{escape(entry_titles.get(name, title), quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
                         + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
-                        + (f' data-routes="{" ".join(sorted(own))}"' if own else "") + f" hidden><template>{markup}</template></section>")
+                        + (f' data-routes="{escape(" ".join(sorted(own)))}"' if own else "")
+                        + (f' hidden><template data-src="{escape(deferred[name])}"></template></section>' if name in deferred
+                           else f" hidden><template>{markup}</template></section>"))
+        if name in deferred:
+            files[deferred[name]] = markup
     heading = f"<h1>{escape(home['heading'], quote=False)}</h1>" if home["heading"] else ""
     tabs = "".join(view_tabs(tuple((name, titles[name]) for name in group), grouped=True) for group in groups)
     return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
-            f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections))
+            f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections)), files
 
 
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
@@ -15701,7 +15725,9 @@ if(typeof document!=="undefined")bindCoordinates();
 """
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
-A view is an inert <template> until first opened, then its scripts run in the page's order. A view not shown is hidden and inert, its
+A view is an inert <template> until first opened, then its scripts run in the page's order; 🪶 a <template data-src> is empty until then:
+its markup is fetched from that address first (the view before it stays while it loads, the root element's data-ui-view-loading names the one on its way,
+⏸ stands in if it cannot be had). A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
 ♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
 that they have) and comes back as it was left, its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689);
@@ -15730,7 +15756,7 @@ export function bindViews(){
    else{s.textContent=old.textContent;mark.replaceWith(s)}}};
  const parked=new WeakMap(),held=new WeakMap(),joined=new WeakMap();   // 🖼 a framed view's <template>, for when it leaves; ♻️ a joined view's own nodes while another shows (joined: until its scripts have run)
  const mount=view=>{if(held.has(view)){view.replaceChildren(held.get(view));held.delete(view);return}   // ♻️ back as it was left
-  const inert=view.querySelector(':scope>template');if(!inert)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
+  const inert=view.querySelector(':scope>template');if(!inert||inert.dataset.src)return;const part=document.importNode(inert.content,true);   // 💤 loads when first opened
   if(part.querySelector(framed))parked.set(view,inert);
   const marks=[...part.querySelectorAll('script')].filter(s=>runs(s.type)).map(s=>{const mark=document.createComment('▶️');s.replaceWith(mark);return[mark,s]});
   delete view.dataset.uiViewRan;view.replaceChildren(part);const ran=play(marks).then(()=>{view.dataset.uiViewRan=''});if(!parked.has(view))joined.set(view,ran);
@@ -15747,7 +15773,13 @@ export function bindViews(){
   for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
   (joined.get(v)??Promise.resolve()).then(()=>{if(!v.hidden||held.has(v)||v.querySelector(':scope>template,iframe:not([data-ui-reloads]),object,embed'))return;   // ♻️ out of the document once its scripts ran, a plain section at once (a nested frame would reload: it stays, unless it says data-ui-reloads; one never opened is its <template>)
    const nodes=document.createDocumentFragment();nodes.append(...v.childNodes);held.set(v,nodes)})};
- const show=(view,target,fragment)=>{mount(view);for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;   // the first show rests every other view (a plain section starts in the document)
+ const fetched=new WeakMap();let asked=null;   // 🪶 a deferred view's markup on its way; the view asked for last (another show takes its place)
+ const show=(view,target,fragment)=>{const far=view.querySelector(':scope>template[data-src]');asked=null;
+  if(far){asked=view;document.documentElement.dataset.uiViewLoading=view.id;
+   if(!fetched.has(view))fetched.set(view,fetch(new URL(far.dataset.src,document.baseURI)).then(r=>{if(!r.ok)throw Error(r.status);return r.text()})
+    .catch(()=>'<main class="ui-page"><p>⏸</p></main>').then(text=>{far.innerHTML=text;far.removeAttribute('data-src')}));
+   return fetched.get(view).then(()=>{if(asked===view)show(view,target,fragment)})}
+  delete document.documentElement.dataset.uiViewLoading;mount(view);for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;   // the first show rests every other view (a plain section starts in the document)
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
