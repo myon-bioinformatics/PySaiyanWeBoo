@@ -15123,6 +15123,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-board:has(.ui-board-shared){flex-wrap:wrap}:where(.ui-chrome) .ui-board-shared{flex-basis:100%;white-space:normal;font-family:var(--ui-font);overflow-wrap:anywhere}"
     ":where(.ui-chrome) .ui-board-shared ul{max-height:14rem;overflow:auto}"
     ":where(.ui-chrome) .ui-board-clock{position:relative;z-index:1;flex:none;white-space:nowrap;border:1px solid var(--ui-accent);padding:0 .5rem;border-radius:var(--ui-radius);background:var(--ui-panel);font-variant-numeric:tabular-nums}"
+    ":where(.ui-chrome) .ui-board-clock+.ui-board-track{margin-inline-start:8px}"   # 🕰 one extra grid unit before the moving, faded text
     ":where(.ui-chrome) .ui-board-track{flex:4 1 14rem;min-width:0;overflow:hidden;contain:paint;white-space:nowrap;padding-inline:16px;"   # 🌫 the ticker fades at both edges, never cut mid-word (#627)
     "-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent);"   # 🕰 its paint stays in its box: never over the clock (#761)
     "mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 16px),transparent)}"
