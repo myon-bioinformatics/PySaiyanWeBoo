@@ -62,6 +62,27 @@ def parts(html):
 
 
 class PyramidSortWaveTests(unittest.TestCase):
+    def test_opt_in_design_keeps_the_same_replay_and_player(self):
+        default = pyramid_sort_wave_html(traces=TRACES)
+        self.assertEqual(default, pyramid_sort_wave_html(traces=TRACES, design=False))
+        self.assertNotIn("data-ui-design-workspace", default)
+        plain, data, script = parts(default)
+        designed, new_data, new_script = parts(pyramid_sort_wave_html(traces=TRACES, design=True))
+        self.assertEqual((data, script), (new_data, new_script))
+        regions = {attrs["data-ui-design-region"]: attrs for _, attrs in designed.elements
+                   if "data-ui-design-region" in attrs}
+        self.assertEqual(list(regions), ["head", "stage", "controls"])
+        self.assertIn("data-ui-design-live", regions["stage"])
+        self.assertIn("data-ui-design-movable", regions["controls"])
+        self.assertEqual(next(attrs for tag, attrs in plain.elements if tag == "canvas"),
+                         next(attrs for tag, attrs in designed.elements if tag == "canvas"))
+        labels = [attrs for _, attrs in designed.elements if "data-ui-design-words" in attrs]
+        self.assertEqual([attrs["data-ui-design-words"] for attrs in labels],
+                         ["Play / Restart", "Next", "Wave Sweep"])
+        with self.assertRaises(ValueError):
+            pyramid_sort_wave_html(design="true")
+
+
     def test_rendered_config_and_controls(self):
         html = pyramid_sort_wave_html(element_id="pyramid-fixture", traces=TRACES)
         fragment, _, _ = parts(html)

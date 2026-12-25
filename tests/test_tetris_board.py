@@ -56,6 +56,26 @@ def parts(html):
 
 
 class TetrisBoardTests(unittest.TestCase):
+    def test_opt_in_design_keeps_the_same_board_record_and_player(self):
+        default = tetris_board_html(trace=TRACE)
+        self.assertEqual(default, tetris_board_html(trace=TRACE, design=False))
+        self.assertNotIn("data-ui-design-workspace", default)
+        plain, data, script = parts(default)
+        designed, new_data, new_script = parts(tetris_board_html(trace=TRACE, design=True))
+        self.assertEqual((data, script), (new_data, new_script))
+        regions = {attrs["data-ui-design-region"]: attrs for _, attrs in designed.elements
+                   if "data-ui-design-region" in attrs}
+        self.assertEqual(list(regions), ["head", "stage", "controls"])
+        self.assertIn("data-ui-design-live", regions["stage"])
+        self.assertIn("data-ui-design-movable", regions["controls"])
+        self.assertEqual(next(attrs for tag, attrs in plain.elements if tag == "canvas"),
+                         next(attrs for tag, attrs in designed.elements if tag == "canvas"))
+        self.assertEqual([attrs["data-ui-design-words"] for _, attrs in designed.elements
+                          if "data-ui-design-words" in attrs], ["Play / Pause", "Restart"])
+        with self.assertRaises(ValueError):
+            tetris_board_html(design="true")
+
+
     def test_rendered_controls_and_embedded_frames(self):
         html = tetris_board_html(element_id="tetris-fixture", trace=TRACE)
         fragment, replay, code = parts(html)
