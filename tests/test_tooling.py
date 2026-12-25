@@ -692,7 +692,10 @@ def test_table_escapes_and_classes():
 def test_terminal_is_a_token_only_theme():
     tokens = pysaiyanweboo.css_source("tokens.css")
     assert "terminal" in pysaiyanweboo.CANDIDATE_THEMES
-    assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens and "--ui-font:var(--ui-font-mono)" in tokens
+    assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens
+    # 🔤 one text face across themes (Meiryo, UI_FONT): no theme swaps --ui-font for the mono stack
+    assert all("--ui-font" not in palette for palette in pysaiyanweboo.theme_palettes().values())
+    assert tokens.count("--ui-font:") == 1 and f"--ui-font:{pysaiyanweboo.UI_FONT.replace(', ', ',')}" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
     assert '<body data-ui-theme="terminal">' in pysaiyanweboo.render_document("x", theme="terminal")
     glyphs = pysaiyanweboo.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css

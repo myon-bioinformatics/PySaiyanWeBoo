@@ -6847,10 +6847,9 @@ def theme_palettes() -> dict[str, dict[str, str]]:
         "purple": {"--ui-bg": "#fffbfe", "--ui-panel": "#f7f2fa", "--ui-fg": "#1c1b1f", "--ui-muted": "#49454f",
                    "--ui-border": "#cac4d0", "--ui-accent": "#6750a4", "--ui-danger": "#b3261e", "--ui-radius": ".5rem"},
         # terminal: MAKIMONO's terminal-lite (dark ASCII presentation, borders instead of shadows), returned here
-        # so every repository can pick it; it also sets the body font to the mono stack.
+        # so every repository can pick it. 🔤 Text keeps UI_FONT (Meiryo) under every theme; only code is mono.
         "terminal": {"--ui-bg": "#0a0e10", "--ui-panel": "#11171a", "--ui-fg": "#d5dee0", "--ui-muted": "#7c8a8d",
-                     "--ui-border": "#2b3436", "--ui-accent": "#5fd7a7", "--ui-danger": "#ff8080", "--ui-radius": "0",
-                     "--ui-font": "var(--ui-font-mono)"},
+                     "--ui-border": "#2b3436", "--ui-accent": "#5fd7a7", "--ui-danger": "#ff8080", "--ui-radius": "0"},
     }
 
 
