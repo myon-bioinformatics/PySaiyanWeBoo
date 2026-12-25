@@ -233,6 +233,16 @@ class ControlsBrowserTests(unittest.TestCase):
                                     body, chooser = page.locator("body"), page.locator("#workbench-design")
                                     expect(body).to_have_attribute("data-ui-design", "standard")
                                     expect(chooser).to_be_visible()
+                                    palette = ui.auto_theme_tokens()["light" if scheme == "light" else "dark"]
+                                    # The body attribute alone is not evidence of the theme. Compare
+                                    # actual computed foreground/background to its canonical palette.
+                                    rgb = lambda color: "rgb(" + ", ".join(str(int(color[i:i+2], 16)) for i in (1, 3, 5)) + ")"
+                                    for current, colors in (("green", ui.theme_palettes()["green"]), (theme, palette)):
+                                        page.evaluate("name=>document.body.dataset.uiTheme=name", current)
+                                        expect(body).to_have_css("background-color", rgb(colors["--ui-bg"]))
+                                        expect(body).to_have_css("color", rgb(colors["--ui-fg"]))
+                                        expect(page.locator("#slides-stage")).to_have_css("background-color", "rgb(255, 255, 255)")
+
                                     page.evaluate("""() => {
                                       const ids=['slides-stage','slides-grid','slides-svg','slides-pick','slides-edit',
                                         'slides-pager','slides-toolbar','grid','pixel-editor'];
