@@ -8,8 +8,8 @@ acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import argparse, ast, base64, binascii, colorsys, errno, hashlib, heapq, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shlex, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
-from collections import Counter, defaultdict; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
+import argparse, ast, base64, binascii, colorsys, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
+from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
 
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
@@ -22,7 +22,7 @@ export function setText(target,value){const node=typeof target==="string"?docume
 export function prettyJson(value){return JSON.stringify(value,null,2)}
 /** Copy a value as text; falls back to a hidden textarea where the async clipboard is missing (plain http, old WebViews). Once copied,
  document hears pswb-copied ({text}): a chrome's 📋 keeps it. */
-export async function copyText(value,remember=true){const text=String(value);try{await navigator.clipboard.writeText(text)}catch(error){const box=document.createElement("textarea");box.value=text;box.setAttribute("readonly","");box.style.cssText="position:fixed;opacity:0";try{document.body.append(box);box.select();if(typeof document.execCommand!=="function"||!document.execCommand("copy"))throw error}finally{box.remove()}}if(remember)document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))}
+export async function copyText(value){const text=String(value);try{await navigator.clipboard.writeText(text)}catch(error){const box=document.createElement("textarea");box.value=text;box.setAttribute("readonly","");box.style.cssText="position:fixed;opacity:0";try{document.body.append(box);box.select();if(typeof document.execCommand!=="function"||!document.execCommand("copy"))throw error}finally{box.remove()}}document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))}
 /** 💾 One value this page keeps in this browser, best effort: storage that is off, full or private keeps nothing and throws nothing.
  keeper(key) is [read, write]: read() is the text kept (null when none), write(text) keeps it (null lets it go) and says whether it held. */
 export function keeper(key){
@@ -3048,6 +3048,80 @@ def tabs_html(tabs: Any, *, id: str) -> str:
     return f'<div class="ui-tabs" data-ui-tabs>{heads}{panels}</div>'
 
 
+def _page_stats_block(block: Mapping[str, Any]) -> str:
+    items = block.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise ValueError("stats has 1..100 items")
+    checked = []
+    for item in items:
+        if not isinstance(item, list) or len(item) not in (2, 3):
+            raise ValueError("stat items are [label, value, optional hint]")
+        label, value, *hint = item
+        if type(value) in (int, float):
+            try:
+                finite = math.isfinite(value)
+            except OverflowError:
+                finite = False
+            if not finite:
+                raise ValueError("stat number must be finite")
+            value = str(value)
+        value = _spec_text(value, "stat value", limit=1000)
+        label = _spec_text(label, "stat label", limit=300, required=True)
+        checked.append((label, value, *(_spec_text(h, "stat hint", limit=500) for h in hint)))
+    return stat_tiles(tuple(checked))
+
+
+def _page_face_block(block: Mapping[str, Any]) -> str:
+    wear, colors = block.get("wear", []), block.get("colors", {})
+    if not isinstance(wear, list) or not isinstance(colors, dict):
+        raise ValueError("face wear is a list and colors a mapping")
+    return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""),
+                           expression=block.get("expression"), eyes=block.get("eyes"), mouth=block.get("mouth"),
+                           cheeks=block.get("cheeks"), emoji=block.get("emoji", ""), style=block.get("style", "flat"),
+                           shape=block.get("shape", "round"), badge=block.get("badge", ""))
+
+
+def _page_stepper_block(block: Mapping[str, Any]) -> str:
+    steps, current = block.get("steps"), block.get("current", 1)
+    if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
+        raise ValueError("stepper has 2..8 steps")
+    if type(current) is not int or not 1 <= current <= len(steps):
+        raise ValueError("stepper current is a step number from 1")
+    label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
+    return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}">' + "".join(
+        "<li" + (' data-state="done"' if n < current else ' aria-current="step"' if n == current else "") + ">"
+        + escape(_spec_text(step, "step", limit=100, required=True))
+        + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "") + "</li>"
+        for n, step in enumerate(steps, 1)) + "</ol>")
+
+
+def _page_list_block(block: Mapping[str, Any]) -> str:
+    items = block.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise ValueError("list has 1..100 items")
+    rows = []
+    for item in items:
+        if not isinstance(item, dict) or item.keys() - {"text", "icon", "note", "href"}:
+            raise ValueError("a list item has text and optional icon, note and href")
+        inner = (f'<b aria-hidden="true">{escape(_spec_text(item["icon"], "list icon", limit=8, required=True))}</b>' if "icon" in item else "")             + f'<span>{escape(_spec_text(item.get("text"), "list text", limit=300, required=True))}</span>'             + (f'<small>{escape(_spec_text(item["note"], "list note", limit=100))}</small>' if "note" in item else "")
+        rows.append(f'<li><a class="ui-list-row" href="{escape(_spec_href(item["href"]), quote=True)}">{inner}</a></li>'
+                    if "href" in item else f'<li><div class="ui-list-row">{inner}</div></li>')
+    return f'<ul class="ui-list">{"".join(rows)}</ul>'
+
+
+def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
+    tabs = block.get("tabs")
+    if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
+        raise ValueError(f"tabs has 2..{_TABS_MAX} tabs")
+    key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
+    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+        raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
+    if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
+        raise ValueError("a tab has label and blocks")
+    return tabs_html([(_spec_text(tab.get("label"), "tab label", limit=100, required=True),
+                       "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
+
+
 def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     """One block of a ``pswb-page/1`` spec as HTML; every string is escaped, links go through ``_spec_href``."""
     if not isinstance(block, dict) or block.get("type") not in PAGE_BLOCKS:
@@ -3156,26 +3230,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             parts.append(f'<span class="ui-tag{status}">{escape(_spec_text(item, "badge", limit=100, required=True))}</span>')
         return f'<p class="ui-badges">{" ".join(parts)}</p>'
     if kind == "stats":
-        items = block.get("items")
-        if not isinstance(items, list) or not 1 <= len(items) <= 100:
-            raise ValueError("stats has 1..100 items")
-        checked = []
-        for item in items:
-            if not isinstance(item, list) or len(item) not in (2, 3):
-                raise ValueError("stat items are [label, value, optional hint]")
-            label, value, *hint = item
-            if type(value) in (int, float):
-                try:
-                    finite = math.isfinite(value)
-                except OverflowError:
-                    finite = False
-                if not finite:
-                    raise ValueError("stat number must be finite")
-                value = str(value)
-            value = _spec_text(value, "stat value", limit=1000)
-            label = _spec_text(label, "stat label", limit=300, required=True)
-            checked.append((label, value, *(_spec_text(h, "stat hint", limit=500) for h in hint)))
-        return stat_tiles(tuple(checked))
+        return _page_stats_block(block)
     if kind == "progress":
         return progress_html(_spec_text(block.get("label"), "progress label", limit=300, required=True),
                              id=_element_id(block.get("id")), value=block.get("value"),
@@ -3186,39 +3241,11 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         title = _spec_text(block["title"], "notice title", limit=300, required=True) if "title" in block else None
         return notice(_spec_text(block.get("text"), "notice", required=True), tone=block.get("tone", "info"), title=title)
     if kind == "face":
-        wear, colors = block.get("wear", []), block.get("colors", {})
-        if not isinstance(wear, list) or not isinstance(colors, dict):
-            raise ValueError("face wear is a list and colors a mapping")
-        return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""),
-                               expression=block.get("expression"), eyes=block.get("eyes"), mouth=block.get("mouth"),
-                               cheeks=block.get("cheeks"), emoji=block.get("emoji", ""), style=block.get("style", "flat"),
-                               shape=block.get("shape", "round"), badge=block.get("badge", ""))
+        return _page_face_block(block)
     if kind == "stepper":
-        steps, current = block.get("steps"), block.get("current", 1)
-        if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
-            raise ValueError("stepper has 2..8 steps")
-        if type(current) is not int or not 1 <= current <= len(steps):
-            raise ValueError("stepper current is a step number from 1")
-        label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
-        return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}">' + "".join(
-            "<li" + (' data-state="done"' if n < current else ' aria-current="step"' if n == current else "") + ">"
-            + escape(_spec_text(step, "step", limit=100, required=True))
-            + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "") + "</li>"
-            for n, step in enumerate(steps, 1)) + "</ol>")
+        return _page_stepper_block(block)
     if kind == "list":
-        items = block.get("items")
-        if not isinstance(items, list) or not 1 <= len(items) <= 100:
-            raise ValueError("list has 1..100 items")
-        rows = []
-        for item in items:
-            if not isinstance(item, dict) or item.keys() - {"text", "icon", "note", "href"}:
-                raise ValueError("a list item has text and optional icon, note and href")
-            inner = (f'<b aria-hidden="true">{escape(_spec_text(item["icon"], "list icon", limit=8, required=True))}</b>' if "icon" in item else "") \
-                + f'<span>{escape(_spec_text(item.get("text"), "list text", limit=300, required=True))}</span>' \
-                + (f'<small>{escape(_spec_text(item["note"], "list note", limit=100))}</small>' if "note" in item else "")
-            rows.append(f'<li><a class="ui-list-row" href="{escape(_spec_href(item["href"]), quote=True)}">{inner}</a></li>'
-                        if "href" in item else f'<li><div class="ui-list-row">{inner}</div></li>')
-        return f'<ul class="ui-list">{"".join(rows)}</ul>'
+        return _page_list_block(block)
     if kind == "media-timeline":
         return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
                                    position_us=block.get("position_us", 0),
@@ -3252,16 +3279,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     if kind == "study":
         return study_html({k: v for k, v in block.items() if k != "type"})
     if kind == "tabs":
-        tabs = block.get("tabs")
-        if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
-            raise ValueError(f"tabs has 2..{_TABS_MAX} tabs")
-        key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
-        if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
-            raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
-        if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
-            raise ValueError("a tab has label and blocks")
-        return tabs_html([(_spec_text(tab.get("label"), "tab label", limit=100, required=True),
-                           "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
+        return _page_tabs_block(block, depth=depth, static_only=static_only)
     # section
     title = _spec_text(block.get("title"), "section title", limit=300, required=True)
     inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
@@ -3395,14 +3413,14 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
             mark = {"warn": "⚠️", "block": "⛔"}.get(block.get("tone"), "ℹ️")
             return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
         if kind == "face":
-            emoji = {item["id"]: item["label"] for item in round_face_wear()}
+            worn_by_id = _round_face_wear_by_id()
             named = block.get("badge", "") + (" " + block["label"] if block.get("label") else "")
             if block.get("style") == "kaomoji":           # the same text as the page shows
                 drawn = round_face_emoji().get(block.get("emoji"), (block.get("expression"), ()))
                 return [round_face_kaomoji(expression=drawn[0], eyes=block.get("eyes"), mouth=block.get("mouth"),
                                            wear=[*drawn[1], *block.get("wear", ())]) + named]
             head = block.get("emoji") or _round_face_look(block.get("expression"), block.get("eyes"), block.get("mouth"))[2]
-            return [head + "".join(emoji[item] for item, _ in _round_face_worn(block.get("wear", ()))) + named]
+            return [head + "".join(worn_by_id[item]["label"] for item, _ in _round_face_worn(block.get("wear", ()))) + named]
         if kind == "stepper":
             current = block.get("current", 1)
             return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
@@ -8680,7 +8698,6 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "report": {"html": "report_html", "title": "Test report", "css": ("shared.css", "report.css",), "js": ("report.js",)},
     "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
               "imports": {"async-task.js": ("pythonRoom", "startTask")},
               "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
@@ -11522,27 +11539,6 @@ class _IconParser(argparse.ArgumentParser):
     def error(self, message: str) -> Any:                                    # argparse's own line, led by ⛔ (callers that look for "error:" still find it)
         self.print_usage(sys.stderr)
         self.exit(2, f"{_cli_glyph('⛔')}{self.prog}: error: {message}\n")
-
-
-_CSS["report.css"] = ("@layer components{.ui-report label{display:block;margin:8px 0 4px}.ui-report .ui-input{width:100%;box-sizing:border-box}.ui-report textarea{min-height:96px;"
-                      "font-family:var(--ui-font-mono,monospace)}.ui-report-line{margin:8px 0;font-weight:600;overflow-wrap:anywhere}.ui-report-check{display:inline-block!important;margin:0 0 0 8px!important}"
-                      ".ui-report table{border-collapse:collapse;width:100%}.ui-report th,.ui-report td{border:1px solid var(--ui-border);padding:4px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}"
-                      ".ui-report-status{margin:8px 0}.ui-report code{overflow-wrap:anywhere}.ui-report-more{margin:8px 0}}")
-
-
-def report_html() -> str:
-    """The test report component reads JUnit XML and optionally compares it with the previous run."""
-    return (f'<section class="ui-panel ui-tool ui-report" id="report" data-ui-report data-chrome-private data-chrome-no-export><h2>{escape(COMPONENTS["report"]["title"])}</h2>'
-            '<p class="ui-muted">Paste or open JUnit XML. Nothing is sent.</p>'
-            '<label for="report-input">Current run</label><textarea class="ui-input" id="report-input" data-report-input spellcheck="false" autocomplete="off" rows="4"></textarea>'
-            '<p><button class="ui-button" type="button" data-report-run>Read the report</button> <button class="ui-button" type="button" data-report-copy>Copy summary</button> '
-            '<label class="ui-report-check"><input type="checkbox" data-report-messages> Show failure messages</label></p>'
-            '<p class="ui-report-status ui-muted" role="status" aria-live="polite" data-report-status>Nothing read yet.</p>'
-            '<p class="ui-report-line" data-report-line></p>'
-            '<label for="report-file">Or choose a file</label><input class="ui-input" id="report-file" data-report-file data-chrome-io="🧾 テスト結果" type="file" accept=".xml,application/xml,text/xml">'
-            '<details class="ui-report-more"><summary>Compare with a previous run</summary><label for="report-previous">Previous run (JUnit XML): what is new, recurring or resolved</label>'
-            '<textarea class="ui-input" id="report-previous" data-report-previous spellcheck="false" autocomplete="off" rows="4"></textarea></details>'
-            '<div data-report-out></div></section>')
 
 
 # --- 🐍 Python lab: a Python module that Pyodide runs in a worker answers the page as JSON (Plotly figures, a status, items, knobs, the definition
@@ -15246,7 +15242,7 @@ export function markdownBlocks(text){if(typeof text!=='string')throw new Error('
    blocks.push({kind:quote?'quote':'text',text:said.map(part=>words(part.replace(/  $/,''))).join('\n')})}}
  return blocks}
 export function pageMarkdown(root){if(!root)return'';
- const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],[data-chrome-adopted],[data-chrome-no-export],.ui-door-foot,.ui-chrome',
+ const skip='script,style,template,noscript,[hidden],[aria-hidden="true"],dialog:not([open]),[data-ui-chrome],[data-chrome-adopted],.ui-door-foot,.ui-chrome',
   abs=u=>{try{return new URL(u,root.baseURI||location.href).href}catch{return u}},clean=t=>t.replace(/\s+/g,' '),
   label=n=>(n.getAttribute('aria-label')||n.getAttribute('title')||n.getAttribute('alt')||'').trim(),
   kids=(n,f)=>[...n.childNodes].map(f).join(''),
@@ -15522,8 +15518,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    try{const kind=a.dataset.save;
     if(kind==='html'){saving.open=false;   // as it reads now, with the address its links start from; written as text, so nothing is loaded again
      const base='<base href="'+location.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">';
-     const snapshot=document.documentElement.cloneNode(true);for(const privatePart of snapshot.querySelectorAll('[data-chrome-no-export]'))privatePart.remove();
-     out('html','<!doctype html>\n'+snapshot.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
+     out('html','<!doctype html>\n'+document.documentElement.outerHTML.replace(/<head(\s[^>]*)?>/i,m=>m+base),'text/html');return}
     const made=await page(!artifactMode);
     if(kind==='json'){try{out('toon',await toonAsk('dump',made),'text/plain;charset=utf-8')}catch{out('json',JSON.stringify(made,null,1),'application/json')}return}   // 📜 a TOON host writes the original; else JSON
     out('md','# '+made.title+'\n\n'+told(made)+'\n','text/markdown')
@@ -17222,96 +17217,6 @@ globalThis.pswbImageStudio=api;
 if(rootNode)mount(rootNode);
 """
 
-_JS["report.js"] = r"""/* PSWB report: read JUnit XML in the page (nothing is sent). Existing embedded JUnit reader; no process runner, archive, or storage. */
-const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
- 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
- 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
- 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
-export function sha256Bytes(input){const data=typeof input==="string"?new TextEncoder().encode(input):input,len=data.length,padded=new Uint8Array(((len+9+63)>>6)<<6);
- padded.set(data);padded[len]=0x80;const view=new DataView(padded.buffer),bits=len*8;view.setUint32(padded.length-8,Math.floor(bits/4294967296));view.setUint32(padded.length-4,bits>>>0);
- const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
- for(let off=0;off<padded.length;off+=64){for(let i=0;i<16;i++)W[i]=view.getUint32(off+i*4);
-  for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2],s0=rotr(a,7)^rotr(a,18)^(a>>>3),s1=rotr(b,17)^rotr(b,19)^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)>>>0}
-  let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
-  for(let i=0;i<64;i++){const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+SHA_K[i]+W[i])>>>0,S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c),t2=(S0+maj)>>>0;
-   h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
-  H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h}
- const out=new Uint8Array(32),o=new DataView(out.buffer);H.forEach((x,i)=>o.setUint32(i*4,x));return out}
-export const sha256Hex=input=>Array.from(sha256Bytes(input),x=>x.toString(16).padStart(2,"0")).join("");
-export const OUTCOME_KEYS=["passed","failed","skipped","xfailed","xpassed","error"],JUNIT_MAX_BYTES=1000000,JUNIT_MAX_IDENTITIES=1000;
-const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))if(k==="text")e.textContent=v;else e.setAttribute(k,v);e.append(...kids);return e};
-const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
-const textLines=t=>t.split(/\r\n|\r|\n/),clip=(s,n)=>Array.from(s).slice(0,n).join(""),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),get=(o,k)=>has(o,k)?o[k]:undefined;
-export const outcomeCounts=()=>Object.fromEntries(OUTCOME_KEYS.map(k=>[k,0]));
-export const countsLine=c=>OUTCOME_KEYS.map(k=>k+"="+(c[k]||0)).join(" ");
-export function countsSummary(counts,source){const clean=Object.fromEntries(OUTCOME_KEYS.map(k=>[k,Math.trunc(counts[k]||0)])),total=OUTCOME_KEYS.reduce((n,k)=>n+clean[k],0);
- return{source,counts:clean,total,ok:clean.failed===0&&clean.error===0&&clean.passed>0}}
-const tagOf=el=>el.namespaceURI?"{"+el.namespaceURI+"}"+el.localName:el.localName;
-function leadingText(el){let s="";for(const n of el.childNodes){if(n.nodeType===1)break;if(n.nodeType===3||n.nodeType===4)s+=n.data}return s}
-function junitRoot(text,maxBytes=JUNIT_MAX_BYTES){if(typeof text!=="string")throw new Error("JUnit text must be a string");if(text.startsWith("\ufeff"))text=text.slice(1);
- if(new TextEncoder().encode(text).length>maxBytes)throw new Error("JUnit exceeds the byte limit");
- if(/<![ \t\n\r\f\v]*(?:DOCTYPE|ENTITY)/i.test(text))throw new Error("DTD and entity declarations are unsupported");
- const doc=new DOMParser().parseFromString(text,"application/xml");if(doc.getElementsByTagNameNS("*","parsererror").length||!doc.documentElement)throw new Error("missing or malformed JUnit XML");
- const root=doc.documentElement;if(tagOf(root)!=="testsuite"&&tagOf(root)!=="testsuites")throw new Error("not a JUnit testsuite");return root}
-export function junitCases(text,maxBytes=JUNIT_MAX_BYTES){const root=junitRoot(text,maxBytes),out=[];
- for(const el of root.getElementsByTagNameNS("*","testcase")){if(el.namespaceURI)continue;const name=el.getAttribute("name")||"";if(!name)throw new Error("JUnit testcase without name");
-  const kids=[...el.children],problem=kids.find(c=>tagOf(c)==="failure"||tagOf(c)==="error")||null,skip=kids.find(c=>tagOf(c)==="skipped")||null;let outcome;
-  if(problem)outcome=tagOf(problem)==="failure"?"failed":"error";
-  else if(skip){const reason=skip.getAttribute("message")||"";outcome=skip.getAttribute("type")==="pytest.xfail"||reason.toLowerCase().startsWith("known:")||reason.toLowerCase().startsWith("xfail:")?"xfailed":"skipped"}else outcome="passed";
-  out.push({name,class:el.getAttribute("classname")||"",outcome,kind:problem?tagOf(problem):null,message:problem?pyStrip(problem.getAttribute("message")||leadingText(problem)):"",
-   failure:kids.some(c=>tagOf(c)==="failure"),error:kids.some(c=>tagOf(c)==="error"),skipped:!!skip})}
- if(!out.length)throw new Error("JUnit report contains no testcases");return out}
-export function junitInspect(text){const cases=junitCases(text);return{tests:cases.length,failures:cases.filter(c=>c.failure).length,errors:cases.filter(c=>c.error).length,skipped:cases.filter(c=>c.skipped).length}}
-export function junitReport(text,messages=false){const cases=junitCases(text),counts=outcomeCounts();for(const c of cases)counts[c.outcome]++;
- const failures=cases.filter(c=>c.kind!==null).map(c=>{const item={class:clip(c.class,200),name:clip(c.name,200),kind:c.kind,message_sha256:sha256Hex(c.message)};if(messages)item.message=clip(c.message,2000);return item}),summary=countsSummary(counts,"junit");
- return{schema:"junit-report/1",total:cases.length,counts:summary.counts,ok:summary.ok,failures}}
-export function junitFailureRecords(text,repository="local/report",maxCases=JUNIT_MAX_IDENTITIES){
- if(typeof repository!=="string"||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository))throw new Error("repository must be owner/name");const records=[];
- for(const c of junitCases(text)){if(c.kind===null)continue;if(records.length===maxCases)return{records,truncated:true};
-  records.push({category:"test_failure",context:{repository},value:{class:c.class.split("[",1)[0]||"(none)",test:c.name.split("[",1)[0],kind:c.kind}})}
- return{records,truncated:false}}
-export function junitHistoryLoad(records){let rows;
- if(typeof records==="string"){rows=[];textLines(records).forEach((line,i)=>{if(pyStrip(line)){try{rows.push([i+1,JSON.parse(line)])}catch(e){throw new Error("invalid failure record at line "+(i+1))}}})}else rows=records.map((r,i)=>[i+1,r]);
- const result=[];for(const[number,item]of rows){if(!isObj(item)||get(item,"category")!=="test_failure")continue;const value=get(item,"value"),context=get(item,"context");
-  if(!isObj(value)||!isObj(context))throw new Error("invalid failure record at line "+number);
-  const identity={repository:get(context,"repository"),class:get(value,"class"),test:get(value,"test"),kind:get(value,"kind")};
-  if(!Object.values(identity).every(v=>typeof v==="string"&&v))throw new Error("incomplete failure identity at line "+number);
-  const token='{"class":'+JSON.stringify(identity.class)+',"kind":'+JSON.stringify(identity.kind)+',"repository":'+JSON.stringify(identity.repository)+',"test":'+JSON.stringify(identity.test)+"}";
-  result.push({fingerprint:"junit-basic-v1:"+sha256Hex(token),identity})}
- return result}
-function historyFindings(current,previous){const count=rows=>{const g=new Map();for(const r of rows){if(!g.has(r.fingerprint))g.set(r.fingerprint,{identity:r.identity,count:0});g.get(r.fingerprint).count++}return g},now=count(current),old=count(previous);
- return[...new Set([...now.keys(),...old.keys()])].sort().map(f=>{const a=now.get(f),b=old.get(f);return{fingerprint:f,identity:(a||b).identity,status:!b?"new":!a?"resolved":"recurring",current_count:a?a.count:0,previous_count:b?b.count:0}})}
-const summaryOf=findings=>Object.fromEntries(["new","recurring","resolved"].map(s=>[s,findings.filter(f=>f.status===s).length]));
-export function junitDiff(currentText,previousText,repository="local/report"){const load=t=>junitHistoryLoad(junitFailureRecords(t,repository).records),findings=historyFindings(load(currentText),load(previousText));
- return{schema:"junit-diff/1",fingerprint_scope:"repository+class+test+kind (not root cause)",summary:summaryOf(findings),findings}}
-export function reportRead(text,previous=null,messages=false){const out=junitReport(text,messages);
- out.line=countsLine(out.counts)+" total="+out.total+" ok="+(out.ok?"true":"false");
- if(previous!==null&&pyStrip(previous))out.diff=junitDiff(text,previous);
- return out}
-export function bindReport(root=document){return[...root.querySelectorAll("[data-ui-report]")].map(box=>{
- const $=s=>box.querySelector(s),input=$("[data-report-input]"),previous=$("[data-report-previous]"),file=$("[data-report-file]"),messages=$("[data-report-messages]"),status=$("[data-report-status]"),line=$("[data-report-line]"),out=$("[data-report-out]");
- let last=null;
- const clear=()=>{line.textContent="";out.replaceChildren();last=null};
- const run=()=>{clear();if(!pyStrip(input.value)){status.textContent="Nothing to read: paste a report first.";box.dataset.reportState="empty";return}
-  let r;try{r=reportRead(input.value,pyStrip(previous.value)?previous.value:null,messages.checked)}catch(e){status.textContent=e.message;box.dataset.reportState="error";return}
-  last=r;line.textContent=r.line;status.textContent="Read a JUnit report"+(r.ok?": no failures.":": "+(r.counts.failed+r.counts.error)+" failing.");box.dataset.reportState=r.ok?"ok":"failing";
-  if(r.failures.length){const rows=r.failures.map(f=>el("tr",{},el("td",{text:f.class}),el("td",{text:f.name}),el("td",{text:f.kind}),el("td",{},el("code",{text:messages.checked&&f.message!==undefined?f.message:f.message_sha256.slice(0,16)}))));
-   out.append(el("h3",{text:"Failing cases"}),el("table",{},el("thead",{},el("tr",{},...["Class","Test","Kind",messages.checked?"Message":"Message SHA-256 (first 16)"].map(t=>el("th",{text:t})))),el("tbody",{},...rows)))}
-  if(r.diff){const s=r.diff.summary;out.append(el("h3",{text:"Compared with the previous run"}),el("p",{text:"new="+s.new+" recurring="+s.recurring+" resolved="+s.resolved}));
-   if(r.diff.findings.length)out.append(el("ul",{},...r.diff.findings.map(f=>el("li",{text:f.status+": "+f.identity.class+" · "+f.identity.test+" ("+f.identity.kind+") ×"+f.current_count+" now, ×"+f.previous_count+" before"}))))}
- };
- const copy=async text=>{try{await copyText(text,false);status.textContent="Copied."}catch(e){status.textContent="Copying was refused; select the text and copy it yourself."}};
- const summaryText=()=>{if(!last)return"";const lines=[last.line];for(const f of last.failures)lines.push("- "+f.class+" · "+f.name+" ("+f.kind+") "+(f.message!==undefined?f.message:f.message_sha256));if(last.diff)lines.push("new="+last.diff.summary.new+" recurring="+last.diff.summary.recurring+" resolved="+last.diff.summary.resolved);return lines.join("\n")};
- $("[data-report-run]").addEventListener("click",run);$("[data-report-copy]").addEventListener("click",()=>{if(!last)run();if(last)copy(summaryText())});
- const load=async f=>{if(!f)return;if(f.size>JUNIT_MAX_BYTES){status.textContent="That file is over 1 MB.";return}input.value=await f.text();run()};
- file.addEventListener("change",()=>load(file.files[0]));
- input.addEventListener("dragover",e=>e.preventDefault());input.addEventListener("drop",e=>{e.preventDefault();load(e.dataTransfer&&e.dataTransfer.files[0])});
- messages.addEventListener("change",()=>{if(last)run()});box.dataset.report_ready="";return box})}
-globalThis.pswbReport={sha256Hex,sha256Bytes,pyStrip,outcomeCounts,countsLine,countsSummary,junitCases,junitInspect,junitReport,junitFailureRecords,junitHistoryLoad,junitDiff,reportRead,bindReport};
-if(typeof document!=="undefined")bindReport();
-"""
-
-
 # 🔗 Lines several modules share, written once. Each module runs alone on its page, so it carries its own copy right after its first
 # comment, in the order its row names them (a part that needs another comes after it): the Python str.strip whitespace and pyStrip,
 # and full-width ASCII folding.
@@ -17322,13 +17227,12 @@ _JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1
              "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
 """}
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
-                        "report.js": ("space", "pyStrip"),
                         "imagestudio.js": ("space", "pyStrip")}.items():
     _JS[_module] = _js_after_header(_JS[_module], "".join(_JS_LINES[_part] for _part in _parts))
 
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
-for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "report.js", "imagestudio.js"),
+for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "imagestudio.js"),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
@@ -18583,6 +18487,48 @@ def round_face_heads() -> dict[str, dict[str, Any]]:
             "drop": {"top": 20, "path": "M 130 28 C 148 66 212 98 212 138 A 82 82 0 0 1 48 138 C 48 98 112 66 130 28 Z"}}
 
 
+def _round_face_wear_by_id() -> dict[str, dict[str, Any]]:
+    return {item["id"]: item for item in round_face_wear()}
+
+
+def _is_single_emoji(text: Any) -> bool:
+    return (isinstance(text, str) and len(text) <= 16
+            and sum(unicodedata.category(mark) == "So" and text[max(at - 1, 0)] != "\u200d" for at, mark in enumerate(text)) == 1
+            and all(unicodedata.category(mark) in ("So", "Sk", "Mn", "Me", "Cf") for mark in text))
+
+
+def _round_face_solid_head(drawn: str, outline: str, head_color: str) -> tuple[str, str]:
+    red, green, blue = (int(head_color[at:at + 2], 16) / 255 for at in (1, 3, 5))
+    hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
+    def tone(level: float) -> str:
+        return "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))
+    # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
+    head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
+            f'<{drawn} class="ui-face-head" {outline} fill="{tone(light - .16)}" stroke="#1f2937" stroke-width="4"/>'
+            '<g class="ui-face-light">'
+            + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
+                      for scale, x, y, paint in ((".9", 108, 100, head_color), (".6", 100, 88, tone(light + .1)))) + "</g>")
+    gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
+    return head, gloss
+
+
+def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, eyes: str | None, mouth: str | None,
+                             wear: Sequence[str], colors: Mapping[str, str] | None, shape: str, badge: str) -> str:
+    if shape != "round":
+        raise ValueError("a kaomoji face takes no shape")
+    paint = dict(colors or {})
+    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+           for part, value in paint.items()):
+        raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
+    text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
+    def glyph(at: int, part: str) -> str:
+        return f'<span style="color:{paint[part]}">{escape(text[at])}</span>' if part in paint else escape(text[at])
+    ground = f";background:{paint['head']};padding:.25em .5em;border-radius:1em" if "head" in paint else ""
+    return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap{ground}">'
+            + "(" + glyph(1, "eyes") + glyph(2, "mouth") + glyph(3, "eyes") + escape(text[4:])
+            + (f'<sup class="ui-face-badge" style="font-size:.75em">{escape(badge)}</sup>' if badge else "") + "</span>")
+
+
 def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None, wear: Sequence[str] = ()) -> str:
     """(・ω・) The round face as a kaomoji: one glyph per eye and for the mouth (the same looks as ``round_face_looks``), in
     brackets. Sweat and a tear go inside the right bracket, a heart after it; other things it wears follow as their emoji."""
@@ -18593,9 +18539,9 @@ def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None
               "tongue": "ｐ", "teeth": "皿", "zip": "×", "wail": "Д", "kiss": "3"}
     left, right = ("・", "＜") if eye_look == "wink" else (eye[eye_look], eye[eye_look])
     worn = [item for item, _ in _round_face_worn(wear)]
-    emoji = {item["id"]: item["label"] for item in round_face_wear()}
+    worn_by_id = _round_face_wear_by_id()
     return ("(" + left + mouths[mouth_look] + right + ("｡" if "tear" in worn else "") + (";" if "sweat" in worn else "") + ")"
-            + ("♡" if "heart" in worn else "") + "".join(emoji[item] for item in worn if item not in ("tear", "sweat", "heart")))
+            + ("♡" if "heart" in worn else "") + "".join(worn_by_id[item]["label"] for item in worn if item not in ("tear", "sweat", "heart")))
 
 
 def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = (),
@@ -18619,7 +18565,7 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
         raise ValueError(f"a face shape is one of {', '.join(heads)}: {shape!r}")
     if ids and ((eye_look, mouth_look, cheek_look) != ("open", "smile", "round") or style != "flat" or shape != "round"):
         raise ValueError("only the round face's own look takes ids")
-    worn = {item["id"]: item for item in round_face_wear()}
+    worn = _round_face_wear_by_id()
     placed = _round_face_worn(wear)
     color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item, _ in placed}
     for part, value in (colors or {}).items():
@@ -18652,16 +18598,7 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     head = f'<{drawn}{at("face-head")} class="ui-face-head" {outline} fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
     gloss = ""
     if style == "solid":                                # 🔮 a ball: light from the upper left, a darker rim, a shine and a shadow on the ground
-        red, green, blue = (int(color["head"][at:at + 2], 16) / 255 for at in (1, 3, 5))
-        hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
-        tone = lambda level: "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))  # noqa: E731
-        # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
-        head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
-                f'<{drawn} class="ui-face-head" {outline} fill="{tone(light - .16)}" stroke="#1f2937" stroke-width="4"/>'
-                '<g class="ui-face-light">'
-                + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
-                          for scale, x, y, paint in ((".9", 108, 100, color["head"]), (".6", 100, 88, tone(light + .1)))) + "</g>")
-        gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
+        head, gloss = _round_face_solid_head(drawn, outline, color["head"])
     return (head + gloss
             + cheeks + f'<g class="ui-face-eyes">{eye_shapes}</g>' + mouth_shapes
             + "".join(f'<g class="ui-face-wear" data-wear="{item}"'
@@ -18674,7 +18611,7 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
 def _round_face_worn(wear: Sequence[str]) -> list[tuple[str, str]]:
     """What a ``wear`` list names, as (item id, place): the place is ``""`` for a lens, else ``right`` (the default), ``left``,
     ``eyes`` or ``full``. An unknown name, a place on a lens and an item named twice are refused."""
-    worn = {item["id"]: item for item in round_face_wear()}
+    worn = _round_face_wear_by_id()
     placed = []
     for name in ([] if isinstance(wear, str) else wear):
         item, dash, place = name.partition("-") if isinstance(name, str) else ("", "", "")
@@ -18706,10 +18643,7 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
         raise ValueError(f"a round face style is flat, solid or kaomoji: {style!r}")
     name = _spec_text(label, "face label", limit=100) if label else ""
     named = f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"'
-    one_emoji = lambda text: isinstance(text, str) and len(text) <= 16 \
-        and sum(unicodedata.category(mark) == "So" and text[max(at - 1, 0)] != "\u200d" for at, mark in enumerate(text)) == 1 \
-        and all(unicodedata.category(mark) in ("So", "Sk", "Mn", "Me", "Cf") for mark in text)  # noqa: E731
-    if badge and not one_emoji(badge):
+    if badge and not _is_single_emoji(badge):
         raise ValueError("a face badge is one emoji")
     if emoji:
         if expression:
@@ -18717,29 +18651,18 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
         drawn = round_face_emoji().get(emoji) if isinstance(emoji, str) else None
         if drawn:
             expression, wear = drawn[0], [*drawn[1], *wear]
-        elif wear or colors or eyes or mouth or cheeks or not one_emoji(emoji):
+        elif wear or colors or eyes or mouth or cheeks or not _is_single_emoji(emoji):
             raise ValueError("a face emoji is one emoji; one the round face cannot draw takes no wear, colors or look")
         else:
             return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size * 7 // 8}px;line-height:1">{escape(emoji)}'
                     + (f'<span class="ui-face-badge" style="font-size:.375em;margin-left:-.5em;vertical-align:bottom">{escape(badge)}</span>'
                        if badge else "") + "</span>")
     if style == "kaomoji":
-        if shape != "round":
-            raise ValueError("a kaomoji face takes no shape")
-        paint = dict(colors or {})
-        if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
-               for part, value in paint.items()):
-            raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
-        text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
-        glyph = lambda at, part: (f'<span style="color:{paint[part]}">{escape(text[at])}</span>' if part in paint
-                                  else escape(text[at]))  # noqa: E731
-        ground = f";background:{paint['head']};padding:.25em .5em;border-radius:1em" if "head" in paint else ""
-        return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap{ground}">'
-                + "(" + glyph(1, "eyes") + glyph(2, "mouth") + glyph(3, "eyes") + escape(text[4:])
-                + (f'<sup class="ui-face-badge" style="font-size:.75em">{escape(badge)}</sup>' if badge else "") + "</span>")
+        return _round_face_kaomoji_html(named, size, expression=expression, eyes=eyes, mouth=mouth,
+                                        wear=wear, colors=colors, shape=shape, badge=badge)
     shapes = round_face_shapes(colors=colors, wear=wear, expression=expression, eyes=eyes, mouth=mouth, cheeks=cheeks,
                                style=style, shape=shape)
-    worn, placed = {item["id"]: item for item in round_face_wear()}, _round_face_worn(wear)
+    worn, placed = _round_face_wear_by_id(), _round_face_worn(wear)
     top = min([round_face_heads()[shape]["top"]] + [worn[item]["top"] if place in ("full", "") else 8 for item, place in placed
                                                      if place in ("full", "left", "right", "")])
     bottom = max([240 if style == "solid" else 224] + [worn[item].get("bottom", 0) for item, _ in placed])   # the ball's shadow, a bow tie
@@ -19347,6 +19270,122 @@ def write_site(directory: str | Path) -> list[str]:
     return written + write_js(directory) + write_examples(directory)
 
 
+def _write_utf8_stdout(text: str) -> None:
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout.buffer.write(text.encode("utf-8"))
+    else:
+        sys.stdout.write(text)
+
+
+def _register_brand_theme(path: Path) -> str:
+    brand = json.loads(path.read_text(encoding="utf-8"))
+    name = str(brand["name"])
+    theme_css(name, dict(brand["tokens"]))
+    return name
+
+
+def _overlay_model_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if not (args.site and args.overlay and args.output_dir):
+        parser.error("--overlay-model requires --site, --overlay and --output-dir")
+    allowed = {"overlay_model", "site", "guide_dir", "overlay", "overlay_root", "output_dir"}
+    conflicts = [action.option_strings[-1] for action in parser._actions if action.option_strings and action.dest not in allowed
+                 and getattr(args, action.dest, action.default) != action.default]
+    if conflicts:
+        parser.error("--overlay-model cannot be combined with " + ", ".join(conflicts))
+    if args.command:
+        parser.error("unexpected arguments: " + " ".join(args.command))
+    if args.guide_dir and (args.guide_dir.startswith("/") or ".." in Path(args.guide_dir).parts):
+        parser.error("--guide-dir is a folder inside --site")
+    root = args.overlay_root or args.site
+    actual = args.site / args.guide_dir / "index.html"
+    if args.overlay_model.resolve().is_relative_to(root.resolve()) or args.output_dir.resolve().is_relative_to(root.resolve()):
+        parser.error("the saved model and overlay output must be outside the public site")
+    if not actual.resolve().is_relative_to(root.resolve()):
+        parser.error("--site must be inside --overlay-root")
+    try:
+        model = args.overlay_model.read_text(encoding="utf-8")
+        if not model.strip():
+            parser.error("--overlay-model must not be empty")
+        if not actual.is_file():
+            parser.error("--site must contain the already built index.html")
+        found = guide_overlay(model, actual, site_root=root, output_dir=args.output_dir)
+    except (OSError, ValueError, TypeError) as exc:
+        parser.error(str(exc))
+    for path in [*sorted(args.output_dir.glob("overlay-*.png")), args.output_dir / "overlay.md"]:
+        print(path)
+    for line in found:
+        _say("🧪", line)
+    return 1 if found and args.overlay == "strict" else 0
+
+
+def _page_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
+        try:
+            if args.brand:
+                _register_brand_theme(args.brand)
+            if args.overlay and not args.output_dir:
+                parser.error("--overlay needs --output-dir")
+            for path in guide_site(args.page, args.site, dir=args.guide_dir, repository=args.repository, features=args.features or None,
+                                   features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
+                                   log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None,
+                                   overlay_root=args.overlay_root, model_output=args.model_output):
+                print(path)
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
+            parser.error(str(exc))
+        off = [line for line in (args.output_dir / "overlay.md").read_text(encoding="utf-8").splitlines() if line.startswith("- ")] if args.overlay else []
+        for line in off:
+            _say("🧪", line[2:])
+        return 1 if off and args.overlay == "strict" else 0
+    try:
+        spec = _spec_file(args.page)
+        if args.brand:
+            _register_brand_theme(args.brand)
+        layouts = json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None
+        if args.features_config:
+            if args.features:
+                parser.error("--features-config cannot be combined with --features")
+            config = _spec_file(args.features_config)
+            spec = _put_features(spec, _feature_config_sections(config), source_key=args.features_config.name)
+        for module in args.features:
+            spec = add_features(spec, module)
+        if args.run_steps:
+            spec = run_steps(spec, cwd=Path.cwd(), log=sys.stderr)
+        if args.home_screen:
+            spec, files = home_screen(spec, args.home_screen)
+            if args.page.suffix == ".toon":                         # 📜 the spec is written back in the language it was read in
+                from pswlib.json_structure import dump_toon
+                written = dump_toon(spec)
+            else:
+                written = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
+            for name, data in {**files, args.page.name: written.encode("utf-8")}.items():
+                (args.home_screen / name).write_bytes(data)
+        page = page_document(spec, layouts=layouts)
+        sys.stdout.write(add_back_nav(page, args.repository, chrome=True) if args.repository else page)
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
+        parser.error(str(exc))
+    return 0
+
+
+def _bundle_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    try:
+        brand = None
+        if args.brand:
+            spec = json.loads(args.brand.read_text(encoding="utf-8"))
+            brand = (str(spec["name"]), dict(spec["tokens"]))
+        extra = args.extra_css.read_text(encoding="utf-8") if args.extra_css else ""
+        layouts = json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None
+        options = {"theme": args.theme, "brand": brand, "extra_css": extra, "layouts": layouts}
+        if args.bundle:
+            fields = write_bundle(args.bundle, note=args.note, **options)
+            sys.stdout.write(f"{args.bundle} commit={fields['commit'][:8]} sha256={fields['sha256'][:8]}\n")
+        problems = check_bundle(args.bundle_check, **options) if args.bundle_check else []
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        parser.error(str(exc))
+    for problem in problems:
+        sys.stderr.write(problem + "\n")
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _IconParser(description=__doc__)
     parser.add_argument("--title", default="PySaiyanWeBoo", help="page title (default %(default)s)")
@@ -19422,37 +19461,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.model_output is not None and (not (args.page and args.site) or args.overlay_model is not None):
         parser.error("--model-output requires --page and --site, without --overlay-model")
     if args.overlay_model is not None:
-        if not (args.site and args.overlay and args.output_dir):
-            parser.error("--overlay-model requires --site, --overlay and --output-dir")
-        allowed = {"overlay_model", "site", "guide_dir", "overlay", "overlay_root", "output_dir"}
-        conflicts = [action.option_strings[-1] for action in parser._actions if action.option_strings and action.dest not in allowed
-                     and getattr(args, action.dest, action.default) != action.default]
-        if conflicts:
-            parser.error("--overlay-model cannot be combined with " + ", ".join(conflicts))
-        if args.command:
-            parser.error("unexpected arguments: " + " ".join(args.command))
-        if args.guide_dir and (args.guide_dir.startswith("/") or ".." in Path(args.guide_dir).parts):
-            parser.error("--guide-dir is a folder inside --site")
-        root = args.overlay_root or args.site
-        actual = args.site / args.guide_dir / "index.html"
-        if args.overlay_model.resolve().is_relative_to(root.resolve()) or args.output_dir.resolve().is_relative_to(root.resolve()):
-            parser.error("the saved model and overlay output must be outside the public site")
-        if not actual.resolve().is_relative_to(root.resolve()):
-            parser.error("--site must be inside --overlay-root")
-        try:
-            model = args.overlay_model.read_text(encoding="utf-8")
-            if not model.strip():
-                parser.error("--overlay-model must not be empty")
-            if not actual.is_file():
-                parser.error("--site must contain the already built index.html")
-            found = guide_overlay(model, actual, site_root=root, output_dir=args.output_dir)
-        except (OSError, ValueError, TypeError) as exc:
-            parser.error(str(exc))
-        for path in [*sorted(args.output_dir.glob("overlay-*.png")), args.output_dir / "overlay.md"]:
-            print(path)
-        for line in found:
-            _say("🧪", line)
-        return 1 if found and args.overlay == "strict" else 0
+        return _overlay_model_main(parser, args)
     if args.overlay and not (args.page and args.site):
         parser.error("--overlay requires --page and --site, or --overlay-model")
     if args.studio_render or args.studio_base64:
@@ -19463,9 +19472,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             themes = list(PARTS_THEMES)
             if args.brand:
-                brand = json.loads(args.brand.read_text(encoding="utf-8"))
-                theme_css(str(brand["name"]), dict(brand["tokens"]))
-                themes.append(str(brand["name"]))
+                themes.append(_register_brand_theme(args.brand))
             sys.stdout.write(parts_document(themes=themes))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
@@ -19474,54 +19481,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--hosted-modules requires --page and --site")
     if args.overlay_root is not None and not (args.page and args.site and (args.overlay or args.model_output)):
         parser.error("--overlay-root requires --page, --site and --overlay or --model-output")
-    if args.page and args.site:                                           # 📘 the whole guide under DIR, as the Pages workflow builds it
-        try:
-            if args.brand:
-                brand = json.loads(args.brand.read_text(encoding="utf-8"))
-                theme_css(str(brand["name"]), dict(brand["tokens"]))
-            if args.overlay and not args.output_dir:
-                parser.error("--overlay needs --output-dir")
-            for path in guide_site(args.page, args.site, dir=args.guide_dir, repository=args.repository, features=args.features or None,
-                                   features_config=args.features_config, layouts=json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None,
-                                   log=sys.stderr, hosted_modules=args.hosted_modules, overlay=args.output_dir if args.overlay else None,
-                                   overlay_root=args.overlay_root, model_output=args.model_output):
-                print(path)
-        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
-            parser.error(str(exc))
-        off = [line for line in (args.output_dir / "overlay.md").read_text(encoding="utf-8").splitlines() if line.startswith("- ")] if args.overlay else []
-        for line in off:
-            _say("🧪", line[2:])
-        return 1 if off and args.overlay == "strict" else 0
     if args.page:
-        try:
-            spec = _spec_file(args.page)
-            if args.brand:
-                brand = json.loads(args.brand.read_text(encoding="utf-8"))
-                theme_css(str(brand["name"]), dict(brand["tokens"]))
-            layouts = json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None
-            if args.features_config:
-                if args.features:
-                    parser.error("--features-config cannot be combined with --features")
-                config = _spec_file(args.features_config)
-                spec = _put_features(spec, _feature_config_sections(config), source_key=args.features_config.name)
-            for module in args.features:
-                spec = add_features(spec, module)
-            if args.run_steps:
-                spec = run_steps(spec, cwd=Path.cwd(), log=sys.stderr)
-            if args.home_screen:
-                spec, files = home_screen(spec, args.home_screen)
-                if args.page.suffix == ".toon":                         # 📜 the spec is written back in the language it was read in
-                    from pswlib.json_structure import dump_toon
-                    written = dump_toon(spec)
-                else:
-                    written = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
-                for name, data in {**files, args.page.name: written.encode("utf-8")}.items():
-                    (args.home_screen / name).write_bytes(data)
-            page = page_document(spec, layouts=layouts)
-            sys.stdout.write(add_back_nav(page, args.repository, chrome=True) if args.repository else page)
-        except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
-            parser.error(str(exc))
-        return 0
+        return _page_main(parser, args)
     if args.check_theme:
         try:
             spec = json.loads(args.check_theme.read_text(encoding="utf-8"))
@@ -19532,23 +19493,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(problem + "\n")
         return 1 if problems else 0
     if args.bundle or args.bundle_check:
-        try:
-            brand = None
-            if args.brand:
-                spec = json.loads(args.brand.read_text(encoding="utf-8"))
-                brand = (str(spec["name"]), dict(spec["tokens"]))
-            extra = args.extra_css.read_text(encoding="utf-8") if args.extra_css else ""
-            layouts = json.loads(args.layouts.read_text(encoding="utf-8")) if args.layouts else None
-            options = {"theme": args.theme, "brand": brand, "extra_css": extra, "layouts": layouts}
-            if args.bundle:
-                fields = write_bundle(args.bundle, note=args.note, **options)
-                sys.stdout.write(f"{args.bundle} commit={fields['commit'][:8]} sha256={fields['sha256'][:8]}\n")
-            problems = check_bundle(args.bundle_check, **options) if args.bundle_check else []
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            parser.error(str(exc))
-        for problem in problems:
-            sys.stderr.write(problem + "\n")
-        return 1 if problems else 0
+        return _bundle_main(parser, args)
     if args.sri:
         try:
             raw = args.sri.read_bytes()
@@ -19561,18 +19506,12 @@ def main(argv: list[str] | None = None) -> int:
             result = _component_main(args)
         except (OSError, ValueError, TypeError) as exc:
             parser.error(str(exc))
-        if hasattr(sys.stdout, "buffer"):
-            sys.stdout.buffer.write(result.encode("utf-8"))
-        else:
-            sys.stdout.write(result)
+        _write_utf8_stdout(result)
         return 0
     if args.example:
         try:
             result = json.dumps(example_data(args.example), ensure_ascii=False, indent=2) + "\n"
-            if hasattr(sys.stdout, "buffer"):
-                sys.stdout.buffer.write(result.encode("utf-8"))
-            else:
-                sys.stdout.write(result)
+            _write_utf8_stdout(result)
         except ValueError as exc:
             parser.error(str(exc))
         return 0
@@ -19595,10 +19534,7 @@ def main(argv: list[str] | None = None) -> int:
             result = catalog_document(json.loads(args.catalog.read_text(encoding="utf-8")), theme=args.theme)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
-        if hasattr(sys.stdout, "buffer"):
-            sys.stdout.buffer.write(result.encode("utf-8"))
-        else:
-            sys.stdout.write(result)
+        _write_utf8_stdout(result)
         return 0
     if args.theme_wall is not None:
         try:
@@ -19775,8 +19711,7 @@ def _workbench_order(order, regions):
     return order
 
 
-def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=None) -> str:
-    pixel_panel = r"""        <details id="pixel-editor">
+_WORKBENCH_PIXEL_PANEL_HTML = r"""        <details id="pixel-editor">
               <summary>👾 ドット絵</summary>
           <section id="pixels">
         <div class="section-heading">
@@ -19893,6 +19828,29 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=Non
               <button type="button" id="place-grid">画像にレイヤーとして追加</button>
               <p id="pixel-status" role="status"></p>
             </details>"""
+
+
+def _workbench_default_preset(design: Mapping[str, Any]) -> Mapping[str, Any]:
+    return next(row for row in design["presets"] if row["id"] == design["default"])
+
+
+def _workbench_apply_design(deck_regions: dict[str, str], design: Mapping[str, Any]) -> tuple[list[str], str, str]:
+    choice = select(tuple((row["id"], row["label"]) for row in design["presets"]),
+                    id="workbench-design", label="画面デザイン", selected=design["default"])
+    choice = choice.replace('id="workbench-design"', 'id="workbench-design" data-ui-draft="workbench-design"', 1)
+    # A host can move the actual library picker into its sidebar and hide its original
+    # wrapper. Keep the design preference outside that picker, but inside the fixed region.
+    deck_regions["library"] = '<div>' + deck_regions["library"] + f'<div data-ui-design-local>{choice}</div></div>'
+    for name, markup in deck_regions.items():
+        attrs = f' data-ui-design-region="{name}"' + (' data-ui-design-movable' if name == "status" else '')
+        deck_regions[name] = re.sub(r"<([A-Za-z][\w-]*)(?=[\s>])", lambda match: match[0] + attrs, markup, count=1)
+    initial = _workbench_default_preset(design)
+    label_mode = "words" if initial["labels"] == "words" else "emoji"
+    body_design = f' data-ui-design-scope="workbench" data-ui-design="{design["default"]}" data-ui-labels="{label_mode}"'
+    return initial["regions"], body_design, ' data-ui-design-workspace'
+
+
+def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=None) -> str:
     slide = ('<div id="slides-svg" class="slides-svg" data-ui-fill></div>'
              '<div id="slides-pick" class="slides-pick" hidden><span class="slides-grip" data-grip aria-hidden="true">↘</span></div>')
     head = r'''<!doctype html>
@@ -19927,25 +19885,12 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=Non
                   '<label>Markdown、または画像のBase64を貼り付け<textarea id="slides-paste-text" rows="4"></textarea></label>'
                   '<button type="submit" value="apply">読み込む</button><button type="submit" value="cancel">キャンセル</button>'
                   '<p id="slides-paste-status" role="status"></p></form></dialog>'),
-        "pixel": pixel_panel,
+        "pixel": _WORKBENCH_PIXEL_PANEL_HTML,
     }
     body_design = ""
     deck_attrs = ""
     if design is not None:
-        choice = select(tuple((row["id"], row["label"]) for row in design["presets"]),
-                        id="workbench-design", label="画面デザイン", selected=design["default"])
-        choice = choice.replace('id="workbench-design"', 'id="workbench-design" data-ui-draft="workbench-design"', 1)
-        # A host can move the actual library picker into its sidebar and hide its original
-        # wrapper. Keep the design preference outside that picker, but inside the fixed region.
-        deck_regions["library"] = '<div>' + deck_regions["library"] + f'<div data-ui-design-local>{choice}</div></div>'
-        for name, markup in deck_regions.items():
-            attrs = f' data-ui-design-region="{name}"' + (' data-ui-design-movable' if name == "status" else '')
-            deck_regions[name] = re.sub(r"<([A-Za-z][\w-]*)(?=[\s>])", lambda match: match[0] + attrs, markup, count=1)
-        initial = next(row for row in design["presets"] if row["id"] == design["default"])
-        deck_order = initial["regions"]
-        label_mode = "words" if initial["labels"] == "words" else "emoji"
-        body_design = f' data-ui-design-scope="workbench" data-ui-design="{design["default"]}" data-ui-labels="{label_mode}"'
-        deck_attrs = ' data-ui-design-workspace'
+        deck_order, body_design, deck_attrs = _workbench_apply_design(deck_regions, design)
     page_regions = {
         "canvas": (f'      {parts["stage"].replace("{slide}", slide)}\n'
                    '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'),
@@ -20041,7 +19986,7 @@ def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
     data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
     design = _workbench_design(design_presets) if design_presets is not None else None
     if design is not None:
-        default = next(row["regions"] for row in design["presets"] if row["id"] == design["default"])
+        default = _workbench_default_preset(design)["regions"]
         if "deck" in layout and layout["deck"] != default:
             raise ValueError("workbench layout deck order must match the default design")
         data += script_data("workbench-design-presets", design)

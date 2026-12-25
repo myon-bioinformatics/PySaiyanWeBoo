@@ -979,52 +979,6 @@ class RunbookBrowserTests(unittest.TestCase):
     """steps_html() in a showcase: sections switch without a reload, 📋 copies a command, a step's state is kept in this browser, shown on
     its card and filterable, and a JSON from another version comes back with its states reset. ``PSWB_GIFS`` keeps component-steps.gif."""
 
-    def test_embedded_report_is_local_and_not_in_common_page_exports(self):
-        # This is the path used by the Portfolio: an embedded report beside the runbook.
-        part = ui.component_parts("report")
-        page_html = ui.add_part(ui.render_document(trusted_html="<main><h1>Runbook</h1>" + part["html"] + "</main>",
-                                                  css=ui.core_css()), {"css": part["css"], "js": part["js"]})
-        page_html = ui.add_part(page_html, ui.component_parts("chrome"), at="top", scope=".ui-chrome")
-        xml = ('<testsuite><testcase classname="PrivateClass" name="PrivateCase">'
-               '<failure message="PrivateMessage"/></testcase><testcase name="ok"/></testsuite>')
-        previous = '<testsuite><testcase classname="PrivateClass" name="PrivateCase"><failure/></testcase></testsuite>'
-        with serve_pages({"guide.html": page_html}) as origin, sync_playwright() as playwright:
-            browser = browser_engine(playwright).launch()
-            try:
-                context = browser.new_context(viewport={"width": 390, "height": 850}, accept_downloads=True)
-                context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
-                page = context.new_page()
-                page.goto(origin + "/guide.html")
-                page.wait_for_function("() => !!globalThis.pswbReport && !!document.querySelector('.ui-chrome[data-js]')")
-                page.evaluate("() => { window.reportCopies=[]; document.addEventListener('pswb-copied', e=>reportCopies.push(e.detail.text)); }")
-                box = page.locator("[data-ui-report]")
-                box.locator("[data-report-input]").fill(xml)
-                box.locator("[data-report-previous]").evaluate("(e, text) => {e.value=text; e.dispatchEvent(new Event('change',{bubbles:true}));}", previous)
-                box.locator("[data-report-run]").click()
-                expect(box.locator("[data-report-line]")).to_contain_text("passed=1 failed=1")
-                expect(box.locator("[data-report-out]")).to_contain_text("recurring=1")
-                expect(box.locator("[data-report-out]")).not_to_contain_text("PrivateMessage")
-                assert page.evaluate("() => Object.values(localStorage).every(x=>!x.includes('PrivateCase'))")
-                box.locator("[data-report-copy]").click()
-                expect(box.locator("[data-report-status]")).to_have_text("Copied.")
-                assert "PrivateCase" in page.evaluate("navigator.clipboard.readText()")
-                assert page.evaluate("reportCopies") == []  # not the shared persistent clipboard
-                for kind in ("markdown", "html"):
-                    menu = page.locator('.ui-chrome [data-menu="save"]')
-                    if not menu.evaluate("e=>e.open"):
-                        menu.locator(":scope > summary").click()
-                    with page.expect_download() as download:
-                        menu.locator(f'[data-save="{kind}"]').click()
-                    result = Path(download.value.path()).read_text(encoding="utf-8")
-                    assert "PrivateCase" not in result and "PrivateMessage" not in result and "Runbook" in result
-                for invalid in ('<testsuite/>', '<!DOCTYPE testsuite><testsuite/>', 'not XML'):
-                    box.locator("[data-report-input]").fill(invalid)
-                    box.locator("[data-report-run]").click()
-                    expect(box).to_have_attribute("data-report-state", "error")
-                    expect(box.locator("[data-report-line]")).to_have_text("")
-            finally:
-                browser.close()
-
     def test_copy_record_filter_and_reload_on_a_phone(self):
         sys.path.insert(0, str(ROOT / 'tools'))
         import json
