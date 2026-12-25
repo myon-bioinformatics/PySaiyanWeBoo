@@ -5729,7 +5729,7 @@ def test_design_presets_use_closed_scoped_values_and_existing_labels():
 
 DESIGN_PRESET_JS = r"""
 import assert from "node:assert/strict";
-import {bindDesignPresets} from "./js/records.js";
+import {bindDesignPresets,bindDrafts,collectDrafts,applyDrafts} from "./js/records.js";
 const spec=JSON.parse(process.argv[2]), memory=new Map([["pswb-drafts:simulation-design","words"]]);
 globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
 const listeners=new Map();
@@ -5755,6 +5755,18 @@ class Node{
 }
 const field=new Node({uiDraft:"simulation-design"});field.value="iconic";
 const local=new Node({},[field]),chrome=new Node({chromeChoice:"simulation-design"});
+field.closest=s=>s==="[data-ui-design-local]"?local:null;
+const editor=new Node({uiDraft:"source"});editor.value="before";
+const outer=new Node({},[editor,field]);outer.querySelectorAll=s=>s==="[data-ui-draft]"?[editor,field]:[];
+memory.set("editor:source","restored source");
+memory.set("editor:simulation-design","iconic"); // wrong former broad scope must never claim this control
+assert.deepEqual(bindDrafts(outer,{scope:"editor"}),[editor]);
+assert.equal(editor.value,"restored source");
+assert.equal(field.value,"iconic");
+assert.deepEqual(collectDrafts(outer),{source:"restored source"});
+assert.equal(applyDrafts(outer,{source:"edited", "simulation-design":"words"}),1);
+assert.equal(field.value,"iconic");
+assert.equal(memory.get("editor:source"),"edited");
 const groups=Array.from({length:3},()=>{
  const number=new Node(),canvas=new Node(),iframe=new Node(),input=new Node();
  return {number,canvas,iframe,input,workspace:new Node({},[
@@ -5774,7 +5786,11 @@ assert.equal(bindDesignPresets(root,spec,{chromeKey:"simulation-design"}),null);
 function choose(key,value){for(const fn of listeners.get("ui-chrome-action"))fn({detail:{key,value}})}
 choose("other","iconic");choose("simulation-design","unknown");assert.equal(moves,3);
 choose("simulation-design","iconic");assert.equal(moves,6);assert.equal(label.textContent,"🌊 物理");
-assert.equal(memory.get("pswb-drafts:simulation-design"),"iconic");assert.equal(memory.size,1);
+assert.equal(memory.get("pswb-drafts:simulation-design"),"iconic");assert.equal(memory.size,3);
+assert.deepEqual(bindDrafts(outer,{scope:"editor"}),[]);
+assert.equal(memory.get("editor:simulation-design"),"iconic");
+assert.deepEqual(collectDrafts(outer),{source:"edited"});
+assert.deepEqual(collectDrafts(local),{"simulation-design":"iconic"});
 for(let i=0;i<groups.length;i++)assert.deepEqual(groups[i].workspace.children,originals[i]);
 groups[1].workspace.children[0].liveChild=new Node();choose("simulation-design","words");
 assert.equal(root.dataset.uiDesign,"iconic");assert.equal(moves,6);assert.equal(field.value,"iconic");assert.equal(memory.get("pswb-drafts:simulation-design"),"iconic");
