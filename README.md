@@ -729,6 +729,11 @@ implicitly carry the spell. `open` rows declare native input actions (camera, cl
 native output actions, including Base64. A row with `native: True` sends only key, title and saved directly, without
 reading the DOM or serializing settings. The image/slide workbench derives those rows from its existing toolbar and hides
 its duplicate import/export controls only when hosted.
+The existing `workbench_pages(shell, presets, layout=...)` can also accept an authored layout mapping (for example from TOON).
+`page` orders `canvas,deck`; `deck` orders `library,editor,pager,status,toolbar,paste,pixel`; `toolbar` orders the groups of
+`workbench_toolbar()`. Each list must contain every existing name exactly once. Reordering does not add markup or action handlers;
+the canvas and its alternate grid are kept together, and the toolbar's layers, pages and inspector keep their owning group.
+Omit `layout` for the original layout. The shared header rows, file/model data, CSP and editor assets remain the same.
 
 For related tools on a single screen, pass `groups=[("document", "convert"), ("image", "gif")]` to
 `component_parts("views", ...)`. Each group uses the existing `view_tabs` links; only its active tab strip is shown.
