@@ -135,9 +135,13 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
  };
  const onInput=()=>{if(!apply()){control.value=root.dataset.uiDesign;sync()}};
  const choose=e=>{if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
- control.addEventListener("input",onInput);document.addEventListener("ui-chrome-action",choose);document.addEventListener("ui-chrome-view",sync);
+ // The chrome may register its view listener after this design. Let all synchronous
+ // hosting listeners publish their rows first, without a timer or a second selector.
+ let disposed=false;
+ const onView=e=>{if(e.detail?.name===view||!e.detail?.name)queueMicrotask(()=>{if(!disposed&&root.isConnected)sync(e)})};
+ control.addEventListener("input",onInput);document.addEventListener("ui-chrome-action",choose);document.addEventListener("ui-chrome-view",onView);
  onInput();bindDrafts(local);
- return()=>{control.removeEventListener("input",onInput);document.removeEventListener("ui-chrome-action",choose);document.removeEventListener("ui-chrome-view",sync)};
+ return()=>{disposed=true;control.removeEventListener("input",onInput);document.removeEventListener("ui-chrome-action",choose);document.removeEventListener("ui-chrome-view",onView)};
 }
 /** Non-empty draft values keyed by their data-ui-draft name. */
 export function collectDrafts(root=document){const out={};for(const field of draftFields(root)){const text=value(field);if(text!=="")out[field.dataset.uiDraft]=text}return out}
