@@ -416,7 +416,9 @@ def test_workbench_cards_are_opt_in_checked_and_keep_existing_runtime():
     css = assets["style.css"]
     assert b'.slides-deck{flex:0 0 var(--ui-workbench-rail)' in css
     assert b'.ui-toolbar-row:is([data-ui-group],[data-ui-candidates]):not([hidden])' in css
-    assert b'@media(min-width:961px)' in css and b'@media(max-width:960px)' in css
+    # The complementary queries share one boundary, including fractional CSS pixels.
+    assert b'@media not all and (max-width:960px)' in css and b'@media(max-width:960px)' in css
+    assert b'@media(min-width:961px)' not in css
     assert b'--ui-workbench-rail' not in old_assets["style.css"]
     card_rules = css.split(b':where([data-ui-design-scope="workbench"][data-ui-design="cards"])', 1)[1]
     assert b'data-ui-design="standard"' not in card_rules and b'data-ui-design="compact"' not in card_rules

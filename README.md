@@ -746,7 +746,7 @@ its duplicate import/export controls only when hosted.
 The existing `workbench_pages(shell, presets, layout=...)` can also accept an authored layout mapping (for example from TOON).
 The optional whole-workbench `design_presets` may add the closed `--ui-workbench-rail` variable to **every** preset:
 `0px` keeps the existing layout, `400px` uses the existing toolbar groups as cards with a fixed desktop side rail.
-The latter stacks the same stage, page grid and controls vertically below 961px; no model, editor, export or DOM
+The latter stacks the same stage, page grid and controls vertically at 960px or narrower; no model, editor, export or DOM
 controller is added. Two-variable designs (gap and padding only) retain their current output.
 
 `page` orders `canvas,deck`; `deck` orders `library,editor,pager,status,toolbar,paste,pixel`; `toolbar` orders the groups of

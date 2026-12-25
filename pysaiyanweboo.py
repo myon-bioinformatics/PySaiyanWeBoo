@@ -20203,7 +20203,7 @@ def _workbench_card_css(design):
             f'{scope} .ui-toolbar-row:is([data-ui-group],[data-ui-candidates]):not([hidden])'
             '{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel)}',
             f'{scope} .ui-toolbar-row>:is(button,a){{max-width:100%;overflow-wrap:anywhere}}',
-            f'@media(min-width:961px){{{scope} .slides{{flex-direction:row;max-width:none}}'
+            f'@media not all and (max-width:960px){{{scope} .slides{{flex-direction:row;max-width:none}}'
             f'{scope} .slides-deck{{flex:0 0 var({_WORKBENCH_RAIL});width:var({_WORKBENCH_RAIL});max-width:var({_WORKBENCH_RAIL})}}'
             f'{scope} .slides>.ui-stage{{max-width:calc(100vw - var({_WORKBENCH_RAIL}))}}'
             f'{scope} #slides-grid:not([hidden]){{width:calc(100vw - var({_WORKBENCH_RAIL}))}}}}',
