@@ -9,7 +9,7 @@ from __future__ import annotations
 #    🎞️ PSWB_GIFS     by hand: "DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]" keeps the demo GIFs → integration/pages_browser.py
 #    📸 PSWB_SHOTS    by hand: DIR keeps a screenshot of every cities check                     → integration/worlds_browser.py (its page: city_gallery below)
 
-import json, subprocess, sys, tempfile, unittest
+import json, math, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 try:
@@ -102,4 +102,19 @@ def node_value(source: str, expression: str, data=None, *, timeout: float = 60):
     """The JSON value of ``expression`` in Node after ``source`` (a module's text, or imports from ``./js/``), with ``data`` bound to ``data``."""
     script = f"{source}\nconst data={json.dumps(data, ensure_ascii=False)};\nconsole.log(JSON.stringify({expression}));"
     return json.loads(node_js(script, timeout=timeout).stdout)
+
+
+def studio_norm(value):
+    """JavaScript cannot tell 1 from 1.0, so integral floats compare as integers."""
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) and value.is_integer() and abs(value) < 2 ** 53 else value
+    if isinstance(value, (list, tuple)):
+        return [studio_norm(v) for v in value]
+    if isinstance(value, dict):
+        return {k: studio_norm(v) for k, v in value.items()}
+    return value
+
+
+def studio_canon(value, *, allow_nan: bool = False):
+    return json.dumps(studio_norm(value), sort_keys=True, ensure_ascii=False, allow_nan=allow_nan)
 

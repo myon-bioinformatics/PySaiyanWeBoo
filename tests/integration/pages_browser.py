@@ -62,7 +62,7 @@ from pysaiyanweboo import (
 )
 from btk import serve_static
 from btklib import layout_presets
-from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME
+from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME, studio_canon
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -8394,20 +8394,6 @@ class BtkAdapterBrowserTests(unittest.TestCase):
                                     page.close()
                 finally:
                     browser.close()
-
-
-def studio_norm(value):
-    if isinstance(value, float):
-        return int(value) if value.is_integer() and abs(value) < 2 ** 53 else value
-    if isinstance(value, (list, tuple)):
-        return [studio_norm(v) for v in value]
-    if isinstance(value, dict):
-        return {k: studio_norm(v) for k, v in value.items()}
-    return value
-
-
-def studio_canon(value):
-    return json.dumps(studio_norm(value), sort_keys=True, ensure_ascii=False, allow_nan=False)
 
 
 STUDIO_TEXTS = ['hello world', "Hello, world! can't stop", 'a very long line of ordinary words that should wrap into several lines', 'supercalifragilisticexpialidocious_is_a_word', 'café naïve résumé',
