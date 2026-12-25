@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import _design_regions, _game_stage_css, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "ALGORITHMS",
@@ -130,13 +130,7 @@ def pyramid_sort_wave_html(
     start = "shuffled start" if replay else "no FFSS traces, wave sweep only"
 
     css = (
-        f"#{eid}{{--bg:#07080d;--panel:#10131d;--line:#23283b;--text:#eef1f8;"
-        "--muted:#98a2b8;--accent:#6ce5ff;display:flex;flex-direction:column;"
-        "align-items:center;padding:20px 14px 32px;box-sizing:border-box;"
-        "background:radial-gradient(circle at 50% 25%,#121728 0%,var(--bg) 68%);"
-        "color:var(--text);"
-        f"font-family:{UI_FONT}}}"
-        f"#{eid} *{{box-sizing:border-box}}"
+        _game_stage_css(eid) +
         f"#{eid} .psw-head{{text-align:center;margin-bottom:12px}}"
         f"#{eid} .psw-step{{font-size:13px;letter-spacing:.14em;"
         "color:var(--muted);margin:0 0 4px}"
