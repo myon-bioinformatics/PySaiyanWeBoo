@@ -3716,7 +3716,7 @@ def test_one_way_to_copy_and_one_way_to_ask():
         writes = source.count("navigator.clipboard.writeText(")
         assert writes == (1 if "async function copyText(" in source else 0), name
         assert not re.search(r"(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\(", source), name
-    for name in ("chat.js", "coordinates.js", "report.js", "imagestudio.js"):
+    for name in ("chat.js", "coordinates.js", "imagestudio.js"):
         assert copy in ui._JS[name] and ui._JS[name].startswith("/*"), name
     assert {name for name, source in ui._JS.items() if "function askConfirm(" in source} == {"confirm.js", "imagestudio.js"}
     with pytest.raises(KeyError):
@@ -4286,21 +4286,10 @@ def test_a_pages_copies_move_into_the_clip_menu():
     assert 'document.dispatchEvent(new CustomEvent("pswb-copied",{detail:{text}}))' in ui._js_take("ui.js", "copyText")
 
 
-def test_embedded_report_stays_available_without_runner_or_persistent_history():
-    part = ui.component_parts("report", module_base="./vendor/pswb")
-    assert "data-ui-report data-chrome-private data-chrome-no-export" in part["html"]
-    assert "globalThis.pswbReport=" in part["js"] and "copyText(text,false)" in part["js"]
-    assert ui._js_take("ui.js", "copyText") in part["js"]
-    assert "localStorage" not in part["js"] and "fetch(" not in part["js"]
-    assert "failureLedgerUpdate" not in part["js"] and "attemptHistory" not in part["js"]
-    assert not hasattr(ui, "run_test_suite") and "examples/test-report.html" not in ui.example_pages()
-    assert '[data-chrome-no-export]' in ui.js_source("chrome.js")
-
-
 def test_a_pages_own_way_in_and_out_moves_into_the_header():
     """📂 is what a page takes in, beside 💾 (what goes out). A page marks its own controls ``data-chrome-io="label"``: a file input is
     listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
-    components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import, 🧾 the test report."""
+    components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import."""
     opens = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     plain = ui.chrome_html({})
     assert "<input" not in opens(plain) and 'data-t="open"' in opens(plain) and '<output data-open-said aria-live="polite"></output>' in opens(plain)

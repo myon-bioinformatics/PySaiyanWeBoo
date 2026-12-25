@@ -169,8 +169,7 @@ error, never a stale older image), then the first PNG, JPEG or WebP item (a deni
 the failure is one of `clipboard-unsupported`, `-denied`, `-invalid-image`, `-read-failed`, `-no-image`. Ironmate's 35 scenarios (`tests/studio_clipboard.cjs`) are the golden
 values, and the same code in `shelf.js` was retired with `examples/clipboard-shelf.html` (0 fleet consumers). The temporary clipboard rule (`session_clip_save`, 30 entries, 100,000 UTF-16 units) stays in `pysaiyanweboo.py` for the shared chrome menu.
 
-Playground (`examples/playground.html`), the standalone Test report page and runners (`examples/test-report.html`, `--junit`, `--flutter-events`, `--run-tests`, `--expect-exit`, vendored `pswlib/junit_history.py`), and Clipboard shelf (`examples/clipboard-shelf.html`, `tempclip`, `tests/fixtures/base64_bridge_cases.json`) have been retired. `counter_effect` / `counter_label` remain for `myon-bioinformatics.github.io/scripts/world.py`; JUnit history/ledger ownership remains in `Err-o-RoadRunner`.
-The embedded `component_parts("report")` and its browser-only JUnit reader remain in use by [Portfolio chat](https://myon-bioinformatics.github.io/tools/#chat). They do not run tests, send, store, or export a report through the generic page save. An explicit Copy summary writes only to the system clipboard, without the common clipboard history. The page's own sharing action remains the consumer's responsibility.
+Playground (`examples/playground.html`), Test reports (`examples/test-report.html`, `--junit`, `--flutter-events`, `--run-tests`, `--expect-exit`, vendored `pswlib/junit_history.py`), and Clipboard shelf (`examples/clipboard-shelf.html`, `tempclip`, `tests/fixtures/base64_bridge_cases.json`) have been retired (0 fleet consumers; `counter_effect` / `counter_label` remain for `myon-bioinformatics.github.io/scripts/world.py`, and JUnit history/ledger ownership remains in `Err-o-RoadRunner`).
 
 🔌 MCP: the MCP lab was retired (no consumer). The protocol, the client and its transports are MAKIMONO's (`makimonolib/mcp_client.py` `McpClient`, `mcp_http.py`, `mcp_inprocess.py`).
 
@@ -761,7 +760,7 @@ a file input it marks `data-chrome-io="🖼 画像"` is listed in 📂, and any 
 button) in 💾, while that page or view shows; the page's own control is put out of sight, and the row works it (the chosen
 files are given to the input, whose `change` the page hears as ever; the save control is pressed). The page's script does not
 change, and with no header it keeps its controls. A 💾 row is there only while its control could be used; 📂 shows only while
-it has a row. The GIF maker, the HTML import and the test report mark theirs.
+it has a row. The GIF maker and the HTML import mark theirs.
 
 📋 Copies have their own menu beside 💾, the same way 📂 💾 take a page's files. ⋯ holds what this screen does: 🔝 🔚 ↔️, 📌 this page
 (its ⭐), 🖨️ print, ⛶ full screen and 📲 the device's share sheet where the browser has them, then 📤 copy the address, copy a quote,
@@ -941,7 +940,7 @@ boundary](docs/python-controls.md).
 ### Components from Python, in this repository or another
 
 `COMPONENTS` names every component that has an HTML builder, a stylesheet and a module (`dial`, `seed-dial`, `seed-roll`, `theme-switch`, `labels-switch`, `toolbar`, `coordinates`,
-`door`, `playground`, `report`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `source`, `chat`, `curl`, `showcase`,
+`door`, `playground`, `screens`, `patterns`, `imagestudio`, `shelf`, `tempclip`, `source`, `chat`, `curl`, `showcase`,
 `front`, `repository-diagnostics`, `table`, `steps`, `scroll`, `stage`, `status`, `pager`, `chrome`, `tabs`; `components()` lists them as data), and two calls wrap them:
 
 ```python
