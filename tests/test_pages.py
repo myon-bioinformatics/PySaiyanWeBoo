@@ -35,7 +35,7 @@ from pysaiyanweboo import (
     shared_scripts,
 )
 from pswlib.json_structure import parse_toon
-from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest  # pytest: the real one, or a stand-in under python -S
+from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1754,21 +1754,6 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
 
 
 STUDIO_GOLDEN = json.loads((Path(__file__).resolve().parent / "fixtures" / "studio_golden.json").read_text(encoding="utf-8"))
-
-
-def studio_norm(value):
-    """JavaScript cannot tell 1 from 1.0, so integral floats compare as integers."""
-    if isinstance(value, float):
-        return int(value) if math.isfinite(value) and value.is_integer() else value
-    if isinstance(value, (list, tuple)):
-        return [studio_norm(v) for v in value]
-    if isinstance(value, dict):
-        return {k: studio_norm(v) for k, v in value.items()}
-    return value
-
-
-def studio_canon(value):
-    return json.dumps(studio_norm(value), sort_keys=True, ensure_ascii=False)
 
 
 def studio_call(fn, arg):

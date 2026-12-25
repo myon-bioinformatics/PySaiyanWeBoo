@@ -1707,6 +1707,12 @@ def _script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> st
     return json.dumps(value, ensure_ascii=ensure_ascii, **kwargs).replace("<", "\\u003c")
 
 
+def _attr_json(value: Any, *, ensure_ascii: bool = False, compact: bool = True) -> str:
+    """Serialize JSON escaped for an HTML attribute value."""
+    separators = (",", ":") if compact else None
+    return escape(json.dumps(value, ensure_ascii=ensure_ascii, separators=separators), quote=True)
+
+
 def module_script(source: str, *, mode: str = "inline", nonce: str | None = None) -> str:
     """Emit trusted ES module source without fetching or evaluating it in Python.
 
@@ -4437,6 +4443,45 @@ def name_overlay(name: str, page: str) -> list[str]:
     return found
 
 
+def _overlay_inspect_page(
+    context: Any, url: str, model: str, *, is_model: bool, origin: str, timeout_error: type[Exception],
+) -> tuple[Any, dict, list[str]]:
+    def asset_url(value: str) -> str:
+        return value.removeprefix(origin)    # stable diagnostics, without the temporary loopback port
+
+    last, errors = context.new_page(), []
+    if is_model:
+        def model_document(route):
+            request = route.request
+            if request.is_navigation_request() and request.frame == last.main_frame:
+                route.fulfill(status=200, content_type="text/html; charset=utf-8", body=model)
+            else:
+                route.continue_()
+        context.route(lambda target: target == url, model_document)
+    last.on("response", lambda response: errors.append(f"⚠️ 資産 HTTP {response.status} {asset_url(response.url)}")
+            if response.status >= 400 else None)
+    last.on("requestfailed", lambda request: errors.append(f"⚠️ 資産 requestfailed {asset_url(request.url)}: {request.failure}"))
+    last.on("pageerror", lambda error: errors.append(f"⚠️ JavaScript {error}"))
+    last.add_init_script("""window.__pswbLoadErrors = [];
+      addEventListener("error", event => {
+        const el = event.target;
+        if (el instanceof HTMLScriptElement || el instanceof HTMLLinkElement)
+          window.__pswbLoadErrors.push(el.src || el.href);
+      }, true);""")
+    try:
+        last.goto(url, wait_until="load", timeout=15000)
+        last.evaluate("() => { for (const img of document.images) img.loading = 'eager'; }")
+        last.wait_for_function("document.fonts.status === 'loaded' && [...document.images].every(img => img.complete)", timeout=10000)
+        last.wait_for_load_state("networkidle", timeout=10000)
+    except timeout_error as exc:
+        errors.append(f"⚠️ 読み込み未完了: {str(exc).splitlines()[0]}")
+    broken = last.evaluate("""() => [...document.images].filter(img => (img.currentSrc || img.getAttribute('src') || img.srcset)
+      && (!img.complete || img.naturalWidth === 0)).map(img => img.currentSrc || img.src || img.srcset)""")
+    errors += [f"⚠️ 資産 画像を読み込めない {asset_url(src)}" for src in broken]
+    errors += [f"⚠️ 資産 resource load {asset_url(src)}" for src in last.evaluate("window.__pswbLoadErrors")]
+    return last, overlay_frame(last), errors
+
+
 def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None = None,
                  widths: Sequence[int] = (360, 1280), pictures: Path | str | None = None) -> list[str]:
     """🧪 Lay the 型 ``model`` (the page PSWB places for the definition, e.g. ``guide_model``) over the 実物 ``actual`` (the page as built)
@@ -4471,7 +4516,6 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
             source.write_text(actual, encoding="utf-8")
         with serve_static(root) as origin, sync_playwright() as pw:
             url = origin + "/" + quote(source.relative_to(root).as_posix(), safe="/")
-            asset_url = lambda value: value.removeprefix(origin)    # stable diagnostics, without the temporary loopback port
             browser = launch_chromium(pw)
             try:
                 for width in widths:
@@ -4479,38 +4523,11 @@ def page_overlay(model: str, actual: str | Path, *, site_root: Path | str | None
                     for name in ("型", "実物"):
                         context = browser.new_context(viewport={"width": width, "height": 800})
                         try:
-                            last, errors = context.new_page(), []
-                            if name == "型":
-                                def model_document(route):
-                                    request = route.request
-                                    if request.is_navigation_request() and request.frame == last.main_frame:
-                                        route.fulfill(status=200, content_type="text/html; charset=utf-8", body=model)
-                                    else:
-                                        route.continue_()
-                                context.route(lambda target: target == url,
-                                              model_document)
-                            last.on("response", lambda response: errors.append(f"⚠️ 資産 HTTP {response.status} {asset_url(response.url)}")
-                                    if response.status >= 400 else None)
-                            last.on("requestfailed", lambda request: errors.append(f"⚠️ 資産 requestfailed {asset_url(request.url)}: {request.failure}"))
-                            last.on("pageerror", lambda error: errors.append(f"⚠️ JavaScript {error}"))
-                            last.add_init_script("""window.__pswbLoadErrors = [];
-                              addEventListener("error", event => {
-                                const el = event.target;
-                                if (el instanceof HTMLScriptElement || el instanceof HTMLLinkElement)
-                                  window.__pswbLoadErrors.push(el.src || el.href);
-                              }, true);""")
-                            try:
-                                last.goto(url, wait_until="load", timeout=15000)
-                                last.evaluate("() => { for (const img of document.images) img.loading = 'eager'; }")
-                                last.wait_for_function("document.fonts.status === 'loaded' && [...document.images].every(img => img.complete)", timeout=10000)
-                                last.wait_for_load_state("networkidle", timeout=10000)
-                            except PlaywrightTimeoutError as exc:
-                                errors.append(f"⚠️ 読み込み未完了: {str(exc).splitlines()[0]}")
-                            broken = last.evaluate("""() => [...document.images].filter(img => (img.currentSrc || img.getAttribute('src') || img.srcset)
-                              && (!img.complete || img.naturalWidth === 0)).map(img => img.currentSrc || img.src || img.srcset)""")
-                            errors += [f"⚠️ 資産 画像を読み込めない {asset_url(src)}" for src in broken]
-                            errors += [f"⚠️ 資産 resource load {asset_url(src)}" for src in last.evaluate("window.__pswbLoadErrors")]
-                            frames.append(overlay_frame(last))
+                            last, frame, errors = _overlay_inspect_page(
+                                context, url, model, is_model=(name == "型"),
+                                origin=origin, timeout_error=PlaywrightTimeoutError,
+                            )
+                            frames.append(frame)
                             found += [f"{width}px {name} {line}" for line in dict.fromkeys(errors)]
                             if name == "型":
                                 continue
@@ -4951,6 +4968,49 @@ _CSS["states.css"] = (
     ".ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}}\n")
 
 
+def _catalog_mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
+    if not isinstance(value, dict) or not required <= value.keys() or value.keys() - required - optional:
+        raise ValueError(f"invalid {label} fields")
+    return value
+
+
+def _catalog_item_html(item: Any, seen: set[str], samples: list[str]) -> tuple[str, str]:
+    _catalog_mapping(item, {"id", "title"}, {"summary", "category", "details", "links", "component", "state"}, "item")
+    identity = _element_id(_spec_text(item["id"], "item id", limit=128, required=True))
+    if identity in seen:
+        raise ValueError("duplicate item id")
+    seen.add(identity)
+    heading = _spec_text(item["title"], "item title", limit=200, required=True)
+    summary = _spec_text(item.get("summary", ""), "summary")
+    category = _spec_text(item.get("category", ""), "category", limit=100)
+    extra = _spec_text(item.get("details", ""), "details", limit=16000)
+    links = item.get("links", [])
+    if not isinstance(links, list) or len(links) > 32:
+        raise ValueError("links must be a list of at most 32 entries")
+    if ("component" in item) != ("state" in item):
+        raise ValueError("component and state go together")
+    sample = ""
+    if "component" in item:
+        sample = state_sample_html(item["component"], item["state"])
+        if sample in samples:
+            raise ValueError("duplicate state sample")
+        samples.append(sample)
+    rendered_links = []
+    for link in links:
+        _catalog_mapping(link, {"label", "href"}, set(), "link")
+        label = _spec_text(link["label"], "link label", limit=200, required=True)
+        target = _spec_href(link["href"])
+        rendered_links.append(f'<li><a href="{escape(target, quote=True)}">{escape(label)}</a></li>')
+    content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>' + sample
+               + (details(heading, extra) if extra else "")
+               + ("<ul>" + "".join(rendered_links) + "</ul>" if rendered_links else ""))
+    # Prefix consumer IDs so names like 'top' cannot collide with our index.
+    article = (f'<section id="catalog-item-{identity}" tabindex="-1">'
+               + card(title=heading, trusted_html=content) + '</section>')
+    nav_item = f'<li><a href="#catalog-item-{identity}">{escape(heading)}</a></li>'
+    return nav_item, article
+
+
 def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     """Build a self-contained, script-free catalog from consumer-owned data.
 
@@ -4961,56 +5021,21 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
     them all): its card then holds that component in that state (``state_sample_html``).
     File writing, data collection and publication remain consumer-owned.
     """
-    def mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
-        if not isinstance(value, dict) or not required <= value.keys() or value.keys() - required - optional:
-            raise ValueError(f"invalid {label} fields")
-        return value
-
-    text, href = _spec_text, _spec_href
-
-    mapping(spec, {"schema", "title", "items"}, {"description"}, "catalog")
+    _catalog_mapping(spec, {"schema", "title", "items"}, {"description"}, "catalog")
     if spec["schema"] != "pswb-catalog/1":
         raise ValueError("expected pswb-catalog/1")
-    title = text(spec["title"], "title", limit=200, required=True)
-    description = text(spec.get("description", ""), "description")
+    title = _spec_text(spec["title"], "title", limit=200, required=True)
+    description = _spec_text(spec.get("description", ""), "description")
     items = spec["items"]
     if not isinstance(items, list) or len(items) > 512:
         raise ValueError("items must be a list of at most 512 entries")
-    seen, samples, navigation, articles = set(), [], [], []
+    seen: set[str] = set()
+    samples: list[str] = []
+    navigation, articles = [], []
     for item in items:
-        mapping(item, {"id", "title"}, {"summary", "category", "details", "links", "component", "state"}, "item")
-        identity = _element_id(text(item["id"], "item id", limit=128, required=True))
-        if identity in seen:
-            raise ValueError("duplicate item id")
-        seen.add(identity)
-        heading = text(item["title"], "item title", limit=200, required=True)
-        summary = text(item.get("summary", ""), "summary")
-        category = text(item.get("category", ""), "category", limit=100)
-        extra = text(item.get("details", ""), "details", limit=16000)
-        links = item.get("links", [])
-        if not isinstance(links, list) or len(links) > 32:
-            raise ValueError("links must be a list of at most 32 entries")
-        if ("component" in item) != ("state" in item):
-            raise ValueError("component and state go together")
-        sample = ""
-        if "component" in item:
-            sample = state_sample_html(item["component"], item["state"])
-            if sample in samples:
-                raise ValueError("duplicate state sample")
-            samples.append(sample)
-        rendered_links = []
-        for link in links:
-            mapping(link, {"label", "href"}, set(), "link")
-            label = text(link["label"], "link label", limit=200, required=True)
-            target = href(link["href"])
-            rendered_links.append(f'<li><a href="{escape(target, quote=True)}">{escape(label)}</a></li>')
-        content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>' + sample
-                   + (details(heading, extra) if extra else "")
-                   + ("<ul>" + "".join(rendered_links) + "</ul>" if rendered_links else ""))
-        # Prefix consumer IDs so names like 'top' cannot collide with our index.
-        articles.append(f'<section id="catalog-item-{identity}" tabindex="-1">'
-                        + card(title=heading, trusted_html=content) + '</section>')
-        navigation.append(f'<li><a href="#catalog-item-{identity}">{escape(heading)}</a></li>')
+        nav_item, article = _catalog_item_html(item, seen, samples)
+        navigation.append(nav_item)
+        articles.append(article)
     body = (f'<main class="ui-page ui-catalog"><header><h1>{escape(title)}</h1>'
             f'<p>{escape(description)}</p></header>'
             f'<nav aria-label="{escape(title, quote=True)}"><ul>{"".join(navigation)}</ul></nav>'
@@ -5948,6 +5973,20 @@ def _steps_board(book: dict[str, Any], *, guide: bool) -> str:
     return records_board(body + toolbar if guide else toolbar + body, id=eid, source=book["source"])
 
 
+def _runbook_env_html(env: Any, name: str, pulldown: Any) -> str:
+    if not isinstance(env, dict) or set(env) - {"label", "options"} or not isinstance(env.get("options"), list) or not 2 <= len(env["options"]) <= 8:
+        raise ValueError("runbook env is {label, options} with 2..8 options")
+    notes = []
+    for j, opt in enumerate(env["options"]):
+        if not isinstance(opt, dict) or set(opt) - {"label", "note"}:
+            raise ValueError("an env option is {label, note}")
+        notes.append((str(j), _spec_text(opt.get("label"), "env label", limit=100, required=True),
+                      _spec_text(opt["note"], "env note", limit=1000) if "note" in opt else ""))
+    return (pulldown("env", [(v, label) for v, label, _ in notes],
+                     _spec_text(env.get("label", STEP_LABELS["env"]), "env label", limit=60, required=True))
+            + "".join(f'<p class="ui-muted" data-ui-choice-panel="{name}-env" data-ui-choice-value="{v}">{escape(note)}</p>' for v, _, note in notes if note))
+
+
 def runbook_html(block: Any) -> str:
     """🔬 A verification guide: ``books`` is 1..8 ``{label, intro?, runbook}`` (``runbook`` a ``steps_validate`` spec, each with its own ``key``).
     Recorded results from all books appear first. For local reproduction with multiple books, a pulldown
@@ -5988,16 +6027,7 @@ def runbook_html(block: Any) -> str:
 
     controls = [pulldown("choice", options, choice)] if len(books) > 1 else []
     if "env" in block:
-        env = block["env"]
-        if not isinstance(env, dict) or set(env) - {"label", "options"} or not isinstance(env.get("options"), list) or not 2 <= len(env["options"]) <= 8:
-            raise ValueError("runbook env is {label, options} with 2..8 options")
-        notes = []
-        for j, opt in enumerate(env["options"]):
-            if not isinstance(opt, dict) or set(opt) - {"label", "note"}:
-                raise ValueError("an env option is {label, note}")
-            notes.append((str(j), _spec_text(opt.get("label"), "env label", limit=100, required=True), _spec_text(opt["note"], "env note", limit=1000) if "note" in opt else ""))
-        controls.append(pulldown("env", [(v, label) for v, label, _ in notes], _spec_text(env.get("label", STEP_LABELS["env"]), "env label", limit=60, required=True))
-                        + "".join(f'<p class="ui-muted" data-ui-choice-panel="{name}-env" data-ui-choice-value="{v}">{escape(note)}</p>' for v, _, note in notes if note))
+        controls.append(_runbook_env_html(block["env"], name, pulldown))
     if "notice" in block:
         controls.append(notice(_spec_text(block["notice"], "runbook notice", limit=2000, required=True)))
     main = "".join(panels)
@@ -6532,6 +6562,69 @@ SHOWCASE_ICONS: dict[str, str] = {
 }
 
 
+_SHOWCASE_SECTION_KEYS = frozenset({
+    "id", "label", "icon", "heading", "eyebrow", "lead", "links", "stamp",
+    "notice", "stats", "tags", "cards", "table", "steps", "controls",
+})
+
+
+def _showcase_validate_section(sec: Any, seen: set[str]) -> dict[str, Any]:
+    if not isinstance(sec, dict) or set(sec) - _SHOWCASE_SECTION_KEYS:
+        raise ValueError("a section has id, label, icon, heading, eyebrow, lead, links, stamp, notice, stats, tags, cards, table, steps and controls")
+    icon = sec.get("icon", "info")
+    if icon not in SHOWCASE_ICONS:
+        raise ValueError(f"unknown icon {icon!r} (one of {', '.join(SHOWCASE_ICONS)})")
+    tags = sec.get("tags", [])
+    if not isinstance(tags, list) or len(tags) > 8:
+        raise ValueError("tags is a list of up to 8 strings")
+    cards = sec.get("cards", [])
+    if not isinstance(cards, list) or len(cards) > 8:
+        raise ValueError("cards is a list of up to 8")
+    table = sec.get("table")
+    if table is not None:
+        if not isinstance(table, dict) or set(table) - {"columns", "rows"} or not isinstance(table.get("columns"), list) \
+                or not 1 <= len(table["columns"]) <= 6 or not isinstance(table.get("rows"), list) or len(table["rows"]) > 16 \
+                or any(not isinstance(r, list) or len(r) != len(table["columns"]) for r in table["rows"]):
+            raise ValueError("a table has 1..6 columns and up to 16 rows of the same width")
+        table = {"columns": [_text_field(c, "column", 40) for c in table["columns"]],
+                 "rows": [[_text_field(c, "cell", 80, required=False) for c in r] for r in table["rows"]]}
+    if not isinstance(sec.get("controls", False), bool):
+        raise ValueError("controls is true or false")
+    note = sec.get("notice")
+    if note is not None:
+        if not isinstance(note, dict) or set(note) - {"text", "tone", "title"}:
+            raise ValueError("a notice is {text, tone, title}")
+        note = {"text": _text_field(note.get("text"), "notice", 400), "tone": note.get("tone", "info"),
+                "title": _text_field(note["title"], "notice title", 60) if note.get("title") else None}
+        notice(note["text"], tone=note["tone"], title=note["title"])                     # the tone is checked there
+    stats = sec.get("stats", [])
+    if not isinstance(stats, list) or len(stats) > 8 or any(not isinstance(t, list) or len(t) not in (2, 3) for t in stats):
+        raise ValueError("stats is a list of up to 8 [label, value] or [label, value, hint]")
+    stats = [[_text_field(t[0], "stat label", 40), _text_field(str(t[1]), "stat value", 24), *([_text_field(t[2], "stat hint", 80)] if len(t) == 3 else [])]
+             for t in stats]
+    steps = steps_validate(sec["steps"]) if sec.get("steps") is not None else None
+    links = sec.get("links", [])
+    if not isinstance(links, list) or len(links) > 8 or any(not isinstance(x, list) or len(x) != 2 for x in links):
+        raise ValueError("links is a list of up to 8 [label, href]")
+    links = [[_text_field(x[0], "link", 40), _door_href(x[1])] for x in links]
+    stamp = sec.get("stamp")
+    if stamp is not None:
+        page_heading("x", stamp=stamp)                                                       # checked there
+        stamp = {k: _text_field(v, "stamp", 200, required=k == "value") for k, v in stamp.items()}
+    eyebrow = _text_field(sec.get("eyebrow", ""), "eyebrow", 60, required=False)
+    out_cards = []
+    for card in cards:
+        if not isinstance(card, dict) or set(card) - {"icon", "title", "body"} or card.get("icon", "info") not in SHOWCASE_ICONS:
+            raise ValueError("a card has an icon name, title and body")
+        out_cards.append({"icon": card.get("icon", "info"), "title": _text_field(card.get("title"), "title", 60),
+                          "body": _text_field(card.get("body"), "body", 240)})
+    return {"id": _id_field(sec.get("id"), "section id", seen), "label": _text_field(sec.get("label"), "label", 24), "icon": icon,
+            "heading": _text_field(sec.get("heading"), "heading", 80), "lead": _text_field(sec.get("lead", ""), "lead", 240, required=False),
+            "eyebrow": eyebrow, "links": links, "stamp": stamp,
+            "notice": note, "stats": stats, "tags": [_text_field(t, "tag", 40) for t in tags], "cards": out_cards, "table": table,
+            "steps": steps, "controls": sec.get("controls", False)}
+
+
 def showcase_validate(spec: Any) -> dict[str, Any]:
     """Checked copy of a ``pswb-showcase/1`` spec: ``title``, optional ``emoji``, ``favorite`` and ``themes`` flags, and 2..6 sections, each with
     ``id``, ``label``, ``icon`` (a ``SHOWCASE_ICONS`` name), ``heading`` and any of ``eyebrow``, ``lead``, ``links`` (``[label, href]`` chips),
@@ -6552,63 +6645,7 @@ def showcase_validate(spec: Any) -> dict[str, Any]:
     if not isinstance(sections_in, list) or not 2 <= len(sections_in) <= 6:
         raise ValueError("a showcase has 2..6 sections")
     seen: set[str] = set()
-    sections = []
-    for sec in sections_in:
-        if not isinstance(sec, dict) or set(sec) - {"id", "label", "icon", "heading", "eyebrow", "lead", "links", "stamp", "notice", "stats", "tags", "cards",
-                                                    "table", "steps", "controls"}:
-            raise ValueError("a section has id, label, icon, heading, eyebrow, lead, links, stamp, notice, stats, tags, cards, table, steps and controls")
-        icon = sec.get("icon", "info")
-        if icon not in SHOWCASE_ICONS:
-            raise ValueError(f"unknown icon {icon!r} (one of {', '.join(SHOWCASE_ICONS)})")
-        tags = sec.get("tags", [])
-        if not isinstance(tags, list) or len(tags) > 8:
-            raise ValueError("tags is a list of up to 8 strings")
-        cards = sec.get("cards", [])
-        if not isinstance(cards, list) or len(cards) > 8:
-            raise ValueError("cards is a list of up to 8")
-        table = sec.get("table")
-        if table is not None:
-            if not isinstance(table, dict) or set(table) - {"columns", "rows"} or not isinstance(table.get("columns"), list) \
-                    or not 1 <= len(table["columns"]) <= 6 or not isinstance(table.get("rows"), list) or len(table["rows"]) > 16 \
-                    or any(not isinstance(r, list) or len(r) != len(table["columns"]) for r in table["rows"]):
-                raise ValueError("a table has 1..6 columns and up to 16 rows of the same width")
-            table = {"columns": [_text_field(c, "column", 40) for c in table["columns"]],
-                     "rows": [[_text_field(c, "cell", 80, required=False) for c in r] for r in table["rows"]]}
-        if not isinstance(sec.get("controls", False), bool):
-            raise ValueError("controls is true or false")
-        note = sec.get("notice")
-        if note is not None:
-            if not isinstance(note, dict) or set(note) - {"text", "tone", "title"}:
-                raise ValueError("a notice is {text, tone, title}")
-            note = {"text": _text_field(note.get("text"), "notice", 400), "tone": note.get("tone", "info"),
-                    "title": _text_field(note["title"], "notice title", 60) if note.get("title") else None}
-            notice(note["text"], tone=note["tone"], title=note["title"])                     # the tone is checked there
-        stats = sec.get("stats", [])
-        if not isinstance(stats, list) or len(stats) > 8 or any(not isinstance(t, list) or len(t) not in (2, 3) for t in stats):
-            raise ValueError("stats is a list of up to 8 [label, value] or [label, value, hint]")
-        stats = [[_text_field(t[0], "stat label", 40), _text_field(str(t[1]), "stat value", 24), *([_text_field(t[2], "stat hint", 80)] if len(t) == 3 else [])]
-                 for t in stats]
-        steps = steps_validate(sec["steps"]) if sec.get("steps") is not None else None
-        links = sec.get("links", [])
-        if not isinstance(links, list) or len(links) > 8 or any(not isinstance(x, list) or len(x) != 2 for x in links):
-            raise ValueError("links is a list of up to 8 [label, href]")
-        links = [[_text_field(x[0], "link", 40), _door_href(x[1])] for x in links]
-        stamp = sec.get("stamp")
-        if stamp is not None:
-            page_heading("x", stamp=stamp)                                                       # checked there
-            stamp = {k: _text_field(v, "stamp", 200, required=k == "value") for k, v in stamp.items()}
-        eyebrow = _text_field(sec.get("eyebrow", ""), "eyebrow", 60, required=False)
-        out_cards = []
-        for card in cards:
-            if not isinstance(card, dict) or set(card) - {"icon", "title", "body"} or card.get("icon", "info") not in SHOWCASE_ICONS:
-                raise ValueError("a card has an icon name, title and body")
-            out_cards.append({"icon": card.get("icon", "info"), "title": _text_field(card.get("title"), "title", 60),
-                              "body": _text_field(card.get("body"), "body", 240)})
-        sections.append({"id": _id_field(sec.get("id"), "section id", seen), "label": _text_field(sec.get("label"), "label", 24), "icon": icon,
-                         "heading": _text_field(sec.get("heading"), "heading", 80), "lead": _text_field(sec.get("lead", ""), "lead", 240, required=False),
-                         "eyebrow": eyebrow, "links": links, "stamp": stamp,
-                         "notice": note, "stats": stats, "tags": [_text_field(t, "tag", 40) for t in tags], "cards": out_cards, "table": table,
-                         "steps": steps, "controls": sec.get("controls", False)})
+    sections = [_showcase_validate_section(sec, seen) for sec in sections_in]
     keys = [s["steps"]["key"] for s in sections if s["steps"]]
     if len(set(keys)) != len(keys):
         raise ValueError("each section's steps need their own key")
@@ -9676,8 +9713,8 @@ def coordinates_html(spec: Any = None) -> str:
                      f'{w("custom") if v == "custom" else w(f"r{v}")}{"" if v in (0, "custom") else f" ({v} m)"}</label>' for v in presets)
     extras = spec["share"] or "pins" in spec
     # its own words are its language: translate=no keeps a chrome's 🌐 from reading one as a catalogue word (地点 is "places" in Chinese)
-    data = (f" data-words='{escape(json.dumps(spec['words'], ensure_ascii=False, separators=(',', ':')), quote=True)}' translate=\"no\"" if spec["words"] else "") + \
-           (f" data-places='{escape(json.dumps(spec['places'], ensure_ascii=False, separators=(',', ':')), quote=True)}'" if spec["places"] else "") + \
+    data = (f" data-words='{_attr_json(spec['words'])}' translate=\"no\"" if spec["words"] else "") + \
+           (f" data-places='{_attr_json(spec['places'])}'" if spec["places"] else "") + \
            (f' data-pins="{escape(spec["pins"], quote=True)}"' if "pins" in spec else "") + (" data-link" if extras else "")
     place = (f'<label for="{key}-place">{w("place")}</label><select class="ui-input" id="{key}-place" data-place><option value="">{w("free")}</option>'
              + "".join(f'<option value="{escape(p["id"], quote=True)}">{escape(p["label"])}</option>' for p in spec["places"]) + "</select>") if spec["places"] else ""
@@ -9887,6 +9924,40 @@ def door_options(spec: Any, seed: int | None = None) -> list[dict[str, Any]]:
     return [{**p, "current": p["href"] == door["current"], "drawn": p in drawn} for p in [stable[0], *drawn, *stable[1:]]]
 
 
+def _is_door_card(item: dict[str, Any]) -> bool:
+    return (set(item) == {"emoji", "label", "text", "links"}
+            and isinstance(item["links"], (list, tuple)) and 0 < len(item["links"]) <= 8
+            and all(isinstance(r, dict) and set(r) == {"label", "href"} for r in item["links"])
+            and (isinstance(item["text"], str) or isinstance(item["text"], dict) and item["text"] and all(isinstance(t, str) for t in item["text"].values())))
+
+
+def _door_validate_links(links: Any) -> None:
+    if not isinstance(links, (list, tuple)) or len(links) > 8 or any(not isinstance(l, dict) or set(l) != {"emoji", "label", "href"} and not _is_door_card(l) for l in links):
+        raise ValueError("links lists up to 8 {emoji, label, href} or {emoji, label, text, links}")
+
+
+def _door_foot_html(spec: Any, links: Any, size: bool, lang: str) -> str:
+    apart = ' target="_blank" rel="noopener noreferrer"'                     # an address of another site opens apart
+
+    def foot_link(href: str, label: Any, inner: str) -> str:
+        return (f'<a href="{escape(_door_href(href), quote=True)}" title="{escape(str(label)[:80], quote=True)}" '
+                f'aria-label="{escape(str(label)[:80], quote=True)}"{apart if urlsplit(href).scheme else ""}>{inner}</a>')
+
+    extra, cards = "", ""
+    for n, l in enumerate(links):
+        name, mark = escape(str(l["label"])[:80], quote=True), escape(str(l["emoji"])[:16])
+        if "href" in l:
+            extra += foot_link(l["href"], l["label"], mark)
+            continue
+        texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
+        said = f' data-texts="{_attr_json(texts)}"' if "" not in texts else ""
+        extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{mark}</button>'
+        cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get(lang) or texts.get("en") or texts.get("ja") or next(iter(texts.values())))}</p>'
+                  '<ul>' + "".join(f'<li>{foot_link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
+    extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
+    return ('<footer class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
+
+
 def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False, lang: str = "ja") -> str:
     """The Door-to-Door pull-down, a way to try the transition notation, and the data the page script needs (escaped).
 
@@ -9903,28 +9974,9 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     the header's own (🏠 🐙) needs no 🚪 to repeat them."""
     if (links or size) and not foot:
         raise ValueError("links and size belong to the door's foot (foot=True)")
-    card = lambda l: (set(l) == {"emoji", "label", "text", "links"} and isinstance(l["links"], (list, tuple)) and 0 < len(l["links"]) <= 8
-                      and all(isinstance(r, dict) and set(r) == {"label", "href"} for r in l["links"])
-                      and (isinstance(l["text"], str) or isinstance(l["text"], dict) and l["text"] and all(isinstance(t, str) for t in l["text"].values())))
-    if not isinstance(links, (list, tuple)) or len(links) > 8 or any(not isinstance(l, dict) or set(l) != {"emoji", "label", "href"} and not card(l) for l in links):
-        raise ValueError("links lists up to 8 {emoji, label, href} or {emoji, label, text, links}")
+    _door_validate_links(links)
     if foot:
-        apart = ' target="_blank" rel="noopener noreferrer"'                     # an address of another site opens apart
-        link = lambda href, label, inner: (f'<a href="{escape(_door_href(href), quote=True)}" title="{escape(str(label)[:80], quote=True)}" '
-                                           f'aria-label="{escape(str(label)[:80], quote=True)}"{apart if urlsplit(href).scheme else ""}>{inner}</a>')
-        extra, cards = "", ""
-        for n, l in enumerate(links):
-            name, mark = escape(str(l["label"])[:80], quote=True), escape(str(l["emoji"])[:16])
-            if "href" in l:
-                extra += link(l["href"], l["label"], mark)
-                continue
-            texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
-            said = (f' data-texts="{escape(json.dumps(texts, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if "" not in texts else "")
-            extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{mark}</button>'
-            cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get(lang) or texts.get("en") or texts.get("ja") or next(iter(texts.values())))}</p>'
-                      '<ul>' + "".join(f'<li>{link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
-        extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
-        return ('<footer class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
+        return _door_foot_html(spec, links, size, lang)
     door = door_validate(spec)
     options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
     for o in door_options(door):
@@ -9935,7 +9987,7 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
         options += (f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape("".join(h + " › " for h in second))}'
                     f'{escape(o["emoji"])} {escape(o["label"])}{" (current)" if o["current"] else ""}</option>')
     options += "</optgroup>" if heading else ""
-    data = escape(json.dumps({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]}, ensure_ascii=False, separators=(",", ":")), quote=True)
+    data = _attr_json({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]})
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
                 '<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
@@ -10169,7 +10221,7 @@ def _chrome_said(key: str, labels: dict[str, str] | None = None) -> str:
     said = f'aria-label="{escape(ja, quote=True)}" title="{escape(ja, quote=True)}"'
     if labels and set(labels.values()) == {ja}:
         return said
-    return said + (f' data-labels="{escape(json.dumps(labels, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if labels else f' data-t="{key}"')
+    return said + (f' data-labels="{_attr_json(labels)}"' if labels else f' data-t="{key}"')
 
 
 def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False) -> str:
@@ -10287,7 +10339,7 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
     if "chat" in tool:                                                 # 💬 in the shared sheet (sheet_html's): bindChrome opens it as one, or beside the page
         words = {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})}
         name = escape(tool["label"]) if set(words.values()) == {tool["label"]} else (
-            f'<span data-texts="{escape(json.dumps(words, ensure_ascii=False, separators=(",", ":")), quote=True)}">{escape(tool["label"])}</span>')
+            f'<span data-texts="{_attr_json(words)}">{escape(tool["label"])}</span>')
         chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
         return _chrome_menu(chrome_id, "chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
@@ -10341,6 +10393,26 @@ def _chrome_spell_scopes(site: Any, artifacts: Sequence[Any]) -> None:
         claimed.update((key, scope) for key in keys)
 
 
+_CHROME_SPEC_KEYS = frozenset({
+    "id", "lang", "words", "board", "home", "doors", "places", "tools", "settings",
+    "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell",
+})
+
+
+def _chrome_validate_board(board: Any, codes: list[str]) -> dict[str, Any] | None:
+    if board is None:
+        return None
+    if not isinstance(board, dict) or set(board) - {"title", "items"} or not isinstance(board.get("items"), list) or not 1 <= len(board["items"]) <= 12:
+        raise ValueError("a chrome's board has a title and 1..12 items")
+    items = []
+    for item in board["items"]:
+        if not isinstance(item, dict) or set(item) - {"text", "at", "labels"} or (item.get("at") is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(item["at"]))):
+            raise ValueError("a board item has text, an optional at (HH:MM) and labels")
+        items.append({"text": _chrome_text(item.get("text"), "text", 120), "at": item.get("at"),
+                      **({"labels": _chrome_labels(item["labels"], "labels", 120, codes[1:])} if item.get("labels") else {})})
+    return {"title": _chrome_text(board.get("title", "INFO"), "title", 24), "items": items}
+
+
 def chrome_validate(spec: Any = None) -> dict[str, Any]:
     """``{"id", "lang", "words", "board", "home", "places", "tools", "settings", "screen", "spell"}``, all optional.
 
@@ -10384,7 +10456,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 to it. ``chrome_rows_of(page)`` reads what a page declares; ``chrome_hosting`` joins it in
     """
     spec = {} if spec is None else spec
-    if not isinstance(spec, dict) or set(spec) - {"id", "lang", "words", "board", "home", "doors", "places", "tools", "settings", "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell"}:
+    if not isinstance(spec, dict) or set(spec) - _CHROME_SPEC_KEYS:
         raise ValueError("a chrome has id, lang, words, board, home, doors, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
@@ -10394,17 +10466,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     if not isinstance(views, dict) or len(views) > 32 or any(not isinstance(name, str) or not _CHROME_TOKEN.fullmatch(name) for name in views):
         raise ValueError("views maps up to 32 lowercase names to their rows")
     views = {name: _chrome_view(rows, f"view {name}", tools=False) for name, rows in views.items()}
-    board = spec.get("board")
-    if board is not None:
-        if not isinstance(board, dict) or set(board) - {"title", "items"} or not isinstance(board.get("items"), list) or not 1 <= len(board["items"]) <= 12:
-            raise ValueError("a chrome's board has a title and 1..12 items")
-        items = []
-        for item in board["items"]:
-            if not isinstance(item, dict) or set(item) - {"text", "at", "labels"} or (item.get("at") is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(item["at"]))):
-                raise ValueError("a board item has text, an optional at (HH:MM) and labels")
-            items.append({"text": _chrome_text(item.get("text"), "text", 120), "at": item.get("at"),
-                          **({"labels": _chrome_labels(item["labels"], "labels", 120, codes[1:])} if item.get("labels") else {})})
-        board = {"title": _chrome_text(board.get("title", "INFO"), "title", 24), "items": items}
+    board = _chrome_validate_board(spec.get("board"), codes)
     places = spec.get("places", [])
     if not isinstance(places, list) or len(places) > 32 or any(not isinstance(p, dict) or set(p) != {"label", "href"} for p in places):
         raise ValueError("places lists up to 32 {label, href}")
@@ -10848,7 +10910,7 @@ def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict
         if name not in children:
             index.append(f'<li><a href="#{name}">{escape(entry_titles.get(name, title), quote=False)}</a></li>')
         sections.append(f'<section id="{name}"' + (f' class="{escape(classes)}"' if classes else "") + f' data-ui-view data-title="{escape(title)}"'
-                        + (f' data-about="{escape(json.dumps(about, ensure_ascii=False))}"' if about else "")
+                        + (f' data-about="{_attr_json(about, compact=False)}"' if about else "")
                         + (f' data-routes="{escape(" ".join(sorted(own)))}"' if own else "")
                         + (f' hidden><template data-src="{escape(deferred[name])}"></template></section>' if name in deferred
                            else f" hidden><template>{markup}</template></section>"))
@@ -10856,14 +10918,14 @@ def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict
             files[deferred[name]] = markup
     heading = f"<h1>{escape(home['heading'], quote=False)}</h1>" if home["heading"] else ""
     tabs = "".join(view_tabs(tuple((name, titles[name]) for name in group), grouped=True) for group in groups)
-    return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{escape(json.dumps(_view_about(home["about"]), ensure_ascii=False))}">'
+    return (tabs + f'<section id="home" data-ui-view data-title="{escape(home["title"])}" data-about="{_attr_json(_view_about(home["about"]), compact=False)}">'
             f'<main class="ui-page">{heading}<ul class="ui-view-index">{"".join(index)}</ul></main></section>' + "".join(sections)), files
 
 
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
     kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all")))
-    config = escape(json.dumps(spell, separators=(",", ":")), quote=True)
+    config = _attr_json(spell, ensure_ascii=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
              f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>') if mode != "cast" else ""
@@ -10900,8 +10962,7 @@ def _chrome_home_html(chrome: dict[str, Any]) -> str:
         for index, row in enumerate(homes):
             attrs = " data-home-top" if index == 0 else ""
             if row.get("labels"):
-                labels = json.dumps({"ja": row["label"], **row["labels"]}, ensure_ascii=False, separators=(",", ":"))
-                attrs += f' data-texts="{escape(labels, quote=True)}"'
+                attrs += f' data-texts="{_attr_json({"ja": row["label"], **row["labels"]})}"'
             home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
         return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
     if homes:
@@ -10918,7 +10979,7 @@ def _chrome_board_html(board: dict[str, Any] | None) -> str:
         minutes = f' <span class="ui-board-min" data-at="{e["at"]}"></span>' if e["at"] else ""
         text = escape(e["text"])                                    # a catalogue word in it ("🏠 ポートフォリオ"): 🌐 finds it
         if e.get("labels"):
-            text = f'<span data-texts="{escape(json.dumps({"ja": e["text"], **e["labels"]}, ensure_ascii=False, separators=(",", ":")), quote=True)}">{text}</span>'
+            text = f'<span data-texts="{_attr_json({"ja": e["text"], **e["labels"]})}">{text}</span>'
         return f'<span class="ui-board-item"{mark}>{text}{minutes}</span>'
     run = "".join(item(e, hidden) for hidden in (False, True) for e in board["items"])
     chars = sum(len(e["text"]) + (10 if e["at"] else 0) for e in board["items"])
@@ -10989,7 +11050,7 @@ def chrome_html(spec: Any = None) -> str:
             _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
-    words = f' data-words="{escape(json.dumps(every, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if every else ""
+    words = f' data-words="{_attr_json(every)}"' if every else ""
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}])}</div></template>')
@@ -11136,11 +11197,11 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
     if not all(len(pair) == 2 and all(isinstance(x, str) and x for x in pair) for pair in pairs):
         raise ValueError("a chip is a text, or a (label, text) pair")
     chip_html = "".join(f'<button class="ui-button" type="button" data-chat-say="{escape(text, quote=True)}">{escape(label)}</button>' for label, text in pairs)
-    data = escape(json.dumps(picks, ensure_ascii=False), quote=True)
+    data = _attr_json(picks, compact=False)
     room = _chat_python(python) if python is not None else None
     ready = ready and room is None                              # 🐍 📤 waits for Python
     off = "" if ready else " disabled"
-    py = f' data-chat-python="{escape(json.dumps(room, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if room else ""
+    py = f' data-chat-python="{_attr_json(room)}"' if room else ""
     io = ('<p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
           '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
           '<button class="ui-button" type="button" data-chat-forget>🗑️</button></p>') if keep else ""
@@ -11943,6 +12004,42 @@ def _journal_name(value: Any, what: str) -> str:
     return value
 
 
+def _journal_validate_field(f: Any) -> dict[str, Any]:
+    if not isinstance(f, dict) or f.keys() - {"name", "label", "kind", "options", "required", "facet", "wide", "when"}:
+        raise ValueError("a journal field has name, label, kind and optional options, required, facet, wide, when")
+    kind = f.get("kind")
+    if kind not in ("text", "note", "choice", "state", "datetime", "count", "link"):
+        raise ValueError("a journal field's kind is text, note, choice, state, datetime, count or link")
+    options = f.get("options")
+    if kind == "choice":
+        if (not isinstance(options, list) or not 1 <= len(options) <= 50 or len(set(map(str, options))) != len(options)
+                or any(not isinstance(o, str) for o in options)):
+            raise ValueError("a choice lists 1..50 distinct options")
+        options = [_spec_text(o, "journal option", limit=100, required=True) for o in options]
+    elif options is not None:
+        raise ValueError("only a choice has options")
+    flags = {k: f.get(k, False) for k in ("required", "facet", "wide")}
+    if any(type(v) is not bool for v in flags.values()):
+        raise ValueError("required, facet and wide are true or false")
+    if flags["facet"] and kind not in ("choice", "state"):
+        raise ValueError("the facet is a choice or a state")
+    return {"name": _journal_name(f.get("name"), "a journal field name"),
+            "label": _spec_text(f.get("label"), "journal label", limit=100, required=True),
+            "kind": kind, "options": options or [], **flags, "when": f.get("when")}
+
+
+def _journal_validate_pairs(pairs: Any, names: dict[str, dict[str, Any]], ratios: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if pairs is None:
+        return None
+    if (not isinstance(pairs, dict) or pairs.keys() != {"by", "split", "columns", "ratio"} or not isinstance(pairs["by"], list)
+            or not 1 <= len(pairs["by"]) <= 12 or any(b not in names or names[b]["kind"] == "note" for b in pairs["by"])
+            or pairs["split"] not in names or names[pairs["split"]]["kind"] != "choice" or pairs["split"] in pairs["by"]
+            or not isinstance(pairs["columns"], list) or len(pairs["columns"]) != 2 or len(set(pairs["columns"])) != 2
+            or any(c not in names[pairs["split"]]["options"] for c in pairs["columns"]) or pairs["ratio"] not in [r["label"] for r in ratios]):
+        raise ValueError("pairs is {by: fields, split: a choice, columns: two of its options, ratio: a ratio's label}")
+    return {"by": list(pairs["by"]), "split": pairs["split"], "columns": list(pairs["columns"]), "ratio": pairs["ratio"]}
+
+
 def journal_spec(block: Any) -> dict[str, Any]:
     """🧾 A ``journal`` block checked and filled in. ``id`` (1..40 of a-z, 0-9, -): the browser keeps the entries under ``ui-journal:ID``.
     ``fields``: 1..40 ``{name, label, kind, options?, required?, facet?, wide?, when?}``; ``kind`` is ``text``, ``note`` (long text),
@@ -11960,28 +12057,7 @@ def journal_spec(block: Any) -> dict[str, Any]:
     raw = block.get("fields")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 40:
         raise ValueError("journal fields lists 1..40 fields")
-    fields = []
-    for f in raw:
-        if not isinstance(f, dict) or f.keys() - {"name", "label", "kind", "options", "required", "facet", "wide", "when"}:
-            raise ValueError("a journal field has name, label, kind and optional options, required, facet, wide, when")
-        kind = f.get("kind")
-        if kind not in ("text", "note", "choice", "state", "datetime", "count", "link"):
-            raise ValueError("a journal field's kind is text, note, choice, state, datetime, count or link")
-        options = f.get("options")
-        if kind == "choice":
-            if (not isinstance(options, list) or not 1 <= len(options) <= 50 or len(set(map(str, options))) != len(options)
-                    or any(not isinstance(o, str) for o in options)):
-                raise ValueError("a choice lists 1..50 distinct options")
-            options = [_spec_text(o, "journal option", limit=100, required=True) for o in options]
-        elif options is not None:
-            raise ValueError("only a choice has options")
-        flags = {k: f.get(k, False) for k in ("required", "facet", "wide")}
-        if any(type(v) is not bool for v in flags.values()):
-            raise ValueError("required, facet and wide are true or false")
-        if flags["facet"] and kind not in ("choice", "state"):
-            raise ValueError("the facet is a choice or a state")
-        fields.append({"name": _journal_name(f.get("name"), "a journal field name"), "label": _spec_text(f.get("label"), "journal label", limit=100, required=True),
-                       "kind": kind, "options": options or [], **flags, "when": f.get("when")})
+    fields = [_journal_validate_field(f) for f in raw]
     names = {f["name"]: f for f in fields}
     if len(names) != len(fields) or "id" in names:
         raise ValueError("journal field names are distinct and not id")
@@ -12003,15 +12079,7 @@ def journal_spec(block: Any) -> dict[str, Any]:
                                                               or r["of"] not in counts or r["per"] not in counts or r["of"] == r["per"] for r in ratios):
         raise ValueError("ratios lists up to 8 {label, of, per} of two count fields")
     ratios = [{"label": _spec_text(r["label"], "ratio label", limit=100, required=True), "of": r["of"], "per": r["per"]} for r in ratios]
-    pairs = block.get("pairs")
-    if pairs is not None:
-        if (not isinstance(pairs, dict) or pairs.keys() != {"by", "split", "columns", "ratio"} or not isinstance(pairs["by"], list)
-                or not 1 <= len(pairs["by"]) <= 12 or any(b not in names or names[b]["kind"] == "note" for b in pairs["by"])
-                or pairs["split"] not in names or names[pairs["split"]]["kind"] != "choice" or pairs["split"] in pairs["by"]
-                or not isinstance(pairs["columns"], list) or len(pairs["columns"]) != 2 or len(set(pairs["columns"])) != 2
-                or any(c not in names[pairs["split"]]["options"] for c in pairs["columns"]) or pairs["ratio"] not in [r["label"] for r in ratios]):
-            raise ValueError("pairs is {by: fields, split: a choice, columns: two of its options, ratio: a ratio's label}")
-        pairs = {"by": list(pairs["by"]), "split": pairs["split"], "columns": list(pairs["columns"]), "ratio": pairs["ratio"]}
+    pairs = _journal_validate_pairs(block.get("pairs"), names, ratios)
     spec = {"id": jid, "title": _spec_text(block["title"], "journal title", limit=200, required=True) if "title" in block else "",
             "fields": fields, "ratios": ratios, "pairs": pairs, "date": date, "titleField": title,
             "file": block.get("file", f"{jid}-journal.json"), "entries": []}
@@ -12935,6 +13003,63 @@ def _stu_layer_id(layer_id: str) -> str:
     return "-".join(f"{ord(c):x}" for c in layer_id)
 
 
+def _studio_arrow_svg(layer: dict[str, Any], w: float, h: float) -> str:
+    n = js_number
+    g = studio_arrow_geometry(w, h, layer.get("headSize", 28), layer.get("headPlacement", "tip"))
+    line = g["line"]
+    body = f'<line x1="{n(line[0])}" y1="{n(line[1])}" x2="{n(line[2])}" y2="{n(line[3])}" stroke="{layer["stroke"]}" stroke-width="{n(layer["strokeWidth"])}"/>'
+    if layer.get("headStyle") == "beginner":
+        size = min(layer.get("headSize", 28), w, h)
+        x, y = g["points"][0][0] - size, h / 2 - size / 2
+        mask = "head-" + _stu_layer_id(layer["id"])
+        return body + (f'<svg x="{n(x)}" y="{n(y)}" width="{n(size)}" height="{n(size)}" viewBox="0 0 100 100"><defs><mask id="{mask}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" '
+                       'width="100" height="100"><text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="\'Noto Color Emoji\', \'Segoe UI Emoji\', \'Apple Color Emoji\', sans-serif" '
+                       f'font-size="90" transform="rotate(-90 50 50)">🔰</text></mask></defs><rect width="100" height="100" fill="#000000" mask="url(#{mask})"/></svg>')
+    return body + f'<polygon points="{" ".join(",".join(n(c) for c in p) for p in g["points"])}" fill="{layer["stroke"]}"/>'
+
+
+def _studio_clock_svg(layer: dict[str, Any], w: float, h: float) -> str:
+    n = js_number
+    cx, cy = w / 2, h / 2
+    r = max(0.1, min(w, h) / 2 - layer["strokeWidth"])
+    ink = layer["stroke"]
+
+    def point(angle: float, k: float) -> list[float]:
+        return [cx + studio_sin(angle) * r * k, cy - studio_cos(angle) * r * k]
+
+    def line_of(p: list[float], q: list[float], width: float) -> str:
+        return f'<line x1="{n(p[0])}" y1="{n(p[1])}" x2="{n(q[0])}" y2="{n(q[1])}" stroke="{ink}" stroke-width="{n(width)}"/>'
+
+    body = f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}" fill="{layer["fill"]}" stroke="{ink}" stroke-width="{n(layer["strokeWidth"])}"/>'
+    for i in range(12):
+        body += line_of(point(i * math.pi / 6, 0.85), point(i * math.pi / 6, 0.96), layer["strokeWidth"])
+    return body + (line_of([cx, cy], point(((layer["hour"] % 12) + layer["minute"] / 60) * math.pi / 6, 0.52), layer["strokeWidth"] * 1.5)
+                   + line_of([cx, cy], point(layer["minute"] * math.pi / 30, 0.76), layer["strokeWidth"]))
+
+
+def _studio_heatmap_svg(layer: dict[str, Any], w: float, h: float) -> str:
+    n = js_number
+    left, top, right, bottom = 90, 28, 24, 56
+    cw = max(1, w - left - right) / len(layer["z"][0])
+    ch = max(1, h - top - bottom) / len(layer["z"])
+    parts = []
+    for y, row in enumerate(layer["z"]):
+        for x, v in enumerate(row):
+            title = f'{js_string(layer["ylabels"][y])} / {js_string(layer["xlabels"][x])}: {"欠測" if v is None else js_string(v)}'
+            parts.append(f'<rect x="{n(left + x * cw)}" y="{n(top + y * ch)}" width="{n(cw)}" height="{n(ch)}" fill="{studio_heat_color(v, layer["low"], layer["high"], layer.get("levels", 0), layer.get("palette", _STU_UNDEFINED))}">'
+                         f'<title>{studio_escape(title)}</title></rect>')
+            if _stu_truthy(layer.get("labels")) and cw >= 35 and ch >= 24 and v is not None:
+                parts.append(f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="middle" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12" '
+                             f'fill="#111827" stroke="#FFFFFF" stroke-width="2" paint-order="stroke">{studio_escape(v)}</text>')
+        parts.append(f'<text x="{n(left - 10)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">'
+                     f'{studio_escape(layer["ylabels"][y])}</text>')
+    for x in range(len(layer["z"][0])):
+        parts.append(f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(h - bottom + 20)}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["xlabels"][x])}</text>')
+    steps = f'{n(layer["levels"])}段階' if layer.get("levels") else "連続色"
+    parts.append(f'<text x="{n(left)}" y="{n(h - 5)}" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["low"])} → {studio_escape(layer["high"])} ・ {steps} ・ 欠測は透明</text>')
+    return "".join(parts)
+
+
 def studio_layer_svg(layer: dict[str, Any], image_source: Any = None) -> str:
     """One layer as SVG: a group at the layer's place, angle and opacity."""
     n = js_number
@@ -12957,51 +13082,11 @@ def studio_layer_svg(layer: dict[str, Any], image_source: Any = None) -> str:
         source = image_source(layer) if image_source else layer["src"]
         body = f'<image href="{studio_escape(source)}" width="{n(w)}" height="{n(h)}" preserveAspectRatio="none" image-rendering="{"auto" if layer.get("sampling") == "smooth" else "pixelated"}"/>'
     elif kind == "arrow":
-        g = studio_arrow_geometry(w, h, layer.get("headSize", 28), layer.get("headPlacement", "tip"))
-        line = g["line"]
-        body = f'<line x1="{n(line[0])}" y1="{n(line[1])}" x2="{n(line[2])}" y2="{n(line[3])}" stroke="{layer["stroke"]}" stroke-width="{n(layer["strokeWidth"])}"/>'
-        if layer.get("headStyle") == "beginner":
-            size = min(layer.get("headSize", 28), w, h)
-            x, y = g["points"][0][0] - size, h / 2 - size / 2
-            mask = "head-" + _stu_layer_id(layer["id"])
-            body += (f'<svg x="{n(x)}" y="{n(y)}" width="{n(size)}" height="{n(size)}" viewBox="0 0 100 100"><defs><mask id="{mask}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" '
-                     'width="100" height="100"><text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="\'Noto Color Emoji\', \'Segoe UI Emoji\', \'Apple Color Emoji\', sans-serif" '
-                     f'font-size="90" transform="rotate(-90 50 50)">🔰</text></mask></defs><rect width="100" height="100" fill="#000000" mask="url(#{mask})"/></svg>')
-        else:
-            body += f'<polygon points="{" ".join(",".join(n(c) for c in p) for p in g["points"])}" fill="{layer["stroke"]}"/>'
+        body = _studio_arrow_svg(layer, w, h)
     elif kind == "clock":
-        cx, cy = w / 2, h / 2
-        r = max(0.1, min(w, h) / 2 - layer["strokeWidth"])
-        ink = layer["stroke"]
-
-        def point(angle: float, k: float) -> list[float]:
-            return [cx + studio_sin(angle) * r * k, cy - studio_cos(angle) * r * k]
-
-        def line_of(p: list[float], q: list[float], width: float) -> str:
-            return f'<line x1="{n(p[0])}" y1="{n(p[1])}" x2="{n(q[0])}" y2="{n(q[1])}" stroke="{ink}" stroke-width="{n(width)}"/>'
-        body = f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}" fill="{layer["fill"]}" stroke="{ink}" stroke-width="{n(layer["strokeWidth"])}"/>'
-        for i in range(12):
-            body += line_of(point(i * math.pi / 6, 0.85), point(i * math.pi / 6, 0.96), layer["strokeWidth"])
-        body += (line_of([cx, cy], point(((layer["hour"] % 12) + layer["minute"] / 60) * math.pi / 6, 0.52), layer["strokeWidth"] * 1.5)
-                 + line_of([cx, cy], point(layer["minute"] * math.pi / 30, 0.76), layer["strokeWidth"]))
+        body = _studio_clock_svg(layer, w, h)
     elif kind == "heatmap":
-        left, top, right, bottom = 90, 28, 24, 56
-        cw = max(1, w - left - right) / len(layer["z"][0])
-        ch = max(1, h - top - bottom) / len(layer["z"])
-        for y, row in enumerate(layer["z"]):
-            for x, v in enumerate(row):
-                title = f'{js_string(layer["ylabels"][y])} / {js_string(layer["xlabels"][x])}: {"欠測" if v is None else js_string(v)}'
-                body += (f'<rect x="{n(left + x * cw)}" y="{n(top + y * ch)}" width="{n(cw)}" height="{n(ch)}" fill="{studio_heat_color(v, layer["low"], layer["high"], layer.get("levels", 0), layer.get("palette", _STU_UNDEFINED))}">'
-                         f'<title>{studio_escape(title)}</title></rect>')
-                if _stu_truthy(layer.get("labels")) and cw >= 35 and ch >= 24 and v is not None:
-                    body += (f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="middle" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12" '
-                             f'fill="#111827" stroke="#FFFFFF" stroke-width="2" paint-order="stroke">{studio_escape(v)}</text>')
-            body += (f'<text x="{n(left - 10)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">'
-                     f'{studio_escape(layer["ylabels"][y])}</text>')
-        for x in range(len(layer["z"][0])):
-            body += f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(h - bottom + 20)}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["xlabels"][x])}</text>'
-        steps = f'{n(layer["levels"])}段階' if layer.get("levels") else "連続色"
-        body += (f'<text x="{n(left)}" y="{n(h - 5)}" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["low"])} → {studio_escape(layer["high"])} ・ {steps} ・ 欠測は透明</text>')
+        body = _studio_heatmap_svg(layer, w, h)
     if layer.get("mono") and kind in ("text", "image"):
         mask = "ink-" + _stu_layer_id(layer["id"])
         body = (f'<defs><mask id="{mask}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="{n(w)}" height="{n(h)}">{body}</mask></defs>'
@@ -13965,6 +14050,60 @@ def image_size_inspect(source: bytes | str) -> tuple[dict[str, Any], tuple[int, 
     return out, (w, h, rows)
 
 
+_SIZE_EST_RATIO_STRS = (
+    "1", "5/6", "4/5", "3/4", "2/3", "3/5", "1/2", "2/5", "1/3", "1/4",
+    "1/5", "1/6", "1/8", "1/10", "1/12", "1/16", "1/24", "1/32", "1/64",
+)
+
+
+def _image_size_base_estimate(
+    signals: dict[str, Any], pixels: Any, width: int, height: int,
+    nbytes: int | None, raw_full: int, used: list[str],
+) -> tuple[float, str]:
+    fmt = signals.get("format")
+    if pixels and width * height <= _SIZE_EST_ANALYZE_LIMIT:
+        used.append("measured RGBA re-encode at full size")
+        return len(zlib.compress(b"".join(b"\x00" + r for r in pixels[2]), 9)), "medium"
+    if fmt == "png" and signals.get("idat_bytes"):
+        factor = {6: 1.0, 2: 1.75, 4: 1.5, 0: 2.0, 3: 1.5}.get(signals.get("color_type"), 2.0)
+        used.append(f"PNG IDAT size x{factor} for colour type {signals.get('color_type')}")
+        return signals["idat_bytes"] * factor, "low"
+    if nbytes and fmt in ("jpeg", "webp"):
+        used.append("lossy source size x4 (photos usually grow when stored as PNG)")
+        return min(raw_full, nbytes * 4), "low"
+    if nbytes:
+        used.append("input byte size only")
+        return nbytes, "low"
+    raise ValueError("need nbytes, chars or an image")
+
+
+def _image_size_meta_cost(
+    meta: bool, src_meta: int | None, uniq: int | None, fmt: str | None,
+    width: int, height: int, w2: int, h2: int,
+) -> tuple[int, int]:
+    if not meta:
+        return 0, 0
+    if src_meta:
+        return src_meta, src_meta
+
+    def meta_bytes(ncolors: int) -> int:
+        info = {"colors": ["#00000000"] * ncolors, "height": h2, "schema": PIXEL_GRID_SCHEMA,
+                "width": w2, "restored": {"format": fmt or "jpeg", "scale": 1}}
+        return 12 + len(b"ironmate\x00") + len(json.dumps(info, sort_keys=True, separators=(",", ":")))
+
+    point = uniq if uniq else min(width * height, 16)
+    upper = uniq if uniq else width * height
+    return meta_bytes(point + 1), meta_bytes(upper + 1)
+
+
+def _image_size_verify_option(pixels: Any, w2: int, h2: int, mp: int, meta: bool, data_uri: bool) -> dict[str, Any]:
+    pw, ph, prows = pixels
+    xs = [(2 * i + 1) * pw // (2 * w2) for i in range(w2)]
+    rgba = b"".join(b"".join(prows[(2 * j + 1) * ph // (2 * h2)][4 * x:4 * x + 4] for x in xs) for j in range(h2))
+    actual = len(studio_png_encode(w2, h2, rgba)) + (mp if meta else 0)
+    return {"actual_bytes": actual, "actual_chars": base64_length(actual, data_uri), "meta": meta}
+
+
 def image_size_estimate(
     source: bytes | str | None = None,
     *,
@@ -13980,8 +14119,7 @@ def image_size_estimate(
 ) -> dict[str, Any]:
     """Recommend downscale ratios so output 8-bit RGBA PNG (or Base64) fits ``limit_bytes`` or ``limit_chars``."""
     from fractions import Fraction
-    candidates = tuple(Fraction(f) for f in ("1", "5/6", "4/5", "3/4", "2/3", "3/5", "1/2", "2/5", "1/3", "1/4",
-                                             "1/5", "1/6", "1/8", "1/10", "1/12", "1/16", "1/24", "1/32", "1/64"))
+    candidates = tuple(Fraction(f) for f in _SIZE_EST_RATIO_STRS)
     signals: dict[str, Any] = {}
     pixels = None
     used: list[str] = []
@@ -14004,22 +14142,7 @@ def image_size_estimate(
 
     fmt = signals.get("format")
     cell = signals.get("cell_scale", 1)
-    if pixels and width * height <= _SIZE_EST_ANALYZE_LIMIT:
-        base = len(zlib.compress(b"".join(b"\x00" + r for r in pixels[2]), 9))
-        conf = "medium"
-        used.append("measured RGBA re-encode at full size")
-    elif fmt == "png" and signals.get("idat_bytes"):
-        factor = {6: 1.0, 2: 1.75, 4: 1.5, 0: 2.0, 3: 1.5}.get(signals.get("color_type"), 2.0)
-        base, conf = signals["idat_bytes"] * factor, "low"
-        used.append(f"PNG IDAT size x{factor} for colour type {signals.get('color_type')}")
-    elif nbytes and fmt in ("jpeg", "webp"):
-        base, conf = min(raw_full, nbytes * 4), "low"
-        used.append("lossy source size x4 (photos usually grow when stored as PNG)")
-    elif nbytes:
-        base, conf = nbytes, "low"
-        used.append("input byte size only")
-    else:
-        raise ValueError("need nbytes, chars or an image")
+    base, conf = _image_size_base_estimate(signals, pixels, width, height, nbytes, raw_full, used)
     if cell > 1:
         used.append(f"cell scale {cell} (block-uniform pixel art)")
 
@@ -14028,25 +14151,11 @@ def image_size_estimate(
     if meta:
         used.append("ironmate metadata chunk")
 
-    def meta_bytes(w2: int, h2: int, ncolors: int) -> int:
-        info = {"colors": ["#00000000"] * ncolors, "height": h2, "schema": PIXEL_GRID_SCHEMA,
-                "width": w2, "restored": {"format": fmt or "jpeg", "scale": 1}}
-        return 12 + len(b"ironmate\x00") + len(json.dumps(info, sort_keys=True, separators=(",", ":")))
-
-    def meta_cost(w2: int, h2: int) -> tuple[int, int]:
-        if not meta:
-            return 0, 0
-        if src_meta:
-            return src_meta, src_meta
-        point = uniq if uniq else min(width * height, 16)
-        upper = uniq if uniq else width * height
-        return meta_bytes(w2, h2, point + 1), meta_bytes(w2, h2, upper + 1)
-
     def option(r: Fraction) -> dict[str, Any]:
         w2 = max(1, round(width * r))
         h2 = max(1, round(height * w2 / width))
         stored = h2 * (1 + 4 * w2)
-        mp, mu = meta_cost(w2, h2)
+        mp, mu = _image_size_meta_cost(meta, src_meta, uniq, fmt, width, height, w2, h2)
         upper = _SIZE_EST_PNG_OVERHEAD + mu + stored + 5 * math.ceil(stored / 65535) + 6
         point_body = base * (r * min(1.0, math.sqrt(cell * r)) if cell > 1 else r * r)
         point = _SIZE_EST_PNG_OVERHEAD + mp + int(min(point_body, upper - _SIZE_EST_PNG_OVERHEAD - mu))
@@ -14057,11 +14166,7 @@ def image_size_estimate(
                "typical_low_bytes": low, "upper_bytes": upper,
                "est_chars": base64_length(point, data_uri), "nearest_lossless": is_lossless}
         if verify and pixels:
-            pw, ph, prows = pixels
-            xs = [(2 * i + 1) * pw // (2 * w2) for i in range(w2)]
-            rgba = b"".join(b"".join(prows[(2 * j + 1) * ph // (2 * h2)][4 * x:4 * x + 4] for x in xs) for j in range(h2))
-            actual = len(studio_png_encode(w2, h2, rgba)) + (mp if meta else 0)
-            out.update(actual_bytes=actual, actual_chars=base64_length(actual, data_uri), meta=meta)
+            out.update(_image_size_verify_option(pixels, w2, h2, mp, meta, data_uri))
         return out
 
     def fits(o: dict[str, Any]) -> bool:
@@ -16279,7 +16384,7 @@ def source_panel_html(spec: Any, *, heading_level: int = 2) -> str:
     spec = source_spec(spec)
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
     pid = spec["id"]
-    data = escape(json.dumps(spec, ensure_ascii=False, separators=(",", ":")), quote=True)
+    data = _attr_json(spec)
     return (f'<section class="ui-panel ui-source" id="source-{pid}" data-ui-source data-source-spec="{data}">'
             f'<h{level}>{escape(spec.get("heading") or spec["label"])}</h{level}>'
             + (f'<p class="ui-muted">{escape(spec["note"])}</p>' if spec.get("note") else "")
@@ -18384,7 +18489,7 @@ def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: 
     if lines and speaks is None:
         raise ValueError("lines need speaks=, the id of the element the face talks through")
     talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
-                                      f' data-ui-gaze-lines="{escape(json.dumps(list(lines), ensure_ascii=False), quote=True)}"')
+                                      f' data-ui-gaze-lines="{_attr_json(list(lines), compact=False)}"')
     return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
             f'<svg viewBox="36 36 188 188" aria-hidden="true" focusable="false">{round_face_shapes()}</svg></button>')
 
