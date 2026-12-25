@@ -15,7 +15,6 @@ import shutil
 import socket
 import sys
 import tempfile
-import threading
 import unittest
 from functools import cache
 from pathlib import Path

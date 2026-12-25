@@ -1698,6 +1698,11 @@ def _inline_script(source: str, *, nonce: str | None, module: bool) -> str:
     return f"<script{script_type}{attribute}>{source}</script>"
 
 
+def _script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> str:
+    """Serialize JSON safe for embedding inside a ``<script>`` element (escapes ``<``)."""
+    return json.dumps(value, ensure_ascii=ensure_ascii, **kwargs).replace("<", "\\u003c")
+
+
 def module_script(source: str, *, mode: str = "inline", nonce: str | None = None) -> str:
     """Emit trusted ES module source without fetching or evaluating it in Python.
 
@@ -3122,6 +3127,94 @@ def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool)
                        "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
 
 
+_PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
+    kind: frozenset(fields) | {"type"}
+    for kind, fields in {
+        "heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text"}, "table": {"headers", "rows", "caption"},
+        "card": {"title", "text", "blocks"}, "links": {"items"}, "image": {"src", "alt", "width", "height"},
+        "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
+        "runbook": {"books", "choice", "id", "env", "notice", "layout"},
+        "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
+        "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
+        "media-timeline": {"tracks", "duration_us", "position_us", "label"},
+        "file-capacity": {"id", "label"},
+        "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
+        "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
+        "revision": {"old", "new", "old_label", "new_label", "id"},
+        "details": {"summary", "open", "blocks"},
+        "study": {"id", "title", "questions", "page_size"},
+        "params": {"controls", "choices", "buttons", "metrics", "fields", "note", "note_id", "title", "id"},
+        "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
+                        "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
+                        "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
+                        "html", "target", "key", "options", "list_html", "action_label", "selected_label"},
+    }.items()
+}
+
+
+def _page_table_block(block: dict[str, Any]) -> str:
+    headers, rows = block.get("headers"), block.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
+        raise ValueError("table has headers and up to 2000 rows")
+    headers = [_spec_text(h, "table header", limit=200) for h in headers]
+    rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c), "table cell", limit=2000) for c in r]
+            if isinstance(r, list) else _raise("a table row is a list") for r in rows]
+    caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
+    # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
+    return scroll_html(table(headers, rows, caption=caption), label=caption or "表", kind="table")
+
+
+def _page_links_block(block: dict[str, Any]) -> str:
+    items = block.get("items")
+    if not isinstance(items, list) or not items or len(items) > 200:
+        raise ValueError("links has 1..200 items")
+    parts = []
+    for item in items:
+        if not isinstance(item, dict) or item.keys() - {"label", "href"} or "href" not in item:
+            raise ValueError("a link has label and href")
+        href = _spec_href(item["href"])
+        label = _spec_text(item.get("label", href), "link label", limit=300, required=True)
+        parts.append(f'<a href="{escape(href, quote=True)}">{escape(label)}</a>')
+    return f'<p class="ui-links">{" · ".join(parts)}</p>'
+
+
+def _page_image_block(block: dict[str, Any]) -> str:
+    src = _spec_href(block.get("src"))
+    alt = _spec_text(block.get("alt", ""), "image alt", limit=300)
+    size = ""
+    for key in ("width", "height"):
+        if key in block:
+            if type(block[key]) is not int or not 1 <= block[key] <= 8192:
+                raise ValueError(f"image {key} is 1..8192")
+            size += f' {key}="{block[key]}"'
+    return f'<img src="{escape(src, quote=True)}" alt="{escape(alt, quote=True)}"{size} loading="lazy" decoding="async">'
+
+
+def _page_kv_block(block: dict[str, Any]) -> str:
+    rows = block.get("rows")
+    if not isinstance(rows, list) or not rows or len(rows) > 500 or any(not isinstance(r, list) or len(r) != 2 for r in rows):
+        raise ValueError("kv rows are [key, value] pairs")
+    return ('<dl class="ui-kv">' + "".join(f"<dt>{escape(_spec_text(k, 'key', limit=300, required=True))}</dt>"
+                                          f"<dd>{escape(_spec_text(str(v) if isinstance(v, (int, float)) else v, 'value', limit=4000))}</dd>"
+                                          for k, v in rows) + "</dl>")
+
+
+def _page_badges_block(block: dict[str, Any]) -> str:
+    items = block.get("items")
+    if not isinstance(items, list) or not items or len(items) > 100:
+        raise ValueError("badges has 1..100 items")
+    parts = []
+    for item in items:
+        status = ""
+        if isinstance(item, dict):
+            if item.keys() - {"text", "status"} or item.get("status") not in (None, "pass", "fail"):
+                raise ValueError("a badge is text or {text, status: pass|fail}")
+            status = f' ui-{item["status"]}' if item.get("status") else ""
+            item = item.get("text")
+        parts.append(f'<span class="ui-tag{status}">{escape(_spec_text(item, "badge", limit=100, required=True))}</span>')
+    return f'<p class="ui-badges">{" ".join(parts)}</p>'
+
+
 def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     """One block of a ``pswb-page/1`` spec as HTML; every string is escaped, links go through ``_spec_href``."""
     if not isinstance(block, dict) or block.get("type") not in PAGE_BLOCKS:
@@ -3129,24 +3222,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
     kind = block["type"]
     if static_only and kind not in _STATIC_PAGE_BLOCKS:
         raise ValueError(f"{kind} requires a page host; not a static fragment block")
-    allowed = {"heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text"}, "table": {"headers", "rows", "caption"},
-               "card": {"title", "text", "blocks"}, "links": {"items"}, "image": {"src", "alt", "width", "height"},
-               "kv": {"rows"}, "badges": {"items"}, "section": {"title", "blocks", "_feature_source"}, "tabs": {"tabs", "id"},
-               "runbook": {"books", "choice", "id", "env", "notice", "layout"},
-               "journal": {"id", "title", "fields", "ratios", "pairs", "entries", "file"},
-               "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
-               "media-timeline": {"tracks", "duration_us", "position_us", "label"},
-               "file-capacity": {"id", "label"},
-               "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items"},
-               "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
-               "revision": {"old", "new", "old_label", "new_label", "id"},
-               "details": {"summary", "open", "blocks"},
-                "study": {"id", "title", "questions", "page_size"},
-                "params": {"controls", "choices", "buttons", "metrics", "fields", "note", "note_id", "title", "id"},
-                "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
-                                "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
-                                "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
-                                "html", "target", "key", "options", "list_html", "action_label", "selected_label"}}[kind] | {"type"}
+    allowed = _PAGE_BLOCK_FIELDS[kind]
     if block.keys() - allowed:
         raise ValueError(f"{kind}: unknown field {sorted(block.keys() - allowed)}")
     if kind == "heading":
@@ -3172,63 +3248,20 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             raise ValueError(f"tool-screen pattern is one of {', '.join(TOOL_SCREEN_PATTERNS)}")
         return tool_screen_html(pattern, {k: v for k, v in block.items() if k not in ("type", "pattern")})
     if kind == "table":
-        headers, rows = block.get("headers"), block.get("rows")
-        if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
-            raise ValueError("table has headers and up to 2000 rows")
-        headers = [_spec_text(h, "table header", limit=200) for h in headers]
-        rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c), "table cell", limit=2000) for c in r]
-                if isinstance(r, list) else _raise("a table row is a list") for r in rows]
-        caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
-        # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
-        return scroll_html(table(headers, rows, caption=caption), label=caption or "表", kind="table")
+        return _page_table_block(block)
     if kind == "card":
         inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
         body = f"<p>{escape(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
         title = f"<h3>{escape(_spec_text(block['title'], 'card title', limit=300, required=True))}</h3>" if "title" in block else ""
         return f'<section class="ui-card">{title}{body}{inner}</section>'
     if kind == "links":
-        items = block.get("items")
-        if not isinstance(items, list) or not items or len(items) > 200:
-            raise ValueError("links has 1..200 items")
-        parts = []
-        for item in items:
-            if not isinstance(item, dict) or item.keys() - {"label", "href"} or "href" not in item:
-                raise ValueError("a link has label and href")
-            href = _spec_href(item["href"])
-            label = _spec_text(item.get("label", href), "link label", limit=300, required=True)
-            parts.append(f'<a href="{escape(href, quote=True)}">{escape(label)}</a>')
-        return f'<p class="ui-links">{" · ".join(parts)}</p>'
+        return _page_links_block(block)
     if kind == "image":
-        src = _spec_href(block.get("src"))
-        alt = _spec_text(block.get("alt", ""), "image alt", limit=300)
-        size = ""
-        for key in ("width", "height"):
-            if key in block:
-                if type(block[key]) is not int or not 1 <= block[key] <= 8192:
-                    raise ValueError(f"image {key} is 1..8192")
-                size += f' {key}="{block[key]}"'
-        return f'<img src="{escape(src, quote=True)}" alt="{escape(alt, quote=True)}"{size} loading="lazy" decoding="async">'
+        return _page_image_block(block)
     if kind == "kv":
-        rows = block.get("rows")
-        if not isinstance(rows, list) or not rows or len(rows) > 500 or any(not isinstance(r, list) or len(r) != 2 for r in rows):
-            raise ValueError("kv rows are [key, value] pairs")
-        return ('<dl class="ui-kv">' + "".join(f"<dt>{escape(_spec_text(k, 'key', limit=300, required=True))}</dt>"
-                                              f"<dd>{escape(_spec_text(str(v) if isinstance(v, (int, float)) else v, 'value', limit=4000))}</dd>"
-                                              for k, v in rows) + "</dl>")
+        return _page_kv_block(block)
     if kind == "badges":
-        items = block.get("items")
-        if not isinstance(items, list) or not items or len(items) > 100:
-            raise ValueError("badges has 1..100 items")
-        parts = []
-        for item in items:
-            status = ""
-            if isinstance(item, dict):
-                if item.keys() - {"text", "status"} or item.get("status") not in (None, "pass", "fail"):
-                    raise ValueError("a badge is text or {text, status: pass|fail}")
-                status = f' ui-{item["status"]}' if item.get("status") else ""
-                item = item.get("text")
-            parts.append(f'<span class="ui-tag{status}">{escape(_spec_text(item, "badge", limit=100, required=True))}</span>')
-        return f'<p class="ui-badges">{" ".join(parts)}</p>'
+        return _page_badges_block(block)
     if kind == "stats":
         return _page_stats_block(block)
     if kind == "progress":
@@ -3317,6 +3350,164 @@ def page_fence_html(source: str) -> str:
     return page_fragment(_page_fence_blocks(source))
 
 
+def _terminal_cells(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def _terminal_pad(text: str, size: int) -> str:
+    return text + " " * max(0, size - _terminal_cells(text))
+
+
+def _terminal_show(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _terminal_box(title: str, inner: list[str], room: int) -> list[str]:
+    top = f"┌─ {title} " if title else "┌"
+    lines = [top + "─" * max(1, room - _terminal_cells(top) - 1) + "┐"]
+    lines += [f"│ {line}" for line in inner]
+    return lines + ["└" + "─" * (room - 2) + "┘"]
+
+
+def _terminal_table_block(block: dict[str, Any]) -> list[str]:
+    headers = [_terminal_show(h) for h in block["headers"]]
+    rows = [[_terminal_show(c) for c in row] for row in block["rows"]]
+    count = max([len(headers)] + [len(r) for r in rows])
+    widths = [max([_terminal_cells(r[i]) if i < len(r) else 0 for r in [headers] + rows] + [1]) for i in range(count)]
+
+    def line(row):
+        return "│ " + " │ ".join(_terminal_pad(row[i] if i < len(row) else "", w) for i, w in enumerate(widths)) + " │"
+
+    def rule(left, mid, right):
+        return left + mid.join("─" * (w + 2) for w in widths) + right
+
+    out = ([block["caption"]] if "caption" in block else []) + [rule("┌", "┬", "┐")]
+    if headers:
+        out += [line(headers), rule("├", "┼", "┤")]
+    return out + [line(r) for r in rows] + [rule("└", "┴", "┘")]
+
+
+def _terminal_face_block(block: dict[str, Any]) -> list[str]:
+    worn_by_id = _round_face_wear_by_id()
+    named = block.get("badge", "") + (" " + block["label"] if block.get("label") else "")
+    if block.get("style") == "kaomoji":           # the same text as the page shows
+        drawn = round_face_emoji().get(block.get("emoji"), (block.get("expression"), ()))
+        return [round_face_kaomoji(expression=drawn[0], eyes=block.get("eyes"), mouth=block.get("mouth"),
+                                   wear=[*drawn[1], *block.get("wear", ())]) + named]
+    head = block.get("emoji") or _round_face_look(block.get("expression"), block.get("eyes"), block.get("mouth"))[2]
+    return [head + "".join(worn_by_id[item]["label"] for item, _ in _round_face_worn(block.get("wear", ()))) + named]
+
+
+def _terminal_media_timeline_block(block: dict[str, Any], room: int) -> list[str]:
+    spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
+    at = block.get("position_us", 0)
+    active = _media_active(spec, at)
+    lines = [block.get("label", "タイムライン"), f'{at} / {spec["duration_us"]} µs', '* 現在  [開始,終了)']
+    for row in spec["tracks"]:
+        lines.append(f'{row["label"]} ({row["id"]})' + ("" if row["clips"] else " —"))
+        for clip in row["clips"]:
+            start = clip["start_us"]
+            mark = "*" if active.get(row["id"]) == clip["id"] else " "
+            lines.append(f'{mark} [{start},{start + clip["duration_us"]}) {clip["label"]} ({clip["id"]})')
+    # A narrow terminal must still retain both IDs and exact intervals.
+    out = []
+    for line in lines:
+        part, used = "", 0
+        for char in line.replace("\n", " ").replace("\t", " "):
+            if unicodedata.category(char) == "Cc":
+                char = "\ufffd"
+            size = _terminal_cells(char)
+            if part and used + size > room:
+                out.append(part)
+                part, used = "", 0
+            part += char
+            used += size
+        out.append(part)
+    return out
+
+
+def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
+    kind = block["type"]
+    if kind == "heading":
+        text = block["text"]
+        level = block.get("level", 2)
+        if level <= 2:
+            return [text, ("═" if level == 1 else "─") * min(room, _terminal_cells(text))]
+        return ["▸ " + text]
+    if kind == "text":
+        return "\n\n".join(block["text"].split("\n\n")).split("\n")
+    if kind == "output":
+        return ["  " + line for line in block.get("text", "").split("\n")]
+    if kind == "table":
+        return _terminal_table_block(block)
+    if kind in ("card", "section"):
+        inner = ([block["text"]] if "text" in block else []) + _terminal_nested(block.get("blocks", []), room - 2)
+        return _terminal_box(block.get("title", ""), inner, room)
+    if kind == "details":
+        return ["▾ " + block["summary"]] + ["  " + line for line in _terminal_nested(block.get("blocks", []), room - 2)]
+    if kind == "tabs":
+        out = []
+        for tab in block["tabs"]:
+            out += ["▸ " + tab["label"]] + ["  " + line for line in _terminal_nested(tab.get("blocks", []), room - 2)]
+        return out
+    if kind == "links":
+        return [f"🔗 {item.get('label', item['href'])} <{item['href']}>" for item in block["items"]]
+    if kind == "image":
+        return [f"🖼️ {block.get('alt') or block['src']} <{block['src']}>"]
+    if kind == "kv":
+        key_w = max(_terminal_cells(k) for k, _ in block["rows"])
+        return [f"{_terminal_pad(k, key_w)}  {_terminal_show(v)}" for k, v in block["rows"]]
+    if kind == "badges":
+        parts = []
+        for item in block["items"]:
+            status = item.get("status") if isinstance(item, dict) else None
+            text = item["text"] if isinstance(item, dict) else item
+            parts.append({"pass": "✅ ", "fail": "❌ "}.get(status, "") + f"[{text}]")
+        return [" ".join(parts)]
+    if kind == "stats":
+        label_w = max(_terminal_cells(item[0]) for item in block["items"])
+        return [f"{_terminal_pad(item[0], label_w)}  {_terminal_show(item[1])}" + (f"  ({item[2]})" if len(item) > 2 else "")
+                for item in block["items"]]
+    if kind == "progress":
+        value, maximum = block.get("value"), block.get("maximum", 1)
+        if value is None:
+            return [f"{block['label']} ▕{'╱' * 10}▏ {block.get('indeterminate', '不定')}"]
+        filled = round(value / maximum * 20) if maximum else 0
+        return [f"{block['label']} ▕{'█' * filled}{'░' * (20 - filled)}▏ {_terminal_show(value)} / {_terminal_show(maximum)}"]
+    if kind == "revision":
+        return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
+    if kind == "tool-screen":
+        return [f"🖥 tool-screen:{block.get('pattern', '?')}"]
+    if kind == "notice":
+        mark = {"warn": "⚠️", "block": "⛔"}.get(block.get("tone"), "ℹ️")
+        return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
+    if kind == "face":
+        return _terminal_face_block(block)
+    if kind == "stepper":
+        current = block.get("current", 1)
+        return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
+    if kind == "list":
+        return [f"{item.get('icon', '•')} {item['text']}" + (f" — {item['note']}" if item.get("note") else "")
+                + (f" <{item['href']}>" if "href" in item else "") for item in block["items"]]
+    if kind == "media-timeline":
+        return _terminal_media_timeline_block(block, room)
+    # params
+    counts = [(name, len(block.get(key) or ())) for name, key in (
+        ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
+    summary = ", ".join(f"{name} {n}" for name, n in counts if n)
+    return ([f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
+            + [f"  {label}: {value}" for _, label, value, _ in _native_parameter_fields(block.get("fields", ()))])
+
+
+def _terminal_nested(items: list, room: int) -> list[str]:
+    out = []
+    for index, block in enumerate(items):
+        if index:
+            out.append("")
+        out += _terminal_draw_block(block, room)
+    return out
+
+
 def page_fence_text(source: str, *, width: int = 80) -> str:
     """🖥️ The same ``pswb-blocks`` fence as plain terminal text (no color, no script).
 
@@ -3325,150 +3516,11 @@ def page_fence_text(source: str, *, width: int = 80) -> str:
     tables are ruled, links show their address, progress is a ▕██░░▏ bar and
     disclosure, tabs and revisions are all shown open. Not a second page engine.
     """
-    import unicodedata
     if type(width) is not int or width < 24:
         raise ValueError("page text width must be an integer >= 24")
     blocks = _page_fence_blocks(source)
     page_fragment(blocks)
-
-    def cells(text):
-        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
-
-    def pad(text, size):
-        return text + " " * max(0, size - cells(text))
-
-    def show(value):
-        return "" if value is None else str(value)
-
-    def boxed(title, inner, room):
-        top = f"┌─ {title} " if title else "┌"
-        lines = [top + "─" * max(1, room - cells(top) - 1) + "┐"]
-        lines += [f"│ {line}" for line in inner]
-        return lines + ["└" + "─" * (room - 2) + "┘"]
-
-    def draw(block, room):
-        kind = block["type"]
-        if kind == "heading":
-            text = block["text"]
-            level = block.get("level", 2)
-            if level <= 2:
-                return [text, ("═" if level == 1 else "─") * min(room, cells(text))]
-            return ["▸ " + text]
-        if kind == "text":
-            return "\n\n".join(block["text"].split("\n\n")).split("\n")
-        if kind == "output":
-            return ["  " + line for line in block.get("text", "").split("\n")]
-        if kind == "table":
-            headers = [show(h) for h in block["headers"]]
-            rows = [[show(c) for c in row] for row in block["rows"]]
-            count = max([len(headers)] + [len(r) for r in rows])
-            widths = [max([cells(r[i]) if i < len(r) else 0 for r in [headers] + rows] + [1]) for i in range(count)]
-
-            def line(row):
-                return "│ " + " │ ".join(pad(row[i] if i < len(row) else "", w) for i, w in enumerate(widths)) + " │"
-            rule = lambda left, mid, right: left + mid.join("─" * (w + 2) for w in widths) + right
-            out = ([block["caption"]] if "caption" in block else []) + [rule("┌", "┬", "┐")]
-            if headers:
-                out += [line(headers), rule("├", "┼", "┤")]
-            return out + [line(r) for r in rows] + [rule("└", "┴", "┘")]
-        if kind in ("card", "section"):
-            inner = ([block["text"]] if "text" in block else []) + nested(block.get("blocks", []), room - 2)
-            return boxed(block.get("title", ""), inner, room)
-        if kind == "details":
-            return ["▾ " + block["summary"]] + ["  " + line for line in nested(block.get("blocks", []), room - 2)]
-        if kind == "tabs":
-            out = []
-            for tab in block["tabs"]:
-                out += ["▸ " + tab["label"]] + ["  " + line for line in nested(tab.get("blocks", []), room - 2)]
-            return out
-        if kind == "links":
-            return [f"🔗 {item.get('label', item['href'])} <{item['href']}>" for item in block["items"]]
-        if kind == "image":
-            return [f"🖼️ {block.get('alt') or block['src']} <{block['src']}>"]
-        if kind == "kv":
-            key_w = max(cells(k) for k, _ in block["rows"])
-            return [f"{pad(k, key_w)}  {show(v)}" for k, v in block["rows"]]
-        if kind == "badges":
-            parts = []
-            for item in block["items"]:
-                status = item.get("status") if isinstance(item, dict) else None
-                text = item["text"] if isinstance(item, dict) else item
-                parts.append({"pass": "✅ ", "fail": "❌ "}.get(status, "") + f"[{text}]")
-            return [" ".join(parts)]
-        if kind == "stats":
-            label_w = max(cells(item[0]) for item in block["items"])
-            return [f"{pad(item[0], label_w)}  {show(item[1])}" + (f"  ({item[2]})" if len(item) > 2 else "")
-                    for item in block["items"]]
-        if kind == "progress":
-            value, maximum = block.get("value"), block.get("maximum", 1)
-            if value is None:
-                return [f"{block['label']} ▕{'╱' * 10}▏ {block.get('indeterminate', '不定')}"]
-            filled = round(value / maximum * 20) if maximum else 0
-            return [f"{block['label']} ▕{'█' * filled}{'░' * (20 - filled)}▏ {show(value)} / {show(maximum)}"]
-        if kind == "revision":
-            return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
-        if kind == "tool-screen":
-            return [f"🖥 tool-screen:{block.get('pattern', '?')}"]
-        if kind == "notice":
-            mark = {"warn": "⚠️", "block": "⛔"}.get(block.get("tone"), "ℹ️")
-            return [f"{mark} " + (block["title"] + "：" if "title" in block else "") + block["text"]]
-        if kind == "face":
-            worn_by_id = _round_face_wear_by_id()
-            named = block.get("badge", "") + (" " + block["label"] if block.get("label") else "")
-            if block.get("style") == "kaomoji":           # the same text as the page shows
-                drawn = round_face_emoji().get(block.get("emoji"), (block.get("expression"), ()))
-                return [round_face_kaomoji(expression=drawn[0], eyes=block.get("eyes"), mouth=block.get("mouth"),
-                                           wear=[*drawn[1], *block.get("wear", ())]) + named]
-            head = block.get("emoji") or _round_face_look(block.get("expression"), block.get("eyes"), block.get("mouth"))[2]
-            return [head + "".join(worn_by_id[item]["label"] for item, _ in _round_face_worn(block.get("wear", ()))) + named]
-        if kind == "stepper":
-            current = block.get("current", 1)
-            return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
-        if kind == "list":
-            return [f"{item.get('icon', '•')} {item['text']}" + (f" — {item['note']}" if item.get("note") else "")
-                    + (f" <{item['href']}>" if "href" in item else "") for item in block["items"]]
-        if kind == "media-timeline":
-            spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
-            at = block.get("position_us", 0)
-            active = _media_active(spec, at)
-            lines = [block.get("label", "タイムライン"), f'{at} / {spec["duration_us"]} µs', '* 現在  [開始,終了)']
-            for row in spec["tracks"]:
-                lines.append(f'{row["label"]} ({row["id"]})' + ("" if row["clips"] else " —"))
-                for clip in row["clips"]:
-                    start = clip["start_us"]
-                    mark = "*" if active.get(row["id"]) == clip["id"] else " "
-                    lines.append(f'{mark} [{start},{start + clip["duration_us"]}) {clip["label"]} ({clip["id"]})')
-            # A narrow terminal must still retain both IDs and exact intervals.
-            out = []
-            for line in lines:
-                part, used = "", 0
-                for char in line.replace("\n", " ").replace("\t", " "):
-                    if unicodedata.category(char) == "Cc":
-                        char = "\ufffd"
-                    size = cells(char)
-                    if part and used + size > room:
-                        out.append(part)
-                        part, used = "", 0
-                    part += char
-                    used += size
-                out.append(part)
-            return out
-        # params
-        counts = [(name, len(block.get(key) or ())) for name, key in (
-            ("スライダー", "controls"), ("選択", "choices"), ("ボタン", "buttons"), ("指標", "metrics"))]
-        summary = ", ".join(f"{name} {n}" for name, n in counts if n)
-        return ([f"🎛️ {block.get('title') or 'パラメータ'}" + (f": {summary}" if summary else "")]
-                + [f"  {label}: {value}" for _, label, value, _ in _native_parameter_fields(block.get("fields", ()))])
-
-    def nested(items, room):
-        out = []
-        for index, block in enumerate(items):
-            if index:
-                out.append("")
-            out += draw(block, room)
-        return out
-
-    return "\n".join(nested(blocks, width)) + "\n"
+    return "\n".join(_terminal_nested(blocks, width)) + "\n"
 
 
 _PAGE_FRAGMENT_CSS = ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
@@ -3586,6 +3638,27 @@ def board_sentences(text: str, limit: int = 3) -> list[dict[str, str]]:
     return [{"text": part if len(part) <= 120 else part[:119] + "…"} for part in parts if part][:limit]
 
 
+def _site_chrome_doors(site: dict[str, Any], page: str, home: Any, places: list[tuple[str, str, str]]) -> list[dict[str, Any]]:
+    tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
+    own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
+    known = {*tops, *(href for _, _, href in places)}
+    declared = {}
+    for d in site.get("doors", []):                                        # 📜 reserve room for the site's OSS rows
+        if isinstance(d, dict) and d.get("href") not in known:
+            declared.setdefault(d.get("href"), d)
+            if len(declared) == 32:
+                break
+    cited = [{"label": f'{d["emoji"]} {d["label"]}'[:40], "href": d["href"]} for d in page_doors(page)
+             if d["href"].startswith(("http://", "https://")) and d["href"] not in known
+             and urlsplit(d["href"]).netloc not in own]
+    other = [d["href"] for d in cited if d["href"] not in declared]
+    included = set(other[:32 - len(declared)]) | declared.keys()
+    doors = [d for d in cited if d["href"] in included]
+    cited_hrefs = {d["href"] for d in doors}
+    doors.extend(d for href, d in declared.items() if href not in cited_hrefs)
+    return doors
+
+
 def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = None, views: dict[str, str] | None = None,
                     _back_nav: bool = False, _test_id: str | None = None) -> str:
     """🧰 The header, side and foot every page of a site carries, on a built page (one that has them keeps them). ``links`` are the
@@ -3632,23 +3705,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     home = site.get("home", places[0][2] if places else None)
     items = site.get("items", [{"text": f"{mark} {words}"[:120]} for mark, words, _ in places])
     # 🚪 the side's doors: where the page itself points outside the site (the papers and OSS it cites), so a link added is a door
-    tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
-    own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
-    known = {*tops, *(href for _, _, href in places)}
-    declared = {}
-    for d in site.get("doors", []):                                        # 📜 reserve room for the site's OSS rows
-        if isinstance(d, dict) and d.get("href") not in known:
-            declared.setdefault(d.get("href"), d)
-            if len(declared) == 32:
-                break
-    cited = [{"label": f'{d["emoji"]} {d["label"]}'[:40], "href": d["href"]} for d in page_doors(page)
-             if d["href"].startswith(("http://", "https://")) and d["href"] not in known
-             and urlsplit(d["href"]).netloc not in own]
-    other = [d["href"] for d in cited if d["href"] not in declared]
-    included = set(other[:32 - len(declared)]) | declared.keys()
-    doors = [d for d in cited if d["href"] in included]
-    cited_hrefs = {d["href"] for d in doors}
-    doors.extend(d for href, d in declared.items() if href not in cited_hrefs)
+    doors = _site_chrome_doors(site, page, home, places)
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
@@ -3775,6 +3832,20 @@ def _runbook_module() -> str:
     return _js_join([EMBEDDED_UI_JS + "\nbindCopy();\n", js_source("records.js")])
 
 
+_RUNBOOK_PAGE_CSS = (
+    ".ui-ran summary,.ui-runbook summary,.ui-reproduce>summary{cursor:pointer}"
+    ".ui-ran pre{max-height:24rem;overflow:auto}.ui-results .ui-ran pre{max-height:12rem}"
+    ".ui-tab-panel:has(.ui-runbook),.ui-results,.ui-runbook{overflow-wrap:anywhere}.ui-results .ui-ran{margin:8px 0 16px}"
+    ".ui-results .ui-tag{max-width:100%;white-space:normal}.ui-results summary b{margin-right:8px}"
+    ".ui-runbook .ui-records-io{flex-wrap:wrap}.ui-runbook .ui-step{min-width:0}"
+    # 🧭 layout side (olnm's guide): the pulldowns in a sticky column beside the steps; one column on a phone
+    ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
+    ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
+    ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
+    "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}"
+)
+
+
 def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None, url: str | None = None) -> str:
     """Render one page from a ``pswb-page/1`` spec. The consumer supplies the data. Its ``description`` is also the head's
     ``<meta name="description">`` and Open Graph card; ``url`` (the page's own HTTPS address) its canonical link (``render_document``).
@@ -3820,20 +3891,13 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
         body.append(layout_switch_html(layouts))
     body += [_page_block(block, depth=1) for block in _blocks(spec.get("blocks"), 0)]
     body.append("</main>")
+    body_html = "".join(body)
     css = core_css(theme if theme in THEMES or theme in CANDIDATE_THEMES or theme == AUTO_THEME else "modern")
     css += _REGISTERED_THEME_CSS.get(theme, "") + (layout_presets_css(layouts) if layouts is not None else "")
-    css += page_fragment_css("".join(body))
-    if "data-ui-choices" in "".join(body):   # 🔬 a runbook: its CSS, the copy buttons and records.js (drafts, states, filters, the pulldown)
-        css += (".ui-ran summary,.ui-runbook summary,.ui-reproduce>summary{cursor:pointer}"
-                ".ui-ran pre{max-height:24rem;overflow:auto}.ui-results .ui-ran pre{max-height:12rem}"
-                ".ui-tab-panel:has(.ui-runbook),.ui-results,.ui-runbook{overflow-wrap:anywhere}.ui-results .ui-ran{margin:8px 0 16px}"
-                ".ui-results .ui-tag{max-width:100%;white-space:normal}.ui-results summary b{margin-right:8px}"
-                ".ui-runbook .ui-records-io{flex-wrap:wrap}.ui-runbook .ui-step{min-width:0}"
-                # 🧭 layout side (olnm's guide): the pulldowns in a sticky column beside the steps; one column on a phone
-                ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
-                ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
-                ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
-                "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}")
+    css += page_fragment_css(body_html)
+    scripts: list[str] = []
+    if "data-ui-choices" in body_html:   # 🔬 a runbook: its CSS, the copy buttons and records.js (drafts, states, filters, the pulldown)
+        css += _RUNBOOK_PAGE_CSS
         if module_base is None:
             script = module_script(_runbook_module())
         else:
@@ -3841,18 +3905,19 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
             imports = "".join(_shared_module_import(module_base, name, bindings)
                               for name, bindings in _RUNBOOK_IMPORTS.items())
             script = module_script(imports + "bindCopy();\nmount();\n")
-        body.insert(-1, script)
-    if "data-ui-journal=" in "".join(body):   # 🧾 a journal: its CSS and journal.js
+        scripts.append(script)
+    if "data-ui-journal=" in body_html:   # 🧾 a journal: its CSS and journal.js
         css += css_source("journal.css")
-        body.insert(-1, module_script(js_source("journal.js")))
-    if "data-ui-study" in "".join(body):
+        scripts.append(module_script(js_source("journal.js")))
+    if "data-ui-study" in body_html:
         css += css_source("pager.css") + study_css()
-        body.insert(-1, module_script(js_source("busy.js") + "\n" + js_source("pager.js") + "\n" + js_source("study.js")))
-    if " data-ui-file-capacity>" in "".join(body):
+        scripts.append(module_script(js_source("busy.js") + "\n" + js_source("pager.js") + "\n" + js_source("study.js")))
+    if " data-ui-file-capacity>" in body_html:
         part = COMPONENTS["file-capacity"]
         css += "".join(css_source(name) for name in part["css"])
-        body.insert(-1, module_script(_component_source(part, module_base) + "\n" + part["mount"] + "\n"))
-    page = render_document(trusted_html="".join(body), title=title, theme=theme, css=css,
+        scripts.append(module_script(_component_source(part, module_base) + "\n" + part["mount"] + "\n"))
+    trusted_html = "".join([*body[:-1], *scripts, body[-1]]) if scripts else body_html
+    page = render_document(trusted_html=trusted_html, title=title, theme=theme, css=css,
                            favicon=_spec_href(spec["favicon"]) if "favicon" in spec else None,
                            touch_icon=None if home or "icon" not in spec else _spec_href(spec["icon"]),
                            description=_spec_text(spec["description"], "description", limit=2000) if spec.get("description") else None, url=url)
@@ -4084,6 +4149,50 @@ def _spec_file(path: Any) -> Any:
     return parse_toon(text)
 
 
+def _copy_guide_assets(assets: Any, root: Path, site: Path) -> None:
+    for pair in assets or []:
+        source, _, target = str(pair).partition("=")
+        if not target:
+            raise ValueError(f"an asset is SRC=DEST: {pair}")
+        (site / target).parent.mkdir(parents=True, exist_ok=True)
+        if (root / source).is_dir():
+            shutil.copytree(root / source, site / target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(root / source, site / target)
+
+
+def _normalize_guide_tabs(spec: dict[str, Any], *, root: Path, site: Path, repository: str | None) -> None:
+    guide = next((b for b in spec["blocks"] if b.get("type") == "tabs" and b.get("id") == "guide"), None)
+    if not guide:
+        return
+    tabs = guide["tabs"]
+    # The published spec, tab and overlay model must agree. Keep instructions-only tabs as guides.
+    for tab in tabs:
+        if tab["label"] == _PAGE_WORDS["guide-verify"][0] and any(
+            step.get("ran") is not None for block in tab["blocks"] if block.get("type") == "runbook"
+            for book in block.get("books", []) for step in book.get("runbook", {}).get("steps", [])
+        ):
+            tab["label"] = _PAGE_WORDS["guide-results"][0]
+    labels = {tab["label"] for tab in tabs}
+    workflow = Path(root) / ".github/workflows/ci.yml"
+    if repository and workflow.is_file() and len(tabs) < _TABS_MAX and labels.isdisjoint(
+            {_PAGE_WORDS["guide-verify"][0], _PAGE_WORDS["guide-results"][0]}):
+        tabs.append({"label": _PAGE_WORDS["guide-verify"][0], "blocks": [{"type": "links", "items": [
+            {"label": "CI の検証結果", "href": f"https://github.com/{repository}/actions/workflows/ci.yml"}]}]})
+    # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
+    # those words gets the GIF in their place; a tab of the repository's own words stays as written)
+    demo = next((tab for tab in tabs if tab["label"] == "🎞 GIF デモ"), None)
+    wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。", "muted": True}]
+    shown = [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}] if (site / "demos/browser.gif").is_file() else wait
+    if demo is None and len(tabs) < _TABS_MAX:
+        tabs.append({"label": "🎞 GIF デモ", "blocks": shown})
+    elif demo is not None and [{**b, "muted": True} for b in demo["blocks"]] == wait:      # muted or not, as the specs wrote them
+        demo["blocks"] = shown
+    tabs.sort(key=_guide_rank)
+    if _guide_rank(tabs[0]) == 0:                                   # 🧩 opens with 📥 取得 · ▶️ 実行, the repository's own after
+        tabs[0]["blocks"].sort(key=_guide_rank)
+
+
 def guide_site(page: Any, site: Any, *, repository: str | None = None, features: Any = None, features_config: Any = None,
                root: Any = ".", layouts: Any = None, log: Any = None, assets: Any = None, dir: str = "", brand: str | None = None,
                cacherecycle: Any = None, hosted_modules: bool = False, overlay: Path | str | None = None,
@@ -4119,15 +4228,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
         raise ValueError("site must be inside overlay_root when saving a model")
     if model_output is not None and Path(model_output).resolve().is_relative_to(overlay_root.resolve()):
         raise ValueError("model_output must be outside the public site")
-    for pair in assets or []:
-        source, _, target = str(pair).partition("=")
-        if not target:
-            raise ValueError(f"an asset is SRC=DEST: {pair}")
-        (site / target).parent.mkdir(parents=True, exist_ok=True)
-        if (root / source).is_dir():
-            shutil.copytree(root / source, site / target, dirs_exist_ok=True)
-        else:
-            shutil.copy2(root / source, site / target)
+    _copy_guide_assets(assets, root, site)
     if brand:
         _brand_icons(brand, site, cacherecycle, root, log)
     spec = _spec_file(page)
@@ -4144,34 +4245,7 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
             spec = add_features(spec, module)
     if '"run": true' in json.dumps(spec):
         spec = run_steps(spec, cwd=root, log=log)
-    guide = next((b for b in spec["blocks"] if b.get("type") == "tabs" and b.get("id") == "guide"), None)
-    if guide:
-        tabs = guide["tabs"]
-        # The published spec, tab and overlay model must agree. Keep instructions-only tabs as guides.
-        for tab in tabs:
-            if tab["label"] == _PAGE_WORDS["guide-verify"][0] and any(
-                step.get("ran") is not None for block in tab["blocks"] if block.get("type") == "runbook"
-                for book in block.get("books", []) for step in book.get("runbook", {}).get("steps", [])
-            ):
-                tab["label"] = _PAGE_WORDS["guide-results"][0]
-        labels = {tab["label"] for tab in tabs}
-        workflow = Path(root) / ".github/workflows/ci.yml"
-        if repository and workflow.is_file() and len(tabs) < _TABS_MAX and labels.isdisjoint(
-                {_PAGE_WORDS["guide-verify"][0], _PAGE_WORDS["guide-results"][0]}):
-            tabs.append({"label": _PAGE_WORDS["guide-verify"][0], "blocks": [{"type": "links", "items": [
-                {"label": "CI の検証結果", "href": f"https://github.com/{repository}/actions/workflows/ci.yml"}]}]})
-        # 🎞 every guide has the tab: the GIF when there is one, else PSWB's words that wait for it (a spec that still carries
-        # those words gets the GIF in their place; a tab of the repository's own words stays as written)
-        demo = next((tab for tab in tabs if tab["label"] == "🎞 GIF デモ"), None)
-        wait = [{"type": "text", "text": "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。", "muted": True}]
-        shown = [{"type": "image", "src": "./demos/browser.gif", "alt": "ブラウザの操作例"}] if (site / "demos/browser.gif").is_file() else wait
-        if demo is None and len(tabs) < _TABS_MAX:
-            tabs.append({"label": "🎞 GIF デモ", "blocks": shown})
-        elif demo is not None and [{**b, "muted": True} for b in demo["blocks"]] == wait:      # muted or not, as the specs wrote them
-            demo["blocks"] = shown
-        tabs.sort(key=_guide_rank)
-        if _guide_rank(tabs[0]) == 0:                                   # 🧩 opens with 📥 取得 · ▶️ 実行, the repository's own after
-            tabs[0]["blocks"].sort(key=_guide_rank)
+    _normalize_guide_tabs(spec, root=root, site=site, repository=repository)
     site.mkdir(parents=True, exist_ok=True)
     _size_images(spec["blocks"], site)                                  # 📐 each local GIF/PNG keeps its box while it loads (#687)
     files = {}
@@ -5618,7 +5692,7 @@ def download_json(data: Any, *, id: str, filename: str, label: str = _PAGE_WORDS
     For data the page was built from (an audit snapshot, the decisions shown); what a reader types is ``records_io()``'s."""
     if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}\.json", filename):
         raise ValueError("filename is a plain name ending in .json")
-    text = json.dumps(data, ensure_ascii=False, indent=2).replace("<", "\\u003c")
+    text = _script_json(data, indent=2)
     source = _element_id(id)
     return (f'<script type="application/json" id="{source}">{text}</script>'
             f'<button class="ui-button" type="button" data-ui-download="{filename}" data-ui-download-source="#{source}">{escape(label)}</button>')
@@ -6306,8 +6380,7 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
     if routing not in ("hash", "path"):
         raise ValueError("routing must be hash or path")
     rows = route_table(registry)
-    payload = json.dumps([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows],
-                         ensure_ascii=False).replace("<", "\\u003c")
+    payload = _script_json([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows])
     links = " ".join(
         f'<a class="ui-button" href="{escape(("#" if routing == "hash" else "") + r["route"])}" '
         f'data-ui-go="{escape(r["key"])}">{escape(r["key"] + (" " + r["label"] if r["label"] else ""))}</a>'
@@ -8091,6 +8164,37 @@ def _native_parameter_fields(fields):
         yield item.get("id"), label, value, kind
 
 
+def _param_item_label(item: Any, kind: str) -> str:
+    if not isinstance(item, dict) or not isinstance(item.get("label"), str) or not item["label"].strip():
+        raise ValueError(f"each {kind} must have a non-empty label")
+    return item["label"]
+
+
+def _param_range_row_html(ctrl: dict[str, Any], claim_id: Any) -> str:
+    label = _param_item_label(ctrl, "control")
+    cid = claim_id(ctrl.get("id"))
+    vid = claim_id(ctrl.get("value_id", f"{cid}-value"))
+    for num_key in ("min", "max", "step", "value"):
+        if not _finite_number(ctrl.get(num_key)):
+            raise ValueError(f"control {cid} {num_key} must be a finite number")
+    if ctrl["step"] <= 0 or ctrl["min"] >= ctrl["max"]:
+        raise ValueError(f"control {cid} has invalid range or step")
+    if not ctrl["min"] <= ctrl["value"] <= ctrl["max"]:
+        raise ValueError(f"control {cid} value is outside its range")
+    unit = f' {escape(ctrl["unit"])}' if ctrl.get("unit") else ""
+    vtext = escape(str(ctrl.get("value_text", ctrl["value"])))
+    return (
+        f'<div class="ui-params-row">'
+        f'<div class="ui-params-head">'
+        f'<label class="ui-params-label" for="{cid}">{escape(label)}{unit}</label>'
+        f'<output class="ui-params-value" id="{vid}" for="{cid}">{vtext}</output>'
+        f'</div>'
+        f'<input class="ui-params-range" id="{cid}" type="range" '
+        f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
+        f'</div>'
+    )
+
+
 def parameter_controls_html(
     controls: Any = (),
     *,
@@ -8128,47 +8232,22 @@ def parameter_controls_html(
     if choices:
         c_html = []
         for choice in choices:
-            if not isinstance(choice, dict) or not isinstance(choice.get("label"), str) or not choice["label"].strip():
-                raise ValueError("each choice must have a non-empty label")
+            label = _param_item_label(choice, "choice")
             cid_attr = f' id="{claim_id(choice["id"])}"' if choice.get("id") is not None else ""
-            val = escape(str(choice.get("value", choice["label"])), quote=True)
+            val = escape(str(choice.get("value", label)), quote=True)
             pressed = "true" if choice.get("selected") else "false"
-            c_html.append(f'<button type="button" class="ui-button"{cid_attr} data-ui-choice="{val}" aria-pressed="{pressed}">{escape(choice["label"])}</button>')
+            c_html.append(f'<button type="button" class="ui-button"{cid_attr} data-ui-choice="{val}" aria-pressed="{pressed}">{escape(label)}</button>')
         parts.append(f'<div class="ui-params-choices" role="group">{"".join(c_html)}</div>')
     if buttons:
         btn_html = []
         for btn in buttons:
-            if not isinstance(btn, dict) or not isinstance(btn.get("label"), str) or not btn["label"].strip():
-                raise ValueError("each button must have a non-empty label")
+            label = _param_item_label(btn, "button")
             bid = claim_id(btn.get("id"))
             cls = "ui-button ui-button-primary" if btn.get("primary") else "ui-button"
-            btn_html.append(f'<button type="button" class="{cls}" id="{bid}">{escape(btn["label"])}</button>')
+            btn_html.append(f'<button type="button" class="{cls}" id="{bid}">{escape(label)}</button>')
         parts.append(f'<div class="ui-params-actions">{"".join(btn_html)}</div>')
     for ctrl in controls:
-        if not isinstance(ctrl, dict) or not isinstance(ctrl.get("label"), str) or not ctrl["label"].strip():
-            raise ValueError("each control must have a non-empty label")
-        cid = claim_id(ctrl.get("id"))
-        vid = claim_id(ctrl.get("value_id", f"{cid}-value"))
-        for num_key in ("min", "max", "step", "value"):
-            val = ctrl.get(num_key)
-            if not _finite_number(val):
-                raise ValueError(f"control {cid} {num_key} must be a finite number")
-        if ctrl["step"] <= 0 or ctrl["min"] >= ctrl["max"]:
-            raise ValueError(f"control {cid} has invalid range or step")
-        if not ctrl["min"] <= ctrl["value"] <= ctrl["max"]:
-            raise ValueError(f"control {cid} value is outside its range")
-        unit = f' {escape(ctrl["unit"])}' if ctrl.get("unit") else ""
-        vtext = escape(str(ctrl.get("value_text", ctrl["value"])))
-        parts.append(
-            f'<div class="ui-params-row">'
-            f'<div class="ui-params-head">'
-            f'<label class="ui-params-label" for="{cid}">{escape(ctrl["label"])}{unit}</label>'
-            f'<output class="ui-params-value" id="{vid}" for="{cid}">{vtext}</output>'
-            f'</div>'
-            f'<input class="ui-params-range" id="{cid}" type="range" '
-            f'min="{ctrl["min"]}" max="{ctrl["max"]}" step="{ctrl["step"]}" value="{ctrl["value"]}">'
-            f'</div>'
-        )
+        parts.append(_param_range_row_html(ctrl, claim_id))
     for index, (field_id, label, value, kind) in enumerate(_native_parameter_fields(fields)):
         parts.append('<div class="ui-params-row">' + input_field(
             id=claim_id(field_id), label=label, value=value, type=kind,
@@ -8177,11 +8256,10 @@ def parameter_controls_html(
     if metrics:
         m_html = []
         for metric in metrics:
-            if not isinstance(metric, dict) or not isinstance(metric.get("label"), str) or not metric["label"].strip():
-                raise ValueError("each metric must have a non-empty label")
+            label = _param_item_label(metric, "metric")
             mid = claim_id(metric.get("id"))
             mval = escape(str(metric.get("value", "-")))
-            m_html.append(f'<div class="ui-params-metric"><dt>{escape(metric["label"])}</dt><dd id="{mid}">{mval}</dd></div>')
+            m_html.append(f'<div class="ui-params-metric"><dt>{escape(label)}</dt><dd id="{mid}">{mval}</dd></div>')
         parts.append(f'<dl class="ui-params-metrics">{"".join(m_html)}</dl>')
     if note is not None or note_id is not None:
         nid = f' id="{claim_id(note_id)}"' if note_id is not None else ""
@@ -10395,7 +10473,7 @@ def chrome_rows_of(page: str) -> dict[str, Any]:
 def chrome_rows_script(rows: dict[str, Any]) -> str:
     """🧰 A page's declaration for a host's header (``chrome_rows_of`` reads it): the rows as a JSON data block."""
     _chrome_view(rows, "ui-chrome-rows")
-    return '<script type="application/json" id="ui-chrome-rows">' + json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
+    return '<script type="application/json" id="ui-chrome-rows">' + _script_json(rows, separators=(",", ":")) + "</script>"
 
 
 def markdown_blocks(text: str) -> list[dict[str, Any]]:
@@ -10807,6 +10885,43 @@ def _chrome_face_parts_html(chrome_id: str) -> str:
             '</div>')
 
 
+def _chrome_replaces_attr(selectors: str) -> str:
+    return f' data-replaces="{selectors}"' if selectors else ""
+
+
+def _chrome_home_html(chrome: dict[str, Any]) -> str:
+    homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
+    if len(homes) > 1:
+        home_rows = []
+        for index, row in enumerate(homes):
+            attrs = " data-home-top" if index == 0 else ""
+            if row.get("labels"):
+                labels = json.dumps({"ja": row["label"], **row["labels"]}, ensure_ascii=False, separators=(",", ":"))
+                attrs += f' data-texts="{escape(labels, quote=True)}"'
+            home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
+        return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
+    if homes:
+        return f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>'
+    return ""
+
+
+def _chrome_board_html(board: dict[str, Any] | None) -> str:
+    if not board:
+        return ""
+
+    def item(e: dict[str, Any], hidden: bool) -> str:           # the line twice, the second copy hidden: the loop has no seam
+        mark = ' aria-hidden="true"' if hidden else ""
+        minutes = f' <span class="ui-board-min" data-at="{e["at"]}"></span>' if e["at"] else ""
+        text = escape(e["text"])                                    # a catalogue word in it ("🏠 ポートフォリオ"): 🌐 finds it
+        if e.get("labels"):
+            text = f'<span data-texts="{escape(json.dumps({"ja": e["text"], **e["labels"]}, ensure_ascii=False, separators=(",", ":")), quote=True)}">{text}</span>'
+        return f'<span class="ui-board-item"{mark}>{text}{minutes}</span>'
+    run = "".join(item(e, hidden) for hidden in (False, True) for e in board["items"])
+    chars = sum(len(e["text"]) + (10 if e["at"] else 0) for e in board["items"])
+    return (f'<div class="ui-board" aria-live="off" data-offset="" data-chars="{chars}"><strong>{escape(board["title"])}</strong>'
+            f'<span class="ui-board-clock" data-clock>--:--:--</span><div class="ui-board-track"><div class="ui-board-run">{run}</div></div></div>')
+
+
 def chrome_html(spec: Any = None) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
@@ -10841,6 +10956,7 @@ def chrome_html(spec: Any = None) -> str:
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
+
     def format_attr(formats):
         return f' data-page-formats="{",".join(formats)}"'
     share_panel = ('<ul class="ui-world-rows" data-share-rows>'
@@ -10853,19 +10969,7 @@ def chrome_html(spec: Any = None) -> str:
     linked = own.pop("🔗") if "links" in own.get("🔗", {}) else None
     leads = [*(linked["links"] if linked else []), *({"label": f"{e} {own.pop(e)['label']}", "href": t["href"]} for e, t in list(own.items()) if "href" in t)]
     links_said = _chrome_said("", {"ja": linked["label"], "en": linked["label_en"], **linked.get("labels", {})}) if linked else _chrome_said("links")
-    homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
-    home = ""
-    if len(homes) > 1:
-        home_rows = []
-        for index, row in enumerate(homes):
-            attrs = " data-home-top" if index == 0 else ""
-            if row.get("labels"):
-                labels = json.dumps({"ja": row["label"], **row["labels"]}, ensure_ascii=False, separators=(",", ":"))
-                attrs += f' data-texts="{escape(labels, quote=True)}"'
-            home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
-        home = _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
-    elif homes:
-        home = f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>'
+    home = _chrome_home_html(chrome)
     head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
@@ -10879,30 +10983,17 @@ def chrome_html(spec: Any = None) -> str:
             _chrome_menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
             _chrome_menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
             _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
-    shown = ""
-    if board:
-        def item(e: dict[str, Any], hidden: bool) -> str:           # the line twice, the second copy hidden: the loop has no seam
-            mark = ' aria-hidden="true"' if hidden else ""
-            minutes = f' <span class="ui-board-min" data-at="{e["at"]}"></span>' if e["at"] else ""
-            text = escape(e["text"])                                    # a catalogue word in it ("🏠 ポートフォリオ"): 🌐 finds it
-            if e.get("labels"):
-                text = f'<span data-texts="{escape(json.dumps({"ja": e["text"], **e["labels"]}, ensure_ascii=False, separators=(",", ":")), quote=True)}">{text}</span>'
-            return f'<span class="ui-board-item"{mark}>{text}{minutes}</span>'
-        run = "".join(item(e, hidden) for hidden in (False, True) for e in board["items"])
-        chars = sum(len(e["text"]) + (10 if e["at"] else 0) for e in board["items"])
-        shown = (f'<div class="ui-board" aria-live="off" data-offset="" data-chars="{chars}"><strong>{escape(board["title"])}</strong>'
-                 f'<span class="ui-board-clock" data-clock>--:--:--</span><div class="ui-board-track"><div class="ui-board-run">{run}</div></div></div>')
+    shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{escape(json.dumps(every, ensure_ascii=False, separators=(",", ":")), quote=True)}"' if every else ""
-    hides = lambda selectors: f' data-replaces="{selectors}"' if selectors else ""
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}])}</div></template>')
-    views = "".join(f'<template data-chrome-view="{name}"{hides(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
+    views = "".join(f'<template data-chrome-view="{name}"{_chrome_replaces_attr(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
                     f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
-    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{hides(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
+    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
 
 
@@ -11590,9 +11681,9 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
     rows = [dict(p) for p in presets]
     if not all(set(p) == {"label", "text"} and all(isinstance(v, str) for v in p.values()) and p["label"] for p in rows):
         raise ValueError("a preset is {'label': str, 'text': str}")
-    config = json.dumps({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
-                         "renderer_options": dict(renderer_options or {}), "presets": rows,
-                         "interval": interval_ms}, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+    config = _script_json({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
+                           "renderer_options": dict(renderer_options or {}), "presets": rows,
+                           "interval": interval_ms}, allow_nan=False)
     button = {"run": "▶️ 開始", "step": "⏭ 1 進める", "reset": "🔄 初期化", "pick": "🎲 選ぶ", "stimulate": "⚡ 刺激", "dims": "🧊 3D"}
     buttons = "".join(f'<button class="ui-button" type="button" data-pylab-{a}' + (' aria-pressed="false"' if a == "dims" else "")
                       + f' disabled>{button[a]}</button>' for a in known if a in actions)
@@ -12021,7 +12112,7 @@ def journal_html(block: Any) -> str:
             '<button class="ui-button" type="button" data-ui-journal-export>↓ JSON</button>'
             '<label class="ui-button">↑ JSON<input type="file" accept="application/json,.json" data-ui-journal-import hidden></label>'
             '<output data-ui-journal-count></output>')
-    data = json.dumps(spec, ensure_ascii=False).replace("<", "\\u003c")
+    data = _script_json(spec)
     return (f'<section class="ui-journal" data-ui-journal="{spec["id"]}">' + (f'<h2>{escape(spec["title"])}</h2>' if spec["title"] else "")
             + f'<script type="application/json" data-ui-journal-data>{data}</script>'
             + '<form class="ui-journal-form" data-ui-journal-form>' + "".join(inputs)
@@ -15207,7 +15298,7 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
     payload = [
         {**p, "targets": list(p["targets"])} for p in normalized
     ]
-    return json.dumps(payload, ensure_ascii=True).replace("<", "\\u003c")
+    return _script_json(payload, ensure_ascii=True)
 
 
 _JS["chrome.js"] = (shell_js() +
@@ -17395,7 +17486,7 @@ def play_document() -> str:
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
     rows = timeline_events([] if entries is None else entries)
-    data = json.dumps([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows], ensure_ascii=False).replace("<", "\\u003c")
+    data = _script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
     body = ('<main class="ui-page" data-timeline><h1>Zoned timeline</h1><p>UTCの時点で並べ、各予定のタイムゾーンを明示します。予約送信・通知・保存は行いません。</p>'
             '<form data-add-event class="ui-panel" style="display:grid;gap:12px"><label style="display:grid;gap:4px">Title <input class="ui-input" name="title" required maxlength="120"></label> '
             '<label style="display:grid;gap:4px">Local date and time <input class="ui-input" name="wall" type="datetime-local" required min="2020-01-01T00:00" max="2039-12-31T23:59"></label> '
@@ -19602,8 +19693,75 @@ def workbench_rows(*, design=False) -> dict:
             "replaces": ("#slides-toolbar-import,#slides-toolbar-export" if design else "#labels-switch,#slides-toolbar-import,#slides-toolbar-export")}
 
 
+# act: (face, word, tip[, candidate faces, their acts, their words "|"]); a candidate without acts passes its face
+_WORKBENCH_TOOLS = {
+    "text": ("🔤", "文字", "文字を置く"),
+    "shape": ("🔷", "図形", "図形（四角・丸・三角・矢印）", "⬜ ⚪ 🔺 ➡️", "rect ellipse triangle arrow", "四角|丸|三角|矢印"),
+    "emoji": ("😊", "絵文字", "絵文字", "❤️ 😊 🌱 📊 ✨ 📌 🔰"),
+    "kaomoji": ("(^^)", "顔文字", "顔文字", "(・∀・) (｡•̀ᴗ-)✧ ٩(๑❛ᴗ❛๑)۶"),
+    "clock": ("🕒", "時計", "いまの時刻の時計"),
+    "smaller": ("🔽", "小さく", "文字をすべて小さく"),
+    "reset": ("🔄", "元の大きさ", "文字をすべて元の大きさに"),
+    "bigger": ("🔼", "大きく", "文字をすべて大きく"),
+    "undo-2": ("⏪", "2つ戻す", "2つ戻す"),
+    "undo": ("↩️", "戻す", "戻す"),
+    "redo": ("↪️", "やり直す", "やり直す"),
+    "redo-2": ("⏩", "2つやり直す", "2つやり直す"),
+    "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
+    "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
+             "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
+    "turn": ("🔃", "回転", "選んだものを回す", "⤵️ ⤴️ ⏹️", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
+    "duplicate": ("👥", "複製", "選んだものを複製"),
+    "forward": ("⬆️", "前へ", "選んだものをひとつ手前へ"),
+    "backward": ("⬇️", "後ろへ", "選んだものをひとつ奥へ"),
+    "front": ("⏫", "手前へ", "選んだものをいちばん手前へ"),
+    "back": ("⏬", "奥へ", "選んだものをいちばん奥へ"),
+    "delete": ("🗑️", "削除", "選んだものを削除"),
+    "slide-add": ("➕📄", "ページ追加", "白紙のページを追加"),
+    "slide-copy": ("📑", "ページ複製", "ページを複製"),
+    "slide-delete": ("✖️📄", "ページ削除", "ページを削除"),
+    "pages": ("🗂️", "一覧", "ページの一覧（タップでそのページへ）"),
+    "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
+    # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
+    "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown TOON", "image camera clipboard markdown open",
+               "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・Base64・Markdown）"
+               "|Markdown（.md を編集できるテキストのスライドに）|TOON・JSON（全スライド・シーン1枚）"),
+    "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX TOON Markdown HTML PNG SVG Base64", "pptx toon save-md save-html png svg base64",
+               "PPTX（全スライド、PowerPoint で編集できる）|TOON（全スライドの原本、また開ける。読み書きできない所では JSON）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
+               "|Base64（PNG data URI をコピー）"),
+    "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
+    "grid": ("🔲", "4枚表示", "4枚表示（その場で編集）"),
+}
+_WORKBENCH_PICTURE_ACCEPT = "image/png,image/jpeg,image/webp"
+_WORKBENCH_CHOOSERS = {
+    "image": _WORKBENCH_PICTURE_ACCEPT,
+    "camera": _WORKBENCH_PICTURE_ACCEPT + " environment",
+    "open": ".toon,.json,application/json",
+    "markdown": ".md,.markdown,text/markdown",
+}
+_WORKBENCH_ROWS = (
+    ("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2"),
+    ("update", "edit look turn duplicate delete"), ("order", "forward backward front back"),
+    ("pages", "slide-add slide-copy slide-delete pages"), ("file", "new import export"),
+    ("detail", "smaller reset bigger inspect grid"),
+)
+_WORKBENCH_INSPECTOR_NUMBERS = (  # 🎛️ with nothing selected, the page: 幅・高さ for every page (the deck has one size), 背景 for this one
+    ("width", "📄 幅", 64, 4096, 1, "page"), ("height", "📄 高さ", 64, 4096, 1, "page"),
+    ("x", "横の位置", -8192, 8192, "any", ""), ("y", "縦の位置", -8192, 8192, "any", ""),
+    ("w", "幅", 1, 8192, "any", ""), ("h", "高さ", 1, 8192, "any", ""),
+    ("rotation", "角度", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
+    ("strokeWidth", "線幅", 0, 64, "any", "rect ellipse triangle arrow clock"),
+    ("cell", "モザイクの幅", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
+    ("levels", "色の段階（0 で連続）", 0, 256, 1, "heatmap"),
+)
+_WORKBENCH_INSPECTOR_CHOICES = (  # a select's first option is what a layer without the field draws
+    ("headPlacement", "矢印の先端", "arrow", (("tip", "端"), ("middle", "中央"))),
+    ("headStyle", "矢印の形", "arrow", (("triangle", "三角"), ("beginner", "初心者マーク"))),
+    ("sampling", "拡大", "image", (("pixelated", "くっきり"), ("smooth", "なめらか"))),
+)
+
+
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
-    from pswlib.element_appearance import element_appearance_controls_html
     """🧰 The editor's toolbar as PySaiyanWeBoo's ``toolbar_html`` data, ``(groups, inside, after)``, from one table: an act has one
     face, one word (💻 To textual) and one tip, so a face never means two things (⬆️ ⬇️ one step, ⏫ ⏬ all the way; 👥 a copy of the
     selected, 📑 of the page). The rows: make / ↩️ / change / order / pages / file / detail, at most 6 a row (390 px: 6 × 48 + 5 × 8 =
@@ -19611,80 +19769,20 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
     formats in words and hide after a pick (a host's header rows are ``studio_rows``). A format read from a file (📥 画像 カメラ JSON) has
     ``accept``: the toolbar holds its chooser. ``after`` places the 📚 layers, 🗂️ pages and the 🎛️ inspector; 💻 ⇄ 📱 ends the file row
     (workbench_parts adds it to the file row)."""
-    from html import escape
-
-    # act: (face, word, tip[, candidate faces, their acts, their words "|"]); a candidate without acts passes its face
-    tools = {
-        "text": ("🔤", "文字", "文字を置く"),
-        "shape": ("🔷", "図形", "図形（四角・丸・三角・矢印）", "⬜ ⚪ 🔺 ➡️", "rect ellipse triangle arrow", "四角|丸|三角|矢印"),
-        "emoji": ("😊", "絵文字", "絵文字", "❤️ 😊 🌱 📊 ✨ 📌 🔰"),
-        "kaomoji": ("(^^)", "顔文字", "顔文字", "(・∀・) (｡•̀ᴗ-)✧ ٩(๑❛ᴗ❛๑)۶"),
-        "clock": ("🕒", "時計", "いまの時刻の時計"),
-        "smaller": ("🔽", "小さく", "文字をすべて小さく"),
-        "reset": ("🔄", "元の大きさ", "文字をすべて元の大きさに"),
-        "bigger": ("🔼", "大きく", "文字をすべて大きく"),
-        "undo-2": ("⏪", "2つ戻す", "2つ戻す"),
-        "undo": ("↩️", "戻す", "戻す"),
-        "redo": ("↪️", "やり直す", "やり直す"),
-        "redo-2": ("⏩", "2つやり直す", "2つやり直す"),
-        "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
-        "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
-                 "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
-        "turn": ("🔃", "回転", "選んだものを回す", "⤵️ ⤴️ ⏹️", "cw ccw upright", "右へ 15°|左へ 15°|まっすぐに戻す"),
-        "duplicate": ("👥", "複製", "選んだものを複製"),
-        "forward": ("⬆️", "前へ", "選んだものをひとつ手前へ"),
-        "backward": ("⬇️", "後ろへ", "選んだものをひとつ奥へ"),
-        "front": ("⏫", "手前へ", "選んだものをいちばん手前へ"),
-        "back": ("⏬", "奥へ", "選んだものをいちばん奥へ"),
-        "delete": ("🗑️", "削除", "選んだものを削除"),
-        "slide-add": ("➕📄", "ページ追加", "白紙のページを追加"),
-        "slide-copy": ("📑", "ページ複製", "ページを複製"),
-        "slide-delete": ("✖️📄", "ページ削除", "ページを削除"),
-        "pages": ("🗂️", "一覧", "ページの一覧（タップでそのページへ）"),
-        "new": ("🆕", "新規", "最初から（白紙 1 枚）"),
-        # 📥 📤 then the format, in words (a file one has its chooser: PySaiyanWeBoo's accept / capture)
-        "import": ("📥", "インポート", "インポート（どの形式から？ 候補から選ぶ）", "画像 カメラ クリップボード Markdown TOON", "image camera clipboard markdown open",
-                   "画像（PNG・JPEG・WebP をこのページに）|カメラ（撮った写真をこのページに）|クリップボード（画像・Base64・Markdown）"
-                   "|Markdown（.md を編集できるテキストのスライドに）|TOON・JSON（全スライド・シーン1枚）"),
-        "export": ("📤", "エクスポート", "エクスポート（どの形式に？ 候補から選ぶ）", "PPTX TOON Markdown HTML PNG SVG Base64", "pptx toon save-md save-html png svg base64",
-                   "PPTX（全スライド、PowerPoint で編集できる）|TOON（全スライドの原本、また開ける。読み書きできない所では JSON）|Markdown（全スライドの文字）|HTML（全スライドの見た目、オフラインで閲覧）|PNG（このページ）|SVG（このページ）"
-                   "|Base64（PNG data URI をコピー）"),
-        "inspect": ("🎛️", "詳細", "詳細（選んだものの位置・大きさ・種類別の設定。何も選んでいなければページの大きさ・背景）"),
-        "grid": ("🔲", "4枚表示", "4枚表示（その場で編集）"),
-    }
-    picture = "image/png,image/jpeg,image/webp"
-    choosers = {"image": picture, "camera": picture + " environment", "open": ".toon,.json,application/json", "markdown": ".md,.markdown,text/markdown"}
-    rows = (("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2"),
-            ("update", "edit look turn duplicate delete"), ("order", "forward backward front back"),
-            ("pages", "slide-add slide-copy slide-delete pages"), ("file", "new import export"),
-            ("detail", "smaller reset bigger inspect grid"))
+    from pswlib.element_appearance import element_appearance_controls_html
 
     def control(act: str) -> dict:
-        face, word, tip, faces, acts, said = (*tools[act], "", "", "")[:6]
+        face, word, tip, faces, acts, said = (*_WORKBENCH_TOOLS[act], "", "", "")[:6]
         named, picks = said.split("|") if said else [], acts.split()
         return {"act": act, "face": face, "word": word, "words": tip,
                 "candidates": [{"face": f, **({"act": picks[i]} if picks else {}), **({"words": named[i]} if named else {}),
-                                **(dict(zip(("accept", "capture"), choosers[picks[i]].split())) if picks and picks[i] in choosers else {})}
+                                **(dict(zip(("accept", "capture"), _WORKBENCH_CHOOSERS[picks[i]].split())) if picks and picks[i] in _WORKBENCH_CHOOSERS else {})}
                                for i, f in enumerate(faces.split())], "close": act in ("import", "export")}
 
-    groups = [(group, [control(act) for act in listed.split()]) for group, listed in rows]
-    numbers = (  # 🎛️ with nothing selected, the page: 幅・高さ for every page (the deck has one size), 背景 for this one
-        ("width", "📄 幅", 64, 4096, 1, "page"), ("height", "📄 高さ", 64, 4096, 1, "page"),
-        ("x", "横の位置", -8192, 8192, "any", ""), ("y", "縦の位置", -8192, 8192, "any", ""),
-        ("w", "幅", 1, 8192, "any", ""), ("h", "高さ", 1, 8192, "any", ""),
-        ("rotation", "角度", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
-        ("strokeWidth", "線幅", 0, 64, "any", "rect ellipse triangle arrow clock"),
-        ("cell", "モザイクの幅", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
-        ("levels", "色の段階（0 で連続）", 0, 256, 1, "heatmap"),
-    )
-    choices = (  # a select's first option is what a layer without the field draws
-        ("headPlacement", "矢印の先端", "arrow", (("tip", "端"), ("middle", "中央"))),
-        ("headStyle", "矢印の形", "arrow", (("triangle", "三角"), ("beginner", "初心者マーク"))),
-        ("sampling", "拡大", "image", (("pixelated", "くっきり"), ("smooth", "なめらか"))),
-    )
+    groups = [(group, [control(act) for act in listed.split()]) for group, listed in _WORKBENCH_ROWS]
     inspector = ('<fieldset id="slides-inspector" hidden><legend>詳細設定</legend>' + "".join(
         f'<label>{escape(label)}<input type="number" data-property="{key}" data-kinds="{kinds}" min="{lo}" max="{hi}" step="{step}"></label>'
-        for key, label, lo, hi, step, kinds in numbers)
+        for key, label, lo, hi, step, kinds in _WORKBENCH_INSPECTOR_NUMBERS)
         + '<label>📄 背景<input type="color" data-property="background" data-kinds="page"></label>'
         + '<label><input type="checkbox" data-property="transparent" data-kinds="page">透明</label>'
         + '<label><input type="checkbox" data-property="italic" data-kinds="text">斜体</label>'
@@ -19692,7 +19790,7 @@ def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
         + '<label><input type="checkbox" data-property="labels" data-kinds="heatmap">値を表示</label>'
         + "".join(f'<label>{escape(label)}<select data-property="{key}" data-kinds="{kinds}">'
                   + "".join(f'<option value="{value}">{escape(word)}</option>' for value, word in options) + '</select></label>'
-                  for key, label, kinds, options in choices)
+                  for key, label, kinds, options in _WORKBENCH_INSPECTOR_CHOICES)
         + element_appearance_controls_html(scope="slides-layer", linked_selection=True, object_label="レイヤー")
         + '</fieldset>')
     after = {"order": '<div id="slides-layers" class="ui-toolbar-row ui-current-items" role="group" aria-label="レイヤー（奥から手前）" hidden></div>',
@@ -19979,7 +20077,7 @@ def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
           or not all(isinstance(order, list) for order in layout.values())):
         raise ValueError("workbench layout must name page, deck and toolbar region lists")
     def script_data(name, value):
-        payload = json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+        payload = _script_json(value, ensure_ascii=True, separators=(",", ":"))
         return f'<script type="application/json" id="{name}">{payload}</script>'
 
     tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
