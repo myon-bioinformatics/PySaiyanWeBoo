@@ -6997,6 +6997,17 @@ def design_presets_css(spec: Any, *, regions: Sequence[str], movable: Sequence[s
                      ";".join(f"{key}:{value}" for key, value in p["vars"].items()) + "}" for p in data["presets"])
 
 
+def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, str, str, str, str]:
+    """🎮 A Canvas part's optional host design: the workspace's opening and closing tags and the head, stage and
+    controls region attributes (controls ``movable`` or ``live``); five empty strings when ``design`` is False."""
+    if type(design) is not bool:
+        raise ValueError("design must be a boolean")
+    if not design:
+        return "", "", "", "", ""
+    return ('<div data-ui-design-workspace>', "</div>", ' data-ui-design-region="head" data-ui-design-live',
+            ' data-ui-design-region="stage" data-ui-design-live', f' data-ui-design-region="controls" data-ui-design-{controls}')
+
+
 def design_label_attrs(label: str) -> str:
     """One complete authored accessible label; strip only a leading non-alphanumeric symbolic token for words mode."""
     face, space, word = label.partition(" ")

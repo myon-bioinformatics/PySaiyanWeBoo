@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "ALGORITHMS",
@@ -114,8 +114,7 @@ def pyramid_sort_wave_html(
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
-    if type(design) is not bool:
-        raise ValueError("design must be a boolean")
+    workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design)
     eid = _validate_part_scope(element_id, "element_id")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = escape(str(title), quote=True)
@@ -169,12 +168,6 @@ def pyramid_sort_wave_html(
                 f"#{eid} .psw-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
                 f"#{eid} .psw-sub{{font-size:var(--ui-game-status-size,12px)}}")
     _refuse_style_end(css)
-    # Optional host-controlled design regions: unchanged player and canvas nodes.
-    workspace = '<div data-ui-design-workspace>' if design else ""
-    workspace_end = "</div>" if design else ""
-    head_design = ' data-ui-design-region="head" data-ui-design-live' if design else ""
-    stage_design = ' data-ui-design-region="stage" data-ui-design-live' if design else ""
-    control_design = ' data-ui-design-region="controls" data-ui-design-movable' if design else ""
     play_design = design_label_attrs("▶️ Play / Restart") if design else ""
     next_design = design_label_attrs("⏭️ Next") if design else ""
     wave_design = design_label_attrs("🌊 Wave Sweep") if design else ""

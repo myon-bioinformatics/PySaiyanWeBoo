@@ -34,9 +34,28 @@ def setUpModule():
     unittest.addModuleCleanup(check_contexts_released)
 
 
+def _staged(name, relative):
+    """One pinned provider file from RENDER_MARKET_SOURCE_ROOT, loaded under its own module name."""
+    return cli_args.load_vendored("render_market_browser_" + name,
+                                  Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]) / relative)
+
+
 def _markdown():
-    path = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]) / "markdown/markdown.py"
-    return cli_args.load_vendored("render_market_browser_markdown", path)
+    return _staged("markdown", "markdown/markdown.py")
+
+
+def _dragowing():
+    return _staged("dragowing", "DRAgoWing/dragowing.py")
+
+
+def _toon():
+    """The pinned toon-format/toon-python codec staged beside the other providers (checked, not an installed copy)."""
+    staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]).resolve() / "toon-format/toon-python/src"
+    if str(staged) not in sys.path:
+        sys.path.insert(0, str(staged))
+    import toon_format
+    assert Path(toon_format.__file__).resolve() == staged / "toon_format/__init__.py", toon_format.__file__
+    return toon_format
 
 
 def _box(page, selector):
@@ -94,11 +113,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_static_caption_overlays_use_native_css_and_btk(self):
         md = _markdown()
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
-        self.assertEqual(Path(toon_format.__file__).resolve(),
-                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
+        toon_format = _toon()
         image_url = "https://example.test/frame.svg"
         image = "![背景](" + image_url + ")"
         cases = (
@@ -186,14 +201,9 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence = Path("build/platform/trajectory-gif-evidence.json")
         evidence.unlink(missing_ok=True)
         receipts = []
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        dw = cli_args.load_vendored("render_market_browser_dragowing",
-                                    staged / "DRAgoWing/dragowing.py")
+        dw = _dragowing()
         md = _markdown()
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
-        self.assertEqual(Path(toon_format.__file__).resolve(),
-                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
+        toon_format = _toon()
         args = dict(series=[{"name": "軌跡", "x": [0, 1, 2, 2, 2],
                              "y": [0, 1, 0, 0, 0], "color": "#38bdf8"}],
                     title="折れ曲がりと停止", width=160, height=120,
@@ -283,13 +293,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_real_link_chain_gif_frames_and_native_readings(self):
         import base64
         import hashlib
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]).resolve()
-        ff = cli_args.load_vendored("render_market_browser_link_chain",
-                                    staged / "FluidFullSpeedSimulation/fluidlib/link_chain.py")
-        dw = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        ff = _staged("link_chain", "FluidFullSpeedSimulation/fluidlib/link_chain.py")
+        dw = _dragowing()
         md = _markdown()
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
+        toon_format = _toon()
         case = toon_format.loads((Path(__file__).resolve().parents[1] / "fixtures/link_chain.toon").read_text(encoding="utf-8"), strict=True)
         frames = ff.simulate_link_chain(**case)["frames"]
         args = dict(frames=frames, title="連結物体 🐍", width=160, height=120, delay_cs=11, color="#38bdf8",
@@ -382,9 +389,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        dw = cli_args.load_vendored("render_market_browser_dragowing",
-                                    staged / "DRAgoWing/dragowing.py")
+        dw = _dragowing()
         md = _markdown()
         chart = dw.figure_markdown("bar", labels=["基準", "変更後"], values=[416, 369],
                                    orientation="h", value_suffix=" 秒")
@@ -500,9 +505,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         """Observe the actual staged ascii_artist Markdown projection, not handcrafted SVG."""
         evidence = Path("build/platform/svg-grid-evidence.json")
         evidence.unlink(missing_ok=True)
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        aa = cli_args.load_vendored("render_market_browser_ascii_artist",
-                                    staged / "ascii_artist/ascii_artist.py")
+        aa = _staged("ascii_artist", "ascii_artist/ascii_artist.py")
         md = _markdown()
         labels = [f"観測データABC{i:03}" for i in range(12)]
         spec = aa.make_figure("grid", title="観測履歴", matrix=[[0] * len(labels)],
@@ -711,12 +714,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.unlink(missing_ok=True)
         cases = []
         md = _markdown()
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
-
-        self.assertEqual(Path(toon_format.__file__).resolve(),
-                         staged.resolve() / "toon-format/toon-python/src/toon_format/__init__.py")
+        toon_format = _toon()
         formulas = (
             m.math(m.mfrac("x", 2)),
             m.math(m.msub("x", 1)),
@@ -939,11 +937,9 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_montage_places_owner_figures_on_one_grid_and_packets_stay_on_scaled_edges(self):
         """🗂 Several blocks on one native CSS grid: shrunken DRAgoWing images keep their scroll-strip packets on the nodes."""
         md = _markdown()
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
+        toon_format = _toon()
         import re
-        dw = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        dw = _dragowing()
         graph = dict(nodes=["a", "sw", "b"], edges=[["a", "sw"], ["sw", "b"]],
                      positions={"a": [0, 0], "sw": [2, 0], "b": [4, 0]}, directed=True, title="ARP")
         steps = [{"from": "a", "to": "sw", "text": "誰？"}, {"from": "sw", "to": "b", "text": "届ける"}]
@@ -1049,10 +1045,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.unlink(missing_ok=True)
         cases = []
         md = _markdown()
-        staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"])
-        sys.path.insert(0, str(staged / "toon-format/toon-python/src"))
-        import toon_format
-        dragowing = cli_args.load_vendored("render_market_browser_dragowing", staged / "DRAgoWing/dragowing.py")
+        toon_format = _toon()
+        dragowing = _dragowing()
         spec = toon_format.loads((Path(__file__).resolve().parents[1] /
                                   "fixtures/interactive_preview.toon").read_text(encoding="utf-8"), strict=True)
         source = "\n\n".join(md.code_block(toon_format.dumps(
