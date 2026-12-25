@@ -10620,7 +10620,7 @@ def _chrome_open_html(spell: Any, own_json: bool, rows: list[dict[str, Any]]) ->
     """📂 What this page takes in, the other way from 💾: a saved 🧾 JSON back (a site with a ``spell``, unless the page saves a
     ``json`` of its own), then the page's own file inputs, which the script lists here (``data-chrome-io``). The menu shows only
     while it has a row."""
-    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,.toon,application/json" data-save-load hidden '
+    load = (f'<ul class="ui-world-rows"><li><label class="ui-chrome-load">🧾 JSON<input type="file" accept=".json,.toon,application/json" data-save-load '
             f'{_chrome_said("save-load")}></label></li></ul>') if spell and not own_json else ""
     return f'{load}{_chrome_rows_html(rows)}<output data-open-said aria-live="polite"></output>'
 
@@ -15133,7 +15133,9 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world-spots li[data-level='3']>a{padding-inline-start:16px}:where(.ui-chrome) .ui-world-spots li[data-level='4']>a{padding-inline-start:32px}"
     ":where(.ui-chrome) :where(.ui-world-rows li)>button:not([class]){display:flex;align-items:center;gap:8px;flex:1;min-width:0;width:100%;min-height:40px;padding:0 8px;border:0;border-radius:var(--ui-radius);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}"
     ":where(.ui-chrome) :where(.ui-world-rows li)>button:not([class]):is(:hover,:focus-visible){background:var(--ui-bg)}"
-    ":where(.ui-chrome) .ui-chrome-load{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
+    ":where(.ui-chrome) .ui-chrome-load{display:flex;position:relative;align-items:center;gap:8px;min-height:40px;padding:0 8px;cursor:pointer;border-radius:var(--ui-radius)}"
+    ":where(.ui-chrome) .ui-chrome-load>input[type=file]:not([hidden]){display:block;position:absolute;inline-size:1px;block-size:1px;min-width:0;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);opacity:0}"
+    ":where(.ui-chrome) .ui-chrome-load:focus-within{outline:2px solid var(--ui-accent);outline-offset:-2px}"
     ":where(.ui-chrome) .ui-chrome-load:hover,:where(.ui-chrome) .ui-chrome-load:focus-within{background:var(--ui-bg)}:where(.ui-chrome) [data-save-said],:where(.ui-chrome) [data-open-said],:where(.ui-chrome) [data-clip-said]{display:block}"
     ":where(.ui-chrome) [data-clip-held] li>button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:40px}"
     ":where(.ui-chrome) .ui-world-rows a:hover,:where(.ui-chrome) .ui-world-rows a:focus-visible{background:var(--ui-bg)}:where(.ui-chrome) .ui-world-arrow{flex:none;width:2em;text-align:center}"
@@ -15668,7 +15670,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     if(old&&old.panel===panel&&old.key===key&&old.rows.parentElement===panel){next.set(src,{...old,below});continue}
     const rows=document.createElement('ul'),li=document.createElement('li');rows.className='ui-world-rows';rows.dataset.chromeIoRow='';rows.append(li);
     if(file){const label=document.createElement('label'),input=document.createElement('input');label.className='ui-chrome-load';label.textContent=src.dataset.chromeIo;
-     input.type='file';input.hidden=true;input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
+     input.type='file';input.accept=src.accept;input.multiple=src.multiple;if(src.hasAttribute('capture'))input.setAttribute('capture',src.getAttribute('capture'));label.append(input);li.append(label);
      input.addEventListener('change',()=>{if(!input.files.length)return;const win=src.ownerDocument.defaultView,given=new win.DataTransfer();
       for(const f of input.files)given.items.add(f);input.value='';src.files=given.files;
       for(const type of['input','change'])src.dispatchEvent(new win.Event(type,{bubbles:true}));shut()})}
@@ -15692,9 +15694,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    const ownJson=!!saving?.querySelector('[data-chrome-action="json"]');
    for(const a of saving?.querySelectorAll('[data-save]')||[])a.parentElement.hidden=!activeFormats.includes(a.dataset.save)||!!saving.querySelector('[data-chrome-action="'+a.dataset.save+'"]');
    const restore=opening?.querySelector('[data-save-load]');if(restore){restore.disabled=artifactMode||!activeFormats.includes('json')||ownJson;restore.closest('li').hidden=restore.disabled}
-   // A file picker is intentionally hidden; its label is the operable row.
+   // The native picker is visually clipped, not hidden; its label is the pointer target and focus ring.
    const hasRows=menu=>[...menu.querySelectorAll('.ui-world-rows a,.ui-world-rows li>button:not([class]),.ui-world-rows input[type=file],.ui-world-lang select,[data-artifact-spell]')].some(n=>
-    !n.disabled&&!n.closest('li[hidden]')&&(n.matches('input[type=file]')?!!n.closest('label.ui-chrome-load:not([hidden])'):!n.hidden));
+    !n.disabled&&!n.hidden&&!n.closest('li[hidden]')&&(!n.matches('input[type=file]')||!!n.closest('label.ui-chrome-load:not([hidden])')));
    if(opening){opening.hidden=!hasRows(opening);if(opening.hidden)opening.open=false}
    const potential=sel=>[...root.querySelectorAll(sel)].some(n=>!el.contains(n)&&!n.matches('input[type=file]'));
    if(saving){saving.hidden=!hasRows(saving)&&!potential('[data-chrome-io]');if(saving.hidden)saving.open=false}

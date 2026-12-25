@@ -4218,7 +4218,8 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
     kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
-    assert 'type="file" accept=".json,.toon,application/json" data-save-load hidden' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert 'type="file" accept=".json,.toon,application/json" data-save-load ' in opens(kept) and 'data-t="save-load"' in opens(kept)
+    assert 'data-save-load hidden' not in opens(kept)
     assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
@@ -4286,6 +4287,10 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert "src.files=given.files" in js and "src.click()" in js and "a.dataset.chromeShareAction=" in js
     assert ui._js_take("ui.js", "copyText") in js
     assert "opening.hidden=!hasRows(opening)" in js and "input[type=file],.ui-world-lang select" in js
+    assert "input.type='file';input.accept=src.accept" in js and "input.type='file';input.hidden=true" not in js
+    css = ui.css_source("chrome.css")
+    assert ".ui-chrome-load>input[type=file]:not([hidden]){display:block;position:absolute;inline-size:1px;block-size:1px;" in css
+    assert ".ui-chrome-load:focus-within{outline:2px solid var(--ui-accent);outline-offset:-2px}" in css
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
