@@ -11137,8 +11137,10 @@ def _chat_python(spec: dict[str, Any]) -> dict:
     if not isinstance(spec, dict) or set(spec) - {"runtime", "sources", "module", "setup", "reply", "warm"}:
         raise ValueError("python has runtime, sources, module, and optionally setup, reply and warm")
     room = {key: spec.get(key) for key in ("runtime", "sources", "module")}
-    if not all(isinstance(v, str) and v for v in room.values()) or not room["runtime"].endswith("/"):
-        raise ValueError("python needs runtime (a folder, ending in /), sources and module")
+    listed = room["sources"] if isinstance(room["sources"], (list, tuple)) else [room["sources"]]   # 📦 one bundle, or shared ones then its own
+    if (not all(isinstance(room[key], str) and room[key] for key in ("runtime", "module")) or not room["runtime"].endswith("/")
+            or not listed or not all(isinstance(source, str) and source.strip() for source in listed)):
+        raise ValueError("python needs runtime (a folder, ending in /), sources (a URL, or several in order) and module")
     if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", room["module"]):
         raise ValueError("python's module is a dotted Python name")
     name = r"[A-Za-z_]\w*"
@@ -11176,7 +11178,8 @@ def chat_html(*, chat_id: str = "chat", placeholder: str = "", chips: Sequence[s
         {"runtime": "…/pyodide/", "sources": "chat.json", "module": "bot", "setup": ["configure", {"url": "index.json"}, 3],
          "reply": "reply", "warm": "hover"}
 
-    ``runtime`` is the folder of pyodide.mjs, ``sources`` the URL of a JSON ``{file: text}`` (relative to the page). ``setup`` is called once
+    ``runtime`` is the folder of pyodide.mjs, ``sources`` the URL of a JSON ``{file: text}`` (relative to the page), or several such
+    URLs written in order (bundles several rooms share, then this room's own: a later file replaces an earlier one). ``setup`` is called once
     after the import (``{"url": …}`` arrives as an absolute URL); a str it returns is shown after the version. ``reply`` (default
     ``"reply"``; None: the page sets ``respond`` itself) answers each message, with ``chat.context()`` as keyword arguments when the page
     sets one. A page calls any other function with ``chat.python(name, args, kwargs)``. ``warm``: how early the room starts —

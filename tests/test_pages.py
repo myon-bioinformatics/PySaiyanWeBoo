@@ -4058,6 +4058,12 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
     spec = lambda markup: json.loads(html.unescape(re.search(r'data-chat-python="([^"]*)"', markup)[1]))
     assert spec(box) == {**room, "reply": "reply", "warm": "hover"} and 'data-chat-send disabled>⏳</button>' in box
     assert spec(ui.chat_html(python={**room, "reply": None, "warm": "now"}))["reply"] is None
+    # 📦 several bundles in order: the ones rooms share, then this room's own (MAKIMONO's pythonRoom writes them in that order)
+    assert spec(ui.chat_html(python={**room, "sources": ["python/shared.json", "chat/own.json"]}))["sources"] == ["python/shared.json", "chat/own.json"]
+    for listed in ([], ["a.json", ""], ["a.json", 3], [" "]):
+        with pytest.raises(ValueError):
+            ui.chat_html(python={**room, "sources": listed})
+    assert "const bundles = await Promise.all([sources].flat().map(" in ui.js_source("async-task.js")
     for bad in ({**room, "runtime": "https://cdn.test/pyodide"}, {**room, "module": "a-b"}, {**room, "setup": []}, {**room, "setup": ["1x"]},
                 {**room, "setup": ["f", {"url": ""}]}, {**room, "setup": ["f", {"href": "x"}]}, {**room, "reply": "a b"}, {**room, "warm": "later"},
                 {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
