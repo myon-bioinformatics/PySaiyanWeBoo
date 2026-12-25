@@ -15726,7 +15726,7 @@ if(typeof document!=="undefined")bindCoordinates();
 
 _JS["views.js"] = r"""/* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order; 🪶 a <template data-src> is empty until then:
-its markup is fetched from that address first (the view before it stays while it loads, <html data-ui-view-loading> names the one on its way,
+its markup is fetched from that address first (the view before it stays while it loads, the root element's data-ui-view-loading names the one on its way,
 ⏸ stands in if it cannot be had). A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
 ♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
