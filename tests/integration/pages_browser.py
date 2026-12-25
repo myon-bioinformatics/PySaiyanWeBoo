@@ -152,6 +152,49 @@ class PageCase(unittest.TestCase):
 
 
 class ControlsBrowserTests(unittest.TestCase):
+    def test_workbench_native_file_from_another_realm_is_not_a_stamp(self):
+        from test_workbench_distribution import WORKBENCH_CHOOSER_PNG, workbench_file_dispatch_source
+
+        png = base64.b64decode(WORKBENCH_CHOOSER_PNG)
+        self.assertEqual(len(png), 81)
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                page = browser.new_page()
+                page.set_content('<iframe srcdoc="<input type=file>"></iframe>')
+                page.frame_locator("iframe").locator("input[type=file]").set_input_files({
+                    "name": "fixture.png", "mimeType": "image/png", "buffer": png,
+                })
+                observed = page.evaluate(r'''async ([source, png]) => {
+                    const frame = document.querySelector("iframe").contentWindow;
+                    const native = frame.document.querySelector("input").files[0];
+                    const foreign = new frame.File([Uint8Array.from(atob(png), c=>c.charCodeAt(0))],
+                                                   "fixture.png", {type:"image/png"});
+                    const calls=[], errors=[];
+                    const image = async file => {
+                        const url = URL.createObjectURL(file);
+                        try {
+                            const bitmap = new Image(); bitmap.src = url; await bitmap.decode();
+                            calls.push([file.name,file.size,bitmap.naturalWidth,bitmap.naturalHeight]);
+                        } finally { URL.revokeObjectURL(url); }
+                    };
+                    const run = async fn => { try {await fn();return true;} catch(e){errors.push(e.message);return false;} };
+                    const press = new Function("finishEdit","files","acts","run","record","stamp",
+                        source + "\nreturn press;")(() => {}, {image}, {}, run, () => {},
+                        text=>{calls.push(["stamp",[...text].join("")]);});
+                    const results=[await press("image",native),await press("camera",foreign),
+                                   await press("stamp","文字"),await press("image",{size:81,[Symbol.toStringTag]:"File"})];
+                    return {foreignInstance:foreign instanceof Blob,calls,errors,results};
+                }''', [workbench_file_dispatch_source(), WORKBENCH_CHOOSER_PNG])
+                self.assertFalse(observed["foreignInstance"])
+                self.assertEqual(observed["results"], [True, True, True, False])
+                self.assertEqual(observed["calls"], [
+                    ["fixture.png", 81, 19, 13], ["fixture.png", 81, 19, 13], ["stamp", "文字"],
+                ])
+                self.assertEqual(observed["errors"], ["ファイルまたは文字列が必要です。"])
+            finally:
+                browser.close()
+
     def test_generated_page_mount_and_binding_lifecycle(self):
         hostile = '</script><script>globalThis.pwned=true</script><img src="https://example.invalid/pixel">'
         sections = (('同名', 'first section'), ('同名', hostile))
