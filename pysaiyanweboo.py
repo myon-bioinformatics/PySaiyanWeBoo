@@ -87,7 +87,7 @@ export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=
  * regions may be reattached; live siblings never move. The existing draft field is the one preference; no other app data is saved.
  * A root may have several [data-ui-design-workspace] containers with the same direct region children. Returns dispose(), or null
  * for an already bound root. Names are fixed tokens, never authored selectors or HTML. */
-export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scope}={}){
+export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scope,onApplied}={}){
  const local=root.querySelector("[data-ui-design-local]"),control=local?.querySelector("select[data-ui-draft]");
  const designs=new Map(spec.presets.map(p=>[p.id,p])),workspaces=[...root.querySelectorAll("[data-ui-design-workspace]")];
  if(!control||root.dataset.uiDesignScope!==spec.scope||!designs.has(spec.default))throw Error("invalid design host");
@@ -127,7 +127,7 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
    }
   }
   if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
-  sync();if(changed)dispatchEvent(new Event("resize"));return true;
+  onApplied?.(design);sync();if(changed)dispatchEvent(new Event("resize"));return true;
  };
  const onInput=()=>{if(!apply()){control.value=root.dataset.uiDesign;sync()}};
  const choose=e=>{if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
@@ -19652,7 +19652,7 @@ _WORKBENCH_CSS = """.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library
 @media not all and (max-width:960px){#slides-grid:not([hidden]){width:calc(100vw - 376px);max-height:100dvh;overflow:auto}}"""
 
 WORKBENCH_TEXT = {"size": 32, "scale": (0.5, 0.75, 1, 1.25, 1.5, 2, 2.5)}
-def workbench_rows() -> dict:
+def workbench_rows(*, design=False) -> dict:
     """🧰 What the editor declares for a host's header (PySaiyanWeBoo's ``chrome_rows_script``; the portfolio's screen places it while the
     editor's panel is open): ⋯ 💻 To textual ↔️ 📱 To iconic (``labels``, answered by ``bindLabels``). The host hides what it replaces:
     the page's own 💻."""
@@ -19661,9 +19661,9 @@ def workbench_rows() -> dict:
     def formats(act):
         return [{"label": candidate["words"], "key": candidate["act"], "native": True}
                 for candidate in controls[act]["candidates"]]
-    return {"screen": [{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}],
+    return {"screen": [] if design else [{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}],
             "open": formats("import"), "save": formats("export"), "page_formats": [],
-            "replaces": "#labels-switch,#slides-toolbar-import,#slides-toolbar-export"}
+            "replaces": ("#slides-toolbar-import,#slides-toolbar-export" if design else "#labels-switch,#slides-toolbar-import,#slides-toolbar-export")}
 
 
 def workbench_toolbar() -> tuple[list, dict[str, str], dict[str, str]]:
@@ -19775,7 +19775,7 @@ def _workbench_order(order, regions):
     return order
 
 
-def workbench_slides_html(parts, *, page_order=None, deck_order=None) -> str:
+def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=None) -> str:
     pixel_panel = r"""        <details id="pixel-editor">
               <summary>👾 ドット絵</summary>
           <section id="pixels">
@@ -19929,14 +19929,30 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None) -> str:
                   '<p id="slides-paste-status" role="status"></p></form></dialog>'),
         "pixel": pixel_panel,
     }
+    body_design = ""
+    deck_attrs = ""
+    if design is not None:
+        choice = select(tuple((row["id"], row["label"]) for row in design["presets"]),
+                        id="workbench-design", label="画面デザイン", selected=design["default"])
+        choice = choice.replace('id="workbench-design"', 'id="workbench-design" data-ui-draft="workbench-design"', 1)
+        deck_regions["library"] = deck_regions["library"].replace(
+            "</p>", f'<span data-ui-design-local>{choice}</span></p>', 1)
+        for name, markup in deck_regions.items():
+            attrs = f' data-ui-design-region="{name}"' + (' data-ui-design-movable' if name == "status" else '')
+            deck_regions[name] = re.sub(r"<([A-Za-z][\w-]*)(?=[\s>])", lambda match: match[0] + attrs, markup, count=1)
+        initial = next(row for row in design["presets"] if row["id"] == design["default"])
+        deck_order = initial["regions"]
+        label_mode = "words" if initial["labels"] == "words" else "emoji"
+        body_design = f' data-ui-design-scope="workbench" data-ui-design="{design["default"]}" data-ui-labels="{label_mode}"'
+        deck_attrs = ' data-ui-design-workspace'
     page_regions = {
         "canvas": (f'      {parts["stage"].replace("{slide}", slide)}\n'
                    '      <div id="slides-grid" role="group" aria-label="4枚表示" hidden></div>\n'),
-        "deck": ('      <div class="slides-deck">'
+        "deck": (f'      <div class="slides-deck"{deck_attrs}>'
                  + "".join(deck_regions[name] for name in _workbench_order(deck_order, deck_regions)) + '</div>\n'),
     }
     return (head + "</head>\n"
-            f'  <body class="ui-elements" data-ui-theme="green" data-page="slides" data-text-size="{WORKBENCH_TEXT["size"]}" data-text-scale="{scale}">\n'
+            f'  <body class="ui-elements" data-ui-theme="green" data-page="slides" data-text-size="{WORKBENCH_TEXT["size"]}" data-text-scale="{scale}"{body_design}>\n'
             f'    {parts.get("slides-rows", "")}\n'                     # 🧰 its rows for a host's header (studio_rows)
             '    <main class="slides">\n'
             + "".join(page_regions[name] for name in _workbench_order(page_order, page_regions))
@@ -19954,18 +19970,19 @@ def workbench_library_html() -> str:
 _WORKBENCH_COMPONENTS = ("stage", "pager", "labels-switch", "toolbar")
 
 
-def workbench_parts(*, toolbar_order=None):
+def workbench_parts(*, toolbar_order=None, design=False):
     groups, inside, after = workbench_toolbar()
     grouped = dict(groups)
     groups = [(name, grouped[name]) for name in _workbench_order(toolbar_order, grouped)]
-    inside["file"] = inside.get("file", "") + labels_switch_html(id="labels-switch")
+    if not design:
+        inside["file"] = inside.get("file", "") + labels_switch_html(id="labels-switch")
     return {
         "stage": stage_html("{slide}", label="スライド", id="slides-stage"),
         "pager": pager_html(1, label="ページ移動", words={"first": "最初のページ", "prev": "前のページ",
                            "next": "次のページ", "last": "最後のページ", "page": "ページ"}, keys=True, id="slides-pager"),
         "slides-toolbar": toolbar_html(groups, label="道具", id="slides-toolbar", candidates_id="slides-candidates",
                                      inside=inside, after=after),
-        "slides-rows": chrome_rows_script(workbench_rows()),
+        "slides-rows": chrome_rows_script(workbench_rows(design=design)),
     }
 
 
@@ -19988,10 +20005,27 @@ def _workbench_classic(name):
     return script
 
 
-def workbench_pages(slide_shell, presets, *, layout=None):
+_WORKBENCH_DESIGN = {
+    "regions": ("library", "editor", "pager", "status", "toolbar", "paste", "pixel"),
+    "movable": ("status",),
+    "variables": ("--ui-workbench-gap", "--ui-workbench-padding"),
+}
+
+
+def _workbench_design(spec):
+    data = validate_design_presets(spec, **_WORKBENCH_DESIGN)
+    if data["scope"] != "workbench" or any(value not in ("8px", "16px", "24px")
+            for row in data["presets"] for value in row["vars"].values()):
+        raise ValueError("workbench design requires scope workbench and 8/16/24px spacing")
+    return data
+
+
+def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
     """Render native workbench HTML. Optional layout is parsed author data (e.g. TOON):
     lists named page, deck and toolbar, each containing every existing region exactly once.
     The default retains the original HTML; the editor, CSP, assets and persistence are unchanged.
+    For a switchable design, call workbench_static_assets with the same design_presets.
+    Only the status region moves; the native layout/label preference is one draft field.
     """
     if layout is None:
         layout = {}
@@ -20004,19 +20038,31 @@ def workbench_pages(slide_shell, presets, *, layout=None):
 
     tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
     data = script_data("workbench-shell", slide_shell) + script_data("workbench-presets", presets)
-    page = workbench_slides_html(workbench_parts(toolbar_order=layout.get("toolbar")),
-                                 page_order=layout.get("page"), deck_order=layout.get("deck"))
+    design = _workbench_design(design_presets) if design_presets is not None else None
+    if design is not None:
+        default = next(row["regions"] for row in design["presets"] if row["id"] == design["default"])
+        if "deck" in layout and layout["deck"] != default:
+            raise ValueError("workbench layout deck order must match the default design")
+        data += script_data("workbench-design-presets", design)
+    page = workbench_slides_html(workbench_parts(toolbar_order=layout.get("toolbar"), design=design is not None),
+                                 page_order=layout.get("page"), deck_order=layout.get("deck"), design=design)
     return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
 
 
-def workbench_static_assets():
+def workbench_static_assets(*, design_presets=None):
     """Build the distributable CSS and JavaScript in the provider repository."""
     from pswlib.element_appearance import element_appearance_client_js, studio_layer_appearance_hooks_js
 
     modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
     controls = "".join(_workbench_classic(name) for name in modules)
+    extra = ""
+    if design_presets is not None:
+        _workbench_design(design_presets)
+        # A classic-script projection of the canonical shared module, in its own lexical scope.
+        controls += "const bindDesignPresets = (() => {\n" + _workbench_classic("records.js") + "\nreturn bindDesignPresets;})();\n"
+        extra = ", bindDesignPresets"
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
-               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };\n})();\n/* ⬆️ pysaiyanweboo */\n")
+               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar" + extra + " };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
                   + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
     appearance_boot = (
@@ -20028,8 +20074,18 @@ def workbench_static_assets():
         appearance_boot + "\nrender();\nwindow.IronmateSlideStudio",
         1,
     )
+    css = workbench_css()
+    if design_presets is not None:
+        # One preference: the design preset owns the existing label presentation (no second label keeper).
+        slides_js = slides_js.replace("PySaiyanWeBoo.bindLabels();",
+            'PySaiyanWeBoo.bindDesignPresets(document.body, JSON.parse(document.getElementById("workbench-design-presets").textContent), '
+            '{chromeKey:"workbench-design", onApplied: design => {document.body.dataset.uiLabels=design.labels==="words"?"words":"emoji";}});', 1)
+        css += "\n" + design_presets_css(design_presets, **_WORKBENCH_DESIGN)
+        css += ('\n:where([data-ui-design-scope="workbench"]) .slides-deck{gap:var(--ui-workbench-gap,16px);padding:var(--ui-workbench-padding,16px)}'
+                '\n:where([data-ui-design-scope="workbench"]) [data-ui-design-local]{display:inline-flex;flex-wrap:wrap;gap:8px;max-width:100%}'
+                '\n:where([data-ui-design-scope="workbench"]) #workbench-design{min-width:0;max-width:100%}\n')
     script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, slides_js))
-    return {"studio.js": script.encode(), "style.css": workbench_css().encode()}
+    return {"studio.js": script.encode(), "style.css": css.encode()}
 
 
 _WORKBENCH_TOOLS_JS = r"""function buildIronmateCatalog() {
