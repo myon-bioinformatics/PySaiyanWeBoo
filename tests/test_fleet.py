@@ -129,6 +129,10 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('python tests/integration/flutter_browser.py -v', studio)
         platform = (workflows / 'platform-matrix.yml').read_text(encoding='utf-8')
         self.assertIn('scripts/ci_checks.py install-playwright-deps', platform)
+        # The platform fixture fetcher uses the vendored canonical GitHub reader.
+        pull, push = platform.split("  pull_request:\n", 1)[1].split("  push:\n", 1)
+        self.assertIn("      - 'vendor/gh_identity.py'", pull)
+        self.assertIn("      - 'vendor/gh_identity.py'", push.split("  schedule:\n", 1)[0])
         for command in ('configure-webkit-apt', 'platform-tests', 'platform-probe', 'platform-report', 'follow-main-check'):
             self.assertIn('scripts/ci_checks.py ' + command, platform)
         self.assertIn('needs: [lane, report, follow-main]', platform)
