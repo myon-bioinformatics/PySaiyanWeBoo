@@ -19891,17 +19891,19 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   };
 
   // A field typed is kept only when it is valid; an emptied font or size inherits again.
+  // Rewrite the row on change, not on every input: "1" is not yet a size, and "Noto " is not yet "Noto Sans".
   const set = (field, value) => {
     const record = { ...own(slot.value), [field]: value };
     keep(slot.value, explicitAppearance(record));
-    syncFields();
   };
 
   slot.onchange = syncFields;
-  color.oninput = () => set("color", color.value);
+  color.oninput = () => { set("color", color.value); syncFields(); };
   font.oninput = () => set("font", font.value);
+  font.onchange = syncFields;
   size.oninput = () => set("size", size.value === "" ? "" : Number(size.value));
-  for (const [key, box] of Object.entries(switches)) box.onchange = () => set(key, box.checked);
+  size.onchange = syncFields;
+  for (const [key, box] of Object.entries(switches)) box.onchange = () => { set(key, box.checked); syncFields(); };
   reset.onclick = () => { keep(slot.value, {}); syncFields(); };
 
   refreshOptions();

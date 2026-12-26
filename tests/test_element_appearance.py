@@ -263,11 +263,25 @@ slot.onchange();
 const inherited = snapshot();
 control("フォント").value = "sans-serif";
 control("フォント").oninput();
+control("フォント").onchange();
 const overridden = snapshot();
 control("フォント").value = "";
 control("フォント").oninput();
+control("フォント").onchange();
 const cleared = snapshot();
-console.log(JSON.stringify({{ global, inherited, overridden, cleared }}));
+control("サイズ").value = "1";
+control("サイズ").oninput();
+const partialSize = {{ value: control("サイズ").value, own: own.get("melody") }};
+control("サイズ").value = "16";
+control("サイズ").oninput();
+control("サイズ").onchange();
+control("フォント").value = "Noto ";
+control("フォント").oninput();
+const spaced = control("フォント").value;
+control("フォント").value = "Noto Sans";
+control("フォント").oninput();
+control("フォント").onchange();
+console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSize, spaced, typed: snapshot() }}));
 """
             out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout
         seen = json.loads(out)
@@ -284,6 +298,11 @@ console.log(JSON.stringify({{ global, inherited, overridden, cleared }}));
         self.assertEqual(seen["cleared"]["font"], "")
         self.assertEqual(seen["cleared"]["fontPlaceholder"], "serif")
         self.assertEqual(seen["cleared"]["own"], {})
+        self.assertEqual(seen["partialSize"], {"value": "1", "own": {}})
+        self.assertEqual(seen["spaced"], "Noto ")
+        self.assertEqual(seen["typed"]["size"], "16")
+        self.assertEqual(seen["typed"]["font"], "Noto Sans")
+        self.assertEqual(seen["typed"]["own"], {"font": "Noto Sans", "size": 16})
 
     def test_object_appearance_row_and_dot_art_controls_are_48px(self):
         """📏 #763: the object appearance row (📝 #rich-markdown-appearance-color was 44px) and 👾 the dot-art panel's controls
