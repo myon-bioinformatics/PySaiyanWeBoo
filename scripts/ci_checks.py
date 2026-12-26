@@ -74,7 +74,7 @@ def render_market_pins(provider):
     from ironlib.json_structure import parse_toon  # the checkout's Ironmate copy; a sparse CI entry never needs it
 
     repository, revision, path, blob = RENDER_SOURCE_DEFINITION
-    data = provider.public_github_raw_bytes(repository, path, revision)
+    data = provider.remote_file_bytes(repository, path, revision)
     if provider.git_blob_sha(data) != blob:
         raise ValueError("render source definition blob mismatch")
     definition = parse_toon(data)
@@ -114,7 +114,7 @@ def stage_render_sources(root, provider, *, pins=None):
     if pins is None:
         pins = render_market_pins(provider)
     for repository, revision, path, blob in pins:
-        data = provider.public_github_raw_bytes(
+        data = provider.remote_file_bytes(
             repository if "/" in repository else "myon-bioinformatics/" + repository,
             path, revision,
         )
