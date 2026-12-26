@@ -166,7 +166,7 @@ blocks[3]:
             blocks[1]{type,src,alt}:
               image,./docs/evidence/browser.gif,🌐 ブラウザでの確認
       - label: 🧱 動く部品
-        blocks[6]:
+        blocks[8]:
           - type: text
             text: このページの部品そのものです。スクリプトは使わず、押す・開く・横に送るは HTML と CSS だけで動きます。
           - type: gallery
@@ -179,6 +179,92 @@ blocks[3]:
               🖼,Image studio,画像,./examples/image-studio.html
               🎮,Play studio,Counter garden・Irony quest,./examples/play-studio.html
               🕒,Zoned timeline,時間帯つきの予定,./examples/timeline.html
+          - type: gallery
+            label: 札の中でも動く部品（横に送れます）
+            look: wide
+            items[5]:
+              - title: 🔘 スイッチ
+                note: 入れた時と切った時で中身が替わります
+                blocks[1]:
+                  - type: switch
+                    id: guide-lamp
+                    label: 💡 灯り
+                    on: true
+                    blocks[1]{type,text}:
+                      text,☀️ 入れている間だけ見えます
+                    off[1]{type,text}:
+                      text,🌙 切っている間だけ見えます
+              - title: 🔽 切り替え
+                note: 見出しが多い時は look を select にします
+                blocks[1]:
+                  - type: tabs
+                    id: guide-look
+                    look: select
+                    tabs[3]:
+                      - label: 🧭 ナビ
+                        blocks[1]{type,text}:
+                          text,nav はリンクを横 1 行に並べ、いまいる所を太くします
+                      - label: ☰ メニュー
+                        blocks[1]{type,text}:
+                          text,menu はボタンの横にリンクの一覧を開きます
+                      - label: 📖 前後
+                        blocks[1]{type,text}:
+                          text,pager は続きもののページを前後につなぎます
+              - title: 🧭 ナビとメニュー
+                blocks[2]:
+                  - type: nav
+                    label: 見本のページ
+                    items[4]{icon,label,href,here}:
+                      📘,ガイド,"",true
+                      🎛️,表紙,./ui.html,""
+                      🗂,一覧,./examples/index.html,""
+                      🧩,部品,./examples/parts.html,""
+                  - type: menu
+                    id: guide-menu
+                    label: ☰ 見本
+                    items[3]{icon,text,note,href}:
+                      🖼,Image studio,画像,./examples/image-studio.html
+                      🎮,Play studio,遊び,./examples/play-studio.html
+                      🕒,Zoned timeline,予定,./examples/timeline.html
+              - title: 📖 前へ・次へ
+                blocks[1]:
+                  - type: pager
+                    prev: Image studio
+                    prev_href: ./examples/image-studio.html
+                    next: Zoned timeline
+                    next_href: ./examples/timeline.html
+                    up: 見本の一覧
+                    up_href: ./examples/index.html
+              - title: 🔍 検索
+                blocks[1]:
+                  - type: search
+                    label: HTML の部品を MDN で調べる
+                    action: "https://developer.mozilla.org/ja/search"
+                    name: q
+                    placeholder: popover
+          - type: filter
+            id: guide-parts
+            label: 🏷️ 部品と書き方
+            tags[4]: 👆 押す,🧭 移る,📦 入れる,👀 見せる
+            items[16]{text,icon,note,tags}:
+              checklist,☑️,"title, items{text, checked, note}",👆 押す
+              switch,🔘,"label, on, note, blocks, off, id",👆 押す|📦 入れる
+              filter,🏷️,"label, one, tags, items{text, icon, note, value, href, tags}, id",👆 押す
+              accordion,🪗,"items{text, note, open, blocks}, one, id",👆 押す|📦 入れる
+              dialog,🪟,"title, label, note, id, blocks",👆 押す|📦 入れる
+              tabs,🗂️,"tabs[n]{label, blocks}, id",👆 押す|📦 入れる
+              nav,🧭,"label, items{icon, label, href, here}",🧭 移る
+              menu,☰,"label, items{icon, text, note, href}, id",👆 押す|🧭 移る
+              pager,📖,"prev, prev_href, next, next_href, up, up_href",🧭 移る
+              search,🔍,"label, action, name, placeholder, value, button, hidden{name, value}",🧭 移る
+              breadcrumb,👣,"items{label, href}, label",🧭 移る
+              gallery,🖼,"label, items{title, note, art | src, href, blocks}",📦 入れる|👀 見せる
+              screen,🖥️,"title, chrome, note, blocks",📦 入れる|👀 見せる
+              bubbles,💬,"items{text, who, side, reaction}",👀 見せる
+              rating,⭐,"items{label, value, note}, maximum",👀 見せる
+              divider,➖,text,👀 見せる
+          - type: divider
+            text: 組み合わせ
           - type: screen
             chrome: browser
             title: 公開前の確認
@@ -203,18 +289,7 @@ blocks[3]:
               🔗 リンクに書けるもの,"相対パス・#id・https だけです。それ以外は断ります。"
               🪆 入れ子の深さ,"ブロックは 4 段までです。"
               🖥️ 端末では,"page_fence_text が同じ TOON を文字で描きます（チェックは ☑ / ☐、折りたたみは開いた形、画面と窓は枠）。"
-              🎨 look,"clear（透ける）・strong（太い枠）・shadow（影）を空白区切りで組み合わせます。tabs は segments、links は buttons も使えます。"
-          - type: list
-            items[9]{text,note}:
-              checklist,"title, items{text, checked, note}"
-              accordion,"items{text, note, open, blocks}, one, id"
-              gallery,"label, items{title, note, art | src, href}"
-              dialog,"title, label, note, id, blocks"
-              screen,"title, chrome, note, blocks"
-              breadcrumb,"items{label, href}, label"
-              bubbles,"items{text, who, side, reaction}"
-              rating,"items{label, value, note}, maximum"
-              divider,text
+              🎨 look,"clear（透ける）・strong（太い枠）・shadow（影）を空白区切りで組み合わせます。tabs は segments と select、links は buttons、gallery は wide、nav は sticky も使えます。"
           - type: links
             look: buttons
             items[1]{label,href}:

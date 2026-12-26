@@ -59,7 +59,7 @@ Current themes:
 
 - `modern` — terminal-styled default (text is Meiryo like every theme; code stays monospace)
 - `github-like` — generic light presentation intentionally using familiar GitHub visual cues
-- `green`, `red`, `blue`, `purple`, `terminal` — candidates, token-only: palettes (green first built by hand in Ironmate's studio; purple is flutter_navigation_basic's Material 3 baseline, kept before that repository is archived; red and blue are `theme_palette(hue)`, and any hue works; terminal is MAKIMONO's dark terminal-lite returned here, mono body font) whose values are generated into `tokens.css` (no theme files, not in contract v1 yet)
+- `green`, `red`, `blue`, `purple`, `terminal` — candidates, token-only: palettes (green first built by hand in Ironmate's studio; purple is flutter_navigation_basic's Material 3 baseline, kept before that repository is archived; red and blue are `theme_palette(hue)`, and any hue works; terminal is MAKIMONO's terminal-lite returned here: dark, or on paper where the browser prefers light, `auto_theme_tokens("terminal")`) whose values are generated into `tokens.css` (no theme files, not in contract v1 yet)
 
 Single-file pages: `render_document(css=bundled_css())` (or `python -S pysaiyanweboo.py --css-bundle`) embeds every
 stylesheet and theme, built in memory from the sources in `pysaiyanweboo.py`; nothing is written to the repository. Because all themes ship
@@ -489,7 +489,7 @@ cells that are already HTML). Consumers' report pages (BrowserTestKit's platform
 real-world report, ascii_artist's captures) build on `render_document` + `core_css()` + this instead of their own CSS.
 `core_css(theme="modern")` is the ~4 KB bundle (tokens, base, components, one theme) for such pages; `bundled_css()` is every
 stylesheet. The status classes `ui-pass` / `ui-fail` / `ui-changed` style any element, including a `.ui-tag` badge.
-`core_css("terminal")` is the dark monospace terminal look (palette in tokens.css, `# ` titles / `[tags]` in
+`core_css("terminal")` is the terminal look, dark or light as the browser prefers (`color_scheme="dark"` in a capture keeps it dark; palettes in tokens.css, `# ` titles / `[tags]` in
 `themes/terminal.css`) that MAKIMONO's stub pages use instead of a stylesheet of their own. A consumer with a brand
 palette registers it as `theme_css("ironmate", {"--ui-bg": …})` next to `core_css()` and renders with `theme="ironmate"`.
 A page whose forms are plain `<button>` / `<input>` / `<select>` / `<textarea>` / `<table>` elements (hand-written or
@@ -576,6 +576,7 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 
 | `type` | Fields (`?` optional) | On the page | In a terminal |
 | --- | --- | --- | --- |
+| `output` | `text, theme?` (`auto`, `dark`, `light`, `green`, `amber`, `blue`) | a terminal's text; `auto` takes the page's own colours, the others keep their ground on any page | the text, indented |
 | `notice` | `text, title?, tone?` (`info`, `warn`, `block`) | the `notice()` callout | `ℹ️ title：text` |
 | `stepper` | `steps, current?, label?` (a step: text or `{label, note?}`) | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓; one past the last means all done | `✓ 1 入力` / `▶ 2 確認 — note` |
 | `list` | `items{text, icon?, note?, value?, href?}` | rows; one with `href` is one link at least 48px tall; `value` is a short text or number at the end | `• text — note  value <href>` |
