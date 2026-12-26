@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 
-from pysaiyanweboo import UI_FONT, _attr_labels, _attr_text, _design_regions, _json_attr, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import UI_FONT, _attr_labels, _attr_text, _design_regions, _attr_json, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "DEFAULT_WIDTH",
@@ -105,7 +105,7 @@ def etch_sketch_html(
         "shakeGain": s_gain,
         "lineWidth": lw,
     }
-    config_json = _json_attr(config)
+    config_json = _attr_json(config, ensure_ascii=True)
 
     css = (
         f"#{eid}{{display:inline-flex;flex-direction:column;gap:.75rem;padding:1rem;"

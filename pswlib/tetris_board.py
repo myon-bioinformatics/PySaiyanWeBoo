@@ -120,7 +120,7 @@ def tetris_board_html(
     safe_title = _attr_text(title)
     visible_title = f'<h1 class="tb-title" data-tb-title>{safe_title}</h1>' if show_title else ""
     replay = None if trace is None else _replay(trace)
-    replay_json = _script_json(replay)
+    replay_json = _script_json(replay, ensure_ascii=True, separators=(",", ":"))
     disabled = "" if replay else " disabled"
     width = 8 if replay is None else replay["width"]
     height = 16 if replay is None else replay["height"]

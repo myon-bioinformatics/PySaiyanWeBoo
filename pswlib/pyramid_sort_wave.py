@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import _attr_text, _design_regions, _game_stage_css, _json_attr, _refuse_style_end, _script_json, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import _attr_text, _design_regions, _game_stage_css, _attr_json, _refuse_style_end, _script_json, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
     "ALGORITHMS",
@@ -118,8 +118,8 @@ def pyramid_sort_wave_html(
     eid = _validate_part_scope(element_id, "element_id")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = _attr_text(title)
-    config_json = _json_attr({"bars": n})
-    replay_json = _script_json(replay)
+    config_json = _attr_json({"bars": n}, ensure_ascii=True)
+    replay_json = _script_json(replay, ensure_ascii=True, separators=(",", ":"))
     options = "".join(
         f'<option value="{i}">{i + 1}. {escape(item["name"])}</option>'
         for i, item in enumerate(replay))

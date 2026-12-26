@@ -7013,16 +7013,6 @@ def _attr_labels(words: Mapping) -> dict:
     return {key: _attr_text(value) for key, value in words.items()}
 
 
-def _json_attr(value: object) -> str:
-    """🎮 Compact JSON escaped for a Canvas widget's double-quoted data-* attribute."""
-    return escape(json.dumps(value, separators=(",", ":")), quote=True)
-
-
-def _script_json(value: object) -> str:
-    """🎮 Compact JSON for a <script type="application/json"> block; "<" cannot close it."""
-    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
-
-
 def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, str, str, str, str]:
     """🎮 A Canvas part's optional host design: the workspace's opening and closing tags and the head, stage and
     controls region attributes (controls ``movable`` or ``live``); five empty strings when ``design`` is False."""
