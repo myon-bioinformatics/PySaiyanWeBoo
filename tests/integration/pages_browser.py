@@ -3716,6 +3716,241 @@ class DialogBrowserTests(unittest.TestCase):
                 browser.close()
 
 
+class PartsBrowserTests(unittest.TestCase):
+    """🧱 The page parts that run on HTML and CSS alone, all on one page and worked by hand in this engine (PSWB_BROWSER): taps on a phone, then clicks and
+    keys on a PC. In WebKit the phone is Playwright's iPhone 13 profile (Firefox has no mobile emulation, so there it is a touch screen of that width).
+    What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
+    so the phone reaches the last card by focusing it and the PC by the arrow keys."""
+
+    PAGE = """schema: pswb-page/1
+title: 部品
+theme: github-like
+blocks[10]:
+  - type: breadcrumb
+    items[3]{label,href}:
+      表紙,#top
+      部品,#parts
+      見本,""
+  - type: tabs
+    id: rooms
+    tabs[3]:
+      - label: 一
+        blocks[1]{type,text}:
+          text,一の中身
+      - label: 二
+        blocks[1]{type,text}:
+          text,二の中身
+      - label: 三
+        blocks[1]{type,text}:
+          text,三の中身
+  - type: accordion
+    one: true
+    look: strong
+    items[3]{text,note,open}:
+      あ,あの中身,true
+      い,いの中身,""
+      う,うの中身,""
+  - type: checklist
+    title: 確認
+    items[3]{text,checked}:
+      幅,true
+      リンク,""
+      端末,""
+  - type: gallery
+    label: 見本
+    look: shadow
+    items[8]{art,title}:
+      🍎,一枚目
+      🍊,二枚目
+      🍋,三枚目
+      🍉,四枚目
+      🍇,五枚目
+      🍓,六枚目
+      🍒,七枚目
+      🥝,八枚目
+  - type: dialog
+    id: howto
+    label: 📜 開く
+    title: 書き方
+    note: 窓の中身
+  - type: rating
+    items[1]{label,value}:
+      軽さ,4.5
+  - type: bubbles
+    items[2]{text,who,side}:
+      どう,相手,""
+      よい,"",right
+  - type: divider
+    text: ここから枠
+  - type: screen
+    chrome: phone
+    title: 画面
+    note: 枠の中身
+    look: clear shadow
+"""
+
+    def reach(self, page, target):
+        """Tab until ``target`` has the focus, as a hand on a keyboard does. Safari's default leaves links to Option+Tab, so WebKit may use that too."""
+        for key in ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',):
+            for _ in range(64):
+                page.keyboard.press(key)
+                if target.evaluate('e => e === document.activeElement'):
+                    if key != 'Tab':
+                        print(f'⌨️ {self.engine}: {key} → {target}')
+                    return
+        self.fail(f'no key reaches {target}')
+
+    def assert_count(self, page, done, total):
+        """The number CSS counted, read from the pixels (no API tells a counter's value): drawn as the same words written out, and not as another number."""
+        box = page.locator('.ui-checklist')
+
+        def written(number):
+            style = page.add_style_tag(content=f".ui-checklist::after{{content:'☑ ' '{number}' ' / ' '{total}'!important}}")
+            try:
+                return box.screenshot(animations='disabled')
+            finally:
+                style.evaluate('e => e.remove()')
+        for _ in range(20):   # a tapped row may still be fading
+            shown = box.screenshot(animations='disabled')
+            if shown == written(done):
+                break
+        else:
+            self.fail(f'the page does not count {done} / {total}')
+        self.assertNotEqual(shown, written(done + 1))
+
+    def test_every_part_works_by_tap_click_and_keys_on_one_page(self):
+        html = ui.page_document(parse_toon(self.PAGE))
+        self.assertNotIn('<script', html)
+        with serve_pages({'parts.html': html}) as origin, sync_playwright() as playwright:
+            self.engine = os.environ.get('PSWB_BROWSER', 'chromium')
+            phone = {'viewport': {'width': 390, 'height': 844}, 'has_touch': True}
+            if self.engine == 'webkit':
+                phone = {k: v for k, v in playwright.devices['iPhone 13'].items() if k != 'default_browser_type'}
+            browser = browser_engine(playwright).launch()
+            try:
+                for name, options in (('phone', phone), ('pc', {'viewport': {'width': 1280, 'height': 800}})):
+                    with self.subTest(engine=self.engine, size=name):
+                        context = browser.new_context(**options)
+                        page = context.new_page()
+                        page.set_default_timeout(8000)
+                        errors, outside = [], []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.on('request', lambda request: request.url.startswith(origin) or outside.append(request.url))
+                        page.goto(origin + '/parts.html')
+                        self.work(page, touch=name == 'phone')
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                        self.assertEqual((errors, outside), ([], []))
+                        context.close()
+            finally:
+                browser.close()
+
+    def work(self, page, *, touch):
+        """Every part in page order (the keys only move forward), so one pass of Tab meets them all."""
+        press = (lambda target: target.tap()) if touch else (lambda target: target.click())
+        keys = page.keyboard
+
+        # 🧭 the way down: two links, the page itself is none
+        crumbs = page.locator('.ui-breadcrumb')
+        expect(crumbs.get_by_role('link')).to_have_text(['表紙', '部品'])
+        expect(crumbs.locator('[aria-current=page]')).to_have_text('見本')
+        if not touch:
+            self.reach(page, crumbs.get_by_role('link', name='部品'))
+            keys.press('Enter')
+            page.wait_for_url('**/parts.html#parts')
+
+        # 🗂️ one panel at a time
+        panels = page.locator('.ui-tabs > .ui-tab-panel')
+        for n, label in reversed(list(enumerate('一二三'))):
+            press(page.locator('.ui-tab', has_text=label))
+            expect(panels.filter(visible=True)).to_have_text([label + 'の中身'])
+        if not touch:
+            self.reach(page, page.get_by_role('radio', name='一'))
+            for label in '二三一':
+                keys.press('ArrowRight')
+                expect(panels.filter(visible=True)).to_have_text([label + 'の中身'])
+
+        # 🪗 one: true keeps one open, and a second press closes it
+        fold = page.locator('.ui-accordion')
+        for label in 'いうあ':
+            press(fold.locator('summary', has_text=label))
+            expect(fold.locator('details[open] > summary')).to_have_text([label])
+            expect(fold.get_by_text(label + 'の中身')).to_be_visible()
+        if not touch:
+            for label, key in (('い', 'Enter'), ('う', 'Space')):
+                self.reach(page, fold.locator('summary', has_text=label))
+                keys.press(key)
+                expect(fold.locator('details[open] > summary')).to_have_text([label])
+            keys.press('Enter')
+            expect(fold.locator('details[open]')).to_have_count(0)
+
+        # ☑️ the row is the target, and CSS counts
+        boxes = page.locator('.ui-checklist').get_by_role('checkbox')
+        self.assert_count(page, 1, 3)
+        press(page.locator('.ui-checklist label', has_text='リンク'))
+        expect(boxes.nth(1)).to_be_checked()
+        self.assert_count(page, 2, 3)
+        press(page.locator('.ui-checklist label', has_text='幅'))
+        expect(boxes.nth(0)).not_to_be_checked()
+        self.assert_count(page, 1, 3)
+        if not touch:
+            self.reach(page, boxes.nth(2))
+            keys.press('Space')
+            expect(boxes.nth(2)).to_be_checked()
+            self.assert_count(page, 2, 3)
+
+        # 🖼 the row moves sideways, the page does not
+        row = page.get_by_role('region', name='見本')
+        last = row.locator('li').last
+        expect(last).not_to_be_in_viewport()
+        if touch:
+            last.scroll_into_view_if_needed()
+        else:
+            self.reach(page, row)
+            for _ in range(40):
+                keys.press('ArrowRight')
+                if last.evaluate("e => e.getBoundingClientRect().right <= e.closest('section').getBoundingClientRect().right + 1"):
+                    break
+                page.wait_for_timeout(64)   # a scroll in flight swallows the next key
+        expect(last).to_be_in_viewport(ratio=.9)
+        self.assertGreater(row.evaluate('e => e.scrollLeft'), 0)
+        self.assertEqual(page.evaluate('scrollX'), 0)
+
+        # 🪟 opened by its button; closed by ✕, by a press outside and by Esc, and the focus goes back
+        opener, window = page.get_by_role('button', name='📜 開く'), page.locator('.ui-dialog')
+        shut = window.get_by_role('button', name='閉じる')
+
+        def beside():
+            spot = page.viewport_size['width'] - 4, 4
+            page.touchscreen.tap(*spot) if touch else page.mouse.click(*spot)
+        for close in (lambda: press(shut), beside):
+            expect(window).to_be_hidden()
+            press(opener)
+            expect(window).to_be_visible()
+            expect(window).to_contain_text('窓の中身')
+            close()
+            expect(window).to_be_hidden()
+        if not touch:
+            for key in ('Enter', 'Space'):
+                self.reach(page, opener)
+                keys.press(key)
+                expect(window).to_be_visible()
+                expect(shut).to_be_focused()
+                keys.press('Escape')
+                expect(window).to_be_hidden()
+                expect(opener).to_be_focused()
+
+        # 👀 what only shows
+        for part, words in (('.ui-rating', '4.5 / 5'), ('.ui-bubbles', 'よい'), ('p.ui-rule', 'ここから枠'), ('.ui-screen', '枠の中身')):
+            expect(page.locator(part)).to_be_visible()
+            expect(page.locator(part)).to_contain_text(words)
+        expect(page.get_by_role('meter', name='軽さ')).to_be_visible()
+        look = lambda part, name: page.locator(part).first.evaluate('(e, name) => getComputedStyle(e)[name]', name)  # noqa: E731
+        self.assertEqual(look('.ui-accordion', 'borderTopWidth'), '4px')
+        self.assertNotEqual(look('.ui-gallery-card', 'boxShadow'), 'none')
+        self.assertNotEqual(look('.ui-screen', 'boxShadow'), 'none')
+        self.assertEqual(look('.ui-screen', 'backgroundColor'), 'rgba(0, 0, 0, 0)')
+
+
 class RevisionBrowserTests(unittest.TestCase):
     """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
     the new value stands beside it, and the accessible name tells old from new."""

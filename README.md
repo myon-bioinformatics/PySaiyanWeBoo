@@ -427,7 +427,9 @@ Python and JavaScript run everywhere; what differs is the engine, the device and
 - **Layer 2, the page in an engine**: the pages' browser tests (`tests/integration/pages_browser.py`) and BrowserTestKit's probe
   (`python pysaiyanweboo.py --btk-adapter list`, one `btk-platform-adapter/1` per page that has state, built from Python; key elements fit without overflow, overlap or clipping at
   320-1280 px and a real click or tap changes what the page promises). `.github/workflows/platform-matrix.yml` runs both on Chromium, Firefox and WebKit, and the probe
-  on a Pixel 7 profile and an iPhone 13 profile too, on Linux runners. Chromium and its Pixel profile also run locally.
+  on a Pixel 7 profile and an iPhone 13 profile too, on Linux runners.
+  `PartsBrowserTests` works every 🧱 HTML-and-CSS page part by tap, click and keys in all three engines, on pull requests too (WebKit's phone half in the iPhone 13 profile).
+  Chromium and its Pixel profile also run locally.
 - **Layer 3, a real device**: not run. Pixel and iPhone profiles are emulation; Playwright's WebKit is not Safari. Nothing here says otherwise.
 
 Running the probe against the local pages: `python -S pysaiyanweboo.py --site build/site`, serve it on port 8000, then
