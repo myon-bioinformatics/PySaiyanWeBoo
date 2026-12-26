@@ -7335,6 +7335,16 @@ def design_presets_css(spec: Any, *, regions: Sequence[str], movable: Sequence[s
                      ";".join(f"{key}:{value}" for key, value in p["vars"].items()) + "}" for p in data["presets"])
 
 
+def _attr_text(value: object) -> str:
+    """🎮 Escape a Canvas widget value for a double-quoted HTML attribute (and safe text reuse)."""
+    return escape(str(value), quote=True)
+
+
+def _attr_labels(words: Mapping) -> dict:
+    """🎮 Escape every label in a Canvas widget's words mapping for attribute/text reuse."""
+    return {key: _attr_text(value) for key, value in words.items()}
+
+
 def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, str, str, str, str]:
     """🎮 A Canvas part's optional host design: the workspace's opening and closing tags and the head, stage and
     controls region attributes (controls ``movable`` or ``live``); five empty strings when ``design`` is False."""
