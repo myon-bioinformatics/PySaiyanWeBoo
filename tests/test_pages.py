@@ -8185,3 +8185,18 @@ def test_the_chrome_names_its_palettes_in_the_page_language():
     assert all(re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", said) for _, said in names)      # none of them in English on a Japanese page
     for n in (*ui.THEMES, *ui.CANDIDATE_THEMES):
         assert len(ui._CHROME_WORDS["theme-" + n]) == len(ui.CHROME_LANGS) and ui._CHROME_WORDS["theme-" + n][1].lower().startswith(n.split("-")[0])
+
+
+def test_a_joined_views_header_declaration_is_read_at_build_and_not_repeated_in_the_screen():
+    """🆔 Nine views each declare ``ui-chrome-rows``; the host's header reads them when it is built, so the screen
+    carries none of them: one id stays one. A declaration inside a view's own <template> is that panel's and stays."""
+    rows = ui.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})
+    inner = "<template>" + ui.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</template>"
+    views = [{"source": f"tools/{name}/index.html", "name": name, "title": name, "framed": False,
+              "document": f'<body><main id="{name}-main"><p>{name}</p></main>{rows}{inner if name == "one" else ""}</body>'}
+             for name in ("one", "two", "three")]
+    assert all(ui.chrome_rows_of(view["document"])["settings"] for view in views)      # the host can still read each
+    screen = ui.views_html(views)
+    assert screen.count('id="ui-chrome-rows"') == 1 and "📋 シェルフ" in screen        # only the nested panel's own
+    assert 'id="ui-chrome-rows"' not in screen.replace(inner, "")
+    assert all(f'id="{name}-main"' in screen for name in ("one", "two", "three"))

@@ -11178,13 +11178,15 @@ def _view_once(markup: str) -> str:
     """🧹 A joined view without what the screen already holds (#689): of its styles, the shared sheet's sources (the
     screen links the shared sheet once; ``tabs_css()`` and page_fragment_css's own rules go to the views' own sheet, ``views_css``) and a
     style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens),
-    coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
+    coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view), its ``ui-chrome-rows`` declaration (read at build time, so nine views do not repeat one id) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
     ``<template>`` inside it stays as it is."""
     shared, seen, carried = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), (js_source("sheet.js"), js_source("coachmark.js"))
     def once(match):
         if match[0].startswith("<template"):
             return match[0]
         if match[1]:                                                  # a script: only an inline module (any nonce) goes
+            if match[1] == '<script type="application/json" id="ui-chrome-rows">':
+                return ""                                             # 🆔 the view's declaration: the screen's header already read it (chrome_hosting), and one id stays one
             if not re.fullmatch(r'<script type="module"(?: nonce="[^"]*")?>', match[1]):
                 return match[0]
             said, inner = match[2] in seen, match[2]
