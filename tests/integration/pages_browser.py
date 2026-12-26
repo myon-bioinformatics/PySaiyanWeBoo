@@ -55,6 +55,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
+from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
@@ -200,8 +201,8 @@ class ControlsBrowserTests(unittest.TestCase):
         from test_workbench_distribution import workbench_card_design_spec
 
         spec = workbench_card_design_spec()
-        generated = ui.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"].decode()
-        assets = ui.workbench_static_assets(design_presets=spec)
+        generated = wb.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"].decode()
+        assets = wb.workbench_static_assets(design_presets=spec)
         # Provider layout fixture: use the generated real workbench HTML/CSS and
         # exact emitted binding call with its canonical records module. The
         # Ironmate model is a separate consumer-owned dependency, not mocked.
@@ -10839,8 +10840,8 @@ class NativeIOBrowserTests(unittest.TestCase):
         catalog = {"masks": masks, "effects": ["normal"], "sizes": [32],
                    "palettes": {"C01": rendered["cloud"]["colors"]},
                    "labels": {"C01": "C01"}, "grids": grids}
-        generated = ui.workbench_pages({}, (rows, catalog))["index.html"].decode()
-        assets = ui.workbench_static_assets()
+        generated = wb.workbench_pages({}, (rows, catalog))["index.html"].decode()
+        assets = wb.workbench_static_assets()
         script = assets["studio.js"].decode().split("/* ⬇️ pysaiyanweboo */", 1)[0]
         generated = generated.replace('<script defer src="model.js"></script>', '')
         with tempfile.TemporaryDirectory() as directory:
