@@ -9284,7 +9284,8 @@ _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0]
                                                ".ui-view-tabs[hidden]{display:none}.ui-view-tabs a{flex:none;white-space:nowrap;min-height:44px}"
                                                ".ui-view-tabs a[aria-current=page]{font-weight:bold;outline:2px solid currentColor;outline-offset:-2px}"
                                                # 🧹 the views' tabs and page blocks: their rules once here, not in each view (_view_once)
-                                               + "".join(t for t in (_TABS_CSS, _PAGE_FRAGMENT_CSS) if any(t in (v.get("document") or "") for v in (a[0] if a else ())))}
+                                               + "".join(t for t in (_TABS_CSS, _PAGE_FRAGMENT_CSS, *k.get("shared_css", ()))
+                                                         if any(t in (v.get("document") or "") for v in (a[0] if a else ())))}
 
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
@@ -9327,7 +9328,8 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     if part.get("spec") and args:
         args = (globals()[part["spec"]](args[0]), *args[1:])
     html = globals()[part["html"]](*args, **kwargs)
-    css = "".join(_COMPONENT_CSS[n](*args) if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
+    css = "".join(_COMPONENT_CSS[n](*args, **({"shared_css": kwargs.get("shared_css", ())} if n == "views_css" else {}))
+                  if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
     imports = part.get("imports", {})
     if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
@@ -11161,7 +11163,7 @@ def _view_title(page: str, name: str) -> str:
     return unescape(title[1]).strip() if title else name
 
 
-def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, str]:
+def _view_join(page: str, source: str, name: str, at: str, shared_css: Sequence[str] = ()) -> tuple[str, str, str]:
     """(title, markup, body class) of a document as a joined view: its <head>'s own styles and scripts (the shared sheet, the name, the
     icons and the viewport are the screen's), then its <body>, links rebased (``_view_rebase``)."""
     title = _view_title(page, name)
@@ -11173,15 +11175,16 @@ def _view_join(page: str, source: str, name: str, at: str) -> tuple[str, str, st
     # Strip document metadata, never literal markup inside a script (e.g. a nested frame's CSP).
     metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
     head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
-    return title, _view_rebase(_view_once(head + body), source, name, at), classes[1] if classes else ""
+    return title, _view_rebase(_view_once(head + body, shared_css), source, name, at), classes[1] if classes else ""
 
 
-def _view_once(markup: str) -> str:
+def _view_once(markup: str, shared_css: Sequence[str] = ()) -> str:
     """🧹 A joined view without what the screen already holds (#689): of its styles, the shared sheet's sources (the
     screen links the shared sheet once; ``tabs_css()`` and page_fragment_css's own rules go to the views' own sheet, ``views_css``) and a
     style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens),
     coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view), its ``ui-chrome-rows`` declaration (read at build time, so nine views do not repeat one id) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
     ``<template>`` inside it stays as it is."""
+    # 🧺 shared_css: stylesheets the host says several views repeat (a figure's, a manuscript's): the views' own sheet carries each once
     shared, seen, carried = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), (js_source("sheet.js"), js_source("coachmark.js"))
     def once(match):
         if match[0].startswith("<template"):
@@ -11193,7 +11196,10 @@ def _view_once(markup: str) -> str:
                 return match[0]
             said, inner = match[2] in seen, match[2]
         else:
-            inner = re.sub(r"/\* css/[\w./-]+ \*/|@layer base,components,theme;", "", _css_once(match[3], shared)).strip()
+            own = match[3]
+            for sheet in shared_css:                                  # 🧺 said once in the views' own sheet (views_css)
+                own = own.replace(sheet, "")
+            inner = re.sub(r"/\* css/[\w./-]+ \*/|@layer base,components,theme;", "", _css_once(own, shared)).strip()
             said, match = not inner or inner in seen, (f"<style>{inner}</style>",)
         seen.add(inner)
         return "" if said or inner in carried else match[0]
@@ -11271,7 +11277,8 @@ def _view_about(text: Any) -> list[str]:
 
 
 def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None) -> str:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None,
+               shared_css: Sequence[str] = ()) -> str:
     """🧰 One page of many views: 🏠 ``#home`` lists them, ``#name`` shows one. ``component_parts("views", views, …)`` gives it with its
     styles and views.js (it binds the page when it loads); the page around it (a chrome, a door) is the host's.
 
@@ -11297,18 +11304,22 @@ def views_html(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     one stops the build, unless it names its ``repository``: that one shows ⏸ in its place (another repository's tool must not break
     the screen). ⏸ also stands for another repository's view with no ``document`` (a build that did not make it).
 
+    🧺 ``shared_css``: stylesheets several views repeat word for word (a provider's figure sheet, a manuscript's). A view's
+    ``<style>`` that holds one loses it, and the views' own sheet (``component_parts("views", …, shared_css=…)["css"]``) carries each
+    once, so ten views do not ship the same 12 KB ten times. Give only class-scoped sheets: they then apply to every view.
+
     🪶 ``deferred`` maps a view's name to the address (as the page links it) of a file the host publishes with that view's
     markup (``view_files`` gives those files): the page then carries an empty ``<template data-src>`` for it and views.js fetches
     it when the view is first opened, so a heavy view costs the page nothing until it is asked for. Its ids are listed in
     ``data-routes`` so a link to a ``#section`` inside it still opens it."""
-    return _views(views, at, site, home, reserved, groups, deferred or {})[0]
+    return _views(views, at, site, home, reserved, groups, deferred or {}, tuple(shared_css))[0]
 
 
 def view_files(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html", site: str = "", home: dict[str, Any] | None = None,
-               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None) -> dict[str, str]:
+               reserved: Sequence[str] = (), groups: Sequence[Sequence[str]] = (), deferred: Mapping[str, str] | None = None, shared_css: Sequence[str] = ()) -> dict[str, str]:
     """🪶 The files ``views_html`` (same arguments) leaves out of the page: each ``deferred`` address → that view's markup, to publish
     there as it is."""
-    return _views(views, at, site, home, reserved, groups, deferred or {})[1]
+    return _views(views, at, site, home, reserved, groups, deferred or {}, tuple(shared_css))[1]
 
 
 def _validate_views_config(views, groups, deferred, home) -> tuple[list[str], set[str], dict[str, str]]:
@@ -11335,7 +11346,7 @@ def _validate_views_config(views, groups, deferred, home) -> tuple[list[str], se
     return names, children, entry_titles
 
 
-def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
+def _views(views, at, site, home, reserved, groups, deferred, shared_css=()) -> tuple[str, dict[str, str]]:
     home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
     views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
     names, children, entry_titles = _validate_views_config(views, groups, deferred, home)
@@ -11357,14 +11368,14 @@ def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict
             title, markup = _view_frame(view["document"], view["source"], name, targets, at, site, view["title"])
             made[name] = title, markup, "", routes[name]
             continue
-        title, markup, classes = _view_join(view["document"], view["source"], name, at)
+        title, markup, classes = _view_join(view["document"], view["source"], name, at, shared_css)
         ids = set(re.findall(r'\bid="([^"]+)"', _VIEW_SCRIPT.sub("", markup)))
         clash = sorted(i for i in ids if owners.get(i, name) != name)
         if clash and not view["repository"]:
             raise ValueError(f"🆔 the {name} view shares ids with another part of the page: {clash}")
         if clash:                                                                     # ⏸ rather than a broken screen
             title, markup, classes = _view_join(_view_paused(view, f" id がほかとぶつかるので、ここでは開かない（{', '.join(clash)}）。"),
-                                                view["source"], name, at)
+                                                view["source"], name, at, shared_css)
             ids = set()
         owners.update(dict.fromkeys(ids, name))
         made[name] = title, markup, classes, {i for i in ids if re.fullmatch(r"[^\s\"]+", i)} - {name} if name in deferred else set()
