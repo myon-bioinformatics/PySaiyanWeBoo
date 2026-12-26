@@ -206,7 +206,7 @@ vendored from MAKIMONO) and 1,500 seeded inputs.
 
 Source panel: `source_panel_html(spec)` is a name box (**Fetch**, **Open JSON**) plus a paste box (**Extract**) that turn one JSON response into Markdown tables, read through a
 declarative `spec` the consumer owns (name pattern, one `https://…{name}` address, a title and table layout; see `docs/source-panel.md`). Python is the reference
-(`source_spec`, `source_name`, `source_url`, `source_extract`, `source_markdown`); `source.js` and `_CSS["source.css"]` are Python data like the other modules, so a consumer
+for the extract (`source_spec`, `source_name`, `source_url`, `source_extract`); each table is markdown's `table`. `source.js` and `_CSS["source.css"]` are Python data like the other modules, so a consumer
 writes no JavaScript or CSS of its own. Fetch sends one GET per press and never retries; every failure is a message, and pasting needs no network. Chromium checks the page offline
 and over HTTP (`tests/integration/pages_browser.py`); `tests/fixtures/source/cases.toon` runs through both languages.
 
