@@ -3947,11 +3947,16 @@ blocks[19]:
 
     def reach(self, page, target):
         """Tab or Shift+Tab until ``target`` has the focus, as a hand on a keyboard does (never over the page's end, into the browser's own buttons).
-        Safari's default leaves links to Option+Tab, so WebKit may use that too."""
+        Safari's default leaves links to Option+Tab, so WebKit may use that too. After a click on the words inside a link, WebKit's Shift+Tab finds that same
+        link again and again (it starts from the clicked words, also in a page of three plain links); one Tab onward frees it."""
         for key in ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',):
             for step in range(64):
-                way = target.evaluate("""e => { const at = document.activeElement;
-                    return at === e ? 'here' : at === document.body || at.compareDocumentPosition(e) & 4 ? '' : 'Shift+' }""")
+                way, stuck = target.evaluate("""(e, step) => { const at = document.activeElement, stuck = step > 0 && at === window.uiReached;
+                    window.uiReached = at;
+                    return [at === e ? 'here' : at === document.body || at.compareDocumentPosition(e) & 4 ? '' : 'Shift+', stuck] }""", step)
+                if stuck and way == 'Shift+' and self.engine == 'webkit':
+                    print(f'⌨️ webkit: Shift+{key} stays on the clicked link; {key} once')
+                    way = ''
                 if way == 'here' and step:
                     if key != 'Tab':
                         print(f'⌨️ {self.engine}: {key} → {target}')
