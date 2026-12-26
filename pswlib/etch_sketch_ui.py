@@ -54,6 +54,7 @@ def etch_sketch_html(
     font: str = UI_FONT,
     words: dict[str, str] | None = None,
     design: bool = False,
+    show_title: bool = True,
 ) -> str:
     """Return a self-contained HTML fragment with inline CSS/JS for a 2-dial Etch A Sketch UI.
 
@@ -61,7 +62,9 @@ def etch_sketch_html(
     and optional DeviceMotionEvent shake permission handling are emitted from Python.
     🔤 ``font`` is the CSS font-family stack, the shared ``pysaiyanweboo.UI_FONT`` unless given. 🌐 ``words`` overrides any of the
     visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
-    (the dials' aria-labels); each is HTML-escaped. Defaults render exactly as before.
+    (the dials' aria-labels), and optional sensor_hint (the sensor button's tooltip);
+    each is HTML-escaped. Defaults render exactly as before. ``show_title=False``
+    lets a host supply the visible heading while retaining the component's accessible name.
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
@@ -76,16 +79,23 @@ def etch_sketch_html(
     s_gain = _validate_nonnegative_float("shake_gain", shake_gain)
     lw = _validate_positive_float("line_width", line_width)
 
+    if not isinstance(show_title, bool):
+        raise ValueError("show_title must be bool")
     safe_title = escape(str(title), quote=True)
+    visible_title = f"<strong>{safe_title}</strong>" if show_title else ""
+    section_label = "" if show_title else f' aria-label="{safe_title}"'
+    head_justify = "space-between" if show_title else "flex-end"
     if not isinstance(font, str) or not font.strip() or any(c in "{};<>\\" or c < " " for c in font):
         raise ValueError(f"font must be a CSS font-family stack, got {font!r}")
     say = {"shake": "Shake", "sensor": "Sensor", "dial_x": "X", "dial_y": "Y",
            "horizontal": "Horizontal dial", "vertical": "Vertical dial", **(words or {})}
-    if len(say) != 6 or not all(isinstance(v, str) and v.strip() for v in say.values()):
-        raise ValueError("etch words are shake, sensor, dial_x, dial_y, horizontal and vertical, each some text")
+    if set(say) - {"shake", "sensor", "dial_x", "dial_y", "horizontal", "vertical", "sensor_hint"} or not all(
+            isinstance(v, str) and v.strip() for v in say.values()):
+        raise ValueError("etch words are shake, sensor, dial_x, dial_y, horizontal, vertical and optional sensor_hint, each some text")
     shake_design = design_label_attrs(say["shake"]) if design else ""
     sensor_design = design_label_attrs(say["sensor"]) if design else ""
     say = {k: escape(v, quote=True) for k, v in say.items()}
+    sensor_title = f' title="{say["sensor_hint"]}"' if "sensor_hint" in say else ""
     config = {
         "width": w,
         "height": h,
@@ -102,7 +112,7 @@ def etch_sketch_html(
         f"#{eid}{{display:inline-flex;flex-direction:column;gap:.75rem;padding:1rem;"
         f"border-radius:14px;background:#b91c1c;color:#fef2f2;font-family:{font};"
         "max-width:100%;box-sizing:border-box}"
-        f"#{eid} .es-head{{display:flex;justify-content:space-between;align-items:center;gap:.5rem}}"
+        f"#{eid} .es-head{{display:flex;justify-content:{head_justify};align-items:center;gap:.5rem}}"
         f"#{eid} .es-canvas{{display:block;max-width:100%;height:auto;border-radius:8px;"
         "background:#c4c4c8;border:2px solid #7f1d1d}"
         f"#{eid} .es-controls{{display:flex;justify-content:space-between;align-items:center;gap:1rem}}"
@@ -259,10 +269,10 @@ def etch_sketch_html(
 
     return (
         f"<style>{css}</style>"
-        f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}">'
-        + workspace + f'<div class="es-head"{head_design}><strong>{safe_title}</strong>'
+        f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}"{section_label}>'
+        + workspace + f'<div class="es-head"{head_design}>{visible_title}'
         f'<div><button type="button" class="es-btn es-shake"{shake_design}>{say["shake"]}</button> '
-        f'<button type="button" class="es-btn es-motion"{sensor_design}>{say["sensor"]}</button></div></div>'
+        f'<button type="button" class="es-btn es-motion"{sensor_title}{sensor_design}>{say["sensor"]}</button></div></div>'
         f'<canvas class="es-canvas" width="{w}" height="{h}"{stage_design}></canvas>'
         f'<div class="es-controls"{control_design}>'
         f'<div class="es-dial" data-axis="x" role="slider" aria-label="{say["horizontal"]}">{say["dial_x"]}</div>'
