@@ -8211,3 +8211,22 @@ def test_the_chats_controls_are_named_in_the_pages_language():
     assert 'closest("[lang]")?.lang==="ja"?ja:en' in source and 'setAttribute("aria-label","' not in source   # one place decides, no fixed English name
     markup = ui.chat_html()
     assert 'aria-label="💬 message"' in markup and 'aria-label="send"' in markup
+
+
+def test_views_carry_a_shared_stylesheet_once_instead_of_in_every_view():
+    """🧺 A sheet several views repeat (a provider's figure CSS) is said once, in the views' own sheet; a view keeps what is its own."""
+    figure = ".aa-mock{min-width:0;max-width:30rem}.aa-mock b{font-weight:700}"
+    own = ".only-two{color:red}"
+    views = [{"source": f"tools/{name}/index.html", "name": name, "title": name, "framed": False,
+              "document": f"<head><style>{figure}</style>{'<style>' + own + '</style>' if name == 'two' else ''}</head>"
+                          f'<body><main id="{name}-main"><p class="aa-mock">{name}</p></main></body>'}
+             for name in ("one", "two", "three")]
+    plain = ui.component_parts("views", views)
+    assert plain["html"].count(figure) == 3 and figure not in plain["css"]                     # said in each view today
+    shared = ui.component_parts("views", views, shared_css=(figure,))
+    assert figure not in shared["html"] and shared["css"].count(figure) == 1                  # once, in the views' sheet
+    assert shared["html"].count(own) == 1 and "<style></style>" not in shared["html"]
+    assert len(shared["html"]) + len(shared["css"]) < len(plain["html"]) + len(plain["css"])
+    assert ui.view_files(views, shared_css=(figure,)) == {}                                    # the same answer for the deferred files
+    unused = ui.component_parts("views", views, shared_css=(".never{top:0}",))
+    assert ".never" not in unused["css"] and unused["html"] == plain["html"]                   # a sheet no view holds is not added
