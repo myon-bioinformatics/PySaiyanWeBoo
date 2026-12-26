@@ -101,6 +101,19 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
                 {"mode": "simulation", "blocks": []}, {"mode": "quiz", "blocks": []}]}]})
 
 
+@pytest.mark.parametrize("host", ["simulation", "explanation", "quiz"])
+def test_mode_panels_keep_direct_modes_when_tabs_are_nested(host):
+    nested = ui.tabs_html([("A", "<p>A</p>"), ("B", "<p>B</p>")], id="nested")
+    panels = {"simulation": "<p>S</p>", "explanation": "<p>E</p>", "quiz": "<p>Q</p>"}
+    panels[host] = nested
+    html = ui.mode_panels_html(panels, id="lab")
+    tree = blueprobe.HtmlTree(html)
+    outer = tree.css("[data-ui-mode-panels] > .ui-tab-panel")
+    assert [panel.attributes.get("data-ui-mode") for panel in outer] == ["simulation", "explanation", "quiz"]
+    inner = [panel for panel in tree.css(".ui-tab-panel") if panel not in outer]
+    assert inner and all("data-ui-mode" not in panel.attributes for panel in inner)
+
+
 def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
     studio = ui.css_source("studio.css")
     assert ".ui-choice-nav{" in studio and "gap:8px" in studio

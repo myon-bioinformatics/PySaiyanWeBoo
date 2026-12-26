@@ -2691,7 +2691,13 @@ class QuizBrowserTests(unittest.TestCase):
     def test_quiz_and_mode_panels_on_phone_and_desktop(self):
         spec = {"schema": ui.PAGE_SCHEMA, "title": "工房", "blocks": [{
             "type": "mode-panels", "id": "lab", "panels": [
-                {"mode": "simulation", "blocks": [{"type": "text", "text": "条件と観測"}]},
+                {"mode": "simulation", "blocks": [
+                    {"type": "text", "text": "条件と観測"},
+                    {"type": "tabs", "id": "nested", "tabs": [
+                        {"label": "A", "blocks": [{"type": "text", "text": "inner A"}]},
+                        {"label": "B", "blocks": [{"type": "text", "text": "inner B"}]},
+                    ]},
+                ]},
                 {"mode": "explanation", "blocks": [{"type": "text", "text": "解説ノート"}]},
                 {"mode": "quiz", "blocks": [{"type": "quiz", "id": "affine", "title": "計算クイズ", "questions": [
                     {"question": "Var(Y) は？", "choices": ["5", "20", "107"], "answer": 1,
@@ -2712,6 +2718,10 @@ class QuizBrowserTests(unittest.TestCase):
                             page.on("pageerror", lambda error: errors.append(str(error)))
                             page.goto(origin + "/quiz.html")
                             expect(page.locator('[data-ui-mode="simulation"]')).to_be_visible()
+                            page.locator('label[for="ui-tabs-nested-1"]').click()
+                            expect(page.get_by_text("inner B")).to_be_visible()
+                            self.assertEqual(page.locator("[data-ui-mode-panels] > [data-ui-mode]").count(), 3)
+                            self.assertEqual(page.locator("[data-ui-tabs]:not([data-ui-mode-panels]) .ui-tab-panel[data-ui-mode]").count(), 0)
                             page.locator('label[for="ui-tabs-lab-2"]').click()
                             root = page.locator("#ui-quiz-affine")
                             card = root.locator(".ui-quiz-card").nth(0)

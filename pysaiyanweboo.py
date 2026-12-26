@@ -2908,12 +2908,11 @@ def mode_panels_html(panels: Any, *, id: str, labels: Mapping[str, str] | None =
             raise ValueError("mode panel labels name simulation, explanation or quiz")
         for key, value in labels.items():
             names[key] = _spec_text(value, "mode panel label", limit=100, required=True)
-    html = tabs_html([(names[mode], panels[mode]) for mode in MODE_PANELS], id=id)
-    html = html.replace('<div class="ui-tabs" data-ui-tabs>',
-                        '<div class="ui-tabs ui-mode-panels" data-ui-tabs data-ui-mode-panels>', 1)
-    for i, mode in enumerate(MODE_PANELS):
-        html = html.replace(f'<div class="ui-tab-panel">', f'<div class="ui-tab-panel" data-ui-mode="{mode}">', 1)
-    return html
+    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+        raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
+    return _tabs_markup([(names[mode], panels[mode]) for mode in MODE_PANELS], id=id,
+                        container_class="ui-tabs ui-mode-panels", container_attrs=" data-ui-mode-panels",
+                        panel_attrs=tuple(f' data-ui-mode="{mode}"' for mode in MODE_PANELS))
 
 
 def mode_panels_css() -> str:
@@ -3348,11 +3347,20 @@ def tabs_html(tabs: Any, *, id: str) -> str:
         raise ValueError(f"tabs lists 2..{_TABS_MAX} (label, html)")
     if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
+    return _tabs_markup(tabs, id=id)
+
+
+def _tabs_markup(tabs: Any, *, id: str, container_class: str = "ui-tabs",
+                 container_attrs: str = "", panel_attrs: tuple[str, ...] | None = None) -> str:
+    """Shared radio-tab markup. Extra attributes are written on the container and each direct panel."""
     name = f"ui-tabs-{id}"
+    extras = panel_attrs if panel_attrs is not None else ("",) * len(tabs)
+    if len(extras) != len(tabs):
+        raise ValueError("tabs panel attributes match the tab list")
     heads = "".join(f'<input type="radio" class="ui-tab-input" name="{name}" id="{name}-{i}"{" checked" if i == 0 else ""}>'
                     f'<label class="ui-tab" for="{name}-{i}">{escape(_spec_text(label, "tab label", limit=100, required=True))}</label>' for i, (label, _) in enumerate(tabs))
-    panels = "".join(f'<div class="ui-tab-panel">{body}</div>' for _, body in tabs)
-    return f'<div class="ui-tabs" data-ui-tabs>{heads}{panels}</div>'
+    panels = "".join(f'<div class="ui-tab-panel"{extra}>{body}</div>' for extra, (_, body) in zip(extras, tabs))
+    return f'<div class="{container_class}" data-ui-tabs{container_attrs}>{heads}{panels}</div>'
 
 
 def _page_stats_block(block: Mapping[str, Any]) -> str:
