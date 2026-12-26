@@ -665,6 +665,15 @@ class PageTextTests(unittest.TestCase):
         self.assertNotIn("<", text.replace("<https://github.com/>", ""))
         self.assertNotIn("\x1b", text)
 
+    def test_tables_are_ascii_artists_with_emoji_rows_closed(self):
+        from pswlib.ascii_artist import _cell_width
+        block = {"type": "table", "headers": ["コマンド", "説明・オプション"],
+                 "rows": [["render", "ページを描く ⚙️ --out --theme"], ["check", "検査する"], ["🖼️ image", "画像"]]}
+        lines = ui.page_fence_text(json.dumps([block], ensure_ascii=False), width=80).splitlines()
+        self.assertEqual(lines[1], "│ コマンド │       説明・オプション        │")   # headers centred
+        self.assertIn("│ render   │ ページを描く ⚙️ --out --theme │", lines)
+        self.assertEqual(len({_cell_width(line) for line in lines}), 1, lines)   # every right border lines up
+
     def test_the_page_checks_come_first(self):
         for bad in ('[{"type": "raw_html", "text": "x"}]', '[{"type": "runbook"}]', "{", '[{"type": "text"}]'):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

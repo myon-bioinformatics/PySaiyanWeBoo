@@ -3387,21 +3387,12 @@ def _terminal_box(title: str, inner: list[str], room: int) -> list[str]:
 
 
 def _terminal_table_block(block: dict[str, Any]) -> list[str]:
-    headers = [_terminal_show(h) for h in block["headers"]]
-    rows = [[_terminal_show(c) for c in row] for row in block["rows"]]
-    count = max([len(headers)] + [len(r) for r in rows])
-    widths = [max([_terminal_cells(r[i]) if i < len(r) else 0 for r in [headers] + rows] + [1]) for i in range(count)]
+    from pswlib.ascii_artist import render_table   # 🏷 text tables are ascii_artist's (fixed-SHA vendor), emoji-aware cells
 
-    def line(row):
-        return "│ " + " │ ".join(_terminal_pad(row[i] if i < len(row) else "", w) for i, w in enumerate(widths)) + " │"
-
-    def rule(left, mid, right):
-        return left + mid.join("─" * (w + 2) for w in widths) + right
-
-    out = ([block["caption"]] if "caption" in block else []) + [rule("┌", "┬", "┐")]
-    if headers:
-        out += [line(headers), rule("├", "┼", "┤")]
-    return out + [line(r) for r in rows] + [rule("└", "┴", "┘")]
+    def cells(row):
+        return [" ".join(_terminal_show(c).splitlines()) for c in row]   # render_table takes single-line cells
+    text = render_table([cells(r) for r in block["rows"]], headers=cells(block["headers"]) or None, style="single")
+    return ([block["caption"]] if "caption" in block else []) + (text.split("\n") if text else [])
 
 
 def _terminal_face_block(block: dict[str, Any]) -> list[str]:

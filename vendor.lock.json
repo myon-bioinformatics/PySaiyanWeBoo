@@ -270,6 +270,15 @@
       "destination": "pswlib/rgba.py",
       "blob_sha": "a3a20bf3b31dca74a9bb21e66d3777455c763121",
       "sha256": "8f1f42f52a9c57d0f172d3b7b6590731cbc61880f7119259ff26dc6a44a22872"
+    },
+    {
+      "repository": "myon-bioinformatics/ascii_artist",
+      "ref": "main",
+      "commit": "d5d716c538393573218e480733a2dd08eb8ba4df",
+      "source": "ascii_artist.py",
+      "destination": "pswlib/ascii_artist.py",
+      "blob_sha": "e1918eb73f363f1a3b4788be22f5b8bba0de1766",
+      "sha256": "060c98261c4a4f7f9e80bea409cdd4e652fe672bc77f6288892cd915cdaa3075"
     }
   ]
 }
