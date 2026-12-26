@@ -10116,7 +10116,11 @@ class GifBrowserTests(unittest.TestCase):
                                     page.get_by_role("combobox", name="📐 サイズ", exact=True).focus()
                                     page.keyboard.press("Tab")
                                     expect(page.get_by_role("combobox", name="⏱ 間隔", exact=True)).to_be_focused()
-                                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                                overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                                self.assertLessEqual(overflow, 0, f"{variant}: " + str(page.evaluate("""() =>
+                                    [...document.querySelectorAll('[data-ui-gif-controls] label, [data-ui-gif-controls] input, [data-ui-gif-controls] select')]
+                                    .map(e=>({id:e.id||e.tagName,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,scroll:e.scrollWidth,client:e.clientWidth}))
+                                    .filter(e=>e.right>innerWidth||e.scroll>e.client)""")))
                                 page.set_input_files("#gif-files", data)
                                 page.select_option("#gif-size", "320x240")
                                 page.select_option("#gif-delay", "400")
