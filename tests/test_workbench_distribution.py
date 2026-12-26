@@ -225,6 +225,19 @@ def test_pixel_editor_resets_the_selected_slot():
     const other = {schema: original.schema, width: 1, height: 1,
       colors: ["#00000000", "#abcdef80"], pixels: [[1]]};
     const open = text => $("#grid-file").events.change({target: {files: [{size: 900, text}]}});
+    // The editor's own JSON export keeps procedural_mask. Reopening it is
+    // still an import, so it must remain protected when switching presets.
+    await $("#generate").events.click();
+    const generated = editor.grid, clean = editor.edited;
+    await open(async () => JSON.stringify(generated));
+    const reloaded = editor.grid, reloadedProtected = editor.edited;
+    await $("#generate").events.click();
+    const regenerated = editor.edited;
+    await $("#undo-grid").events.click();
+    const undoImport = editor.edited, undoGrid = editor.grid;
+    await $("#undo-grid").events.click();
+    const undoGenerate = editor.edited;
+    await open(async () => JSON.stringify(original));
     const deferred = () => {
       let resolve, reject;
       const pending = open(() => new Promise((ok, fail) => { resolve = ok; reject = fail; }));
@@ -263,7 +276,8 @@ def test_pixel_editor_resets_the_selected_slot():
     await $("#reset-ink-color").events.click();
     const latestReset = editor.grid;
     return {painted, selected, colors, original, suggested, afterSuggestion, regional, undone, regionalOptions,
-            editedOriginal, restored, restoredReset, editedDuringImport, afterStale, other, latest, latestReset};
+            editedOriginal, restored, restoredReset, editedDuringImport, afterStale, other, latest, latestReset,
+            generated, clean, reloaded, reloadedProtected, regenerated, undoImport, undoGrid, undoGenerate};
     '''
     source = ui.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
     process = subprocess.run(
@@ -288,6 +302,10 @@ def test_pixel_editor_resets_the_selected_slot():
     assert result["afterStale"] == result["editedDuringImport"]
     assert result["latest"] == result["other"]
     assert result["latestReset"] == {**result["other"], "resampling": "edited"}
+    assert result["generated"] == result["reloaded"] == result["undoGrid"]
+    assert result["generated"]["resampling"] == "procedural_mask"
+    assert result["clean"] is result["regenerated"] is result["undoGenerate"] is False
+    assert result["reloadedProtected"] is result["undoImport"] is True
 
 
 def test_studio_layer_reset_is_local_and_preserves_no_fill():
@@ -366,6 +384,8 @@ def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
     assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
     script = ui.workbench_static_assets()["studio.js"].decode()
     assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
+    # ✏️ a painted or imported 👾 is kept unless the person says yes to drawing the picked shape over it
+    assert 'window.IronmateWorkbench?.edited && !confirm(' in script and "get edited()" in script
 
 
 def workbench_design_spec():

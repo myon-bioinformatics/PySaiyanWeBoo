@@ -109,7 +109,7 @@ The component defaults to the accessible name `Blink`. For a standalone HTML pag
 For a custom layout, `component_parts("gaze-avatar")` returns the button HTML, CSS and JavaScript as strings.
 💬 `gaze_avatar_html(speaks="id", lines=[...])` lets the face talk through any element (#269 idea A): a bubble, a card, a text frame or a plain paragraph, with no dependency on a bubble component. Each tap, click, Enter or Space writes the next line into the element's `[data-ui-slot]` (or the element itself), shows it if it was `hidden` and makes it `aria-live="polite"`. Page code can say anything else, text or a DOM node, with `face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))`. The words appear at once, without motion.
 
-🎨 Part colors: an object whose edit data already splits named parts is recolored part by part on one picker (`object_part_color_controls_html`, bound by `bindObjectPartColors` in `OBJECT_PART_COLORS_JS`), and 🧽 puts one part or every part back to its default. Only the parts that differ from a default are kept (`{id: "#rrggbb"}`). Three objects use it: the sensory face (SVG ids, `pswlib.sensory_face`), 🫧 (`gaze_avatar_parts()`: 頭 and 目, from ⚙️ in the chrome, kept for the origin as `pswb-face`) and a pixel grid (`pswlib.object_part_colors.pixel_grid_parts`: each palette slot, named by the grid's own `parts` list). Flat images are not segmented.
+🎨 Part colors: an object whose edit data already splits named parts is recolored part by part on one picker (`object_part_color_controls_html`, bound by `bindObjectPartColors` in `OBJECT_PART_COLORS_JS`), and 🧽 puts one part or every part back to its default. Only the parts that differ from a default are kept (`{id: "#rrggbb"}`). Three objects use it: the sensory face (SVG ids, `pswlib.sensory_face`), 🫧 (頭 and 目, from ⚙️ in the chrome, kept for the origin as `pswb-face`) and a pixel grid (`pswlib.object_part_colors.pixel_grid_parts`: each palette slot, named by the grid's own `parts` list). Flat images are not segmented.
 Place the button wherever needed and include the CSS and module once per page.
 
 📐 Every part changes its layout at one of three widths, all multiples of 8: 📱 600px (a phone), 💻 960px (a tablet), 🖥 1200px
@@ -629,8 +629,8 @@ MathML. A `toon` fence with no key can hold one formula line instead, such as
 Python can pass the same data directly to
 `ironlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `ironlib.mathml.formula_line("x_1/2")`.
-∑ `vendor/ironlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
-The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/148a59fcf4d0b8470571595684de0ff7c8ba549d/makimonolib/render_sources.toon). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
+∑ `vendor/ironlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation. The names it reads after a backslash and its raised and lowered characters are TaxOntOy's table, held beside it as `vendor/ironlib/math-notation.toon` (shipped in the wheel) and read with `ironlib.json_structure`; copying `mathml.py` alone is no longer enough.
+The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/5380836123356e29ca95ab34594497c3a56e305c/makimonolib/render_sources.toon). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
 `table`, `details` and `code_block`. For explicitly trusted authored layouts,

@@ -24,7 +24,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
-HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").glob("*.py")))
+HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
 # 📜 The pinned TOON codec (vendor.lock.json: toon-format/toon-python) installs as toon_format beside pswlib,
 # where ironlib.json_structure._toon() looks; the sdist keeps it at its vendored place.
 CODEC = tuple(sorted(p.name for p in (ROOT / "vendor/toon_format").glob("*.py"))) + ("LICENSE",)
@@ -202,6 +202,9 @@ assert fields_html.index('id="receipt-bpm"') < fields_html.index('id="receipt-or
 assert 'value="120" enterkeyhint="next"' in fields_html
 assert 'value="A B" enterkeyhint="done"' in fields_html
 assert fields_terminal.index("BPM: 120") < fields_terminal.index("Order: A B")
+assert "<msup><mn>2</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup>" in mathml.formula_line("2^-3=0.125")
+assert "<mo>(</mo>" in mathml.formula_line("2*(3+4)=14")
+assert market.inline_math_text("2^-3=0.125") == "2^(−3) = 0.125"
 native = mathml.math(mathml.mfrac(1, 2))
 encoded = toon_format.dumps({"math": {"row": [
     {"frac": [{"sub": ["x", 1]}, 2]}, {"text": "&lt;caption>"},

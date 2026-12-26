@@ -71,10 +71,27 @@ class RenderMarketTests(unittest.TestCase):
         page = market.render_document(source, markdown=markdown, title="Market")
         markdown.markdown_to_html.assert_called_once_with(
             source, fence_renderers={"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html},
+            inline_math=m.formula_inline,   # ∑ a formula inside a sentence is Ironmate's inline MathML
         )
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
 
+    def test_formulas_inside_sentences_are_drawn_by_ironmate_in_html_and_terminal(self):
+        # Markdown finds the $...$; Ironmate draws it. The terminal reads the same formula as one line of text.
+        self.assertEqual(market.inline_math_text(r"N = -\frac{1}{2}kx"), m.mathml_text(m.formula_inline("N = -(1)/(2)kx")))
+        self.assertEqual(market.inline_math_text("v_sep = gT/2"), "v_(sep) = gT/2")
+        self.assertEqual(market.inline_math_text("kg/m^3"), "kg/m³")
+        with self.assertRaises(ValueError):   # what Ironmate refuses, Markdown leaves as written
+            market.inline_math_text(r"\begin{x}")
+        markdown = SimpleNamespace(markdown_to_terminal=Mock(return_value="text\n"))
+        market.render_terminal("質量 $m$", markdown=markdown, color=False, width=60)
+        self.assertIs(markdown.markdown_to_terminal.call_args.kwargs["inline_math"], market.inline_math_text)
+        markdown = SimpleNamespace(markdown_to_html=Mock(return_value="<p>x</p>"), markdown_to_terminal=Mock(return_value="x\n"))
+        block = {"id": "note", "text": "質量 $m$"}
+        market.document_block_html(block, markdown=markdown)
+        self.assertIs(markdown.markdown_to_html.call_args.kwargs["inline_math"], m.formula_inline)
+        market.document_block_text(block, markdown=markdown, color=False)
+        self.assertIs(markdown.markdown_to_terminal.call_args.kwargs["inline_math"], market.inline_math_text)
     def test_fragment_css_only_for_rendered_components(self):
         ascii_artist = SimpleNamespace(
             figure_fence_html=Mock(),
@@ -132,7 +149,7 @@ class RenderMarketTests(unittest.TestCase):
         aa_css, dw_css = ".ui-flow{gap:8px}", ".dw-scrub{overflow-x:auto}"
         figure = f"<style>{aa_css}</style><pre>A</pre>"
         chart = f'<style>{dw_css}</style><figure class="dragowing-figure"><img alt="c"></figure>'
-        def fragment(source, *, fence_renderers):
+        def fragment(source, *, fence_renderers, inline_math):
             return figure + chart + "<style>.own{}</style>" + figure + chart
         markdown = SimpleNamespace(markdown_to_html=fragment)
         old_aa = SimpleNamespace(figure_fence_html=Mock(), flow_fragment_css=Mock(return_value=""))
@@ -183,7 +200,7 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(markdown.markdown_to_html.call_count, 3)
 
     def test_comparison_cards_share_interactive_sequence(self):
-        def fragment(source, *, fence_renderers):
+        def fragment(source, *, fence_renderers, inline_math):
             return fence_renderers["dragowing-figure"](source)
         markdown = SimpleNamespace(markdown_to_html=fragment)
         dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value={"data": []}))

@@ -38,3 +38,4 @@ ironlib = "vendor/ironlib"
 
 [tool.setuptools.package-data]
 toon_format = ["LICENSE"]
+ironlib = ["math-notation.toon"]   # 📖 TaxOntOy's table of written forms, read by ironlib.mathml

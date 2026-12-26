@@ -2705,6 +2705,10 @@ class QuizBrowserTests(unittest.TestCase):
                      "hints": ["定数の加算に注目", "分散は a² 倍"], "explain": "2² × 5 = 20"},
                     {"kind": "number", "question": "g は？", "answer": 9.8, "tolerance": 0.05,
                      "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8"},
+                    {"kind": "multi", "question": "偶数？", "choices": ["2", "3", "4"],
+                     "answer": [2, 0], "explain": "2 と 4"},
+                    {"kind": "text", "question": "記号？", "answer": ["A&B", "AとB"],
+                     "explain": "文字列一致"},
                 ]}]},
             ]}]}
         with serve_pages({"quiz.html": ui.page_document(spec)}) as origin:
@@ -2743,10 +2747,61 @@ class QuizBrowserTests(unittest.TestCase):
                             card.locator("[data-quiz-submit]").click()
                             expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
                             card.locator("[data-quiz-submit]").click()
-                            expect(root.locator("[data-quiz-score]")).to_have_text("2 / 2 正解")
+                            card = root.locator(".ui-quiz-card").nth(2)
+                            # A host may render interactive explanation content; it is not an answer.
+                            slot = card.locator("[data-quiz-explain-slot]")
+                            slot.evaluate("""node => {
+                                const check = document.createElement("input");
+                                check.type = "checkbox"; check.value = "1"; check.checked = true;
+                                const number = document.createElement("input");
+                                number.type = "number"; number.value = "42";
+                                node.append(check, number);
+                            }""")
+                            host_check = slot.locator("input[type=checkbox]")
+                            host_number = slot.locator("input[type=number]")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_be_hidden()
+                            card.locator("fieldset input[type=checkbox]").nth(2).check()
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("不正解。正解: A. 2 / C. 4")
+                            expect(host_check).to_be_checked()
+                            expect(host_check).to_be_enabled()
+                            expect(host_number).to_have_value("42")
+                            expect(host_number).to_be_enabled()
+                            card.locator("[data-quiz-submit]").click()
+                            card = root.locator(".ui-quiz-card").nth(3)
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_be_hidden()
+                            card.locator("[data-quiz-text]").fill("a&b")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("不正解。正解: A&B / AとB")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(root.locator("[data-quiz-score]")).to_have_text("2 / 4 正解")
                             self.assertEqual(page.evaluate("window.quizResult.correct"), 2)
+                            root.locator("[data-quiz-retry-wrong]").click()
+                            multi = root.locator(".ui-quiz-card").nth(2)
+                            expect(multi).to_be_visible()
+                            self.assertEqual(multi.locator("fieldset input:checked").count(), 0)
+                            expect(host_check).to_be_checked()
+                            expect(host_number).to_have_value("42")
+                            multi.locator("fieldset input[type=checkbox]").nth(2).check()
+                            multi.locator("fieldset input[type=checkbox]").nth(0).check()
+                            multi.locator("[data-quiz-submit]").click()
+                            expect(multi.locator("[data-quiz-feedback]")).to_have_text("正解")
+                            multi.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-text]")).to_have_value("")
+                            card.locator("[data-quiz-text]").fill("AとB")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(root.locator("[data-quiz-score]")).to_have_text("2 / 2 正解")
                             root.locator("[data-quiz-retry]").click()
                             expect(root.locator(".ui-quiz-card").nth(0)).to_be_visible()
+                            self.assertEqual(root.locator(".ui-quiz-card > fieldset input[type=checkbox]:checked").count(), 0)
+                            expect(host_check).to_be_checked()
+                            expect(host_number).to_have_value("42")
+                            self.assertEqual(root.locator(".ui-quiz-card > fieldset input[type=checkbox]").evaluate_all(
+                                "items => items.map(input => input.value)"), ["0", "1", "2"])
                             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
                             self.assertEqual(errors, [])
                             context.close()
@@ -10771,6 +10826,79 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
 
 
 class NativeIOBrowserTests(unittest.TestCase):
+    def test_workbench_reopened_preset_requires_confirmation_before_redraw(self):
+        # Real generated editor, catalogue, grid validator, File chooser and
+        # library listener. Keep this pixel-only fixture independent of the
+        # consumer-owned slide model (the test never places art on a slide).
+        masks = ("cloud", "triangle", "diamond")
+        rendered = {mask: ui.pixel_grid_render(mask, "C01", "normal", 32) for mask in masks}
+        rows, grids = [], {}
+        for mask, grid in rendered.items():
+            grids[f"{mask}/normal/32"] = list(range(len(rows), len(rows) + grid["height"]))
+            rows.extend("".join(map(str, row)) for row in grid["pixels"])
+        catalog = {"masks": masks, "effects": ["normal"], "sizes": [32],
+                   "palettes": {"C01": rendered["cloud"]["colors"]},
+                   "labels": {"C01": "C01"}, "grids": grids}
+        generated = ui.workbench_pages({}, (rows, catalog))["index.html"].decode()
+        assets = ui.workbench_static_assets()
+        script = assets["studio.js"].decode().split("/* ⬇️ pysaiyanweboo */", 1)[0]
+        generated = generated.replace('<script defer src="model.js"></script>', '')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "index.html").write_text(generated, encoding="utf-8")
+            (root / "style.css").write_bytes(assets["style.css"])
+            (root / "studio.js").write_text("const StudioCore = {};\n" + script, encoding="utf-8")
+            with serve_static(directory) as origin, sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        with self.subTest(width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 800})
+                            dialogs, errors = [], []
+                            accept = False
+
+                            def answer(dialog):
+                                dialogs.append(dialog.type)
+                                dialog.accept() if accept else dialog.dismiss()
+
+                            page.on("dialog", answer)
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/index.html")
+                            picker = page.locator("#pixel-library")
+                            picker.select_option("triangle")
+                            page.wait_for_function("window.IronmateWorkbench?.grid.mask === 'triangle'")
+                            picker.select_option("diamond")
+                            page.wait_for_function("window.IronmateWorkbench?.grid.mask === 'diamond'")
+                            self.assertEqual(dialogs, [])  # untouched generated presets stay prompt-free
+                            before = page.evaluate("window.IronmateWorkbench.grid")
+                            self.assertEqual(before["resampling"], "procedural_mask")
+                            with page.expect_download() as event:
+                                page.locator("#grid-json").click()
+                            exported = event.value.path()
+                            self.assertEqual(json.loads(exported.read_text()), before)
+                            page.locator("#grid-file").set_input_files(exported)
+                            expect(page.locator("#pixel-status")).to_have_text("グリッドJSONを読み込みました。")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+
+                            picker.select_option("triangle")
+                            self.assertEqual(dialogs, ["confirm"])
+                            expect(picker).to_have_value("diamond")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+
+                            accept = True
+                            picker.select_option("triangle")
+                            page.wait_for_function("window.IronmateWorkbench.grid.mask === 'triangle'")
+                            self.assertEqual(dialogs, ["confirm", "confirm"])
+                            self.assertFalse(page.evaluate("window.IronmateWorkbench.edited"))
+                            page.locator("#undo-grid").click()
+                            page.wait_for_function("window.IronmateWorkbench.grid.mask === 'diamond'")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+                            self.assertTrue(page.evaluate("window.IronmateWorkbench.edited"))
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+
     def test_design_choice_follows_late_and_early_chrome_hosting(self):
         """The same real controls work when a view binds before or after the chrome."""
         from test_pages import DESIGN_SPEC, DESIGN_VOCABULARY

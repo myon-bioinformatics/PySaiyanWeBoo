@@ -1712,7 +1712,7 @@ def _inline_script(source: str, *, nonce: str | None, module: bool) -> str:
     return f"<script{script_type}{attribute}>{source}</script>"
 
 
-def _script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> str:
+def script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> str:
     """Serialize JSON safe for embedding inside a ``<script>`` element (escapes ``<``)."""
     return json.dumps(value, ensure_ascii=ensure_ascii, **kwargs).replace("<", "\\u003c")
 
@@ -1862,6 +1862,10 @@ def installed_commit() -> str | None:
 
 def _finite_number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
+
+
+_PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SLUG40 = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 
 def repository_diagnostics_page(
@@ -2730,7 +2734,7 @@ def study_validate(spec: Any) -> dict:
     if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title", "page_size"}:
         raise ValueError("study has id, questions and optional title and page_size")
     key = spec.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("study id is 1..40 of a-z, 0-9 and -")
     questions = spec.get("questions")
     if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
@@ -2911,7 +2915,7 @@ def mode_panels_html(panels: Any, *, id: str, labels: Mapping[str, str] | None =
             raise ValueError("mode panel labels name simulation, explanation or quiz")
         for key, value in labels.items():
             names[key] = _spec_text(value, "mode panel label", limit=100, required=True)
-    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+    if not isinstance(id, str) or not _SLUG40.fullmatch(id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     return _tabs_markup([(names[mode], panels[mode]) for mode in MODE_PANELS], id=id,
                         container_class="ui-tabs ui-mode-panels", container_attrs=" data-ui-mode-panels",
@@ -2936,8 +2940,70 @@ def _quiz_number(value: Any, label: str) -> float:
     return number
 
 
+def _quiz_validate_question(q: Any) -> dict[str, Any]:
+    allowed = {"question", "kind", "choices", "answer", "tolerance", "unit", "hints", "hint", "explain", "model"}
+    if not isinstance(q, dict) or set(q) - allowed:
+        raise ValueError("unknown quiz question field")
+    kind = q.get("kind")
+    if kind is None:
+        kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
+    if kind not in ("choice", "multi", "number", "text"):
+        raise ValueError("quiz question kind is choice, multi, number or text")
+    item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
+                            "explain": _spec_text(q.get("explain"), "explanation", required=True)}
+    if kind in ("choice", "multi"):
+        if "tolerance" in q or "unit" in q:
+            raise ValueError("a choice question has no tolerance or unit")
+        choices = q.get("choices")
+        if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
+            raise ValueError("quiz question has 2..8 choices")
+        choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
+        if len({c.strip() for c in choices}) != len(choices):
+            raise ValueError("quiz choices must be distinct")
+        answer = q.get("answer")
+        if kind == "choice":
+            if type(answer) is not int or not 0 <= answer < len(choices):
+                raise ValueError("quiz answer is a zero-based choice index")
+        else:
+            if (not isinstance(answer, list) or not 1 <= len(answer) <= len(choices)
+                    or any(type(a) is not int or not 0 <= a < len(choices) for a in answer)
+                    or len(set(answer)) != len(answer)):
+                raise ValueError("quiz multi answer is a nonempty set of distinct choice indices")
+            answer = sorted(answer)
+        item.update(choices=choices, answer=answer)
+    elif kind == "text":
+        if any(field in q for field in ("choices", "tolerance", "unit")):
+            raise ValueError("a text question has no choices, tolerance or unit")
+        answer = q.get("answer")
+        answers = [answer] if isinstance(answer, str) else answer
+        if not isinstance(answers, list) or not 1 <= len(answers) <= 20:
+            raise ValueError("quiz text answer is a string or 1..20 alternatives")
+        answers = [_spec_text(a, "text answer", limit=1000, required=True) for a in answers]
+        if any("\n" in a for a in answers) or len(set(answers)) != len(answers):
+            raise ValueError("quiz text answers must be distinct single lines")
+        item["answer"] = answers
+    else:
+        if "choices" in q:
+            raise ValueError("a number question has no choices")
+        item["answer"] = _quiz_number(q.get("answer"), "answer")
+        item["tolerance"] = _quiz_number(q.get("tolerance", 0), "tolerance")
+        if item["tolerance"] < 0:
+            raise ValueError("quiz tolerance is a finite number")
+        if "unit" in q:
+            item["unit"] = _spec_text(q["unit"], "unit", limit=40, required=True)
+    hints = q.get("hints", [q["hint"]] if "hint" in q else [])
+    if "hints" in q and "hint" in q:
+        raise ValueError("quiz hints is a list; hint is the one-step form")
+    if not isinstance(hints, list) or len(hints) > 5:
+        raise ValueError("quiz hints is a list of at most 5 texts")
+    item["hints"] = [_spec_text(h, "hint", required=True) for h in hints]
+    if "model" in q:
+        item["model"] = _spec_text(q["model"], "model", limit=80, required=True)
+    return item
+
+
 def quiz_validate(spec: Any) -> dict:
-    """Generic quiz set from JSON or a mapping: choice or number items, staged hints, plain text.
+    """Generic quiz set from JSON or a mapping: choice, multi, number or text, staged hints.
 
     Domain generation, model lookup and mastery stay with the caller. ``model`` is an optional
     host reference (for example an ffss model id) and is not rendered as HTML.
@@ -2945,54 +3011,12 @@ def quiz_validate(spec: Any) -> dict:
     if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title"}:
         raise ValueError("quiz has id, questions and optional title")
     key = spec.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("quiz id is 1..40 of a-z, 0-9 and -")
     questions = spec.get("questions")
     if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
         raise ValueError("quiz has 1..200 questions")
-    result = []
-    allowed = {"question", "kind", "choices", "answer", "tolerance", "unit", "hints", "hint", "explain", "model"}
-    for q in questions:
-        if not isinstance(q, dict) or set(q) - allowed:
-            raise ValueError("unknown quiz question field")
-        kind = q.get("kind")
-        if kind is None:
-            kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
-        if kind not in ("choice", "number"):
-            raise ValueError("quiz question kind is choice or number")
-        item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
-                                "explain": _spec_text(q.get("explain"), "explanation", required=True)}
-        if kind == "choice":
-            if "tolerance" in q or "unit" in q:
-                raise ValueError("a choice question has no tolerance or unit")
-            choices = q.get("choices")
-            if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
-                raise ValueError("quiz question has 2..8 choices")
-            choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
-            if len({c.strip() for c in choices}) != len(choices):
-                raise ValueError("quiz choices must be distinct")
-            answer = q.get("answer")
-            if type(answer) is not int or not 0 <= answer < len(choices):
-                raise ValueError("quiz answer is a zero-based choice index")
-            item.update(choices=choices, answer=answer)
-        else:
-            if "choices" in q:
-                raise ValueError("a number question has no choices")
-            item["answer"] = _quiz_number(q.get("answer"), "answer")
-            item["tolerance"] = _quiz_number(q.get("tolerance", 0), "tolerance")
-            if item["tolerance"] < 0:
-                raise ValueError("quiz tolerance is a finite number")
-            if "unit" in q:
-                item["unit"] = _spec_text(q["unit"], "unit", limit=40, required=True)
-        hints = q.get("hints", [q["hint"]] if "hint" in q else [])
-        if "hints" in q and "hint" in q:
-            raise ValueError("quiz hints is a list; hint is the one-step form")
-        if not isinstance(hints, list) or len(hints) > 5:
-            raise ValueError("quiz hints is a list of at most 5 texts")
-        item["hints"] = [_spec_text(h, "hint", required=True) for h in hints]
-        if "model" in q:
-            item["model"] = _spec_text(q["model"], "model", limit=80, required=True)
-        result.append(item)
+    result = [_quiz_validate_question(q) for q in questions]
     return {"id": key, "title": _spec_text(spec.get("title", "クイズ"), "quiz title", limit=200, required=True),
             "questions": result}
 
@@ -3014,7 +3038,7 @@ def quiz_load(source: Any) -> dict:
 
 
 def quiz_html(spec: Any) -> str:
-    """Static-first quiz cards: choices or a number, staged hints, an explanation slot, progress, score and retry.
+    """Static-first quiz cards: choices, multiple choices, number or text, hints, explanation, progress, retry.
 
     Without JavaScript every question, hint and answer stays readable. ``component_parts("quiz", spec)``
     or a ``quiz`` page block adds immediate grading. Existing renderers fill ``[data-quiz-explain-slot]``.
@@ -3034,6 +3058,16 @@ def quiz_html(spec: Any) -> str:
             body = "".join(f'<label class="ui-quiz-choice"><input type="radio" name="{ident}" value="{j}">'
                            f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
             shown = f'{chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}'
+        elif q["kind"] == "multi":
+            answer_attr = json.dumps(q["answer"], separators=(",", ":"))
+            body = "".join(f'<label class="ui-quiz-choice"><input type="checkbox" name="{ident}" value="{j}">'
+                           f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
+            shown = " / ".join(f'{chr(65+j)}. {escape(q["choices"][j])}' for j in q["answer"])
+        elif q["kind"] == "text":
+            answer_attr = json.dumps(q["answer"], ensure_ascii=False, separators=(",", ":"))
+            body = ('<label class="ui-quiz-number">文字回答 '
+                    '<input class="ui-input" type="text" maxlength="2000" data-quiz-text></label>')
+            shown = " / ".join(escape(a) for a in q["answer"])
         else:
             answer_attr = str(int(q["answer"])) if float(q["answer"]).is_integer() else str(q["answer"])
             unit = f' {escape(q["unit"])}' if "unit" in q else ""
@@ -3094,6 +3128,8 @@ export function bindQuiz(root=document){
     const retryWrong=set.querySelector("[data-quiz-retry-wrong]");
     let order=cards.map((_,i)=>i),at=0,correct=0,answered=0;
     const card=()=>cards[order[at]];
+    // The host owns interactive content in the separate explanation slot.
+    const answerFields=item=>item.querySelector(":scope > fieldset");
     const show=()=>{
       for(const item of cards)item.hidden=true;
       summary.hidden=true;
@@ -3106,7 +3142,7 @@ export function bindQuiz(root=document){
       item.querySelector("[data-quiz-feedback]").hidden=true;
       item.querySelector("[data-quiz-explain]").hidden=true;
       item.querySelector("[data-quiz-static]").hidden=true;
-      item.querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio")input.checked=false;else input.value=""});
+      answerFields(item).querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio"||input.type==="checkbox")input.checked=false;else input.value=""});
       item.querySelectorAll("[data-quiz-hint-text]").forEach(node=>node.hidden=true);
       item.querySelectorAll("[data-quiz-hint-static]").forEach(node=>node.hidden=true);
       const hint=item.querySelector("[data-quiz-hint]");if(hint){hint.hidden=false;hint.disabled=false}
@@ -3114,21 +3150,32 @@ export function bindQuiz(root=document){
     };
     const grade=item=>{
       if(item.dataset.quizState)return;
-      const kind=item.dataset.quizKind;let ok=false,given=null;
+      const kind=item.dataset.quizKind,fields=answerFields(item);let ok=false,given=null,shown=item.dataset.quizAnswer;
       if(kind==="choice"){
-        const picked=item.querySelector("input:checked");if(!picked)return;
+        const picked=fields.querySelector("input[type=radio]:checked");if(!picked)return;
         given=Number(picked.value);ok=picked.value===item.dataset.quizAnswer;
+        shown=fields.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent;
+      }else if(kind==="multi"){
+        given=[...fields.querySelectorAll("input[type=checkbox]:checked")].map(input=>Number(input.value)).sort((a,b)=>a-b);
+        if(!given.length)return;
+        const expected=JSON.parse(item.dataset.quizAnswer);
+        ok=given.length===expected.length&&given.every((value,i)=>value===expected[i]);
+        shown=expected.map(i=>fields.querySelectorAll(".ui-quiz-choice span")[i].textContent).join(" / ");
+      }else if(kind==="text"){
+        given=fields.querySelector("[data-quiz-text]").value;if(given==="")return;
+        const expected=JSON.parse(item.dataset.quizAnswer);
+        ok=expected.includes(given);shown=expected.join(" / ");
       }else{
-        const field=item.querySelector("[data-quiz-number]"),value=field.value.trim();
+        const field=fields.querySelector("[data-quiz-number]"),value=field.value.trim();
         if(value===""||!Number.isFinite(Number(value)))return;
         given=Number(value);ok=Math.abs(given-Number(item.dataset.quizAnswer))<=Number(item.dataset.quizTolerance||0);
       }
       item.dataset.quizState=ok?"correct":"wrong";
       answered++;if(ok)correct++;
       const out=item.querySelector("[data-quiz-feedback]");
-      out.textContent=ok?"正解":"不正解。正解: "+(kind==="choice"?item.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent:item.dataset.quizAnswer);
+      out.textContent=ok?"正解":"不正解。正解: "+shown;
       out.hidden=false;item.querySelector("[data-quiz-explain]").hidden=false;
-      item.querySelectorAll("input").forEach(input=>input.disabled=true);
+      fields.querySelectorAll("input").forEach(input=>input.disabled=true);
       const submit=item.querySelector("[data-quiz-submit]");
       submit.textContent=at===order.length-1?"結果":"次へ";
       setProgress(set.querySelector("[data-ui-progress]"),answered,order.length);
@@ -3349,7 +3396,7 @@ def tabs_html(tabs: Any, *, id: str) -> str:
     A panel's animations start each time it is shown (``display`` turns it on), so a bar can grow on its own when its tab opens."""
     if not isinstance(tabs, (list, tuple)) or not 2 <= len(tabs) <= _TABS_MAX or any(not isinstance(t, (list, tuple)) or len(t) != 2 for t in tabs):
         raise ValueError(f"tabs lists 2..{_TABS_MAX} (label, html)")
-    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+    if not isinstance(id, str) or not _SLUG40.fullmatch(id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     return _tabs_markup(tabs, id=id)
 
@@ -3433,7 +3480,7 @@ def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool)
     if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
         raise ValueError(f"tabs has 2..{_TABS_MAX} tabs")
     key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
         raise ValueError("a tab has label and blocks")
@@ -3446,7 +3493,7 @@ def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only
     if not isinstance(panels, list) or len(panels) != 3:
         raise ValueError("mode-panels has simulation, explanation and quiz")
     key = block.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("mode-panels id is 1..40 of a-z, 0-9 and -")
     mapped = {}
     for panel in panels:
@@ -6047,7 +6094,7 @@ def download_json(data: Any, *, id: str, filename: str, label: str = _PAGE_WORDS
     For data the page was built from (an audit snapshot, the decisions shown); what a reader types is ``records_io()``'s."""
     if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}\.json", filename):
         raise ValueError("filename is a plain name ending in .json")
-    text = _script_json(data, indent=2)
+    text = script_json(data, indent=2)
     source = _element_id(id)
     return (f'<script type="application/json" id="{source}">{text}</script>'
             f'<button class="ui-button" type="button" data-ui-download="{filename}" data-ui-download-source="#{source}">{escape(label)}</button>')
@@ -6067,7 +6114,7 @@ def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "
     return input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
 
 
-_FACET_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_FACET_KEY = _SLUG40
 
 
 def _facet_key(key: str) -> str:
@@ -6106,7 +6153,7 @@ def status_filter(target_id: str, statuses: Sequence[tuple[str, str]] = STEP_STA
     return select((("", all_label), *statuses), id=id, label=label).replace("<select ", f'<select data-ui-filter-status="#{_element_id(target_id)}" ', 1)
 
 
-_STEP_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_STEP_ID = _SLUG40
 
 
 def _step_text(value: Any, name: str, limit: int = 1000, required: bool = False) -> str:
@@ -6326,7 +6373,7 @@ def runbook_html(block: Any) -> str:
         raise ValueError("runbook has 1..8 books")
     choice = _spec_text(block.get("choice", STEP_LABELS["choice"]), "runbook choice", limit=60, required=True)
     key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("runbook id is 1..40 of a-z, 0-9 and -")
     name, options, panels, keys = f"runbook-{key}", [], [], set()
     checked = []
@@ -6740,7 +6787,7 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
     if routing not in ("hash", "path"):
         raise ValueError("routing must be hash or path")
     rows = route_table(registry)
-    payload = _script_json([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows])
+    payload = script_json([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows])
     links = " ".join(
         f'<a class="ui-button" href="{escape(("#" if routing == "hash" else "") + r["route"])}" '
         f'data-ui-go="{escape(r["key"])}">{escape(r["key"] + (" " + r["label"] if r["label"] else ""))}</a>'
@@ -6996,7 +7043,7 @@ _TABLE_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 
 def _table_cell(cell: Any) -> Any:
-    if cell is None or (isinstance(cell, (int, float)) and not isinstance(cell, bool) and math.isfinite(cell)):
+    if cell is None or _finite_number(cell):
         return cell
     if isinstance(cell, str):
         if len(cell) > TABLE_MAX_TEXT:
@@ -7182,7 +7229,7 @@ def theme_css(name: str, tokens: dict[str, str]) -> str:
         raise ValueError("theme name must be lowercase letters, digits and hyphens")
     if "--ui-bg" not in tokens or any(not key.startswith("--ui-") for key in tokens):
         raise ValueError("tokens are --ui-* custom properties and include --ui-bg")
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", tokens["--ui-bg"]):
+    if not _PART_HEX6.fullmatch(tokens["--ui-bg"]):
         raise ValueError("--ui-bg must be #rrggbb (it decides color-scheme)")
     scheme = "dark" if _luminance(tokens["--ui-bg"]) < 0.18 else "light"
     declarations = ";".join(f"{k}:{v}" for k, v in tokens.items())
@@ -7204,7 +7251,7 @@ def check_theme(tokens: dict[str, str], *, minimum: float = 4.5, border_minimum:
     for key in ("--ui-bg", "--ui-panel", *TEXT_TOKENS, "--ui-border"):
         if key not in tokens:
             problems.append(f"{key}: missing")
-        elif not re.fullmatch(r"#[0-9a-fA-F]{6}", tokens[key]):
+        elif not _PART_HEX6.fullmatch(tokens[key]):
             problems.append(f"{key}: {tokens[key]!r} is not #rrggbb")
     if problems:
         return problems
@@ -7275,7 +7322,8 @@ def layout_presets_css(spec: Any) -> str:
     ``layout_switch_html(spec)``."""
     data = validate_layout_presets(spec)
     default = next(p for p in data["presets"] if p["id"] == data["default"])
-    decls = lambda values: ";".join(f"{name}:{value}" for name, value in values.items())  # noqa: E731
+    def decls(values: Mapping[str, str]) -> str:
+        return ";".join(f"{name}:{value}" for name, value in values.items())
     rules = [":root{" + decls(default["vars"]) + "}"]
     rules += [f'body:has(input[name="ui-layout"][value="{p["id"]}"]:checked){{{decls(p["vars"])}}}' for p in data["presets"]]
     rules.append(".ui-layout-switch{display:flex;flex-wrap:wrap;gap:8px;border:1px solid var(--ui-border);"
@@ -7989,7 +8037,7 @@ def busy_html(label: str = "読み込み中…", *, trusted_html: str = "", busy
 
 def _progress_number(value: float | int, what: str) -> str:
     """A progress number as it was given (``str``: never rounded); booleans, NaN and infinities are refused."""
-    if type(value) not in (int, float) or not math.isfinite(value):
+    if not _finite_number(value):
         raise ValueError(f"a progress {what} is a finite number")
     return str(value)
 
@@ -8548,7 +8596,7 @@ def _native_parameter_fields(fields):
         label, value, kind = item.get("label"), item.get("value", ""), item.get("type", "text")
         if kind not in ("text", "number"):
             raise ValueError("native parameter fields are text or number")
-        if kind == "number" and (type(value) is int or type(value) is float and math.isfinite(value)):
+        if kind == "number" and _finite_number(value):
             value = str(value)
         if not isinstance(label, str) or not label.strip() or not isinstance(value, str):
             raise ValueError("native fields need a label and a text or finite numeric value")
@@ -10942,7 +10990,7 @@ def chrome_rows_of(page: str) -> dict[str, Any]:
 def chrome_rows_script(rows: dict[str, Any]) -> str:
     """🧰 A page's declaration for a host's header (``chrome_rows_of`` reads it): the rows as a JSON data block."""
     _chrome_view(rows, "ui-chrome-rows")
-    return '<script type="application/json" id="ui-chrome-rows">' + _script_json(rows, separators=(",", ":")) + "</script>"
+    return '<script type="application/json" id="ui-chrome-rows">' + script_json(rows, separators=(",", ":")) + "</script>"
 
 
 def markdown_blocks(text: str) -> list[dict[str, Any]]:
@@ -11124,13 +11172,15 @@ def _view_once(markup: str) -> str:
     """🧹 A joined view without what the screen already holds (#689): of its styles, the shared sheet's sources (the
     screen links the shared sheet once; ``tabs_css()`` and page_fragment_css's own rules go to the views' own sheet, ``views_css``) and a
     style said twice; of its module scripts, sheet.js (the views' module carries it once, and it binds a sheet when the sheet first opens),
-    coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
+    coachmark.js (the views' module carries it once, and it binds a view's coachmarks when the view shows: ui-chrome-view), its ``ui-chrome-rows`` declaration (read at build time, so nine views do not repeat one id) and a module said twice (``effect_html``'s cards share one). A view keeps every other style and script it needs when it opens, and a
     ``<template>`` inside it stays as it is."""
     shared, seen, carried = (bundled_css(), _TABS_CSS, _PAGE_FRAGMENT_CSS), set(), (js_source("sheet.js"), js_source("coachmark.js"))
     def once(match):
         if match[0].startswith("<template"):
             return match[0]
         if match[1]:                                                  # a script: only an inline module (any nonce) goes
+            if match[1] == '<script type="application/json" id="ui-chrome-rows">':
+                return ""                                             # 🆔 the view's declaration: the screen's header already read it (chrome_hosting), and one id stays one
             if not re.fullmatch(r'<script type="module"(?: nonce="[^"]*")?>', match[1]):
                 return match[0]
             said, inner = match[2] in seen, match[2]
@@ -11253,9 +11303,7 @@ def view_files(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     return _views(views, at, site, home, reserved, groups, deferred or {})[1]
 
 
-def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
-    home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
-    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+def _validate_views_config(views, groups, deferred, home) -> tuple[list[str], set[str], dict[str, str]]:
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
@@ -11276,6 +11324,13 @@ def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict
     if not isinstance(entry_titles, dict) or any(name not in names or name in children or not isinstance(title, str) or not title.strip()
                                                 for name, title in entry_titles.items()):
         raise ValueError("home entry_titles must name top-level view entries with non-empty titles")
+    return names, children, entry_titles
+
+
+def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
+    home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
+    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+    names, children, entry_titles = _validate_views_config(views, groups, deferred, home)
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
@@ -11929,14 +11984,17 @@ function react(chat,node,emoji,who="me",on=null){const before=node.chatReactions
   chat.box.dispatchEvent(new CustomEvent("ui-chat-react",{bubbles:true,detail:{id:node.dataset.chatId,emoji,who,on:on_,state:after,text:node.querySelector(".ui-chat-body").textContent}}));
  return after}
 function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),form=$("[data-chat-form]"),input=$("[data-chat-input]"),send=$("[data-chat-send]"),line=$("[data-chat-status]");
+ // 🗣 the names a screen reader says, in the page's language (the markup's English ones stay where no script runs)
+ const named=(el,ja,en)=>{el?.setAttribute("aria-label",box.closest("[lang]")?.lang==="ja"?ja:en);return el};
+ named(input,"💬 メッセージ","💬 message");named(send,"送信","send");
  const chat={box,respond:null,reactions:JSON.parse(box.dataset.chatReactions||"[]"),count:0,busy:false,shared:false},share="chatShare" in box.dataset;
  const scroll=()=>{log.scrollTop=log.scrollHeight};
  chat.bubble=(who,{html,text}={})=>{const node=make("div",{className:"ui-chat-msg ui-chat-"+who},{chatWho:who,chatId:String(++chat.count)}),body=make("div",{className:"ui-chat-body"});
   if(text!==undefined)body.textContent=text;else body.innerHTML=html??"";
   const bar=make("div",{className:"ui-chat-reactions"},{chatReactions:""}),plus=make("button",{type:"button",className:"ui-chat-react",textContent:"😀＋"},{chatReact:""});
-  plus.setAttribute("aria-label","react");
+  named(plus,"リアクション","react");
   const picker=make("span",{className:"ui-chat-picker",popover:"auto"},{chatPicker:""});plus.popoverTargetElement=picker;bar.append(plus,picker);node.append(body,bar);node.chatReactions={};
-  if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});link.setAttribute("aria-label","copy a link");bar.prepend(link)}
+  if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});named(link,"リンクをコピー","copy a link");bar.prepend(link)}
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
  // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
@@ -12156,7 +12214,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
     rows = [dict(p) for p in presets]
     if not all(set(p) == {"label", "text"} and all(isinstance(v, str) for v in p.values()) and p["label"] for p in rows):
         raise ValueError("a preset is {'label': str, 'text': str}")
-    config = _script_json({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
+    config = script_json({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
                            "renderer_options": dict(renderer_options or {}), "presets": rows,
                            "interval": interval_ms}, allow_nan=False)
     button = {"run": "▶️ 開始", "step": "⏭ 1 進める", "reset": "🔄 初期化", "pick": "🎲 選ぶ", "stimulate": "⚡ 刺激", "dims": "🧊 3D"}
@@ -12462,7 +12520,7 @@ def journal_spec(block: Any) -> dict[str, Any]:
     if not isinstance(block, dict) or block.keys() - {"type", "id", "title", "fields", "ratios", "pairs", "entries", "file"}:
         raise ValueError("journal has id, fields and optional title, ratios, pairs, entries, file")
     jid = block.get("id")
-    if not isinstance(jid, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", jid):
+    if not isinstance(jid, str) or not _SLUG40.fullmatch(jid):
         raise ValueError("journal id is 1..40 of a-z, 0-9 and -")
     raw = block.get("fields")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 40:
@@ -12504,6 +12562,33 @@ def journal_spec(block: Any) -> dict[str, Any]:
     return spec
 
 
+def _journal_validate_entry_value(field: dict[str, Any], value: str, states: Sequence[str]) -> str:
+    kind = field["kind"]
+    if kind in ("text", "note") and _journal_units(value) > (1000 if kind == "text" else 8000):
+        return "長すぎる"
+    if kind == "choice" and value not in field["options"]:
+        return "選択肢にない"
+    if kind == "state" and value not in states:
+        return "状態が不正"
+    if kind == "datetime":
+        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", value)
+        try:
+            ok = bool(m) and 1900 <= int(m[1]) and datetime(*map(int, m.groups())) is not None
+        except ValueError:
+            ok = False
+        return "" if ok else "日時は YYYY-MM-DDTHH:MM"
+    if kind == "count" and not (re.fullmatch(r"[0-9]+", value) and int(value) <= 2 ** 53 - 1):
+        return "0以上の整数"
+    if kind == "link":
+        try:
+            host = urlsplit(value).hostname
+        except ValueError:
+            host = None
+        if not re.match(r"https?://", value, re.IGNORECASE) or re.search(r"\s", value) or _journal_units(value) > 2000 or not host:
+            return "http(s) の URL"
+    return ""
+
+
 def journal_entry(spec: dict[str, Any], entry: Any) -> dict[str, str]:
     """🧾 One entry as the journal keeps it (``id`` first, every field a string; an empty state is ``todo``), or ValueError with the
     message the page shows. ``spec`` is ``journal_spec``'s; journal.js ``checkEntry`` gives the same result for the same entry."""
@@ -12524,29 +12609,7 @@ def journal_entry(spec: dict[str, Any], entry: Any) -> dict[str, str]:
         if f["required"] and not value.strip():
             raise ValueError(f"{f['label']}：必須")
         if value:
-            kind, bad = f["kind"], ""
-            if kind in ("text", "note") and _journal_units(value) > (1000 if kind == "text" else 8000):
-                bad = "長すぎる"
-            elif kind == "choice" and value not in f["options"]:
-                bad = "選択肢にない"
-            elif kind == "state" and value not in states:
-                bad = "状態が不正"
-            elif kind == "datetime":
-                m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", value)
-                try:
-                    ok = bool(m) and 1900 <= int(m[1]) and datetime(*map(int, m.groups())) is not None
-                except ValueError:
-                    ok = False
-                bad = "" if ok else "日時は YYYY-MM-DDTHH:MM"
-            elif kind == "count" and not (re.fullmatch(r"[0-9]+", value) and int(value) <= 2 ** 53 - 1):
-                bad = "0以上の整数"
-            elif kind == "link":
-                try:
-                    host = urlsplit(value).hostname
-                except ValueError:
-                    host = None
-                if not re.match(r"https?://", value, re.IGNORECASE) or re.search(r"\s", value) or _journal_units(value) > 2000 or not host:
-                    bad = "http(s) の URL"
+            bad = _journal_validate_entry_value(f, value, states)
             if bad:
                 raise ValueError(f"{f['label']}：{bad}")
         out[f["name"]] = value
@@ -12594,7 +12657,7 @@ def journal_html(block: Any) -> str:
             '<button class="ui-button" type="button" data-ui-journal-export>↓ JSON</button>'
             '<label class="ui-button">↑ JSON<input type="file" accept="application/json,.json" data-ui-journal-import hidden></label>'
             '<output data-ui-journal-count></output>')
-    data = _script_json(spec)
+    data = script_json(spec)
     return (f'<section class="ui-journal" data-ui-journal="{spec["id"]}">' + (f'<h2>{escape(spec["title"])}</h2>' if spec["title"] else "")
             + f'<script type="application/json" data-ui-journal-data>{data}</script>'
             + '<form class="ui-journal-form" data-ui-journal-form>' + "".join(inputs)
@@ -12958,12 +13021,11 @@ def studio_heat_color(value: Any, low: Any, high: Any, levels: Any = 0, palette:
         palette = STUDIO_PALETTE
     else:
         _stu_need(isinstance(palette, list) and 2 <= len(palette) <= 256 and all(
-            isinstance(stop, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", stop) for stop in palette
+            isinstance(stop, str) and _PART_HEX6.fullmatch(stop) for stop in palette
         ), "配色には2〜256個の #RRGGBB が必要です")
     if value is None:
         return "none"
-    finite = lambda v: type(v) in (int, float) and math.isfinite(v)
-    _stu_need(finite(value) and finite(low) and finite(high) and low <= high and _js_int(levels) and (levels == 0 or 2 <= levels <= 256), "色の範囲または段階数が不正です")
+    _stu_need(_finite_number(value) and _finite_number(low) and _finite_number(high) and low <= high and _js_int(levels) and (levels == 0 or 2 <= levels <= 256), "色の範囲または段階数が不正です")
     levels = int(levels)
     t = 0.5 if high == low else max(0, min(1, (value - low) / (high - low)))
     if levels:
@@ -14041,6 +14103,31 @@ def _pg_profile_ok(values: list[int]) -> bool:
     return all(len(p) < 2 or _pg_clean_piece(p) for p in _pg_pieces(values))
 
 
+def _pg_mask_shape_problem(
+    name: str, grid: list[list[int]], cells: set[tuple[int, int]],
+    rows: list[int], cols: list[int], tops: list[int], widths: list[int],
+) -> str | None:
+    w, h = len(cols), len(rows)
+    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
+    ratio = len(cells) / (w * h)
+    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
+        return "not a triangle"
+    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
+        return "not a diamond"
+    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
+        return "not round"
+    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
+        return "not a rock"
+    if name == "cloud":
+        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
+                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
+        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
+        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
+        if valleys < 2 or widths[-1] * 2 < w or narrow:
+            return "not a cloud"
+    return None
+
+
 def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
     """Return None if ``grid`` passes the geometric quality rule for procedural mask ``name``."""
     size = len(grid)
@@ -14083,25 +14170,7 @@ def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
         lefts = lefts[drops.index(max(drops)) + 1:]
     if not all(_pg_profile_ok(p) for p in (tops, bottoms, lefts)):
         return "jagged edge"
-    w, h = len(cols), len(rows)
-    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
-    ratio = len(cells) / (w * h)
-    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
-        return "not a triangle"
-    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
-        return "not a diamond"
-    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
-        return "not round"
-    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
-        return "not a rock"
-    if name == "cloud":
-        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
-                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
-        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
-        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
-        if valleys < 2 or widths[-1] * 2 < w or narrow:
-            return "not a cloud"
-    return None
+    return _pg_mask_shape_problem(name, grid, cells, rows, cols, tops, widths)
 
 
 def pixel_grid_silhouette(name: str, size: int) -> list[list[int]]:
@@ -14865,7 +14934,7 @@ IMAGE_QUALITY_AXES = ("rgb_mae", "rgb_rmse", "iou", "energy_dice", "near_field")
 
 def image_balance_score(mae: float, rmse: float, mae_weight: float = 0.5) -> float:
     """Weighted 0..100 byte-scale score combining RGB MAE and RMSE."""
-    if type(mae_weight) not in (int, float) or not math.isfinite(mae_weight) or not 0 <= mae_weight <= 1:
+    if not _finite_number(mae_weight) or not 0 <= mae_weight <= 1:
         raise ValueError("MAE weight must be finite and within 0..1")
     if any(not math.isfinite(x) or not 0 <= x <= 255 for x in (mae, rmse)):
         raise ValueError("errors must be finite byte-scale values")
@@ -14930,7 +14999,7 @@ def _iq_value(row: dict[str, Any], metric: str) -> float | None:
     v = row.get(metric)
     if v is None:
         return None
-    if type(v) not in (int, float) or not math.isfinite(v):
+    if not _finite_number(v):
         raise ValueError("metrics must be finite numbers or null")
     return IMAGE_QUALITY_DIRECTIONS[metric] * v
 
@@ -15689,7 +15758,6 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 _OBJECT_PART_PAINT = frozenset({"fill", "stroke"})
 _OBJECT_PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")   # a palette slot's id is its number
 _OBJECT_TARGET_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
-_PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 _OBJECT_PART_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
 
@@ -15824,7 +15892,7 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
     payload = [
         {**p, "targets": list(p["targets"])} for p in normalized
     ]
-    return _script_json(payload, ensure_ascii=True)
+    return script_json(payload, ensure_ascii=True)
 
 
 _JS["chrome.js"] = (shell_js() +
@@ -16685,7 +16753,8 @@ def source_spec(spec: Any) -> dict[str, Any]:
     known = {"id", "label", "heading", "note", "placeholder", "name", "url", "title", "tables", "limit", "error", "missing"}
     if set(spec) - known or not {"id", "label", "name", "url", "title", "tables"} <= set(spec):
         raise ValueError("a source spec has id, label, name, url, title and tables (and heading, note, placeholder, limit, error, missing)")
-    text = lambda key, size: isinstance(spec.get(key, ""), str) and len(spec.get(key, "")) <= size  # noqa: E731
+    def text(key: str, size: int) -> bool:
+        return isinstance(spec.get(key, ""), str) and len(spec.get(key, "")) <= size
     if not (isinstance(spec["id"], str) and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", spec["id"])):
         raise ValueError("id is a lower-case token")
     if not all(text(k, 400) for k in ("label", "heading", "note", "placeholder", "title", "error", "missing")):
@@ -17015,7 +17084,7 @@ export function pngChunk(type,body){
 _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
   // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
-  let grid, previous = null, baselineColors = null;
+  let grid, previous = null, baselineColors = null, imported = false;
   let pendingImport = null, renderedColors = null;
   const slotIds = ["ink", "region-from", "region-to"];
   const inkColorInputValue = hex8 => hex8.slice(0, 7);
@@ -17096,12 +17165,15 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     for (const id of ["region-x1", "region-x2"]) $(id).max = grid.width;
     for (const id of ["region-y1", "region-y2"]) $(id).max = grid.height;
   }
-  function update(value, { baseline = false } = {}) {
+  function update(value, { baseline = false, fromImport = false } = {}) {
     const next = C.canonical(value);
     pendingImport = null;
-    if (grid) previous = { grid, baselineColors };
+    if (grid) previous = { grid, baselineColors, imported };
     grid = next;
-    if (baseline || baselineColors === null) baselineColors = next.colors.slice();
+    if (baseline || baselineColors === null) {
+      baselineColors = next.colors.slice();
+      imported = fromImport; // editor provenance, not serialized interpolation metadata
+    }
     draw();
   }
   function generate() {
@@ -17241,8 +17313,8 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
   action("undo-grid", () => {
     if (previous) {
       pendingImport = null;
-      const current = { grid, baselineColors };
-      ({ grid, baselineColors } = previous);
+      const current = { grid, baselineColors, imported };
+      ({ grid, baselineColors, imported } = previous);
       previous = current;
       draw();
       status("ひとつ前の状態に戻しました。");
@@ -17304,7 +17376,7 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
       if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
       const contents = await file.text();
       if (pendingImport !== request) return;
-      update(JSON.parse(contents), { baseline: true });
+      update(JSON.parse(contents), { baseline: true, fromImport: true });
       status("グリッドJSONを読み込みました。");
     } catch (err) {
       if (pendingImport === request) status(err.message, true);
@@ -17313,7 +17385,9 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
     }
   });
   generate();
-  return { get grid() { return C.canonical(grid); }, png };
+  // ✏️ edited: cells painted, colours changed or a picture imported since the last preset, so 📚 asks before drawing over it
+  return { get grid() { return C.canonical(grid); }, png,
+    get edited() { return !!grid && (imported || grid.resampling !== "procedural_mask" || grid.colors.some((c, i) => c !== baselineColors[i])); } };
 }
 """
 
@@ -18031,7 +18105,7 @@ def play_document() -> str:
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
     rows = timeline_events([] if entries is None else entries)
-    data = _script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
+    data = script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
     body = ('<main class="ui-page" data-timeline><h1>Zoned timeline</h1><p>UTCの時点で並べ、各予定のタイムゾーンを明示します。予約送信・通知・保存は行いません。</p>'
             '<form data-add-event class="ui-panel" style="display:grid;gap:12px"><label style="display:grid;gap:4px">Title <input class="ui-input" name="title" required maxlength="120"></label> '
             '<label style="display:grid;gap:4px">Local date and time <input class="ui-input" name="wall" type="datetime-local" required min="2020-01-01T00:00" max="2039-12-31T23:59"></label> '
@@ -19153,7 +19227,7 @@ def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, e
     if shape != "round":
         raise ValueError("a kaomoji face takes no shape")
     paint = dict(colors or {})
-    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not _PART_HEX6.fullmatch(value)
            for part, value in paint.items()):
         raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
     text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
@@ -19205,7 +19279,7 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     placed = _round_face_worn(wear)
     color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item, _ in placed}
     for part, value in (colors or {}).items():
-        if part not in color or not isinstance(value, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is None:
+        if part not in color or not isinstance(value, str) or _PART_HEX6.fullmatch(value) is None:
             raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
         color[part] = value
     def at(name: str) -> str:
@@ -19752,8 +19826,10 @@ export function paintTimelineAppearances(host, rows) {
   }
 }
 
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. A field changed is the only one kept;
- ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own record, readParent / writeParent the parent's. */
+/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. 🌐 shows the defaults it sets.
+ A track shows only the fields it overrides: an inherited font or size stays blank, with the inherited value as its placeholder, and an inherited
+ bold or italic stays indeterminate. A field changed is the only one kept; ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own
+ record, readParent / writeParent the parent's. */
 export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
   const row = document.createElement("div");
   row.className = "ui-studio-track-appearance";
@@ -19823,24 +19899,38 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   };
 
   const syncFields = () => {
-    const appearance = shown(slot.value);
+    const id = slot.value, appearance = shown(id), kept = own(id), track = id !== ALL;
+    const inherited = words.studio_appearance_inherit || "";
     color.value = appearance.color;
-    font.value = appearance.font;
-    size.value = String(appearance.size);
-    for (const [key, box] of Object.entries(switches)) box.checked = appearance[key] === true;
+    if (track && kept.color == null) color.dataset.inherited = "";
+    else delete color.dataset.inherited;
+    color.title = track && kept.color == null ? inherited : "";
+    if (track && kept.font == null) { font.value = ""; font.placeholder = appearance.font; }
+    else { font.value = appearance.font; font.placeholder = ""; }
+    if (track && kept.size == null) { size.value = ""; size.placeholder = String(appearance.size); }
+    else { size.value = String(appearance.size); size.placeholder = ""; }
+    for (const [key, box] of Object.entries(switches)) {
+      const follows = track && kept[key] == null;
+      box.indeterminate = follows;
+      box.checked = appearance[key] === true;
+      box.title = follows ? inherited : "";
+    }
   };
 
   // A field typed is kept only when it is valid; an emptied font or size inherits again.
+  // Rewrite the row on change, not on every input: "1" is not yet a size, and "Noto " is not yet "Noto Sans".
   const set = (field, value) => {
     const record = { ...own(slot.value), [field]: value };
     keep(slot.value, explicitAppearance(record));
   };
 
   slot.onchange = syncFields;
-  color.oninput = () => set("color", color.value);
+  color.oninput = () => { set("color", color.value); syncFields(); };
   font.oninput = () => set("font", font.value);
+  font.onchange = syncFields;
   size.oninput = () => set("size", size.value === "" ? "" : Number(size.value));
-  for (const [key, box] of Object.entries(switches)) box.onchange = () => set(key, box.checked);
+  size.onchange = syncFields;
+  for (const [key, box] of Object.entries(switches)) box.onchange = () => { set(key, box.checked); syncFields(); };
   reset.onclick = () => { keep(slot.value, {}); syncFields(); };
 
   refreshOptions();
@@ -20670,7 +20760,7 @@ def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
           or not all(isinstance(order, list) for order in layout.values())):
         raise ValueError("workbench layout must name page, deck and toolbar region lists")
     def script_data(name, value):
-        payload = _script_json(value, ensure_ascii=True, separators=(",", ":"))
+        payload = script_json(value, ensure_ascii=True, separators=(",", ":"))
         return f'<script type="application/json" id="{name}">{payload}</script>'
 
     tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
@@ -20781,9 +20871,12 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     });
   });
   // 📚 a shape picked in the pull-down at the top of the deck: 👾 opens (bound on its first toggle) and draws it from the presets
+  let shown = "";
   $("pixel-library")?.addEventListener("change", (event) => {
     const mask = event.target.value;
     if (!mask) return;
+    if (window.IronmateWorkbench?.edited && !confirm("編集中のドット絵を、選んだ形で描き直しますか？")) { event.target.value = shown; return; }
+    shown = mask;
     const draw = () => { $("mask").value = mask; $("generate").click(); };
     if (editor.open) draw();
     else { editor.addEventListener("toggle", draw, { once: true }); editor.open = true; }

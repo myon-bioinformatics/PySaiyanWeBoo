@@ -207,6 +207,129 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", studio)), "pixel sizes are multiples of 8")
         self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", ui._CSS["components.css"])
 
+    def test_track_appearance_row_shows_only_the_fields_a_track_overrides(self):
+        """🎨 A track row leaves inherited font and size blank, with the inherited value as the placeholder, and leaves inherited bold
+        and italic indeterminate. 🌐 still shows the defaults. Typing a font keeps only that override; clearing it inherits again.
+        Setting a track's colour, bold, or italic clears the inherited mark on that control."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            script = f"""
+import * as A from {json.dumps(str(Path(tmp, "element-appearance.mjs")))};
+const nodes = [];
+function el(tag) {{
+  const node = {{
+    tag, children: [], attrs: {{}}, dataset: {{}}, className: "", value: "", checked: false, indeterminate: false,
+    placeholder: "", title: "", spellcheck: false, type: "", min: "", max: "", step: "", textContent: "",
+    append(...kids) {{ this.children.push(...kids); }},
+    setAttribute(key, value) {{ this.attrs[key] = String(value); }},
+    replaceChildren(...kids) {{ this.children = kids; this.value = ""; }},
+  }};
+  nodes.push(node);
+  return node;
+}}
+globalThis.document = {{ createElement: el }};
+globalThis.Option = class {{ constructor(text, value) {{ this.text = text; this.value = value; }} }};
+const host = el("div");
+const own = new Map([["melody", {{}}]]);
+let parent = {{ font: "serif", size: 16 }};
+const words = {{
+  studio_track_choose: "トラック", studio_appearance_all: "全体", studio_appearance_color: "色",
+  studio_appearance_font: "フォント", studio_appearance_size: "サイズ", studio_appearance_bold: "太字",
+  studio_appearance_italic: "斜体", studio_appearance_reset: "戻す", studio_appearance_inherit: "引き継ぐ",
+}};
+A.bindStudioTrackAppearance({{
+  words, host,
+  listTracks: () => [{{ id: "melody", label: "メロディ" }}],
+  readOwn: id => own.get(id), writeOwn: (id, record) => own.set(id, record),
+  readParent: () => parent, writeParent: record => {{ parent = record; }},
+  baseOf: () => ({{ color: "#2563eb", font: "Meiryo", size: 14 }}),
+  onChange: () => {{}},
+}});
+const row = host.children[0];
+const control = label => row.children.flatMap(item => item.children).find(item => item?.attrs?.["aria-label"] === label);
+const slot = row.children[0].children.find(item => item.tag === "select");
+const snapshot = () => ({{
+  font: control("フォント").value, fontPlaceholder: control("フォント").placeholder,
+  size: control("サイズ").value, sizePlaceholder: control("サイズ").placeholder,
+  bold: control("太字").checked, boldMixed: control("太字").indeterminate, boldTitle: control("太字").title,
+  italic: control("斜体").checked, italicMixed: control("斜体").indeterminate, italicTitle: control("斜体").title,
+  colorInherited: control("色").dataset.inherited === "", colorTitle: control("色").title,
+  own: own.get("melody"),
+}});
+const global = snapshot();
+slot.value = "melody";
+slot.onchange();
+const inherited = snapshot();
+control("フォント").value = "sans-serif";
+control("フォント").oninput();
+control("フォント").onchange();
+const overridden = snapshot();
+control("フォント").value = "";
+control("フォント").oninput();
+control("フォント").onchange();
+const cleared = snapshot();
+control("サイズ").value = "1";
+control("サイズ").oninput();
+const partialSize = {{ value: control("サイズ").value, own: own.get("melody") }};
+control("サイズ").value = "16";
+control("サイズ").oninput();
+control("サイズ").onchange();
+control("フォント").value = "Noto ";
+control("フォント").oninput();
+const spaced = control("フォント").value;
+control("フォント").value = "Noto Sans";
+control("フォント").oninput();
+control("フォント").onchange();
+const typed = snapshot();
+control("色").value = "#ff00aa";
+control("色").oninput();
+const colorSet = snapshot();
+control("太字").checked = true;
+control("太字").onchange();
+const boldSet = snapshot();
+control("斜体").checked = true;
+control("斜体").onchange();
+console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSize, spaced, typed, colorSet, boldSet, italicSet: snapshot() }}));
+"""
+            out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout
+        seen = json.loads(out)
+        self.assertEqual(seen["global"]["font"], "serif")
+        self.assertEqual(seen["global"]["size"], "16")
+        self.assertFalse(seen["global"]["boldMixed"])
+        self.assertEqual(seen["inherited"], {
+            "font": "", "fontPlaceholder": "serif", "size": "", "sizePlaceholder": "16",
+            "bold": False, "boldMixed": True, "boldTitle": "引き継ぐ",
+            "italic": False, "italicMixed": True, "italicTitle": "引き継ぐ",
+            "colorInherited": True, "colorTitle": "引き継ぐ", "own": {},
+        })
+        self.assertEqual(seen["overridden"]["font"], "sans-serif")
+        self.assertEqual(seen["overridden"]["fontPlaceholder"], "")
+        self.assertEqual(seen["overridden"]["own"], {"font": "sans-serif"})
+        self.assertEqual(seen["cleared"]["font"], "")
+        self.assertEqual(seen["cleared"]["fontPlaceholder"], "serif")
+        self.assertEqual(seen["cleared"]["own"], {})
+        self.assertEqual(seen["partialSize"], {"value": "1", "own": {}})
+        self.assertEqual(seen["spaced"], "Noto ")
+        self.assertEqual(seen["typed"]["size"], "16")
+        self.assertEqual(seen["typed"]["font"], "Noto Sans")
+        self.assertEqual(seen["typed"]["own"], {"font": "Noto Sans", "size": 16})
+        self.assertFalse(seen["colorSet"]["colorInherited"])
+        self.assertEqual(seen["colorSet"]["colorTitle"], "")
+        self.assertEqual(seen["colorSet"]["own"], {"font": "Noto Sans", "size": 16, "color": "#ff00aa"})
+        self.assertTrue(seen["boldSet"]["bold"])
+        self.assertFalse(seen["boldSet"]["boldMixed"])
+        self.assertEqual(seen["boldSet"]["boldTitle"], "")
+        self.assertTrue(seen["boldSet"]["italicMixed"])
+        self.assertEqual(seen["boldSet"]["own"], {"font": "Noto Sans", "size": 16, "color": "#ff00aa", "bold": True})
+        self.assertTrue(seen["italicSet"]["italic"])
+        self.assertFalse(seen["italicSet"]["italicMixed"])
+        self.assertEqual(seen["italicSet"]["italicTitle"], "")
+        self.assertFalse(seen["italicSet"]["boldMixed"])
+        self.assertEqual(seen["italicSet"]["own"], {"font": "Noto Sans", "size": 16, "color": "#ff00aa", "bold": True, "italic": True})
+
     def test_object_appearance_row_and_dot_art_controls_are_48px(self):
         """📏 #763: the object appearance row (📝 #rich-markdown-appearance-color was 44px) and 👾 the dot-art panel's controls
         (#ink-color 50×27, buttons stretched to 69.2px) stand 48px tall, on 8px steps."""

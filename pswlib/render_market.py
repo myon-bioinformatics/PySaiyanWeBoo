@@ -10,8 +10,19 @@ import re
 from itertools import count
 
 from ironlib.html_structure import tag, trusted_html
-from ironlib.mathml import formula, formula_line, mathml_fence_html, mathml_text
+from ironlib.mathml import formula, formula_inline, formula_line, mathml_fence_html, mathml_text
 from .interactive_preview import preview_css, preview_html, preview_text
+
+def inline_math_text(source):
+    """∑ A formula written inside a sentence (``$...$``), as the one line a terminal reads.
+
+    The HTML counterpart is Ironmate's ``formula_inline`` itself (inline MathML).
+    Both are handed to Markdown's ``inline_math`` option, so every prose run
+    RenderMarket draws (document, cards, document blocks, frames) reads formulas
+    the same way; what Ironmate refuses stays as written.
+    """
+    return mathml_text(formula_inline(source))
+
 
 def document_block(value):
     """Validate a named prose block; return the source and one appearance set."""
@@ -52,7 +63,7 @@ def document_block_html(value, *, markdown):
     if "italic" in app:
         style.append("font-style:" + ("italic" if app["italic"] else "normal"))
     # Nested fences remain ordinary Markdown rather than recursively dispatching TOON.
-    prose = markdown.markdown_to_html(block["text"], raw_html=False)
+    prose = markdown.markdown_to_html(block["text"], raw_html=False, inline_math=formula_inline)
     return tag("div", trusted_html(prose), attrs={
         "data-document-block": block["id"], "style": ";".join(style),
         "aria-label": block.get("label"),
@@ -61,7 +72,7 @@ def document_block_html(value, *, markdown):
 
 def document_block_text(value, *, markdown, color=True, width=80):
     """Keep prose and inline Markdown semantics in a font-independent terminal."""
-    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width)
+    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width, inline_math=inline_math_text)
 
 
 def _formula_markup(value):
@@ -130,6 +141,21 @@ def caption_css():
     return _CAPTION_CSS
 
 
+def _caption_choice(record, key, default, allowed):
+    result = record.get(key, default)
+    if not isinstance(result, str) or result not in allowed:
+        raise ValueError(f"invalid caption {key}")
+    return result
+
+
+def _caption_plain(text, limit):
+    if (not isinstance(text, str) or not text.strip() or len(text) > limit
+            or any((ord(c) < 32 and c not in "\n\t") or 0xD800 <= ord(c) <= 0xDFFF
+                   for c in text)):
+        raise ValueError("invalid caption text")
+    return text
+
+
 def caption_html(value, *, markdown=None):
     """Compose one static, accessible caption frame from plain text or styled runs.
 
@@ -143,28 +169,15 @@ def caption_html(value, *, markdown=None):
     } or ("text" in value) == ("runs" in value):
         raise ValueError("caption requires text or runs and optional frame settings")
 
-    def choice(record, key, default, allowed):
-        result = record.get(key, default)
-        if not isinstance(result, str) or result not in allowed:
-            raise ValueError(f"invalid caption {key}")
-        return result
-
-    def plain(text, limit):
-        if (not isinstance(text, str) or not text.strip() or len(text) > limit
-                or any((ord(c) < 32 and c not in "\n\t") or 0xD800 <= ord(c) <= 0xDFFF
-                       for c in text)):
-            raise ValueError("invalid caption text")
-        return text
-
-    surface = choice(value, "surface", "none",
-                     ("none", "white", "black", "band", "translucent", "outline", "blue"))
-    outline = choice(value, "outline", "thin" if surface in ("none", "outline") else "none",
-                     ("none", "thin", "thick"))
+    surface = _caption_choice(value, "surface", "none",
+                              ("none", "white", "black", "band", "translucent", "outline", "blue"))
+    outline = _caption_choice(value, "outline", "thin" if surface in ("none", "outline") else "none",
+                              ("none", "thin", "thick"))
     attrs = {
         "class": "ui-caption",
-        "data-ratio": choice(value, "ratio", "16:9", ("16:9", "9:16")),
-        "data-position": choice(value, "position", "bottom", ("top", "center", "bottom")),
-        "data-align": choice(value, "align", "center", ("start", "center", "end")),
+        "data-ratio": _caption_choice(value, "ratio", "16:9", ("16:9", "9:16")),
+        "data-position": _caption_choice(value, "position", "bottom", ("top", "center", "bottom")),
+        "data-align": _caption_choice(value, "align", "center", ("start", "center", "end")),
         "data-surface": surface,
         "data-outline": outline,
     }
@@ -176,17 +189,17 @@ def caption_html(value, *, markdown=None):
     for run in runs:
         if type(run) is not dict or run.keys() - {"text", "tone", "size"} or "text" not in run:
             raise ValueError("caption run requires text and optional tone/size")
-        text = plain(run["text"], 600)
+        text = _caption_plain(run["text"], 600)
         length += len(text)
         if length > 600:
             raise ValueError("caption text exceeds 600 characters")
         children.append(tag("span", text, attrs={
-            "data-tone": choice(run, "tone", "normal", ("normal", "yellow", "red", "blue")),
-            "data-size": choice(run, "size", "normal", ("normal", "large")),
+            "data-tone": _caption_choice(run, "tone", "normal", ("normal", "yellow", "red", "blue")),
+            "data-size": _caption_choice(run, "size", "normal", ("normal", "large")),
         }))
     image = ()
     if "image" in value:
-        source = plain(value["image"], 2048)
+        source = _caption_plain(value["image"], 2048)
         converter = getattr(markdown, "markdown_image_to_html", None)
         if not callable(converter):
             raise ValueError("caption image requires the Markdown image provider")
@@ -483,22 +496,55 @@ def _ascii_record(kind, value, provider):
     return {"schema": provider.FIGURE_SCHEMA, "kind": kind, "data": data}
 
 
+def _hypothesis_plain(s, *, empty=False):
+    import unicodedata
+
+    if (not isinstance(s, str) or len(s) > 300 or (not empty and not s.strip())
+            or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp")
+                   or unicodedata.bidirectional(c) in ("RLO", "LRO", "RLE", "LRE", "PDF") for c in s)):
+        raise ValueError("hypothesis needs single-line plain text")
+    return s
+
+
+def _hypothesis_field_table(key, caption, entries, fields):
+    import math
+
+    if not isinstance(entries, list) or len(entries) > 200:
+        raise ValueError("hypothesis fields must be lists of up to 200 entries")
+    rows = []
+    for entry in entries:
+        allowed = {"id", "label", "unit"}
+        if key == "arguments":
+            allowed.add("value")
+        if not isinstance(entry, dict) or entry.keys() - allowed:
+            raise ValueError("invalid hypothesis entry")
+        name = _hypothesis_plain(entry.get("id"))
+        label = _hypothesis_plain(entry.get("label"))
+        unit = _hypothesis_plain(entry.get("unit", ""), empty=True)
+        if name in fields:
+            raise ValueError("duplicate hypothesis id")
+        fields[name] = (key, label, unit)
+        row = [name, label, unit or "—"]
+        if key == "arguments":
+            arg = entry.get("value")
+            if arg is None:
+                arg = "未設定"
+            elif type(arg) in (int, bool) or type(arg) is float and math.isfinite(arg):
+                arg = json.dumps(arg)
+            row.append(_hypothesis_plain(arg))
+        rows.append(row)
+    if not rows:
+        return None
+    headers = ["ID", "ラベル", "単位"] + (["値"] if key == "arguments" else [])
+    return {"type": "table", "caption": caption, "headers": headers, "rows": rows}
+
+
 def hypothesis_records(value, *, cases=None, timeline=None):
     """Expand a plan into portable blocks, optionally followed by a provider's observations.
 
     The caller supplies both the already computed rows and a trusted timeline_views
     provider. The document never selects a solver or calls its arguments.
     """
-    import math
-    import unicodedata
-
-    def plain(s, *, empty=False):
-        if (not isinstance(s, str) or len(s) > 300 or (not empty and not s.strip())
-                or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp")
-                       or unicodedata.bidirectional(c) in ("RLO", "LRO", "RLE", "LRE", "PDF") for c in s)):
-            raise ValueError("hypothesis needs single-line plain text")
-        return s
-
     required = {"title", "phenomenon", "variables", "axes"}
     optional = {"substance", "arguments", "conditions", "criterion"}
     if not isinstance(value, dict) or not required <= value.keys() <= required | optional:
@@ -508,42 +554,17 @@ def hypothesis_records(value, *, cases=None, timeline=None):
         raise ValueError("hypothesis requires x and y")
     # The title is the plan's first row, not a heading: a fenced block cannot
     # see the outline it sits in, and a fixed <h2> skipped levels (h2 to h4).
-    blocks = [{"type": "kv", "rows": [["検証計画", plain(value["title"])]] + [
-        [label, plain(value[key])] for key, label in (
+    blocks = [{"type": "kv", "rows": [["検証計画", _hypothesis_plain(value["title"])]] + [
+        [label, _hypothesis_plain(value[key])] for key, label in (
             ("substance", "仮説物質"), ("phenomenon", "仮説現象"),
             ("conditions", "比較条件"), ("criterion", "検証基準")) if key in value]}]
     fields = {}
     for key, caption in (("variables", "変数"), ("arguments", "引数")):
-        entries = value.get(key, [])
-        if not isinstance(entries, list) or len(entries) > 200:
-            raise ValueError("hypothesis fields must be lists of up to 200 entries")
-        rows = []
-        for entry in entries:
-            allowed = {"id", "label", "unit"}
-            if key == "arguments":
-                allowed.add("value")
-            if not isinstance(entry, dict) or entry.keys() - allowed:
-                raise ValueError("invalid hypothesis entry")
-            name = plain(entry.get("id"))
-            label = plain(entry.get("label"))
-            unit = plain(entry.get("unit", ""), empty=True)
-            if name in fields:
-                raise ValueError("duplicate hypothesis id")
-            fields[name] = (key, label, unit)
-            row = [name, label, unit or "—"]
-            if key == "arguments":
-                arg = entry.get("value")
-                if arg is None:
-                    arg = "未設定"
-                elif type(arg) in (int, bool) or type(arg) is float and math.isfinite(arg):
-                    arg = json.dumps(arg)
-                row.append(plain(arg))
-            rows.append(row)
-        if rows:
-            headers = ["ID", "ラベル", "単位"] + (["値"] if key == "arguments" else [])
-            blocks.append({"type": "table", "caption": caption, "headers": headers, "rows": rows})
+        table = _hypothesis_field_table(key, caption, value.get(key, []), fields)
+        if table is not None:
+            blocks.append(table)
 
-    x, y = plain(axes["x"]), plain(axes["y"])
+    x, y = _hypothesis_plain(axes["x"]), _hypothesis_plain(axes["y"])
     if x == y or any(k not in fields or fields[k][0] != "variables" for k in (x, y)):
         raise ValueError("axes must reference two distinct variables")
     axis_rows = []
@@ -676,7 +697,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             math_draw=mathml_block_html,
             # Registering a named fence does not require a Markdown prose
             # renderer until the selected frame actually contains prose.
-            frame_prose=lambda text: markdown.markdown_to_html(text), frame_terminal=False,
+            frame_prose=lambda text: markdown.markdown_to_html(text, inline_math=formula_inline), frame_terminal=False,
             caption_draw=lambda value: caption_html(value, markdown=markdown),
             doc_block_draw=lambda value: document_block_html(value, markdown=markdown),
             montage_draw=montage_html,
@@ -723,7 +744,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             ascii_draw=(lambda record: ascii_artist.figure_render(record, target, width=width)) if ascii_artist is not None else None,
             dragowing=dragowing, chart_draw=charts,
             math_draw=mathml_text,
-            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width),
+            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width, inline_math=inline_math_text),
             frame_terminal=True,
             caption_draw=lambda value: caption_text(value, markdown=markdown, color=color, width=width),
             doc_block_draw=lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
@@ -741,7 +762,7 @@ def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
         toon=toon, kinds=kinds, color=color, width=width, moods=moods,
     )
-    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers)
+    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers, inline_math=inline_math_text)
 
 
 def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
@@ -794,7 +815,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods,
     )
     def fragment(text):
-        return markdown.markdown_to_html(text, fence_renderers=renderers)
+        return markdown.markdown_to_html(text, fence_renderers=renderers, inline_math=formula_inline)
 
     body = ""
     if cards:

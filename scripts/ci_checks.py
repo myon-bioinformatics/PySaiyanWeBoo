@@ -33,8 +33,8 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None
 # The scroll owns reusable renderer/provider source definitions. The host
 # owns the fixture-only sources used by its integration tests.
 RENDER_SOURCE_DEFINITION = (
-    "myon-bioinformatics/MAKIMONO", "148a59fcf4d0b8470571595684de0ff7c8ba549d",
-    "makimonolib/render_sources.toon", "3558d39561eb9b2fda10aef2e7acf4ded48e0a10",
+    "myon-bioinformatics/MAKIMONO", "5380836123356e29ca95ab34594497c3a56e305c",
+    "makimonolib/render_sources.toon", "c58fb1f0f374dbffd96d669cb94f1c4694e797ae",
 )
 
 RENDER_MARKET_FIXTURE_PINS = (
@@ -140,9 +140,7 @@ def render_market_checkout(provider):
 
 
 def render_market():
-    provider = _cli_args.load_vendored(
-        "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
-    )
+    provider = _gh_identity()
     evidence = ROOT / "build/test-results/render-market-runtime"
     evidence.mkdir(parents=True, exist_ok=True)
     artifacts = {
@@ -280,9 +278,7 @@ def platform_tests():
             str(ROOT / ".browsertestkit"), env.get("PYTHONPATH"),
         )))
         if "RenderMarketMathBrowserTests" in names:
-            provider = _cli_args.load_vendored(
-                "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
-            )
+            provider = _gh_identity()
             pins = tuple(row for row in render_market_pins(provider)
                          if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python",
                                        "FluidFullSpeedSimulation"})
@@ -373,11 +369,14 @@ def platform_report():
 JUNIT_IMPORTER_PIN = ("xprobe", "48d62fcb7c70ecd65c1969a68b47ed1e9b5895ee", "xprobe.py", "2fba6ad7c52d1eb212656c8c853fb82da62fdb43")
 
 
-def stage_junit_importer(root=ROOT):
-    provider = _cli_args.load_vendored(
+def _gh_identity():
+    return _cli_args.load_vendored(
         "pysaiyanweboo_vendor_gh_identity", ROOT / "vendor/gh_identity.py"
     )
-    stage_render_sources(root / ".junit-tools", provider, pins=(JUNIT_IMPORTER_PIN,))
+
+
+def stage_junit_importer(root=ROOT):
+    stage_render_sources(root / ".junit-tools", _gh_identity(), pins=(JUNIT_IMPORTER_PIN,))
 
 
 def follow_main_check():
@@ -392,25 +391,21 @@ def main(argv=None):
                                             "configure-webkit-apt", "platform-tests", "platform-probe",
                                             "platform-report", "follow-main-check", "stage-junit-importer"))
     args = parser.parse_args(argv)
-    if args.command == "render-market":
-        render_market()
-    elif args.command == "capture-ui":
-        capture_ui()
-    elif args.command == "configure-webkit-apt":
-        configure_webkit_apt()
-    elif args.command == "platform-tests":
-        return platform_tests()
-    elif args.command == "platform-probe":
-        return platform_probe()
-    elif args.command == "platform-report":
-        platform_report()
-    elif args.command == "stage-junit-importer":
-        stage_junit_importer()
-    elif args.command == "follow-main-check":
-        return follow_main_check()
-    else:
+    dispatch = {
+        "render-market": render_market,
+        "capture-ui": capture_ui,
+        "configure-webkit-apt": configure_webkit_apt,
+        "platform-tests": platform_tests,
+        "platform-probe": platform_probe,
+        "platform-report": platform_report,
+        "stage-junit-importer": stage_junit_importer,
+        "follow-main-check": follow_main_check,
+    }
+    handler = dispatch.get(args.command)
+    if handler is None:
         return ui_evidence(args.command)
-    return 0
+    result = handler()
+    return 0 if result is None else result
 
 
 if __name__ == "__main__":

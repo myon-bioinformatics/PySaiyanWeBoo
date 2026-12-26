@@ -40,11 +40,11 @@
     {
       "repository": "myon-bioinformatics/gh_identity",
       "ref": "main",
-      "commit": "f9095db91fea45c2ad77571ff5e9a7409e72fa8a",
+      "commit": "bb3a521a9cb51b7548ae94e12c60eaf8e95d9cca",
       "source": "gh_identity.py",
       "destination": "vendor/gh_identity.py",
-      "blob_sha": "61ea03ea24ff5b37c0872a18fd5d2ddcc43ef68b",
-      "sha256": "e792b7b61a40945dc4ff7ed73fda7fc75ca6002a79735969cdfb5fd55787ae3c"
+      "blob_sha": "df38d6635abdd38e446a0095d9766d20ba9f39d0",
+      "sha256": "099b50e55327387afb9e3bfbcc6209e8a95e85c0ca3f2c7e258e21435504df2f"
     },
     {
       "repository": "myon-bioinformatics/gh_identity",
@@ -130,11 +130,11 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
+      "commit": "62d962c57501baa71777a6e06cac078ef1475395",
       "source": "ironlib/mathml.py",
       "destination": "vendor/ironlib/mathml.py",
-      "blob_sha": "f160d9834c393a6ace54bd7cd6f57a1a24486998",
-      "sha256": "5c0c4b2ab12ab0c61a6616e7b2e43316a0ddc09d48391ca249c0954596a055c9"
+      "blob_sha": "2822016a0fe1e93dba8d10c0f7fb88567332f58c",
+      "sha256": "43373f229f04c543ce3dab95eea776264078e1cb38ec4e9befd2794d0f700bc9"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
@@ -279,6 +279,24 @@
       "destination": "pswlib/ascii_artist.py",
       "blob_sha": "e1918eb73f363f1a3b4788be22f5b8bba0de1766",
       "sha256": "060c98261c4a4f7f9e80bea409cdd4e652fe672bc77f6288892cd915cdaa3075"
+    },
+    {
+      "repository": "myon-bioinformatics/TaxOntOy",
+      "ref": "main",
+      "commit": "a71a970bf55e042d158af0d0357105a294fe08ae",
+      "source": "taxolib/math-notation.toon",
+      "destination": "vendor/ironlib/math-notation.toon",
+      "blob_sha": "26c9eb44230acd597c5b5fdda9c61b5f7c8e054b",
+      "sha256": "a6aaad9cc07f602b7f97cd3e35547a65d52fda3d89fd6a681fef01f2ea1b9754"
+    },
+    {
+      "repository": "myon-bioinformatics/TaxOntOy",
+      "ref": "main",
+      "commit": "a71a970bf55e042d158af0d0357105a294fe08ae",
+      "source": "LICENSE",
+      "destination": "vendor/taxontoy-LICENSE",
+      "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
+      "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     }
   ]
 }
