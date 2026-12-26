@@ -11990,14 +11990,17 @@ function react(chat,node,emoji,who="me",on=null){const before=node.chatReactions
   chat.box.dispatchEvent(new CustomEvent("ui-chat-react",{bubbles:true,detail:{id:node.dataset.chatId,emoji,who,on:on_,state:after,text:node.querySelector(".ui-chat-body").textContent}}));
  return after}
 function makeChat(box){const $=s=>box.querySelector(s),log=$("[data-chat-log]"),form=$("[data-chat-form]"),input=$("[data-chat-input]"),send=$("[data-chat-send]"),line=$("[data-chat-status]");
+ // 🗣 the names a screen reader says, in the page's language (the markup's English ones stay where no script runs)
+ const named=(el,ja,en)=>{el?.setAttribute("aria-label",box.closest("[lang]")?.lang==="ja"?ja:en);return el};
+ named(input,"💬 メッセージ","💬 message");named(send,"送信","send");
  const chat={box,respond:null,reactions:JSON.parse(box.dataset.chatReactions||"[]"),count:0,busy:false,shared:false},share="chatShare" in box.dataset;
  const scroll=()=>{log.scrollTop=log.scrollHeight};
  chat.bubble=(who,{html,text}={})=>{const node=make("div",{className:"ui-chat-msg ui-chat-"+who},{chatWho:who,chatId:String(++chat.count)}),body=make("div",{className:"ui-chat-body"});
   if(text!==undefined)body.textContent=text;else body.innerHTML=html??"";
   const bar=make("div",{className:"ui-chat-reactions"},{chatReactions:""}),plus=make("button",{type:"button",className:"ui-chat-react",textContent:"😀＋"},{chatReact:""});
-  plus.setAttribute("aria-label","react");
+  named(plus,"リアクション","react");
   const picker=make("span",{className:"ui-chat-picker",popover:"auto"},{chatPicker:""});plus.popoverTargetElement=picker;bar.append(plus,picker);node.append(body,bar);node.chatReactions={};
-  if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});link.setAttribute("aria-label","copy a link");bar.prepend(link)}
+  if(share&&who==="you"){const link=make("button",{type:"button",className:"ui-chat-link",textContent:"🔗"},{chatLink:""});named(link,"リンクをコピー","copy a link");bar.prepend(link)}
   paint(chat,node);log.append(node);scroll();return node};
  chat.react=(node,emoji,who="me",on=null)=>react(chat,node,emoji,who,on);
  // ⏳ status(text, part): the line says it. With ``part`` a gauge shows under it: {value, max} how far, {} only that it is at work.
