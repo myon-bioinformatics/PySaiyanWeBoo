@@ -11198,6 +11198,8 @@ _CHROME_WORDS = {
     "theme-purple": ("紫", "Purple", "Violet", "Morado", "Roxo", "بنفسجي", "紫色", "Фиолетовая", "Ungu", "Lila", "Zambarau"),
     "theme-terminal": ("端末", "Terminal", "Terminal", "Terminal", "Terminal", "طرفية", "终端", "Терминал", "Terminal", "Terminal", "Kituo"),
     "face-style": ("顔のスタイル", "Face style", "Style du visage", "Estilo de cara", "Estilo do rosto", "نمط الوجه", "面部样式", "Стиль лица", "Gaya wajah", "Gesichtsstil", "Mtindo wa uso"),
+    "face-style-flat": ("平面", "Flat", "Plat", "Plano", "Plano", "مسطّح", "平面", "Плоское", "Datar", "Flach", "Bapa"),
+    "face-style-solid": ("立体", "Solid", "En relief", "En relieve", "Em relevo", "مجسّم", "立体", "Объёмное", "Timbul", "Räumlich", "Yenye ujazo"),
     "face": ("🫧 の部位", "🫧 parts", "🫧 parties", "🫧 partes", "🫧 partes", "🫧 الأجزاء", "🫧 部分", "🫧 части", "🫧 bagian", "🫧 Teile", "🫧 sehemu"),
     "part": ("部位", "Part", "Partie", "Parte", "Parte", "الجزء", "部分", "Часть", "Bagian", "Teil", "Sehemu"),
     "part-color": ("部位の色", "Part color", "Couleur de la partie", "Color de la parte", "Cor da parte", "لون الجزء", "部分颜色", "Цвет части", "Warna bagian", "Teilfarbe", "Rangi ya sehemu"),
@@ -12046,12 +12048,13 @@ def _chrome_face_parts() -> tuple[dict[str, Any], ...]:
             {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
 
 
-def _chrome_face_parts_html(chrome_id: str) -> str:
+def _chrome_face_parts_html(chrome_id: str, lang: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
     parts = _chrome_face_parts()   # 🙂 #711 Phase 3: the same parts as pswlib.round_face.round_face_parts, kept here so ⚙️ needs no pswlib
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(parts), quote=True)}">'
             '<label>🫧 <select data-chrome-face-style ' + _chrome_said("face-style") +
-            '><option value="flat">Flat</option><option value="solid">Solid</option></select></label>' +
+            '>' + "".join(f'<option value="{style}"{_chrome_texts("face-style-" + style, lang)}</option>'
+                          for style in ("flat", "solid")) + '</select></label>' +
             object_part_color_controls_html(scope=f"{chrome_id}-face", parts=parts, object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
@@ -12125,7 +12128,7 @@ def chrome_html(spec: Any = None) -> str:
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {_CHROME_WORDS["theme-" + name][0]}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
-                '</select></label>' + _chrome_face_parts_html(chrome["id"]) +
+                '</select></label>' + _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
