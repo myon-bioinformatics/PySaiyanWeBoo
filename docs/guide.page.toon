@@ -9,7 +9,7 @@ blocks[3]:
     items[4]: 📄 単一ファイル（pysaiyanweboo.py）,🧰 標準ライブラリのみ,🐍 Python 3.12+,🟩 Node は py_launch.cjs 経由
   - type: tabs
     id: guide
-    tabs[4]:
+    tabs[3]:
       - label: 🧩 機能一覧
         blocks[5]:
           - type: section
@@ -165,60 +165,6 @@ blocks[3]:
             text: ""
             blocks[1]{type,src,alt}:
               image,./docs/evidence/browser.gif,🌐 ブラウザでの確認
-      - label: 🧱 動く部品
-        blocks[6]:
-          - type: text
-            text: このページの部品そのものです。スクリプトは使わず、押す・開く・横に送るは HTML と CSS だけで動きます。
-          - type: gallery
-            label: 見本のページ（横に送れます）
-            look: shadow
-            items[6]{art,title,note,href}:
-              🎛️,表紙,テーマと部品,./ui.html
-              🗂,見本の一覧,全部の見本へ,./examples/index.html
-              🧩,部品の全部,テーマと配置の組み合わせ,./examples/parts.html
-              🖼,Image studio,画像,./examples/image-studio.html
-              🎮,Play studio,Counter garden・Irony quest,./examples/play-studio.html
-              🕒,Zoned timeline,時間帯つきの予定,./examples/timeline.html
-          - type: screen
-            chrome: browser
-            title: 公開前の確認
-            blocks[2]:
-              - type: checklist
-                title: ☑️ 押すと数が変わります（保存はしません）
-                items[3]{text,note}:
-                  スマホの幅で横にはみ出さない,360px
-                  リンクが開く,""
-                  端末でも読める,page_fence_text
-              - type: dialog
-                id: toon
-                label: 📜 この部品の TOON
-                title: 📜 書き方
-                note: 空のセルは「書かなかった」のと同じなので、違う行も 1 つの表に並びます。
-                blocks[1]{type,text}:
-                  output,"- type: checklist\n  title: 公開前の確認\n  items[2]{text,note}:\n    スマホの幅で横にはみ出さない,360px\n    リンクが開く,\"\""
-          - type: accordion
-            id: parts
-            one: true
-            items[4]{text,note}:
-              🔗 リンクに書けるもの,"相対パス・#id・https だけです。それ以外は断ります。"
-              🪆 入れ子の深さ,"ブロックは 4 段までです。"
-              🖥️ 端末では,"page_fence_text が同じ TOON を文字で描きます（チェックは ☑ / ☐、折りたたみは開いた形、画面と窓は枠）。"
-              🎨 look,"clear（透ける）・strong（太い枠）・shadow（影）を空白区切りで組み合わせます。tabs は segments、links は buttons も使えます。"
-          - type: list
-            items[9]{text,note}:
-              checklist,"title, items{text, checked, note}"
-              accordion,"items{text, note, open, blocks}, one, id"
-              gallery,"label, items{title, note, art | src, href}"
-              dialog,"title, label, note, id, blocks"
-              screen,"title, chrome, note, blocks"
-              breadcrumb,"items{label, href}, label"
-              bubbles,"items{text, who, side, reaction}"
-              rating,"items{label, value, note}, maximum"
-              divider,text
-          - type: links
-            look: buttons
-            items[1]{label,href}:
-              📖 README の部品の説明,"https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/README.md#rendermarket-rich-markdown-with-toon-input"
   - type: section
     title: 🔗 リンク
     blocks[1]:
