@@ -476,6 +476,7 @@ import ascii_artist as aa
 import dragowing as dw
 import blueprobe as bp
 import pysaiyanweboo as ui
+import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
 from ironlib import mathml as m
 from pswlib import render_market as market
 

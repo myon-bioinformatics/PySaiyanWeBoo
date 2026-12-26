@@ -42,6 +42,7 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "BlueProbe")]
 import blueprobe as bp
+import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
 from ironlib import html_structure as h
 from pswlib import browser
 assert Path(bp.__file__).resolve() == staged / "BlueProbe/blueprobe.py"

@@ -1324,6 +1324,7 @@ schedule_figure = aa.make_figure("axis", schema="ascii-artist-axis/1",
           for name, start, end, critical in schedule],
     legend=[{"label": "クリティカルパス（指定）", "tone": "danger"},
             {"label": "並列工程（指定）", "tone": "neutral"}])
+import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
 from ironlib import mathml as m
 formulas = [
     m.math("Ready", m.mo("("), "v", m.mo(")"), m.mo("="),
