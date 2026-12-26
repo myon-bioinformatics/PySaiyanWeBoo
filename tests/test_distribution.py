@@ -19,7 +19,7 @@ AUDIT_PIN = (
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
-                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py",
+                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py",
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:

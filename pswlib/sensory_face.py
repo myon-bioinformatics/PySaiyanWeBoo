@@ -19,6 +19,7 @@ import math
 from collections.abc import Callable
 
 import pysaiyanweboo as ui
+from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from ironlib.html_structure import tag, trusted_html
 from pswlib.object_part_colors import (
     object_part_color_controls_css,
@@ -78,7 +79,7 @@ def default_sense_waveforms() -> dict[str, dict[str, list[float]]]:
 
 
 def _build_face_svg() -> str:
-    """The shared round face (``pysaiyanweboo.round_face_shapes``) drawn large, with its ids, inside the lab's two ripples."""
+    """The shared round face (``pswlib.round_face.round_face_shapes``) drawn large, with its ids, inside the lab's two ripples."""
     return (
         '<svg id="sensory-face" viewBox="0 0 260 260" width="260" height="260" '
         'role="img" aria-label="Interactive round face">'
@@ -86,7 +87,7 @@ def _build_face_svg() -> str:
         'stroke-width="2" stroke-dasharray="6 6" opacity="0"/>'
         '<circle id="sense-ripple-inner" cx="130" cy="130" r="102" fill="none" stroke="#ef4444" '
         'stroke-width="2.5" opacity="0"/>'
-        f'<g id="face-body" transform="translate(130 130) scale(1 1) translate(-130 -130)">{ui.round_face_shapes(ids=True)}</g>'
+        f'<g id="face-body" transform="translate(130 130) scale(1 1) translate(-130 -130)">{round_face.round_face_shapes(ids=True)}</g>'
         '</svg>'
     )
 
@@ -166,7 +167,7 @@ def render_sensory_face_page(
     states_json = ui.script_json(states, ensure_ascii=True, allow_nan=False)
     renderer_json = ui.script_json(renderer, ensure_ascii=True)
     senses_json = ui.script_json(list(SENSES), ensure_ascii=True)
-    face_parts = ui.round_face_parts()
+    face_parts = round_face.round_face_parts()
 
     css = """
     #sensory-root { box-sizing: border-box; max-width: 920px; margin: 0 auto; padding: clamp(8px, 2vw, 20px); color: var(--ui-fg); background: var(--ui-panel); border: 1px solid var(--ui-border); border-radius: 16px; overflow-wrap: anywhere; }

@@ -3,6 +3,7 @@ from pathlib import Path
 import pysaiyanweboo as ui
 from pswlib import workbench as wb
 import pytest
+from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 
 def test_workbench_distribution_matches_provider():
@@ -151,16 +152,16 @@ def test_pixel_editor_slot_colors_preserve_indices():
     assert "object_part_colors" in script or "grid_slot" in script or "Palette slots are object parts" in script
     colors = [f"#{'%02x' % i}{'%02x' % i}{'%02x' % i}ff" for i in range(7)]
     grid = {
-        "schema": ui.PIXEL_GRID_SCHEMA,
+        "schema": pixel_grid.PIXEL_GRID_SCHEMA,
         "width": 2,
         "height": 2,
         "colors": colors,
         "pixels": [[0, 1], [2, 3]],
     }
-    before = ui.pixel_grid_validate(grid)["pixels"]
+    before = pixel_grid.pixel_grid_validate(grid)["pixels"]
     recolored = {**grid, "colors": [f"#ff00{'ff' if i == 3 else '00'}ff" for i in range(7)]}
-    assert ui.pixel_grid_validate(recolored)["pixels"] == before
-    assert ui.pixel_grid_svg(recolored) != ui.pixel_grid_svg(grid)
+    assert pixel_grid.pixel_grid_validate(recolored)["pixels"] == before
+    assert pixel_grid.pixel_grid_svg(recolored) != pixel_grid.pixel_grid_svg(grid)
 
 
 def test_pixel_editor_resets_the_selected_slot():
@@ -382,7 +383,7 @@ def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
     page = wb.workbench_slides_html(wb.workbench_parts())
     deck = page.index('<div class="slides-deck">')
     assert page.index('<p class="library-picker"><label for="pixel-library">📚 ライブラリから選択</label>') == deck + len('<div class="slides-deck">')
-    assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
+    assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *pixel_grid.PIXEL_GRID_MASKS]
     script = wb.workbench_static_assets()["studio.js"].decode()
     assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
     # ✏️ a painted or imported 👾 is kept unless the person says yes to drawing the picked shape over it
