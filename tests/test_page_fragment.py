@@ -578,7 +578,7 @@ console.log(JSON.stringify(actual));
         eight = {"type": "filter", "tags": list("abcdefgh"), "items": [{"text": t, "tags": t} for t in "abcdefgh"]}
         self.assertEqual(ui.page_fragment_css(ui.page_fragment([eight])), css)                                             # one fixed sheet: a host's CSP lists one hash
         for n in range(1, 9):
-            self.assertIn(f"[data-ui-tags~='{n}']{{display:block}}", css)
+            self.assertIn(f"[data-ui-tags~='{n}']{{visibility:visible;block-size:auto;overflow:visible;counter-increment:ui-shown}}", css)
         self.assertNotIn("style=", ui.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
 
     def test_tabs_as_a_pull_down(self):

@@ -1358,7 +1358,7 @@ _CSS["parts.css"] = (
     ".ui-toggle-panel{padding:0 16px 8px;border-top:thin solid var(--ui-border);overflow-x:auto}.ui-toggle-state{margin:8px 0 0}"
     "@media screen{.ui-toggle:has(>.ui-toggle-row>.ui-switch>:checked)>[data-ui-state=off],.ui-toggle:not(:has(>.ui-toggle-row>.ui-switch>:checked))>[data-ui-state=on],"
     ".ui-toggle:has(>.ui-toggle-row)>.ui-toggle-panel>.ui-toggle-state{display:none}}"
-    # 🏷️ the chips show only where :has() can act on them; display:none rows are not counted, so the count (last in the page, drawn beside the name) is of what is shown
+    # 🏷️ the chips show only where :has() can act on them. A row left out stays in the page, hidden and flat (WebKit loses a counter when display changes), and is not counted: the count, last in the page, is drawn beside the name
     ".ui-filter{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;margin:16px 0;counter-reset:ui-shown}.ui-filter>*{grid-column:1/-1;margin:0}.ui-filter-head{overflow-wrap:anywhere}.ui-filter>.ui-filter-head{grid-column:1}.ui-filter li{counter-increment:ui-shown}"
     # the first row shown need not be the first row: every row has its line, and the first one's is clipped away
     ".ui-filter>.ui-list{overflow:clip}.ui-filter>.ui-list>li{margin-top:-1px;border-top:thin solid var(--ui-border)}.ui-filter .ui-list-row:focus-visible{outline-offset:-2px}"
@@ -1368,9 +1368,9 @@ _CSS["parts.css"] = (
     ".ui-filter>.ui-filter-count{grid-area:1/2}.ui-filter-count{color:var(--ui-muted);font-variant-numeric:tabular-nums}.ui-filter-count::before{content:counter(ui-shown)}"
     ".ui-filter-none{display:none;padding:16px;border:thin dashed var(--ui-border);border-radius:8px;text-align:center}"
     ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-filter-none{display:block}"
-    ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-list{display:none}"
-    ".ui-filter:has(input:not([value='0']):checked)>.ui-list>li{display:none}"
-    + "".join(f".ui-filter:has([value='{k}']:checked)>.ui-list>[data-ui-tags~='{k}']{{display:block}}" for k in range(1, 9)) +
+    ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-list{visibility:hidden}"
+    ".ui-filter:has(input:not([value='0']):checked)>.ui-list>li{visibility:hidden;block-size:0;overflow:clip;counter-increment:none}"
+    + "".join(f".ui-filter:has([value='{k}']:checked)>.ui-list>[data-ui-tags~='{k}']{{visibility:visible;block-size:auto;overflow:visible;counter-increment:ui-shown}}" for k in range(1, 9)) +
     # 🧭 nav: one row that scrolls sideways; the page (or place) you are at is bold with a thick edge. sticky keeps it at the top, and a #link's target clear of it
     ".ui-navbar{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel)}.ui-navbar>ul{display:flex;margin:0;padding:0;list-style:none}.ui-navbar li{flex:none}"
     ".ui-navbar a{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-inline-size:48px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none;white-space:nowrap}"
