@@ -3695,10 +3695,12 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     title = escape(_spec_text(block.get("title"), f"{kind} title", limit=300, required=True))
     if kind == "dialog":
         key = "ui-dialog-" + _block_id(block)
+        # Authored IDs allow hyphens, not colons: keep the label outside the popover ID namespace.
+        label_id = f"{key}:title"
         label = escape(_spec_text(block.get("label", block["title"]), "dialog label", limit=100, required=True))
         return (f'<button type="button" class="ui-button" popovertarget="{key}">{label}</button>'
-                f'<div class="ui-dialog" id="{key}" popover role="dialog" aria-labelledby="{key}-title"{_block_look(block)}>'
-                f'<div class="ui-dialog-head"><b id="{key}-title">{title}</b><button type="button" class="ui-button" autofocus popovertarget="{key}" '
+                f'<div class="ui-dialog" id="{key}" popover role="dialog" aria-labelledby="{label_id}"{_block_look(block)}>'
+                f'<div class="ui-dialog-head"><b id="{label_id}">{title}</b><button type="button" class="ui-button" autofocus popovertarget="{key}" '
                 f'popovertargetaction="hide" aria-label="閉じる">✕</button></div>{inside(block)}</div>')
     chrome = block.get("chrome", "window")
     if chrome not in SCREEN_CHROMES:
