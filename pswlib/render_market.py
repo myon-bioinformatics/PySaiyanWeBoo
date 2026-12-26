@@ -259,7 +259,7 @@ _MONTAGE_CSS = (
     ".ui-montage-grid>.ui-card{min-width:0;margin:0}"
     ".ui-montage-grid>.ui-card>header{display:flex;justify-content:flex-end;margin:0 0 8px}"
     ".ui-montage figure.dragowing-figure{margin:0;border:0}"
-    ".ui-montage figure.dragowing-figure img{max-width:100%!important;height:auto}"
+    ".ui-montage figure.dragowing-figure :is(img,svg){max-width:100%!important;height:auto}"
 )
 _MONTAGE_MARKS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"
 
@@ -769,7 +769,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     """Return host styles for rendered rich blocks, without re-rendering them.
 
     Add external-provider styles only when their generated markup is present.
-    DRAgoWing keeps ownership of figure geometry; the host keeps the image at
+    DRAgoWing keeps ownership of figure geometry; the host keeps the drawing (an inline SVG, or a GIF image) at
     native width in a locally scrolling figure instead of shrinking labels.
     """
     import pysaiyanweboo as ui
@@ -782,7 +782,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
         css += (
             "figure.dragowing-figure{box-sizing:border-box;max-width:100%;margin:16px 0;"
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
-            "figure.dragowing-figure img{display:block;max-width:none!important}"
+            "figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}"
         )
     if 'class="ui-preview"' in fragment:
         css += preview_css()

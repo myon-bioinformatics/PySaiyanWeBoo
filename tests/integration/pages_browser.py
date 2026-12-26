@@ -3948,7 +3948,9 @@ blocks[19]:
     def reach(self, page, target):
         """Tab or Shift+Tab until ``target`` has the focus, as a hand on a keyboard does (never over the page's end, into the browser's own buttons).
         Safari's default leaves links to Option+Tab, so WebKit may use that too."""
-        for key in ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',):
+        keys = ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',)
+        observed = []
+        for key in keys:
             for step in range(64):
                 way = target.evaluate("""e => { const at = document.activeElement;
                     return at === e ? 'here' : at === document.body || at.compareDocumentPosition(e) & 4 ? '' : 'Shift+' }""")
@@ -3957,7 +3959,19 @@ blocks[19]:
                         print(f'⌨️ {self.engine}: {key} → {target}')
                     return
                 page.keyboard.press(('Shift+' if way == 'here' else way) + key)
-        self.fail(f'no key reaches {target}')
+                observed.append((key, page.evaluate("document.activeElement?.outerHTML.slice(0, 240) ?? ''")))
+        # Hash navigation or a browser-specific starting focus can make DOM
+        # order disagree with actual tab order. Try fixed directions too:
+        # success still needs a real keyboard move to the target, never focus().
+        if self.engine == 'webkit':
+            for key in ('Tab', 'Alt+Tab', 'Shift+Tab', 'Shift+Alt+Tab'):
+                for _ in range(64):
+                    page.keyboard.press(key)
+                    if target.evaluate('e => document.activeElement === e'):
+                        print(f'⌨️ {self.engine}: {key} → {target}')
+                        return
+                    observed.append((key, page.evaluate("document.activeElement?.outerHTML.slice(0, 240) ?? ''")))
+        self.fail(f'no key reaches {target}; focus sequence: {observed[-80:]}')
 
     def assert_count(self, page, box, number, rule=".ui-checklist::after{{content:'☑ ' '{0}' ' / ' '3'!important}}"):
         """The number CSS counted, read from the pixels (no API tells a counter's value): drawn as the same words written out, and not as another number."""
@@ -6477,6 +6491,26 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     drawn = (page.evaluate(eyes), page.evaluate(head))
                     self.assertEqual(drawn, ('rgb(255, 255, 255)', 'rgb(253, 230, 138)'))           # the sensory face's #ffffff and #fde68a, as drawn
                     face_row = page.locator('.ui-chrome [data-chrome-face]')
+                    solid = page.locator('.ui-chrome .ui-gaze-solid')
+                    expect(solid).to_be_hidden()
+                    face_row.locator('[data-chrome-face-style]').select_option('solid')
+                    expect(solid).to_be_visible()
+                    self.assertEqual(page.evaluate('localStorage.getItem("pswb-face-style")'), 'solid')
+                    self.assertEqual(page.locator('.ui-chrome .ui-gaze .ui-face-eyes').count(), 1)
+                    face_row.get_by_label('部位', exact=True).select_option('head')
+                    face_row.get_by_label('部位の色').fill('#ffa500')
+                    self.assertEqual(solid.locator('.ui-face-light > :first-child').evaluate('e => getComputedStyle(e).fill'), 'rgb(255, 165, 0)')
+                    page.goto(origin + '/index.html')
+                    page.wait_for_selector('.ui-chrome[data-js]')
+                    expect(solid).to_be_visible()
+                    page.click('.ui-chrome [data-menu="settings"] > summary')
+                    self.assertEqual(solid.locator('.ui-face-light > :first-child').evaluate('e => getComputedStyle(e).fill'), 'rgb(255, 165, 0)')
+                    face_row.locator('[data-chrome-face-style]').select_option('flat')
+                    expect(solid).to_be_hidden()
+                    self.assertEqual(page.evaluate(head), 'rgb(255, 165, 0)')
+                    face_row.get_by_role('button', name='すべて既定に').click()
+                    self.assertEqual(page.evaluate(head), drawn[1])
+                    self.assertIsNone(page.evaluate('localStorage.getItem("pswb-face-style")'))
                     cam = gif_recorder.GifCamera(page)
                     cam.hold(400)
                     face_row.get_by_label('部位', exact=True).select_option('eyes')
