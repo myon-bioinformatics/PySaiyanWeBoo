@@ -70,7 +70,8 @@ def render_market_pins(provider):
     providers are assembled by PSWB; external sources are staged by the
     existing Git blob gate. Test-only fixtures remain local to this CI.
     """
-    from pswlib.json_structure import parse_toon  # the checkout's Ironmate copy; a sparse CI entry never needs it
+    import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+    from ironlib.json_structure import parse_toon  # the checkout's Ironmate copy; a sparse CI entry never needs it
 
     repository, revision, path, blob = RENDER_SOURCE_DEFINITION
     data = provider.public_github_raw_bytes(repository, path, revision)

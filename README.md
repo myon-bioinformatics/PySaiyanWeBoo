@@ -207,7 +207,7 @@ vendored from MAKIMONO) and 1,500 seeded inputs.
 
 Source panel: `source_panel_html(spec)` is a name box (**Fetch**, **Open JSON**) plus a paste box (**Extract**) that turn one JSON response into Markdown tables, read through a
 declarative `spec` the consumer owns (name pattern, one `https://…{name}` address, a title and table layout; see `docs/source-panel.md`). Python is the reference
-(`source_spec`, `source_name`, `source_url`, `source_extract`, `source_markdown`); `source.js` and `_CSS["source.css"]` are Python data like the other modules, so a consumer
+for the extract (`source_spec`, `source_name`, `source_url`, `source_extract`); each table is markdown's `table`. `source.js` and `_CSS["source.css"]` are Python data like the other modules, so a consumer
 writes no JavaScript or CSS of its own. Fetch sends one GET per press and never retries; every failure is a message, and pasting needs no network. Chromium checks the page offline
 and over HTTP (`tests/integration/pages_browser.py`); `tests/fixtures/source/cases.toon` runs through both languages.
 
@@ -535,7 +535,8 @@ Use arbitrary HTML tags and an existing ES-module export instead of writing
 a dedicated Python wrapper for each JavaScript library.
 
 ```python
-from pswlib import browser, html as h
+from ironlib import html_structure as h
+from pswlib import browser
 import pysaiyanweboo as ui
 
 body = browser.mount_html(
@@ -548,7 +549,7 @@ page = ui.render_document(trusted_html=body)
 
 Image operations load two fixed-SHA sources on demand. CaChereCyCle supplies PNG I/O and opaque nearest-neighbour home icons. The studio sets a 4 MP decode budget and translates input errors. BrowserTestKit’s [RGBA operations](https://github.com/myon-bioinformatics/BrowserTestKit/blob/main/btklib/rgba.py) supply thumbnail sampling and RGB/alpha comparisons through `pswlib/rgba.py`. Both modules ship in the wheel and sdist. When copying a checkout by hand, include `pswlib` for these features.
 
-🏷 `pswlib.html` (`tag`, `trusted_html`) is a fixed-SHA vendor copy of [Ironmate](https://github.com/myon-bioinformatics/Ironmate)'s
+🏷 `ironlib.html_structure` (`tag`, `trusted_html`) is a fixed-SHA vendor copy of [Ironmate](https://github.com/myon-bioinformatics/Ironmate)'s
 `ironlib/html_structure.py`, the owner of HTML structure; change it there. PSWB owns the page and browser side.
 
 The browser calls the supplied export with the root element followed by
@@ -626,9 +627,9 @@ MathML. A `toon` fence with no key can hold one formula line instead, such as
 `x_1/2` or `"H"_2"O"`. Bare letters are italic and quoted text is upright.
 `~~...~~` draws a line through a cancelled unit.
 Python can pass the same data directly to
-`pswlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
-`pswlib.mathml.formula_line("x_1/2")`.
-∑ `pswlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
+`ironlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
+`ironlib.mathml.formula_line("x_1/2")`.
+∑ `vendor/ironlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
 The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/148a59fcf4d0b8470571595684de0ff7c8ba549d/makimonolib/render_sources.toon). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,

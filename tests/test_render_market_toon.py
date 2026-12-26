@@ -10,7 +10,8 @@ from unittest.mock import Mock
 
 from support import cli_args
 
-from pswlib import mathml as m
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import mathml as m
 from pswlib import render_market as market
 
 
@@ -221,8 +222,12 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pswlib"
             target.mkdir()
-            for name in ("render_market.py", "interactive_preview.py", "html.py", "mathml.py"):
+            for name in ("render_market.py", "interactive_preview.py"):
                 (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
+            held = Path(directory) / "ironlib"                    # 🏷 Ironmate's modules, under their own names beside pswlib
+            held.mkdir()
+            for name in ("html_structure.py", "mathml.py"):
+                (held / name).write_bytes((ROOT / "vendor/ironlib" / name).read_bytes())
             result = cli_args.run_cli("-c", code, directory,
                                       python_options=("-I", "-S"), cwd=directory)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -471,7 +476,8 @@ import ascii_artist as aa
 import dragowing as dw
 import blueprobe as bp
 import pysaiyanweboo as ui
-from pswlib import mathml as m
+import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+from ironlib import mathml as m
 from pswlib import render_market as market
 
 for module, path in ((toon, staged / "toon-format/toon-python/src/toon_format/__init__.py"),
@@ -480,7 +486,7 @@ for module, path in ((toon, staged / "toon-format/toon-python/src/toon_format/__
                      (dw, staged / "DRAgoWing/dragowing.py"),
                      (bp, staged / "BlueProbe/blueprobe.py"),
                      (ui, root / "pysaiyanweboo.py"),
-                     (m, root / "pswlib/mathml.py"),
+                     (m, root / "vendor/ironlib/mathml.py"),
                      (market, root / "pswlib/render_market.py")):
     assert Path(module.__file__).resolve() == path
 '''

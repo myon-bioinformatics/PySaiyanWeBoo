@@ -94,7 +94,8 @@ def test_workbench_layout_reorders_only_the_existing_regions():
     layout = {"page": ["deck", "canvas"],
               "deck": ["toolbar", "library", "status", "pager", "editor", "pixel", "paste"],
               "toolbar": list(reversed(default["toolbar"]))}
-    from pswlib.json_structure import parse_toon
+    import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+    from ironlib.json_structure import parse_toon
     authored = parse_toon("page[2]: deck,canvas\n"
                           "deck[7]: toolbar,library,status,pager,editor,pixel,paste\n"
                           "toolbar[7]: detail,file,pages,order,update,adjust,create\n")

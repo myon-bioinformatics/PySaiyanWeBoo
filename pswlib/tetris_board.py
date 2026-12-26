@@ -9,10 +9,9 @@ order and, at the end, starts the same record again.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from html import escape
 import json
 
-from pysaiyanweboo import _design_regions, _game_stage_css, _refuse_style_end, _validate_part_scope, design_label_attrs
+from pysaiyanweboo import _attr_labels, _attr_text, _design_regions, _game_stage_css, _refuse_style_end, _script_json, _validate_part_scope, design_label_attrs
 
 __all__ = ["tetris_board_html"]
 
@@ -118,10 +117,10 @@ def tetris_board_html(
     if words.keys() - say.keys() or not all(isinstance(v, str) and v.strip() for v in words.values()):
         raise ValueError("tetris words are play, restart, speed and controls, each some text")
     say.update(words)
-    safe_title = escape(str(title), quote=True)
+    safe_title = _attr_text(title)
     visible_title = f'<h1 class="tb-title" data-tb-title>{safe_title}</h1>' if show_title else ""
     replay = None if trace is None else _replay(trace)
-    replay_json = json.dumps(replay, separators=(",", ":")).replace("<", "\\u003c")
+    replay_json = _script_json(replay, ensure_ascii=True, separators=(",", ":"))
     disabled = "" if replay else " disabled"
     width = 8 if replay is None else replay["width"]
     height = 16 if replay is None else replay["height"]
@@ -155,7 +154,7 @@ def tetris_board_html(
     _refuse_style_end(css)
     play_design = design_label_attrs(words.get("play", "▶️ Play / Pause")) if design else ""
     restart_design = design_label_attrs(words.get("restart", "↩️ Restart")) if design else ""
-    say = {key: escape(value, quote=True) for key, value in say.items()}
+    say = _attr_labels(say)
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
     canvas_w = width * 16
     canvas_h = height * 16

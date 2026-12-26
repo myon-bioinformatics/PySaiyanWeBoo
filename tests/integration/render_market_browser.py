@@ -14,7 +14,8 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
-from pswlib import mathml as m
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import mathml as m
 from pswlib import render_market as market
 from scripts.pswb_support import cli_args
 
