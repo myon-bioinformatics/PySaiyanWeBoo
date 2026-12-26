@@ -4,13 +4,15 @@ A reusable panel that reads **one JSON response** (asked for by name, or pasted)
 script and its stylesheet are `pysaiyanweboo.py` data, so a consumer writes no JavaScript or CSS for it.
 
 ```python
+import markdown as md  # myon-bioinformatics/markdown.py
 import pysaiyanweboo
-spec = parse_toon(Path("pokeapi.spec.toon").read_text(encoding="utf-8"))  # pswlib.json_structure
+spec = parse_toon(Path("pokeapi.spec.toon").read_text(encoding="utf-8"))  # ironlib.json_structure
 page_html = pysaiyanweboo.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
 pysaiyanweboo.bundled_css()                                  # includes source.css (or css_source / --css-bundle)
 pysaiyanweboo.js_source("source.js")                         # classic <script>; binds every [data-ui-source]
 extract = pysaiyanweboo.source_extract(spec, response_text)  # {"title", "tables": [{"headers", "rows"}]}
-markdown = pysaiyanweboo.source_markdown(extract)
+markdown = "# " + " ".join(str(extract["title"]).splitlines()) + "\n\n" + "\n".join(
+    md.table(table["headers"], table["rows"]) for table in extract["tables"])
 ```
 
 `python -S pysaiyanweboo.py --site DIR` writes `DIR/js/source.js`. The panel never ships a network address of its own: the spec names it.
@@ -36,7 +38,7 @@ of the list at `path`, sorted by a number when `sort` is given). A cell is `{"ke
 - `yes` (a boolean shown as this text when true, empty when false)
 
 Whole floats print as integers (`1.0` → `1`), booleans as `true`/`false`, `null` as empty; an object where text is expected, a missing key or a wrong type is the spec's `error`.
-In Markdown cells `|` becomes `\|` and line breaks become spaces. The shared behaviour covers numbers a double holds exactly (integers up to 2^53, ordinary decimals); beyond that Python keeps exact integers where JavaScript rounds.
+In Markdown cells, markdown's `table` writes the GFM escape: `\` becomes `\\`, `|` becomes `\|`, and a line break becomes `<br>`. The shared behaviour covers numbers a double holds exactly (integers up to 2^53, ordinary decimals); beyond that Python keeps exact integers where JavaScript rounds.
 
 ## Behaviour
 

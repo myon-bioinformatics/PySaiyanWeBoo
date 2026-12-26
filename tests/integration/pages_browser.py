@@ -55,7 +55,8 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
-from pswlib.json_structure import parse_toon
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
     bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
     theme_wall_document, write_js,

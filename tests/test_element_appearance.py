@@ -92,21 +92,23 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertNotIn("slides-layer-element", slides)
 
     def test_imports_in_a_room_without_pysaiyanweboo(self):
-        """🐍 A Pyodide room ships pswlib/element_appearance.py beside pswlib/html.py only (the Portfolio's 🎵 and 📝 bundles),
+        """🐍 A Pyodide room ships pswlib/element_appearance.py beside vendor/ironlib/html_structure.py only (the Portfolio's 🎵 and 📝 bundles),
         so importing it must not need the 2 MB pysaiyanweboo.py; its id and colour checks stay pysaiyanweboo's own."""
         import pswlib.element_appearance as appearance
         root = Path(appearance.__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as room:
             (Path(room) / "pswlib").mkdir()
-            for name in ("__init__.py", "html.py", "element_appearance.py"):
+            for name in ("__init__.py", "element_appearance.py"):
                 shutil.copy(root / "pswlib" / name, Path(room) / "pswlib" / name)
+            (Path(room) / "ironlib").mkdir()                      # 🏷 Ironmate's module, under its own name beside pswlib
+            shutil.copy(root / "vendor/ironlib/html_structure.py", Path(room) / "ironlib/html_structure.py")
             script = ("import sys; from pathlib import Path\n"
                       "sys.path.insert(0, str(Path.cwd()))\n"
                       "sys.modules['pysaiyanweboo'] = None\n"
                       "import pswlib.element_appearance as appearance\n"
-                      "import pswlib.html as html\n"
+                      "import ironlib.html_structure as html\n"
                       "for module in (appearance, html):\n"
-                      "    assert Path(module.__file__).resolve() == Path.cwd() / 'pswlib' / (module.__name__.rsplit('.', 1)[-1] + '.py')\n"
+                      "    assert Path(module.__file__).resolve() == Path.cwd() / (module.__name__.replace('.', '/') + '.py')\n"
                       "print(appearance.normalize_element({'id': 'track-1', 'appearance': {'color': '#AA0000'}})['id'])")
             done = subprocess.run([sys.executable, "-I", "-c", script], cwd=room, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
