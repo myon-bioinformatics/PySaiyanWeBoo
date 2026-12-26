@@ -4164,7 +4164,7 @@ blocks[19]:
         def beside(box, button):
             spot = page.viewport_size['width'] - 4, 4
             page.touchscreen.tap(*spot) if touch else page.mouse.click(*spot)
-            if touch and self.engine == 'webkit' and box.is_visible():   # iPhones before iOS 18.3 do not close a popover this way; its button does
+            if touch and self.engine == 'webkit' and box.is_visible():   # older iPhones do not close a popover this way (WebKit bug 267688); its button does
                 print(f'👆 webkit: a tap beside leaves {box} open')
                 press(button)
         for close in (lambda: press(shut), lambda: beside(window, shut)):
