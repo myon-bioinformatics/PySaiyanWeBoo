@@ -217,7 +217,7 @@ def caption_text(value, *, markdown=None, color=True, width=80):
     bold. The frame's alignment places the text within width; an image is
     named by its Markdown source, above the text unless the caption is on top.
     """
-    from pysaiyanweboo import _terminal_cells
+    from pswlib.ascii_artist import _cell_width
     caption_html(value, markdown=markdown)
     runs = [{"text": value["text"]}] if "text" in value else value["runs"]
     tones = {"yellow": "33", "red": "31", "blue": "34"}
@@ -237,7 +237,7 @@ def caption_text(value, *, markdown=None, color=True, width=80):
     out = []
     for parts in lines:
         visible = "".join(text for text, _ in parts)
-        gap = max(0, width - _terminal_cells(visible))
+        gap = max(0, width - _cell_width(visible))
         left = 0 if align == "start" else gap if align == "end" else gap // 2
         shown = "".join(f"\x1b[{style}m{text}\x1b[0m" if color and style else text for text, style in parts)
         out.append((" " * left + shown).rstrip())
