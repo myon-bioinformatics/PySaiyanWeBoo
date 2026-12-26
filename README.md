@@ -582,6 +582,8 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `checklist` | `title?, items{text, checked?, note?}` | checkboxes a reader ticks; CSS counts them, nothing is stored | `title 1 / 3`, `☑ text — note` / `☐ text` |
 | `accordion` | `items{text, note?, open?, blocks?}, one?, id?` | `<details>` rows; `one: true` keeps one open | `▾ text`, its content indented |
 | `gallery` | `label?, items{title, note?, art? or src?, href?, blocks?}` | cards in one row that scrolls sideways; a card may hold `blocks` (its `href` is then on the title alone) | `📄 title — note <href>`, its content indented |
+| `switch` | `label, on?, note?, blocks?, off?, id?` (at least one of `blocks`, `off`) | `switch_html()`'s switch; `blocks` show while it is on, `off` while it is off; both, each under its word, in print and where CSS has no `:has()` | `🔘 label：オン — note`, then `▸ オン` / `▸ オフ` with what each holds |
+| `filter` | `tags` (1..8)`, items{text, icon?, note?, value?, href?, tags?}, label?, one?, id?` (an item's `tags`: `a\|b`) | chips that narrow the rows by CSS: none chosen shows all, several show any of them, `one: true` picks one after `すべて`; the count shown, `🈳` when a chosen tag has no row | `🏷️ label  [a] [b]`, each row with its `[tags]` |
 | `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
 | `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?` | a frame around real blocks | a box |
 | `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
@@ -589,11 +591,12 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `rating` | `items{label, value, note?}` (1..10)`, maximum?` (3..10, else 5) | rows of a `<meter>`, stars (decoration) and `3.5 / 5`; steps of 0.5 | `★★★☆☆ 3.5/5  label — note` |
 | `divider` | `text?` | a rule, with a word in it | `── text ──` |
 
-`look` dresses `card`, `section`, `details`, `accordion`, `list`, `checklist`, `gallery`, `dialog`, `screen` and `tabs`: `clear` (see-through),
+`look` dresses `card`, `section`, `details`, `accordion`, `list`, `checklist`, `gallery`, `dialog`, `screen`, `switch`, `filter` (its rows) and `tabs`: `clear` (see-through),
 `strong` (a thick accent edge) and `shadow`, in any mix with spaces between. `tabs` also take `segments`, `links` take `buttons`, and
 `gallery` takes `wide`: cards for reading (480px, at most 88% of the row) that show a picture at its own aspect.
-A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog` and `accordion` make their own id from what they
-hold; name one (`id`) only when two on a page are identical.
+A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog`, `accordion`, `switch` and `filter` make their own id from what they
+hold; name one (`id`) only when two on a page are identical. `filter` is for one short list written in the page and needs no script;
+rows searched by typed words, a status or several keys at once are `data-ui-filter`'s (`facet_filter()`, the `tool-screen` patterns).
 
 The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `brows` 🤨, `mustache` 🥸, `beard` 🧔, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀

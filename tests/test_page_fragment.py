@@ -426,6 +426,21 @@ console.log(JSON.stringify(actual));
                     '<span class="ui-gallery-art" aria-hidden="true">📄</span><b>紙 &lt;b&gt;</b><small>印刷</small></a></li><li><div class="ui-gallery-card">'
                     '<img src="./a.png?x&amp;y" alt="" loading="lazy" decoding="async"><b>絵</b></div></li></ul></section>',
                     ['工房 <">', "📄 紙 <b> — 印刷 <#pdf?a&b>", "• 絵"], (".ui-gallery{",)),
+        "switch": ({"id": "deep", "label": "詳しく <b>", "note": "数式 <i>", "on": True, "blocks": [{"type": "text", "text": "v = d / t"}], "off": [{"type": "divider"}]},
+                   '<div class="ui-toggle"><div class="ui-toggle-row"><label class="ui-switch" for="ui-switch-deep"><input class="ui-switch-input" type="checkbox" role="switch" '
+                   'id="ui-switch-deep" name="ui-switch-deep" checked><span>詳しく &lt;b&gt;</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'
+                   '<small>数式 &lt;i&gt;</small></div><div class="ui-toggle-panel" data-ui-state="on"><p class="ui-toggle-state"><b>オン</b></p><p>v = d / t</p></div>'
+                   '<div class="ui-toggle-panel" data-ui-state="off"><p class="ui-toggle-state"><b>オフ</b></p><hr class="ui-rule"></div></div>',
+                   ["🔘 詳しく <b>：オン — 数式 <i>", "▸ オン", "  v = d / t", "▸ オフ", "  " + "─" * 24], (".ui-toggle-row{", ".ui-switch-input{", ":focus-visible")),
+        "filter": ({"label": "工房 <\">", "tags": ["作る <b>", "音", "未公開"], "items": [{"text": "紙 <b>", "icon": "📄", "note": "印刷", "href": "#pdf?a&b", "tags": "作る <b>"},
+                                                                              {"text": "作曲", "icon": "", "note": "", "value": 3, "href": "", "tags": "音|作る <b>"}, {"text": "他", "tags": ""}]},
+                   '<div class="ui-filter"><p class="ui-filter-head"><b>工房 &lt;&quot;&gt;</b></p><div class="ui-filter-chips" role="group" aria-label="工房 &lt;&quot;&gt;">'
+                   '<label><input type="checkbox" value="1">作る &lt;b&gt;</label><label><input type="checkbox" value="2">音</label><label><input type="checkbox" value="3" data-ui-none>未公開</label></div>'
+                   '<ul class="ui-list" aria-label="工房 &lt;&quot;&gt;"><li data-ui-tags="1"><a class="ui-list-row" href="#pdf?a&amp;b"><b aria-hidden="true">📄</b><span>紙 &lt;b&gt;</span>'
+                   '<small>印刷</small></a></li><li data-ui-tags="2 1"><div class="ui-list-row"><span>作曲</span><span class="ui-list-value">3</span></div></li>'
+                   '<li data-ui-tags=""><div class="ui-list-row"><span>他</span></div></li></ul><p class="ui-filter-none"><span aria-hidden="true">🈳</span> 該当なし</p>'
+                   '<p class="ui-filter-count"> / 3</p></div>',
+                   ['🏷️ 工房 <">  [作る <b>] [音] [未公開]', "📄 紙 <b> — 印刷 <#pdf?a&b>  [作る <b>]", "• 作曲  3  [音]  [作る <b>]", "• 他"], (".ui-filter-chips{", ".ui-list-row{")),
         "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "text", "text": "中"}]},
                    '<button type="button" class="ui-button" popovertarget="ui-dialog-about">詳しく &lt;?&gt;</button>'
                    '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about:title"><div class="ui-dialog-head">'
@@ -551,11 +566,27 @@ console.log(JSON.stringify(actual));
             with self.subTest(blocks=bad), self.assertRaises(ValueError):
                 ui.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
 
+    def test_a_filter_that_picks_one_has_an_all_chip_and_no_empty_state_it_cannot_reach(self):
+        block = {"type": "filter", "one": True, "tags": ["春", "夏"], "items": [{"text": "桜", "tags": "春"}, {"text": "海", "tags": "夏"}]}
+        fragment = ui.page_fragment([block])
+        self.assertRegex(fragment, r'<div class="ui-filter-chips" role="radiogroup" aria-label="絞り込み"><label><input type="radio" name="(ui-filter-[0-9a-f]{8})" value="0" checked>すべて</label>'
+                                   r'<label><input type="radio" name="\1" value="1">春</label><label><input type="radio" name="\1" value="2">夏</label></div>')
+        self.assertNotIn("🈳", fragment)                                                                                   # every tag has a row
+        self.assertIn('name="ui-filter-sea"', ui.page_fragment([{**block, "id": "sea"}]))
+        self.assertIn("🈳", ui.page_fragment([{**block, "tags": ["春", "夏", "秋"]}]))
+        css = ui.page_fragment_css(fragment)
+        eight = {"type": "filter", "tags": list("abcdefgh"), "items": [{"text": t, "tags": t} for t in "abcdefgh"]}
+        self.assertEqual(ui.page_fragment_css(ui.page_fragment([eight])), css)                                             # one fixed sheet: a host's CSP lists one hash
+        for n in range(1, 9):
+            self.assertIn(f"[data-ui-tags~='{n}']{{display:block}}", css)
+        self.assertNotIn("style=", ui.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
+
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
         boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "details", "summary": "s"}, {"type": "accordion", "items": rows},
                  {"type": "list", "items": rows}, {"type": "checklist", "items": rows}, {"type": "gallery", "items": [{"title": "t"}]},
-                 {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs}]
+                 {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs},
+                 {"type": "switch", "id": "s", "label": "s", "off": [{"type": "divider"}]}, {"type": "filter", "tags": ["x"], "items": rows}]
         for block, look in [(b, "clear strong shadow") for b in boxes] + [
                 ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons"),
                 ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky shadow")]:
@@ -583,7 +614,9 @@ console.log(JSON.stringify(actual));
         for kind, block, name in (("progress", {"label": "p", "value": 1}, r'id="(ui-progress-[0-9a-f]{8})"'), ("dialog", {"title": "t"}, r'id="(ui-dialog-[0-9a-f]{8})"'),
                                   ("menu", {"items": [{"text": "a", "href": "#x"}]}, r'id="(ui-menu-[0-9a-f]{8})"'),
                                   ("tabs", {"tabs": [{"label": "a"}, {"label": "b"}]}, r'name="(ui-tabs-[0-9a-f]{8})"'),
-                                  ("accordion", {"one": True, "items": [{"text": "a"}]}, r'name="(ui-fold-[0-9a-f]{8})"')):
+                                  ("accordion", {"one": True, "items": [{"text": "a"}]}, r'name="(ui-fold-[0-9a-f]{8})"'),
+                                  ("switch", {"label": "a", "off": [{"type": "divider"}]}, r'id="(ui-switch-[0-9a-f]{8})"'),
+                                  ("filter", {"one": True, "tags": ["x"], "items": [{"text": "a"}]}, r'name="(ui-filter-[0-9a-f]{8})"')):
             with self.subTest(kind=kind):                                                                                  # the same block, the same id
                 one, two = (ui.page_fragment([{"type": kind, **block}]) for _ in range(2))
                 self.assertEqual(one, two)
@@ -619,6 +652,12 @@ console.log(JSON.stringify(actual));
                   {"type": "bubbles", "items": [{**row, "side": "up"}]}, {"type": "bubbles", "items": [{**row, "reaction": "x" * 9}]},
                   {"type": "checklist", "items": [{**row, "checked": 1}]}, {"type": "checklist", "items": [{**row, "checked": "true"}]}, {"type": "checklist", "title": "", "items": [row]},
                   {"type": "accordion", "items": [{**row, "open": "yes"}]}, {"type": "accordion", "one": 1, "items": [row]}, {"type": "accordion", "id": "A b", "one": True, "items": [row]},
+                  *({"type": "switch", "label": "s", **bad} for bad in ({}, {"on": True}, {"blocks": [], "off": []}, {"off": "x"}, {"label": "", "off": [{"type": "divider"}]},
+                                                                      {"on": 1, "off": [{"type": "divider"}]}, {"id": "A b", "off": [{"type": "divider"}]})),
+                  *({"type": "filter", "tags": ["x", "y"], "items": [row], **bad} for bad in (
+                      {"tags": []}, {"tags": None}, {"tags": list("abcdefghi")}, {"tags": ["x", "x"]}, {"tags": ["x|y"]}, {"tags": [" "]}, {"tags": [3]}, {"items": []}, {"items": ["a"]}, {"one": 1},
+                      {"label": ""}, {"items": [{**row, "tags": "z"}]}, {"items": [{**row, "tags": "x|x"}]}, {"items": [{**row, "tags": "x|"}]}, {"items": [{**row, "tags": ["x"]}]},
+                      {"items": [{**row, "href": bad_link}]}, {"one": True, "id": "A b"})),
                   {"type": "dialog"}, {"type": "dialog", "label": "l"}, {"type": "dialog", "title": " "}, {"type": "dialog", "title": "t", "id": "a_b"}, {"type": "dialog", "title": "t", "blocks": "x"},
                   {"type": "screen"}, {"type": "screen", "title": "t", "chrome": "tablet"}, {"type": "divider", "text": 3},
                   {"type": "card", "action": "go"}, {"type": "card", "href": "#a"}, {"type": "card", "action": "go", "href": bad_link}, {"type": "card", "action": "", "href": "#a"}]
@@ -639,7 +678,8 @@ console.log(JSON.stringify(actual));
                 with self.assertRaises(ValueError):
                     ui.page_fence_text(json.dumps([block]))
         for wrap in (lambda b: {"type": "gallery", "items": [{"title": "t", "blocks": b}]}, lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
-                     lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]}):
+                     lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]},
+                     lambda b: {"type": "switch", "label": "t", "blocks": b}, lambda b: {"type": "switch", "label": "t", "off": b}):
             deep = [{"type": "rating", "items": [{"label": "a", "value": 1}]}]
             for _ in range(3):
                 deep = [wrap(deep)]
