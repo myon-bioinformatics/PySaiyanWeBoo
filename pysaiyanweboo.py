@@ -1864,6 +1864,10 @@ def _finite_number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
 
 
+_PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SLUG40 = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
 def repository_diagnostics_page(
     repository: str,
     *,
@@ -2730,7 +2734,7 @@ def study_validate(spec: Any) -> dict:
     if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title", "page_size"}:
         raise ValueError("study has id, questions and optional title and page_size")
     key = spec.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("study id is 1..40 of a-z, 0-9 and -")
     questions = spec.get("questions")
     if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
@@ -2911,7 +2915,7 @@ def mode_panels_html(panels: Any, *, id: str, labels: Mapping[str, str] | None =
             raise ValueError("mode panel labels name simulation, explanation or quiz")
         for key, value in labels.items():
             names[key] = _spec_text(value, "mode panel label", limit=100, required=True)
-    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+    if not isinstance(id, str) or not _SLUG40.fullmatch(id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     return _tabs_markup([(names[mode], panels[mode]) for mode in MODE_PANELS], id=id,
                         container_class="ui-tabs ui-mode-panels", container_attrs=" data-ui-mode-panels",
@@ -2936,6 +2940,68 @@ def _quiz_number(value: Any, label: str) -> float:
     return number
 
 
+def _quiz_validate_question(q: Any) -> dict[str, Any]:
+    allowed = {"question", "kind", "choices", "answer", "tolerance", "unit", "hints", "hint", "explain", "model"}
+    if not isinstance(q, dict) or set(q) - allowed:
+        raise ValueError("unknown quiz question field")
+    kind = q.get("kind")
+    if kind is None:
+        kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
+    if kind not in ("choice", "multi", "number", "text"):
+        raise ValueError("quiz question kind is choice, multi, number or text")
+    item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
+                            "explain": _spec_text(q.get("explain"), "explanation", required=True)}
+    if kind in ("choice", "multi"):
+        if "tolerance" in q or "unit" in q:
+            raise ValueError("a choice question has no tolerance or unit")
+        choices = q.get("choices")
+        if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
+            raise ValueError("quiz question has 2..8 choices")
+        choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
+        if len({c.strip() for c in choices}) != len(choices):
+            raise ValueError("quiz choices must be distinct")
+        answer = q.get("answer")
+        if kind == "choice":
+            if type(answer) is not int or not 0 <= answer < len(choices):
+                raise ValueError("quiz answer is a zero-based choice index")
+        else:
+            if (not isinstance(answer, list) or not 1 <= len(answer) <= len(choices)
+                    or any(type(a) is not int or not 0 <= a < len(choices) for a in answer)
+                    or len(set(answer)) != len(answer)):
+                raise ValueError("quiz multi answer is a nonempty set of distinct choice indices")
+            answer = sorted(answer)
+        item.update(choices=choices, answer=answer)
+    elif kind == "text":
+        if any(field in q for field in ("choices", "tolerance", "unit")):
+            raise ValueError("a text question has no choices, tolerance or unit")
+        answer = q.get("answer")
+        answers = [answer] if isinstance(answer, str) else answer
+        if not isinstance(answers, list) or not 1 <= len(answers) <= 20:
+            raise ValueError("quiz text answer is a string or 1..20 alternatives")
+        answers = [_spec_text(a, "text answer", limit=1000, required=True) for a in answers]
+        if any("\n" in a for a in answers) or len(set(answers)) != len(answers):
+            raise ValueError("quiz text answers must be distinct single lines")
+        item["answer"] = answers
+    else:
+        if "choices" in q:
+            raise ValueError("a number question has no choices")
+        item["answer"] = _quiz_number(q.get("answer"), "answer")
+        item["tolerance"] = _quiz_number(q.get("tolerance", 0), "tolerance")
+        if item["tolerance"] < 0:
+            raise ValueError("quiz tolerance is a finite number")
+        if "unit" in q:
+            item["unit"] = _spec_text(q["unit"], "unit", limit=40, required=True)
+    hints = q.get("hints", [q["hint"]] if "hint" in q else [])
+    if "hints" in q and "hint" in q:
+        raise ValueError("quiz hints is a list; hint is the one-step form")
+    if not isinstance(hints, list) or len(hints) > 5:
+        raise ValueError("quiz hints is a list of at most 5 texts")
+    item["hints"] = [_spec_text(h, "hint", required=True) for h in hints]
+    if "model" in q:
+        item["model"] = _spec_text(q["model"], "model", limit=80, required=True)
+    return item
+
+
 def quiz_validate(spec: Any) -> dict:
     """Generic quiz set from JSON or a mapping: choice, multi, number or text, staged hints.
 
@@ -2945,72 +3011,12 @@ def quiz_validate(spec: Any) -> dict:
     if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title"}:
         raise ValueError("quiz has id, questions and optional title")
     key = spec.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("quiz id is 1..40 of a-z, 0-9 and -")
     questions = spec.get("questions")
     if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
         raise ValueError("quiz has 1..200 questions")
-    result = []
-    allowed = {"question", "kind", "choices", "answer", "tolerance", "unit", "hints", "hint", "explain", "model"}
-    for q in questions:
-        if not isinstance(q, dict) or set(q) - allowed:
-            raise ValueError("unknown quiz question field")
-        kind = q.get("kind")
-        if kind is None:
-            kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
-        if kind not in ("choice", "multi", "number", "text"):
-            raise ValueError("quiz question kind is choice, multi, number or text")
-        item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
-                                "explain": _spec_text(q.get("explain"), "explanation", required=True)}
-        if kind in ("choice", "multi"):
-            if "tolerance" in q or "unit" in q:
-                raise ValueError("a choice question has no tolerance or unit")
-            choices = q.get("choices")
-            if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
-                raise ValueError("quiz question has 2..8 choices")
-            choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
-            if len({c.strip() for c in choices}) != len(choices):
-                raise ValueError("quiz choices must be distinct")
-            answer = q.get("answer")
-            if kind == "choice":
-                if type(answer) is not int or not 0 <= answer < len(choices):
-                    raise ValueError("quiz answer is a zero-based choice index")
-            else:
-                if (not isinstance(answer, list) or not 1 <= len(answer) <= len(choices)
-                        or any(type(a) is not int or not 0 <= a < len(choices) for a in answer)
-                        or len(set(answer)) != len(answer)):
-                    raise ValueError("quiz multi answer is a nonempty set of distinct choice indices")
-                answer = sorted(answer)
-            item.update(choices=choices, answer=answer)
-        elif kind == "text":
-            if any(field in q for field in ("choices", "tolerance", "unit")):
-                raise ValueError("a text question has no choices, tolerance or unit")
-            answer = q.get("answer")
-            answers = [answer] if isinstance(answer, str) else answer
-            if not isinstance(answers, list) or not 1 <= len(answers) <= 20:
-                raise ValueError("quiz text answer is a string or 1..20 alternatives")
-            answers = [_spec_text(a, "text answer", limit=1000, required=True) for a in answers]
-            if any("\n" in a for a in answers) or len(set(answers)) != len(answers):
-                raise ValueError("quiz text answers must be distinct single lines")
-            item["answer"] = answers
-        else:
-            if "choices" in q:
-                raise ValueError("a number question has no choices")
-            item["answer"] = _quiz_number(q.get("answer"), "answer")
-            item["tolerance"] = _quiz_number(q.get("tolerance", 0), "tolerance")
-            if item["tolerance"] < 0:
-                raise ValueError("quiz tolerance is a finite number")
-            if "unit" in q:
-                item["unit"] = _spec_text(q["unit"], "unit", limit=40, required=True)
-        hints = q.get("hints", [q["hint"]] if "hint" in q else [])
-        if "hints" in q and "hint" in q:
-            raise ValueError("quiz hints is a list; hint is the one-step form")
-        if not isinstance(hints, list) or len(hints) > 5:
-            raise ValueError("quiz hints is a list of at most 5 texts")
-        item["hints"] = [_spec_text(h, "hint", required=True) for h in hints]
-        if "model" in q:
-            item["model"] = _spec_text(q["model"], "model", limit=80, required=True)
-        result.append(item)
+    result = [_quiz_validate_question(q) for q in questions]
     return {"id": key, "title": _spec_text(spec.get("title", "クイズ"), "quiz title", limit=200, required=True),
             "questions": result}
 
@@ -3390,7 +3396,7 @@ def tabs_html(tabs: Any, *, id: str) -> str:
     A panel's animations start each time it is shown (``display`` turns it on), so a bar can grow on its own when its tab opens."""
     if not isinstance(tabs, (list, tuple)) or not 2 <= len(tabs) <= _TABS_MAX or any(not isinstance(t, (list, tuple)) or len(t) != 2 for t in tabs):
         raise ValueError(f"tabs lists 2..{_TABS_MAX} (label, html)")
-    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+    if not isinstance(id, str) or not _SLUG40.fullmatch(id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     return _tabs_markup(tabs, id=id)
 
@@ -3474,7 +3480,7 @@ def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool)
     if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
         raise ValueError(f"tabs has 2..{_TABS_MAX} tabs")
     key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
     if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
         raise ValueError("a tab has label and blocks")
@@ -3487,7 +3493,7 @@ def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only
     if not isinstance(panels, list) or len(panels) != 3:
         raise ValueError("mode-panels has simulation, explanation and quiz")
     key = block.get("id")
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("mode-panels id is 1..40 of a-z, 0-9 and -")
     mapped = {}
     for panel in panels:
@@ -6114,7 +6120,7 @@ def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "
     return input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
 
 
-_FACET_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_FACET_KEY = _SLUG40
 
 
 def _facet_key(key: str) -> str:
@@ -6153,7 +6159,7 @@ def status_filter(target_id: str, statuses: Sequence[tuple[str, str]] = STEP_STA
     return select((("", all_label), *statuses), id=id, label=label).replace("<select ", f'<select data-ui-filter-status="#{_element_id(target_id)}" ', 1)
 
 
-_STEP_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_STEP_ID = _SLUG40
 
 
 def _step_text(value: Any, name: str, limit: int = 1000, required: bool = False) -> str:
@@ -6373,7 +6379,7 @@ def runbook_html(block: Any) -> str:
         raise ValueError("runbook has 1..8 books")
     choice = _spec_text(block.get("choice", STEP_LABELS["choice"]), "runbook choice", limit=60, required=True)
     key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
-    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+    if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError("runbook id is 1..40 of a-z, 0-9 and -")
     name, options, panels, keys = f"runbook-{key}", [], [], set()
     checked = []
@@ -7043,7 +7049,7 @@ _TABLE_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 
 def _table_cell(cell: Any) -> Any:
-    if cell is None or (isinstance(cell, (int, float)) and not isinstance(cell, bool) and math.isfinite(cell)):
+    if cell is None or _finite_number(cell):
         return cell
     if isinstance(cell, str):
         if len(cell) > TABLE_MAX_TEXT:
@@ -7229,7 +7235,7 @@ def theme_css(name: str, tokens: dict[str, str]) -> str:
         raise ValueError("theme name must be lowercase letters, digits and hyphens")
     if "--ui-bg" not in tokens or any(not key.startswith("--ui-") for key in tokens):
         raise ValueError("tokens are --ui-* custom properties and include --ui-bg")
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", tokens["--ui-bg"]):
+    if not _PART_HEX6.fullmatch(tokens["--ui-bg"]):
         raise ValueError("--ui-bg must be #rrggbb (it decides color-scheme)")
     scheme = "dark" if _luminance(tokens["--ui-bg"]) < 0.18 else "light"
     declarations = ";".join(f"{k}:{v}" for k, v in tokens.items())
@@ -7251,7 +7257,7 @@ def check_theme(tokens: dict[str, str], *, minimum: float = 4.5, border_minimum:
     for key in ("--ui-bg", "--ui-panel", *TEXT_TOKENS, "--ui-border"):
         if key not in tokens:
             problems.append(f"{key}: missing")
-        elif not re.fullmatch(r"#[0-9a-fA-F]{6}", tokens[key]):
+        elif not _PART_HEX6.fullmatch(tokens[key]):
             problems.append(f"{key}: {tokens[key]!r} is not #rrggbb")
     if problems:
         return problems
@@ -7322,7 +7328,8 @@ def layout_presets_css(spec: Any) -> str:
     ``layout_switch_html(spec)``."""
     data = validate_layout_presets(spec)
     default = next(p for p in data["presets"] if p["id"] == data["default"])
-    decls = lambda values: ";".join(f"{name}:{value}" for name, value in values.items())  # noqa: E731
+    def decls(values: Mapping[str, str]) -> str:
+        return ";".join(f"{name}:{value}" for name, value in values.items())
     rules = [":root{" + decls(default["vars"]) + "}"]
     rules += [f'body:has(input[name="ui-layout"][value="{p["id"]}"]:checked){{{decls(p["vars"])}}}' for p in data["presets"]]
     rules.append(".ui-layout-switch{display:flex;flex-wrap:wrap;gap:8px;border:1px solid var(--ui-border);"
@@ -8036,7 +8043,7 @@ def busy_html(label: str = "読み込み中…", *, trusted_html: str = "", busy
 
 def _progress_number(value: float | int, what: str) -> str:
     """A progress number as it was given (``str``: never rounded); booleans, NaN and infinities are refused."""
-    if type(value) not in (int, float) or not math.isfinite(value):
+    if not _finite_number(value):
         raise ValueError(f"a progress {what} is a finite number")
     return str(value)
 
@@ -8595,7 +8602,7 @@ def _native_parameter_fields(fields):
         label, value, kind = item.get("label"), item.get("value", ""), item.get("type", "text")
         if kind not in ("text", "number"):
             raise ValueError("native parameter fields are text or number")
-        if kind == "number" and (type(value) is int or type(value) is float and math.isfinite(value)):
+        if kind == "number" and _finite_number(value):
             value = str(value)
         if not isinstance(label, str) or not label.strip() or not isinstance(value, str):
             raise ValueError("native fields need a label and a text or finite numeric value")
@@ -11300,9 +11307,7 @@ def view_files(views: Sequence[dict[str, Any]], *, at: str = "tools/index.html",
     return _views(views, at, site, home, reserved, groups, deferred or {})[1]
 
 
-def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
-    home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
-    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+def _validate_views_config(views, groups, deferred, home) -> tuple[list[str], set[str], dict[str, str]]:
     names = [view["name"] for view in views]
     if len(set(names)) != len(names) or "home" in names or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) for name in names):
         raise ValueError(f"views need distinct lowercase names other than home: {names}")
@@ -11323,6 +11328,13 @@ def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict
     if not isinstance(entry_titles, dict) or any(name not in names or name in children or not isinstance(title, str) or not title.strip()
                                                 for name, title in entry_titles.items()):
         raise ValueError("home entry_titles must name top-level view entries with non-empty titles")
+    return names, children, entry_titles
+
+
+def _views(views, at, site, home, reserved, groups, deferred) -> tuple[str, dict[str, str]]:
+    home = {"title": "🧰", "heading": "", "about": "", **(home or {})}
+    views = [{"name": view_name(view["source"], at), "title": "", "about": "", "repository": None, **view} for view in views]
+    names, children, entry_titles = _validate_views_config(views, groups, deferred, home)
     for view in views:
         if not view.get("document"):                                      # ⏸ another repository's tool this build did not make
             if not view["repository"]:
@@ -12509,7 +12521,7 @@ def journal_spec(block: Any) -> dict[str, Any]:
     if not isinstance(block, dict) or block.keys() - {"type", "id", "title", "fields", "ratios", "pairs", "entries", "file"}:
         raise ValueError("journal has id, fields and optional title, ratios, pairs, entries, file")
     jid = block.get("id")
-    if not isinstance(jid, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", jid):
+    if not isinstance(jid, str) or not _SLUG40.fullmatch(jid):
         raise ValueError("journal id is 1..40 of a-z, 0-9 and -")
     raw = block.get("fields")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 40:
@@ -12551,6 +12563,33 @@ def journal_spec(block: Any) -> dict[str, Any]:
     return spec
 
 
+def _journal_validate_entry_value(field: dict[str, Any], value: str, states: Sequence[str]) -> str:
+    kind = field["kind"]
+    if kind in ("text", "note") and _journal_units(value) > (1000 if kind == "text" else 8000):
+        return "長すぎる"
+    if kind == "choice" and value not in field["options"]:
+        return "選択肢にない"
+    if kind == "state" and value not in states:
+        return "状態が不正"
+    if kind == "datetime":
+        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", value)
+        try:
+            ok = bool(m) and 1900 <= int(m[1]) and datetime(*map(int, m.groups())) is not None
+        except ValueError:
+            ok = False
+        return "" if ok else "日時は YYYY-MM-DDTHH:MM"
+    if kind == "count" and not (re.fullmatch(r"[0-9]+", value) and int(value) <= 2 ** 53 - 1):
+        return "0以上の整数"
+    if kind == "link":
+        try:
+            host = urlsplit(value).hostname
+        except ValueError:
+            host = None
+        if not re.match(r"https?://", value, re.IGNORECASE) or re.search(r"\s", value) or _journal_units(value) > 2000 or not host:
+            return "http(s) の URL"
+    return ""
+
+
 def journal_entry(spec: dict[str, Any], entry: Any) -> dict[str, str]:
     """🧾 One entry as the journal keeps it (``id`` first, every field a string; an empty state is ``todo``), or ValueError with the
     message the page shows. ``spec`` is ``journal_spec``'s; journal.js ``checkEntry`` gives the same result for the same entry."""
@@ -12571,29 +12610,7 @@ def journal_entry(spec: dict[str, Any], entry: Any) -> dict[str, str]:
         if f["required"] and not value.strip():
             raise ValueError(f"{f['label']}：必須")
         if value:
-            kind, bad = f["kind"], ""
-            if kind in ("text", "note") and _journal_units(value) > (1000 if kind == "text" else 8000):
-                bad = "長すぎる"
-            elif kind == "choice" and value not in f["options"]:
-                bad = "選択肢にない"
-            elif kind == "state" and value not in states:
-                bad = "状態が不正"
-            elif kind == "datetime":
-                m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", value)
-                try:
-                    ok = bool(m) and 1900 <= int(m[1]) and datetime(*map(int, m.groups())) is not None
-                except ValueError:
-                    ok = False
-                bad = "" if ok else "日時は YYYY-MM-DDTHH:MM"
-            elif kind == "count" and not (re.fullmatch(r"[0-9]+", value) and int(value) <= 2 ** 53 - 1):
-                bad = "0以上の整数"
-            elif kind == "link":
-                try:
-                    host = urlsplit(value).hostname
-                except ValueError:
-                    host = None
-                if not re.match(r"https?://", value, re.IGNORECASE) or re.search(r"\s", value) or _journal_units(value) > 2000 or not host:
-                    bad = "http(s) の URL"
+            bad = _journal_validate_entry_value(f, value, states)
             if bad:
                 raise ValueError(f"{f['label']}：{bad}")
         out[f["name"]] = value
@@ -13005,12 +13022,11 @@ def studio_heat_color(value: Any, low: Any, high: Any, levels: Any = 0, palette:
         palette = STUDIO_PALETTE
     else:
         _stu_need(isinstance(palette, list) and 2 <= len(palette) <= 256 and all(
-            isinstance(stop, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", stop) for stop in palette
+            isinstance(stop, str) and _PART_HEX6.fullmatch(stop) for stop in palette
         ), "配色には2〜256個の #RRGGBB が必要です")
     if value is None:
         return "none"
-    finite = lambda v: type(v) in (int, float) and math.isfinite(v)
-    _stu_need(finite(value) and finite(low) and finite(high) and low <= high and _js_int(levels) and (levels == 0 or 2 <= levels <= 256), "色の範囲または段階数が不正です")
+    _stu_need(_finite_number(value) and _finite_number(low) and _finite_number(high) and low <= high and _js_int(levels) and (levels == 0 or 2 <= levels <= 256), "色の範囲または段階数が不正です")
     levels = int(levels)
     t = 0.5 if high == low else max(0, min(1, (value - low) / (high - low)))
     if levels:
@@ -14088,6 +14104,31 @@ def _pg_profile_ok(values: list[int]) -> bool:
     return all(len(p) < 2 or _pg_clean_piece(p) for p in _pg_pieces(values))
 
 
+def _pg_mask_shape_problem(
+    name: str, grid: list[list[int]], cells: set[tuple[int, int]],
+    rows: list[int], cols: list[int], tops: list[int], widths: list[int],
+) -> str | None:
+    w, h = len(cols), len(rows)
+    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
+    ratio = len(cells) / (w * h)
+    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
+        return "not a triangle"
+    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
+        return "not a diamond"
+    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
+        return "not round"
+    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
+        return "not a rock"
+    if name == "cloud":
+        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
+                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
+        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
+        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
+        if valleys < 2 or widths[-1] * 2 < w or narrow:
+            return "not a cloud"
+    return None
+
+
 def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
     """Return None if ``grid`` passes the geometric quality rule for procedural mask ``name``."""
     size = len(grid)
@@ -14130,25 +14171,7 @@ def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
         lefts = lefts[drops.index(max(drops)) + 1:]
     if not all(_pg_profile_ok(p) for p in (tops, bottoms, lefts)):
         return "jagged edge"
-    w, h = len(cols), len(rows)
-    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
-    ratio = len(cells) / (w * h)
-    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
-        return "not a triangle"
-    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
-        return "not a diamond"
-    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
-        return "not round"
-    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
-        return "not a rock"
-    if name == "cloud":
-        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
-                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
-        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
-        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
-        if valleys < 2 or widths[-1] * 2 < w or narrow:
-            return "not a cloud"
-    return None
+    return _pg_mask_shape_problem(name, grid, cells, rows, cols, tops, widths)
 
 
 def pixel_grid_silhouette(name: str, size: int) -> list[list[int]]:
@@ -14912,7 +14935,7 @@ IMAGE_QUALITY_AXES = ("rgb_mae", "rgb_rmse", "iou", "energy_dice", "near_field")
 
 def image_balance_score(mae: float, rmse: float, mae_weight: float = 0.5) -> float:
     """Weighted 0..100 byte-scale score combining RGB MAE and RMSE."""
-    if type(mae_weight) not in (int, float) or not math.isfinite(mae_weight) or not 0 <= mae_weight <= 1:
+    if not _finite_number(mae_weight) or not 0 <= mae_weight <= 1:
         raise ValueError("MAE weight must be finite and within 0..1")
     if any(not math.isfinite(x) or not 0 <= x <= 255 for x in (mae, rmse)):
         raise ValueError("errors must be finite byte-scale values")
@@ -14977,7 +15000,7 @@ def _iq_value(row: dict[str, Any], metric: str) -> float | None:
     v = row.get(metric)
     if v is None:
         return None
-    if type(v) not in (int, float) or not math.isfinite(v):
+    if not _finite_number(v):
         raise ValueError("metrics must be finite numbers or null")
     return IMAGE_QUALITY_DIRECTIONS[metric] * v
 
@@ -15736,7 +15759,6 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 _OBJECT_PART_PAINT = frozenset({"fill", "stroke"})
 _OBJECT_PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")   # a palette slot's id is its number
 _OBJECT_TARGET_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
-_PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 _OBJECT_PART_SCOPE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
 
@@ -16732,7 +16754,8 @@ def source_spec(spec: Any) -> dict[str, Any]:
     known = {"id", "label", "heading", "note", "placeholder", "name", "url", "title", "tables", "limit", "error", "missing"}
     if set(spec) - known or not {"id", "label", "name", "url", "title", "tables"} <= set(spec):
         raise ValueError("a source spec has id, label, name, url, title and tables (and heading, note, placeholder, limit, error, missing)")
-    text = lambda key, size: isinstance(spec.get(key, ""), str) and len(spec.get(key, "")) <= size  # noqa: E731
+    def text(key: str, size: int) -> bool:
+        return isinstance(spec.get(key, ""), str) and len(spec.get(key, "")) <= size
     if not (isinstance(spec["id"], str) and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", spec["id"])):
         raise ValueError("id is a lower-case token")
     if not all(text(k, 400) for k in ("label", "heading", "note", "placeholder", "title", "error", "missing")):
@@ -19202,7 +19225,7 @@ def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, e
     if shape != "round":
         raise ValueError("a kaomoji face takes no shape")
     paint = dict(colors or {})
-    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not _PART_HEX6.fullmatch(value)
            for part, value in paint.items()):
         raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
     text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
@@ -19254,7 +19277,7 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     placed = _round_face_worn(wear)
     color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item, _ in placed}
     for part, value in (colors or {}).items():
-        if part not in color or not isinstance(value, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", value) is None:
+        if part not in color or not isinstance(value, str) or _PART_HEX6.fullmatch(value) is None:
             raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
         color[part] = value
     def at(name: str) -> str:
