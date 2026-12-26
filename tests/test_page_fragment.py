@@ -442,6 +442,27 @@ console.log(JSON.stringify(actual));
                    '<section class="ui-screen" data-ui-frame="phone" aria-label="受信 &lt;箱&gt;"><p class="ui-screen-bar"><span aria-hidden="true"></span>'
                    '<b>受信 &lt;箱&gt;</b></p><div class="ui-screen-body"><p>1 &lt;件&gt;</p><hr class="ui-rule"></div></section>',
                    ["┌─ 受信 <箱> " + "─" * 26 + "┐", "│ 1 <件>", "│ " + "─" * 24, "└" + "─" * 38 + "┘"], (".ui-screen{", ".ui-rule{")),
+        "nav": ({"label": "道具 <\">", "look": "sticky", "items": [{"icon": "🏠", "label": "表紙 <b>", "href": "../?a&b", "here": ""},
+                                                                  {"icon": "", "label": "紙", "href": "#paper", "here": True}, {"label": "絵", "href": "https://example.com/"}]},
+                '<nav class="ui-navbar" aria-label="道具 &lt;&quot;&gt;" data-ui-look="sticky"><ul><li><a href="../?a&amp;b"><span aria-hidden="true">🏠</span><span>表紙 &lt;b&gt;</span></a></li>'
+                '<li><a href="#paper" aria-current="page"><span>紙</span></a></li><li><a href="https://example.com/"><span>絵</span></a></li></ul></nav>',
+                ['道具 <">', "  🏠 表紙 <b> <../?a&b>", "▶ 紙 <#paper>", "  絵 <https://example.com/>"], (".ui-navbar{", "[data-ui-look~=sticky]{position:sticky")),
+        "menu": ({"id": "more", "label": "ほか <?>", "items": [{"icon": "📄", "text": "紙 <b>", "note": "印刷", "href": "#pdf?a&b"}, {"icon": "", "text": "絵", "note": "", "href": "./a"}]},
+                 '<button type="button" class="ui-button" popovertarget="ui-menu-more">ほか &lt;?&gt;</button><nav class="ui-menu" id="ui-menu-more" popover aria-label="ほか &lt;?&gt;">'
+                 '<ul class="ui-list"><li><a class="ui-list-row" href="#pdf?a&amp;b"><b aria-hidden="true">📄</b><span>紙 &lt;b&gt;</span><small>印刷</small></a></li>'
+                 '<li><a class="ui-list-row" href="./a"><span>絵</span></a></li></ul></nav>',
+                 ["▾ ほか <?>", "  📄 紙 <b> — 印刷 <#pdf?a&b>", "  • 絵 <./a>"], (".ui-menu{", ".ui-list-row{")),
+        "pager": ({"prev": "1 <章>", "prev_href": "./1?a&b", "next": "3 章", "next_href": "#c3", "up": "目次", "up_href": "../"},
+                  '<nav class="ui-series" aria-label="前後のページ"><a rel="prev" href="./1?a&amp;b"><small>← 前へ</small><b>1 &lt;章&gt;</b></a>'
+                  '<a rel="next" href="#c3"><small>次へ →</small><b>3 章</b></a><a href="../"><small>↑ もくじ</small><b>目次</b></a></nav>',
+                  ["← 前へ 1 <章> <./1?a&b>", "次へ → 3 章 <#c3>", "↑ もくじ 目次 <../>"], (".ui-series{",)),
+        "search": ({"label": "論文 <件>", "action": "https://example.com/find", "name": "term", "placeholder": "例 \"x\"", "value": "a&b", "button": "探す <›>",
+                    "hidden": [{"name": "lang", "value": "ja <\">"}, {"name": "all", "value": ""}]},
+                   '<form class="ui-search" role="search" method="get" action="https://example.com/find" target="_blank" rel="noopener noreferrer">'
+                   '<label><span>論文 &lt;件&gt;</span><input class="ui-input" type="search" name="term" value="a&amp;b" placeholder="例 &quot;x&quot;" required></label>'
+                   '<small>↗ 入力した言葉を example.com へ送り、新しいタブで開きます</small><button class="ui-button">探す &lt;›&gt;</button>'
+                   '<input type="hidden" name="lang" value="ja &lt;&quot;&gt;"><input type="hidden" name="all" value=""></form>',
+                   ["🔍 論文 <件> <https://example.com/find?lang=ja+%3C%22%3E&all=&term=a%26b>"], (".ui-search{",)),
     }
 
     def test_ui_mock_parts_are_static_blocks_on_the_page_and_in_a_terminal(self):
@@ -466,7 +487,7 @@ console.log(JSON.stringify(actual));
             self.assertNotIn(ui.css_source("parts.css"), ui.page_fragment_css(plain))                                      # only for the parts
 
     def test_ui_mock_parts_in_toon_read_as_the_same_json(self):
-        source = """[4]:
+        source = """[8]:
   - type: checklist
     items[2]{text,checked,note}:
       鍵,true,.env
@@ -484,12 +505,35 @@ console.log(JSON.stringify(actual));
     items[2]{text,side}:
       はい,right
       いいえ,""
+  - type: nav
+    items[2]{icon,label,href,here}:
+      🏠,表紙,"./",""
+      "",ここ,"",true
+  - type: menu
+    id: m
+    items[1]{icon,text,note,href}:
+      📄,紙,"","#pdf"
+  - type: pager
+    prev: ""
+    prev_href: ""
+    next: 紙
+    next_href: "#pdf"
+  - type: search
+    action: "https://example.com/"
+    placeholder: ""
+    hidden[1]{name,value}:
+      hl,ja
 """
         blocks = [{"type": "checklist", "items": [{"text": "鍵", "checked": True, "note": ".env"}, {"text": "ログ"}]},
                   {"type": "gallery", "look": "clear shadow", "items": [{"art": "📄", "title": "紙", "href": "#pdf"}, {"title": "絵", "note": "色"}]},
-                  {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]}]
+                  {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]},
+                  {"type": "nav", "items": [{"icon": "🏠", "label": "表紙", "href": "./"}, {"label": "ここ", "here": True}]}, {"type": "menu", "id": "m", "items": [{"icon": "📄", "text": "紙", "href": "#pdf"}]},
+                  {"type": "pager", "next": "紙", "next_href": "#pdf"}, {"type": "search", "action": "https://example.com/", "hidden": [{"name": "hl", "value": "ja"}]}]
         self.assertEqual(ui.page_fence_html(source), ui.page_fragment(blocks))                                             # an empty cell = a field left out
         self.assertEqual(ui.page_fence_text(source), ui.page_fence_text(json.dumps(blocks)))
+        self.assertIn('<li><a aria-current="page"><span>ここ</span></a></li>', ui.page_fragment(blocks))                      # the one that is here needs no link
+        self.assertIn('name="q" required', ui.page_fragment(blocks))
+        self.assertIn('<button class="ui-button" aria-label="検索">🔍</button>', ui.page_fragment(blocks))
 
     def test_a_gallery_card_may_hold_blocks(self):
         held = [{"type": "accordion", "items": [{"text": "Q", "note": "A"}]}]
@@ -513,7 +557,8 @@ console.log(JSON.stringify(actual));
                  {"type": "list", "items": rows}, {"type": "checklist", "items": rows}, {"type": "gallery", "items": [{"title": "t"}]},
                  {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs}]
         for block, look in [(b, "clear strong shadow") for b in boxes] + [
-                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons")]:
+                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons"),
+                ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky shadow")]:
             with self.subTest(block=block["type"], look=look):
                 dressed = ui.page_fragment([{**block, "look": look}])
                 self.assertEqual(dressed.count(f' data-ui-look="{look}"'), 1)
@@ -524,7 +569,8 @@ console.log(JSON.stringify(actual));
                     with self.assertRaises(ValueError):
                         ui.page_fragment([{**block, "look": bad}])
         for block in ({"type": "card", "look": "segments"}, {"type": "list", "items": rows, "look": "buttons"}, {"type": "rating", "items": [{"label": "a", "value": 1}], "look": "clear"},
-                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"}):
+                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"},
+                      {"type": "list", "items": rows, "look": "sticky"}, {"type": "menu", "items": [{"text": "a", "href": "#a"}], "look": "clear"}):
             with self.subTest(refused=block), self.assertRaises(ValueError):
                 ui.page_fragment([block])
 
@@ -535,6 +581,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('<p class="ui-links" data-ui-look="buttons"><a href="#pdf">開く &lt;›&gt;</a></p>', fragment)
         self.assertEqual(ui.page_fence_text(json.dumps([card]), width=24).split("\n")[1:4], ["│ 印刷", "│ 無料 <b>", "│ [開く <›>] <#pdf>"])
         for kind, block, name in (("progress", {"label": "p", "value": 1}, r'id="(ui-progress-[0-9a-f]{8})"'), ("dialog", {"title": "t"}, r'id="(ui-dialog-[0-9a-f]{8})"'),
+                                  ("menu", {"items": [{"text": "a", "href": "#x"}]}, r'id="(ui-menu-[0-9a-f]{8})"'),
                                   ("tabs", {"tabs": [{"label": "a"}, {"label": "b"}]}, r'name="(ui-tabs-[0-9a-f]{8})"'),
                                   ("accordion", {"one": True, "items": [{"text": "a"}]}, r'name="(ui-fold-[0-9a-f]{8})"')):
             with self.subTest(kind=kind):                                                                                  # the same block, the same id
@@ -575,6 +622,16 @@ console.log(JSON.stringify(actual));
                   {"type": "dialog"}, {"type": "dialog", "label": "l"}, {"type": "dialog", "title": " "}, {"type": "dialog", "title": "t", "id": "a_b"}, {"type": "dialog", "title": "t", "blocks": "x"},
                   {"type": "screen"}, {"type": "screen", "title": "t", "chrome": "tablet"}, {"type": "divider", "text": 3},
                   {"type": "card", "action": "go"}, {"type": "card", "href": "#a"}, {"type": "card", "action": "go", "href": bad_link}, {"type": "card", "action": "", "href": "#a"}]
+        link, find = {"href": "#a"}, {"type": "search", "action": "https://example.com/"}
+        cases += [{"type": "nav", "items": items} for items in (None, [], ["a"], [{"label": "a"}], [link], [{**link, "label": "a", "here": 1}], [{**link, "label": "a", "here": True}] * 2,
+                                                                [{**link, "label": "a", "icon": "x" * 9}], [{"label": "a", "href": bad_link}], [{**link, "label": "a", "onclick": "x"}])]
+        cases += [{"type": "menu", "items": items} for items in (None, [], [row], [link], [{**row, "href": bad_link}], [{**row, **link, "value": 1}])]
+        cases += [{"type": "menu", "id": "a_b", "items": [{**row, **link}]}, {"type": "menu", "label": "", "items": [{**row, **link}]},
+                  {"type": "pager"}, {"type": "pager", "prev": "a"}, {"type": "pager", "next_href": "#a"}, {"type": "pager", "up": "a", "up_href": "#a"},
+                  {"type": "pager", "next": "a", "next_href": bad_link}, {"type": "pager", "next": "a", "next_href": "#a", "up": "b"},
+                  {"type": "search"}, {**find, "action": "./find"}, {**find, "action": "http://example.com/"}, {**find, "action": "https://u:p@example.com/"}, {**find, "action": bad_link},
+                  {**find, "action": "https://example.com/?a=1"}, {**find, "action": "https://example.com/#a"}, {**find, "name": 3}, {**find, "value": 3},
+                  {**find, "hidden": "a"}, {**find, "hidden": [{"value": "a"}]}, {**find, "hidden": [{"name": "a", "value": 1}]}, {**find, "hidden": [{"name": "a"}] * 21}]
         for block in cases:
             with self.subTest(block=str(block)[:120]):
                 with self.assertRaises(ValueError):

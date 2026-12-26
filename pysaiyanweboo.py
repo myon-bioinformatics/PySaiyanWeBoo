@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import argparse, ast, base64, binascii, colorsys, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
-from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
+from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 
 THEMES = ("modern", "github-like")
@@ -1369,13 +1369,28 @@ _CSS["parts.css"] = (
     ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-list{display:none}"
     ".ui-filter:has(input:not([value='0']):checked)>.ui-list>li{display:none}"
     + "".join(f".ui-filter:has([value='{k}']:checked)>.ui-list>[data-ui-tags~='{k}']{{display:block}}" for k in range(1, 9)) +
+    # 🧭 nav: one row that scrolls sideways; the page (or place) you are at is bold with a thick edge. sticky keeps it at the top, and a #link's target clear of it
+    ".ui-navbar{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel)}.ui-navbar>ul{display:flex;margin:0;padding:0;list-style:none}.ui-navbar li{flex:none}"
+    ".ui-navbar a{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-inline-size:48px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none;white-space:nowrap}"
+    ".ui-navbar a[aria-current]{padding-block-end:4px;border-block-end:4px solid var(--ui-accent);font-weight:700;scroll-initial-target:nearest}.ui-navbar a[href]:hover{text-decoration:underline}.ui-navbar a:focus-visible{outline-offset:-4px}"
+    ".ui-navbar[data-ui-look~=sticky]{position:sticky;inset-block-start:0;z-index:2}:root:has(.ui-navbar[data-ui-look~=sticky]){scroll-padding-block-start:72px}"
+    # ☰ menu: a popover beside its button (its implicit anchor); a browser without anchor positioning centers it. Half the screen at most, so it fits above or below
+    ".ui-button[popovertarget^=ui-menu-]{min-inline-size:48px;min-block-size:48px;padding:8px 16px}.ui-button[popovertarget^=ui-menu-]::after{content:' ▾';content:' ▾'/''}"
+    ".ui-menu{box-sizing:border-box;inline-size:min(320px,100vw - 32px);max-block-size:calc(50dvh - 40px);overflow:auto;overscroll-behavior:contain;padding:0;color:var(--ui-fg);background:var(--ui-bg);border:thin solid var(--ui-border);border-radius:8px}.ui-menu>.ui-list{margin:0;border:0}"
+    "@supports(position-area:block-end){.ui-menu{position-anchor:auto;inset:auto;margin:8px 0;position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline,block-end span-all,block-start span-all}}"
+    # 📖 pager: the parts before and after in a series, half each; up is a row of its own
+    ".ui-series{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}.ui-series>a{box-sizing:border-box;flex:0 1 calc(50% - 4px);display:flex;flex-direction:column;justify-content:center;min-width:0;min-block-size:48px;padding:8px 16px;border:thin solid var(--ui-border);border-radius:8px;color:inherit;text-decoration:none;overflow-wrap:anywhere}"
+    ".ui-series small{color:var(--ui-muted)}.ui-series>a[rel=next]{margin-inline-start:auto;text-align:end}.ui-series>a:not([rel]){flex-basis:100%;text-align:center}.ui-series>a:is(:hover,:focus-visible){border-color:var(--ui-accent);background:var(--ui-panel)}"
+    # 🔍 search: a GET form to another site; it says where the words go before the button
+    ".ui-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:16px 0}.ui-search>label{display:grid;gap:8px;min-width:0;font-weight:600;overflow-wrap:anywhere}.ui-search>small{grid-area:2/1/auto/-1;color:var(--ui-muted);overflow-wrap:anywhere}"
+    ".ui-search .ui-input{box-sizing:border-box;inline-size:100%;min-width:0;min-block-size:48px;font-size:max(1rem,16px);font-weight:400}.ui-search>.ui-button{grid-area:1/2;align-self:end;min-inline-size:48px;min-block-size:48px;padding:8px 16px}"
     ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;overflow-wrap:anywhere;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
     ".ui-links[data-ui-look~=buttons]>a:hover,.ui-links[data-ui-look~=buttons]>a:focus-visible{background:var(--ui-panel);text-decoration:underline}"
     # tabs_css() is in no layer, so what differs from it is !important too
     ".ui-tabs[data-ui-look~=segments]>.ui-tab{min-block-size:48px;margin:0 -1px 8px 0!important;padding:8px 16px!important;border-radius:0!important;line-height:32px}.ui-tabs[data-ui-look~=segments]>.ui-tab-input:checked+.ui-tab{font-weight:700}"
     # 🎨 look wins over the block's own ground and edge and over a theme's (a later layer), so it is !important
     ":is(.ui-tabs,.ui-links):is([data-ui-look~=strong],[data-ui-look~=shadow]){padding:16px}"
-    "[data-ui-look~=clear]:not(.ui-dialog),.ui-gallery[data-ui-look~=clear] .ui-gallery-card,.ui-screen[data-ui-look~=clear]>.ui-screen-bar{background:transparent!important}"
+    "[data-ui-look~=clear]:not(.ui-dialog,[data-ui-look~=sticky]),.ui-gallery[data-ui-look~=clear] .ui-gallery-card,.ui-screen[data-ui-look~=clear]>.ui-screen-bar{background:transparent!important}"
     "[data-ui-look~=strong]:not(.ui-gallery),.ui-gallery[data-ui-look~=strong] .ui-gallery-card{border:.25rem solid var(--ui-accent)!important}"
     "[data-ui-look~=shadow]:not(.ui-gallery),.ui-gallery[data-ui-look~=shadow] .ui-gallery-card{box-shadow:0 8px 24px color-mix(in srgb,var(--ui-fg) 32%,transparent)!important}"
     ".ui-gallery[data-ui-look~=shadow]>ul{padding:16px 24px 40px}"
@@ -3480,10 +3495,12 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 PAGE_SCHEMA = "pswb-page/1"
 PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
-               "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch")
+               "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
+               "nav", "menu", "pager", "search")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
                                  "badges", "section", "tabs", "mode-panels", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
-                                 "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch"})
+                                 "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
+                                 "nav", "menu", "pager", "search"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -3819,6 +3836,73 @@ def _breadcrumb_items(items: Any) -> list[tuple[str, str | None]]:
     return out
 
 
+def _page_nav_block(block: Mapping[str, Any]) -> str:
+    """🧭 Links in one row that scrolls sideways; ``here: true`` marks the one you are at (it may have no ``href``)."""
+    label, rows = _spec_text(block.get("label", "ナビゲーション"), "nav label", limit=100, required=True), _block_rows(block, ("label", "icon", "href", "here"))
+    here = [_row_flag(row, "here") for row in rows]
+    if sum(here) > 1 or any("href" not in row and not at for row, at in zip(rows, here)):
+        raise ValueError("a nav item has an href, or is the one that is here")
+    return (f'<nav class="ui-navbar" aria-label="{escape(label, quote=True)}"{_block_look(block, "sticky")}><ul>' + "".join(
+        "<li><a" + (f' href="{escape(_spec_href(row["href"]), quote=True)}"' if "href" in row else "") + (' aria-current="page"' if at else "") + ">"
+        + _row_text(row, "icon", "span", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "label", "span", limit=100) + "</a></li>"
+        for row, at in zip(rows, here)) + "</ul></nav>")
+
+
+def _page_menu_block(block: Mapping[str, Any]) -> str:
+    """☰ A button and the list of links it opens beside itself (HTML's ``popover``: Esc, outside or the button closes it)."""
+    label, rows = _spec_text(block.get("label", "メニュー"), "menu label", limit=100, required=True), _block_rows(block, ("text", "icon", "note", "href"))
+    if any("href" not in row for row in rows):
+        raise ValueError("a menu item has an href")
+    key = "ui-menu-" + _block_id(block)
+    return (f'<button type="button" class="ui-button" popovertarget="{key}">{escape(label)}</button>'
+            f'<nav class="ui-menu" id="{key}" popover aria-label="{escape(label, quote=True)}">{_page_list_block({"type": "list", "items": rows})}</nav>')
+
+
+def _pager_links(block: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """The links a series pager has, as (prev | next | up, title, href): a title and its href come together."""
+    row = _filled(block)
+    out = [(way, _spec_text(row.get(way), f"pager {way}", limit=300, required=True), _spec_href(row.get(way + "_href")))
+           for way in ("prev", "next", "up") if way in row or way + "_href" in row]
+    if not out or out[0][0] == "up":
+        raise ValueError("pager has prev or next, each with its href")
+    return out
+
+
+_PAGER_WAYS = {"prev": ("← 前へ", ' rel="prev"'), "next": ("次へ →", ' rel="next"'), "up": ("↑ もくじ", "")}
+
+
+def _page_pager_block(block: Mapping[str, Any]) -> str:
+    """📖 前へ / 次へ of a series of pages, and the page above them. (``pager_html`` turns the pages of one screen, with a script.)"""
+    return '<nav class="ui-series" aria-label="前後のページ">' + "".join(
+        f'<a{_PAGER_WAYS[way][1]} href="{escape(href, quote=True)}"><small>{_PAGER_WAYS[way][0]}</small><b>{escape(title)}</b></a>'
+        for way, title, href in _pager_links(block)) + "</nav>"
+
+
+def _search_form(block: Mapping[str, Any]) -> dict[str, Any]:
+    """A search block's fields, checked; ``hidden`` as (name, value) pairs. A GET form drops the action's own query, so one there is refused."""
+    row = _filled(block)
+    action = _spec_href(row.get("action"))
+    if not action.startswith("https://") or "?" in action or "#" in action:
+        raise ValueError("search action is an https address with no query (put it in hidden)")
+    hidden = [] if row.get("hidden", []) == [] else _block_rows({"type": "search hidden", "items": row["hidden"]}, ("name", "value"), limit=20)
+    return {"action": action, "label": _spec_text(row.get("label", "検索"), "search label", limit=100, required=True),
+            "name": _spec_text(row.get("name", "q"), "search name", limit=100, required=True), "button": _spec_text(row.get("button", ""), "search button", limit=40),
+            **{key: _spec_text(row.get(key, ""), f"search {key}", limit=300) for key in ("placeholder", "value")},
+            "hidden": [(pair["name"], _spec_text(pair.get("value", ""), "search hidden value", limit=1000)) for pair in hidden]}
+
+
+def _page_search_block(block: Mapping[str, Any]) -> str:
+    """🔍 A native GET form to another site's search, in a new tab; it names the site the words go to. No script, nothing kept here."""
+    raw = _search_form(block)
+    form = {key: escape(value, quote=True) for key, value in raw.items() if key != "hidden"}
+    extra = "".join(f' {key}="{form[key]}"' for key in ("value", "placeholder") if form[key])
+    return (f'<form class="ui-search" role="search" method="get" action="{form["action"]}" target="_blank" rel="noopener noreferrer">'
+            f'<label><span>{form["label"]}</span><input class="ui-input" type="search" name="{form["name"]}"{extra} required></label>'
+            f'<small>↗ 入力した言葉を {escape(urlsplit(raw["action"]).netloc)} へ送り、新しいタブで開きます</small>'
+            + (f'<button class="ui-button">{form["button"]}</button>' if form["button"] else '<button class="ui-button" aria-label="検索">🔍</button>')
+            + "".join(f'<input type="hidden" name="{escape(name, quote=True)}" value="{escape(value, quote=True)}">' for name, value in raw["hidden"]) + "</form>")
+
+
 def _page_breadcrumb_block(block: Mapping[str, Any]) -> str:
     items = _breadcrumb_items(block.get("items"))
     label = _spec_text(block.get("label", "パンくずリスト"), "breadcrumb label", limit=100, required=True)
@@ -3909,6 +3993,8 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"},
         "filter": {"items", "tags", "label", "one", "id", "look"}, "switch": {"label", "on", "note", "blocks", "off", "id", "look"}, "gallery": {"items", "label", "look"},
         "breadcrumb": {"items", "label"}, "rating": {"items", "maximum"}, "screen": {"title", "chrome", "note", "look", "blocks"},
+        "nav": {"items", "label", "look"}, "menu": {"items", "label", "id"}, "pager": {"prev", "prev_href", "next", "next_href", "up", "up_href"},
+        "search": {"label", "action", "name", "placeholder", "value", "button", "hidden"},
         "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
         "revision": {"old", "new", "old_label", "new_label", "id"},
         "details": {"summary", "open", "look", "blocks"},
@@ -3990,7 +4076,8 @@ def _page_badges_block(block: dict[str, Any]) -> str:
 
 _PART_BLOCKS = {"list": _page_list_block, "checklist": _page_checklist_block, "breadcrumb": _page_breadcrumb_block,
                 "bubbles": _page_bubbles_block, "rating": _page_rating_block, "divider": _page_divider_block,
-                "filter": _page_filter_block}
+                "filter": _page_filter_block,
+                "nav": _page_nav_block, "menu": _page_menu_block, "pager": _page_pager_block, "search": _page_search_block}
 
 
 def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
@@ -4213,6 +4300,11 @@ def _terminal_bubbles_block(block: dict[str, Any]) -> list[str]:
             for row in block["items"]]
 
 
+def _terminal_search_block(block: dict[str, Any]) -> list[str]:
+    form = _search_form(block)   # the address the form opens: type the words at its end
+    return [f"🔍 {form['label']} <{form['action']}?{urlencode([*form['hidden'], (form['name'], form['value'])])}>"]
+
+
 # 🖥️ a part's items as lines: an empty cell is a field left out, as on the page
 _TERMINAL_PARTS = {
     "list": lambda b: [_terminal_row(r, "text", (r.get("icon") or "•") + " ") for r in b["items"]],
@@ -4221,6 +4313,10 @@ _TERMINAL_PARTS = {
     "filter": lambda b: [f"🏷️ {b.get('label', '絞り込み')}  " + " ".join(f"[{tag}]" for tag in b["tags"])]
     + [_terminal_row(r, "text", (r.get("icon") or "•") + " ") + "".join(f"  [{tag}]" for tag in own) for r, own in _filter_rows(b)[1]],
     "bubbles": _terminal_bubbles_block,
+    "nav": lambda b: [b.get("label", "ナビゲーション")] + [_terminal_row(r, "label", ("▶ " if r.get("here") else "  ") + (r["icon"] + " " if "icon" in r else "")) for r in b["items"]],
+    "menu": lambda b: ["▾ " + b.get("label", "メニュー")] + [_terminal_row(r, "text", "  " + (r.get("icon") or "•") + " ") for r in b["items"]],
+    "pager": lambda b: [f"{_PAGER_WAYS[way][0]} {title} <{href}>" for way, title, href in _pager_links(b)],
+    "search": _terminal_search_block,
     "divider": lambda b: [f"── {b['text']} ──" if b.get("text", "").strip() else "─" * 24],
 }
 
@@ -4373,7 +4469,7 @@ def page_fragment_css(fragment: str) -> str:
     if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list", "ui-breadcrumb", "ui-rating")):
         css += css_source("records.css")
     if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
-                                         "ui-screen", "ui-toggle-row", "ui-filter-chips", "data-ui-look")):
+                                         "ui-screen", "ui-toggle-row", "ui-filter-chips", "ui-navbar", "ui-menu", "ui-series", "ui-search", "data-ui-look")):
         css += css_source("parts.css")
     if "ui-toggle-row" in fragment:
         css += css_source("switch.css")
@@ -4701,7 +4797,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``checklist`` (rows of text, checked and note a reader can tick; counted, not stored), ``accordion`` (items of text, note, open and blocks; ``one: true``
     keeps one open), ``dialog`` (a button ``label`` that opens title, note and blocks: HTML's popover), ``gallery`` (cards of title, note, art or src, and href in one row
     that scrolls sideways), ``switch`` (label, on, note; ``blocks`` show while on, ``off`` while off), ``filter`` (chips from ``tags`` that narrow items of a ``list`` row and
-    its ``tags`` "a|b"; ``one: true`` picks one), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
+    its ``tags`` "a|b"; ``one: true`` picks one), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``nav`` (a row of links with icon, label, href, and here for the one you are at;
+    ``look: sticky`` keeps it at the top), ``menu`` (a button that opens a list of links beside it), ``pager`` (prev, next and up of a series, each with its ``_href``), ``search`` (a GET form to an
+    https site's search: label, action, name, placeholder, value, button and hidden name–value pairs; it opens in a new tab), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
     ``tabs`` also take ``segments`` and ``links`` ``buttons``. In ``items``, an empty cell is a field left out,
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
@@ -10070,6 +10168,7 @@ if(typeof document!=="undefined"){
   document.addEventListener("click",event=>{
     const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
     if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
+    const place=event.target instanceof Element&&event.target.closest('[popover] a[href^="#"]');if(place)place.closest("[popover]").hidePopover();   // 🔗 a menu's link to a place on this page: the popover would cover it
   });
   bindSheets();
 }
@@ -10486,7 +10585,6 @@ def xyz_tile(lat: float, lon: float, zoom: int) -> dict[str, Any]:
 
 
 def _query(params: dict[str, str]) -> str:
-    from urllib.parse import urlencode
     return urlencode(params)
 
 
@@ -11635,7 +11733,7 @@ def _view_join(page: str, source: str, name: str, at: str, shared_css: Sequence[
     metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
     head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
     # 🆔 a block without an id is named after what it holds (_block_id), so the same tabs or dialog in two views take their view's name
-    markup = re.sub(r"\bui-(?:tabs|dialog|progress|fold|filter|switch)-[0-9a-f]{8}\b", rf"\g<0>-{name}", _view_once(head + body, shared_css))
+    markup = re.sub(r"\bui-(?:tabs|dialog|progress|fold|filter|switch|menu)-[0-9a-f]{8}\b", rf"\g<0>-{name}", _view_once(head + body, shared_css))
     return title, _view_rebase(markup, source, name, at), classes[1] if classes else ""
 
 
