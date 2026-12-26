@@ -10259,6 +10259,7 @@ _CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:w
                       ".ui-studio-details{margin:0}"
                       # 📚 wrapping category buttons keep one row height; ⏩ a parameter label keeps a gap before its input (#674)
                       ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px;min-width:0}"
+                      ".ui-studio-row label>input[type=file]{min-width:0;box-sizing:border-box}"
                       ".ui-choice-nav{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}"
                       ".ui-choice-nav>.ui-button{display:inline-flex;align-items:center;justify-content:flex-start;"
                       "min-height:48px;white-space:normal;overflow-wrap:anywhere;text-align:start;box-sizing:border-box}}")
