@@ -2748,11 +2748,26 @@ class QuizBrowserTests(unittest.TestCase):
                             expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
                             card.locator("[data-quiz-submit]").click()
                             card = root.locator(".ui-quiz-card").nth(2)
+                            # A host may render interactive explanation content; it is not an answer.
+                            slot = card.locator("[data-quiz-explain-slot]")
+                            slot.evaluate("""node => {
+                                const check = document.createElement("input");
+                                check.type = "checkbox"; check.value = "1"; check.checked = true;
+                                const number = document.createElement("input");
+                                number.type = "number"; number.value = "42";
+                                node.append(check, number);
+                            }""")
+                            host_check = slot.locator("input[type=checkbox]")
+                            host_number = slot.locator("input[type=number]")
                             card.locator("[data-quiz-submit]").click()
                             expect(card.locator("[data-quiz-feedback]")).to_be_hidden()
-                            card.locator("input[type=checkbox]").nth(2).check()
+                            card.locator("fieldset input[type=checkbox]").nth(2).check()
                             card.locator("[data-quiz-submit]").click()
                             expect(card.locator("[data-quiz-feedback]")).to_have_text("不正解。正解: A. 2 / C. 4")
+                            expect(host_check).to_be_checked()
+                            expect(host_check).to_be_enabled()
+                            expect(host_number).to_have_value("42")
+                            expect(host_number).to_be_enabled()
                             card.locator("[data-quiz-submit]").click()
                             card = root.locator(".ui-quiz-card").nth(3)
                             card.locator("[data-quiz-submit]").click()
@@ -2766,9 +2781,11 @@ class QuizBrowserTests(unittest.TestCase):
                             root.locator("[data-quiz-retry-wrong]").click()
                             multi = root.locator(".ui-quiz-card").nth(2)
                             expect(multi).to_be_visible()
-                            self.assertEqual(multi.locator("input:checked").count(), 0)
-                            multi.locator("input[type=checkbox]").nth(2).check()
-                            multi.locator("input[type=checkbox]").nth(0).check()
+                            self.assertEqual(multi.locator("fieldset input:checked").count(), 0)
+                            expect(host_check).to_be_checked()
+                            expect(host_number).to_have_value("42")
+                            multi.locator("fieldset input[type=checkbox]").nth(2).check()
+                            multi.locator("fieldset input[type=checkbox]").nth(0).check()
                             multi.locator("[data-quiz-submit]").click()
                             expect(multi.locator("[data-quiz-feedback]")).to_have_text("正解")
                             multi.locator("[data-quiz-submit]").click()
@@ -2780,8 +2797,10 @@ class QuizBrowserTests(unittest.TestCase):
                             expect(root.locator("[data-quiz-score]")).to_have_text("2 / 2 正解")
                             root.locator("[data-quiz-retry]").click()
                             expect(root.locator(".ui-quiz-card").nth(0)).to_be_visible()
-                            self.assertEqual(root.locator("input[type=checkbox]:checked").count(), 0)
-                            self.assertEqual(root.locator("input[type=checkbox]").evaluate_all(
+                            self.assertEqual(root.locator(".ui-quiz-card > fieldset input[type=checkbox]:checked").count(), 0)
+                            expect(host_check).to_be_checked()
+                            expect(host_number).to_have_value("42")
+                            self.assertEqual(root.locator(".ui-quiz-card > fieldset input[type=checkbox]").evaluate_all(
                                 "items => items.map(input => input.value)"), ["0", "1", "2"])
                             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
                             self.assertEqual(errors, [])

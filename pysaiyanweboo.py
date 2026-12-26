@@ -3122,6 +3122,8 @@ export function bindQuiz(root=document){
     const retryWrong=set.querySelector("[data-quiz-retry-wrong]");
     let order=cards.map((_,i)=>i),at=0,correct=0,answered=0;
     const card=()=>cards[order[at]];
+    // The host owns interactive content in the separate explanation slot.
+    const answerFields=item=>item.querySelector(":scope > fieldset");
     const show=()=>{
       for(const item of cards)item.hidden=true;
       summary.hidden=true;
@@ -3134,7 +3136,7 @@ export function bindQuiz(root=document){
       item.querySelector("[data-quiz-feedback]").hidden=true;
       item.querySelector("[data-quiz-explain]").hidden=true;
       item.querySelector("[data-quiz-static]").hidden=true;
-      item.querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio"||input.type==="checkbox")input.checked=false;else input.value=""});
+      answerFields(item).querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio"||input.type==="checkbox")input.checked=false;else input.value=""});
       item.querySelectorAll("[data-quiz-hint-text]").forEach(node=>node.hidden=true);
       item.querySelectorAll("[data-quiz-hint-static]").forEach(node=>node.hidden=true);
       const hint=item.querySelector("[data-quiz-hint]");if(hint){hint.hidden=false;hint.disabled=false}
@@ -3142,23 +3144,23 @@ export function bindQuiz(root=document){
     };
     const grade=item=>{
       if(item.dataset.quizState)return;
-      const kind=item.dataset.quizKind;let ok=false,given=null,shown=item.dataset.quizAnswer;
+      const kind=item.dataset.quizKind,fields=answerFields(item);let ok=false,given=null,shown=item.dataset.quizAnswer;
       if(kind==="choice"){
-        const picked=item.querySelector("input:checked");if(!picked)return;
+        const picked=fields.querySelector("input[type=radio]:checked");if(!picked)return;
         given=Number(picked.value);ok=picked.value===item.dataset.quizAnswer;
-        shown=item.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent;
+        shown=fields.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent;
       }else if(kind==="multi"){
-        given=[...item.querySelectorAll("input:checked")].map(input=>Number(input.value)).sort((a,b)=>a-b);
+        given=[...fields.querySelectorAll("input[type=checkbox]:checked")].map(input=>Number(input.value)).sort((a,b)=>a-b);
         if(!given.length)return;
         const expected=JSON.parse(item.dataset.quizAnswer);
         ok=given.length===expected.length&&given.every((value,i)=>value===expected[i]);
-        shown=expected.map(i=>item.querySelectorAll(".ui-quiz-choice span")[i].textContent).join(" / ");
+        shown=expected.map(i=>fields.querySelectorAll(".ui-quiz-choice span")[i].textContent).join(" / ");
       }else if(kind==="text"){
-        given=item.querySelector("[data-quiz-text]").value;if(given==="")return;
+        given=fields.querySelector("[data-quiz-text]").value;if(given==="")return;
         const expected=JSON.parse(item.dataset.quizAnswer);
         ok=expected.includes(given);shown=expected.join(" / ");
       }else{
-        const field=item.querySelector("[data-quiz-number]"),value=field.value.trim();
+        const field=fields.querySelector("[data-quiz-number]"),value=field.value.trim();
         if(value===""||!Number.isFinite(Number(value)))return;
         given=Number(value);ok=Math.abs(given-Number(item.dataset.quizAnswer))<=Number(item.dataset.quizTolerance||0);
       }
@@ -3167,7 +3169,7 @@ export function bindQuiz(root=document){
       const out=item.querySelector("[data-quiz-feedback]");
       out.textContent=ok?"正解":"不正解。正解: "+shown;
       out.hidden=false;item.querySelector("[data-quiz-explain]").hidden=false;
-      item.querySelectorAll("input").forEach(input=>input.disabled=true);
+      fields.querySelectorAll("input").forEach(input=>input.disabled=true);
       const submit=item.querySelector("[data-quiz-submit]");
       submit.textContent=at===order.length-1?"結果":"次へ";
       setProgress(set.querySelector("[data-ui-progress]"),answered,order.length);
