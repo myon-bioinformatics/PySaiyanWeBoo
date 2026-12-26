@@ -2685,6 +2685,74 @@ class StudyBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+class QuizBrowserTests(unittest.TestCase):
+    """Real browser: mode tabs, immediate quiz grading, hints, score and retry."""
+
+    def test_quiz_and_mode_panels_on_phone_and_desktop(self):
+        spec = {"schema": ui.PAGE_SCHEMA, "title": "工房", "blocks": [{
+            "type": "mode-panels", "id": "lab", "panels": [
+                {"mode": "simulation", "blocks": [{"type": "text", "text": "条件と観測"}]},
+                {"mode": "explanation", "blocks": [{"type": "text", "text": "解説ノート"}]},
+                {"mode": "quiz", "blocks": [{"type": "quiz", "id": "affine", "title": "計算クイズ", "questions": [
+                    {"question": "Var(Y) は？", "choices": ["5", "20", "107"], "answer": 1,
+                     "hints": ["定数の加算に注目", "分散は a² 倍"], "explain": "2² × 5 = 20"},
+                    {"kind": "number", "question": "g は？", "answer": 9.8, "tolerance": 0.05,
+                     "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8"},
+                ]}]},
+            ]}]}
+        with serve_pages({"quiz.html": ui.page_document(spec)}) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    for width in (390, 1440):
+                        with self.subTest(width=width):
+                            context = browser.new_context(viewport={"width": width, "height": 844})
+                            page = context.new_page()
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/quiz.html")
+                            expect(page.locator('[data-ui-mode="simulation"]')).to_be_visible()
+                            page.locator('label[for="ui-tabs-lab-2"]').click()
+                            root = page.locator("#ui-quiz-affine")
+                            card = root.locator(".ui-quiz-card").nth(0)
+                            expect(root.locator("[data-quiz-controls]")).to_be_visible()
+                            expect(root.locator(".ui-quiz-card").nth(1)).to_be_hidden()
+                            card.locator("[data-quiz-hint]").click()
+                            expect(card.locator('[data-quiz-hint-text="1"]')).to_be_visible()
+                            card.locator("[data-quiz-hint]").click()
+                            expect(card.locator('[data-quiz-hint-text="2"]')).to_be_visible()
+                            card.locator("input[type=radio]").nth(1).check()
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
+                            expect(card.locator("[data-quiz-explain]")).to_be_visible()
+                            card.locator("[data-quiz-submit]").click()
+                            card = root.locator(".ui-quiz-card").nth(1)
+                            card.locator("[data-quiz-number]").fill("9.8")
+                            page.evaluate("document.addEventListener('ui-quiz-complete', e => window.quizResult=e.detail)")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
+                            card.locator("[data-quiz-submit]").click()
+                            expect(root.locator("[data-quiz-score]")).to_have_text("2 / 2 正解")
+                            self.assertEqual(page.evaluate("window.quizResult.correct"), 2)
+                            root.locator("[data-quiz-retry]").click()
+                            expect(root.locator(".ui-quiz-card").nth(0)).to_be_visible()
+                            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                            self.assertEqual(errors, [])
+                            context.close()
+                    context = browser.new_context(java_script_enabled=False)
+                    page = context.new_page()
+                    page.goto(origin + "/quiz.html")
+                    page.locator('label[for="ui-tabs-lab-2"]').click()
+                    root = page.locator("#ui-quiz-affine")
+                    expect(root.locator(".ui-quiz-card").nth(1)).to_be_visible()
+                    expect(root.locator("[data-quiz-controls]")).to_be_hidden()
+                    root.locator("[data-quiz-static]").first.locator("summary").click()
+                    self.assertIn("2² × 5 = 20", root.locator("[data-quiz-static]").first.inner_text())
+                    context.close()
+                finally:
+                    browser.close()
+
+
 class BusyProgressBrowserTests(unittest.TestCase):
     """⏳ busy_html (#269 04) and 📊 progress_html (#269 05) outside the chat, on a phone (mobile-390x844) and a PC (desktop-1440x900): the status line
     is read while the region is aria-busy and says the done text after, the bar is a progressbar whose value, 0 and maximum reach the accessibility
