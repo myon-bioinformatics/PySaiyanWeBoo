@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -226,8 +227,10 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                 (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
             held = Path(directory) / "ironlib"                    # 🏷 Ironmate's modules, under their own names beside pswlib
             held.mkdir()
-            for name in ("html_structure.py", "mathml.py"):
+            # 📖 mathml.py reads TaxOntOy's table of written forms (math-notation.toon) with Ironmate's TOON reader
+            for name in ("html_structure.py", "mathml.py", "json_structure.py", "math-notation.toon"):
                 (held / name).write_bytes((ROOT / "vendor/ironlib" / name).read_bytes())
+            shutil.copytree(ROOT / "vendor/toon_format", Path(directory) / "toon_format")
             result = cli_args.run_cli("-c", code, directory,
                                       python_options=("-I", "-S"), cwd=directory)
         self.assertEqual(result.returncode, 0, result.stderr)
