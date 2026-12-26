@@ -37,6 +37,8 @@ from pysaiyanweboo import (
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
+from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1372,7 +1374,7 @@ class PixelGridAndStudioTests(unittest.TestCase):
         self.assertEqual(png, ui.pixel_grid_png(grid, 3))                     # the same grid and scale: the same bytes
         text = b"ironmate\x00" + json.dumps(ui.pixel_grid_header(grid), separators=(",", ":")).encode("ascii")
         self.assertEqual(png[33:45 + len(text)], struct.pack(">I", len(text)) + b"tEXt" + text + struct.pack(">I", zlib.crc32(b"tEXt" + text)))
-        decoded = ui.studio_png_decode(png)
+        decoded = studio.studio_png_decode(png)
         self.assertEqual(decoded[:2], (6, 6))
         self.assertEqual(bytes(decoded[2][:12]), bytes(12)); self.assertEqual(bytes(decoded[2][12:16]), b"\xff\x00\x00\xff")
         self.assertEqual(bytes(decoded[2][6 * 4 * 3:6 * 4 * 3 + 4]), b"\x00\xff\x00\x80")
@@ -1383,12 +1385,12 @@ class PixelGridAndStudioTests(unittest.TestCase):
                              (None, "グリッド"), ([grid], "グリッド"), ({**grid, "colors": []}, "色表"), ({**grid, "colors": ["#ff0000"]}, "色表"),
                              ({**grid, "colors": ["#ff0000ff\n"]}, "色表"), ({**grid, "colors": "#ff0000ff"}, "色表"), ({**grid, "pixels": [[0, 1]]}, "色番号"),
                              ({**grid, "pixels": [[0, 1], [2, 3]]}, "色番号"), ({**grid, "pixels": [[0, 1], [2, 1.5]]}, "色番号"), ({**grid, "pixels": [[0, 1], [2]]}, "色番号")):
-            with self.subTest(bad=repr(bad)[:70]), self.assertRaisesRegex(pysaiyanweboo.StudioError, message):
+            with self.subTest(bad=repr(bad)[:70]), self.assertRaisesRegex(studio.StudioError, message):
                 ui.pixel_grid_validate(bad)
         for call, message in ((lambda: ui.pixel_grid_resize(grid, 0, 2), "幅・高さ"), (lambda: ui.pixel_grid_resize(grid, 2, 257), "幅・高さ"), (lambda: ui.pixel_grid_resize(grid, 2.5, 2), "幅・高さ"),
                               (lambda: ui.pixel_grid_svg(grid, 17), "倍率は1〜16"), (lambda: ui.pixel_grid_svg(grid, 0), "倍率は1〜16"), (lambda: ui.pixel_grid_png(grid, 65), "倍率は1〜64"),
                               (lambda: ui.base64_length(-1), "ファイルサイズ"), (lambda: ui.base64_length(1.5), "ファイルサイズ"), (lambda: ui.base64_length(2 ** 53), "ファイルサイズ")):
-            with self.assertRaisesRegex(pysaiyanweboo.StudioError, message):
+            with self.assertRaisesRegex(studio.StudioError, message):
                 call()
         for g in self._pixel_grids():                                         # every random grid: the header never carries pixels, free text or a bad token
             header = ui.pixel_grid_header(g)
@@ -1439,24 +1441,24 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         png = ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 1, "height": 1, "colors": ["#ff0000ff"], "pixels": [[0]]}, 1)
         jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 8
         webp = b"RIFF\x10\x00\x00\x00WEBP" + b"\x00" * 8
-        self.assertEqual(ui.studio_ingress_sniff(png), "image/png")
-        self.assertEqual(ui.studio_ingress_sniff(jpg), "image/jpeg")
-        self.assertEqual(ui.studio_ingress_sniff(webp), "image/webp")
-        self.assertIsNone(ui.studio_ingress_sniff(b"GIF89a"))
+        self.assertEqual(image_tools.studio_ingress_sniff(png), "image/png")
+        self.assertEqual(image_tools.studio_ingress_sniff(jpg), "image/jpeg")
+        self.assertEqual(image_tools.studio_ingress_sniff(webp), "image/webp")
+        self.assertIsNone(image_tools.studio_ingress_sniff(b"GIF89a"))
 
         png_b64 = base64.b64encode(png).decode("ascii")
-        self.assertEqual(ui.studio_ingress_decode(f"\ufeffdata:image/png;base64,{png_b64}"), ("image/png", png))
-        self.assertEqual(ui.studio_ingress_decode(png_b64), ("image/png", png))
+        self.assertEqual(image_tools.studio_ingress_decode(f"\ufeffdata:image/png;base64,{png_b64}"), ("image/png", png))
+        self.assertEqual(image_tools.studio_ingress_decode(png_b64), ("image/png", png))
         jpg_b64 = base64.b64encode(jpg).decode("ascii")
-        self.assertEqual(ui.studio_ingress_decode(f"data:image/jpg;base64,{jpg_b64}"), ("image/jpeg", jpg))
+        self.assertEqual(image_tools.studio_ingress_decode(f"data:image/jpg;base64,{jpg_b64}"), ("image/jpeg", jpg))
 
         for bad_text in (f"data:image/jpeg;base64,{png_b64}", "data:image/svg+xml;base64,PHN2Zz4=", "data:plain", png_b64.rstrip("=")):
             with self.assertRaises(ValueError):
-                ui.studio_ingress_decode(bad_text)
+                image_tools.studio_ingress_decode(bad_text)
         with self.assertRaises(ValueError):
-            ui.studio_ingress_decode(png_b64, max_bytes=len(png) - 1)
+            image_tools.studio_ingress_decode(png_b64, max_bytes=len(png) - 1)
 
-        shelf = ui.studio_ingress_parse_shelf([
+        shelf = image_tools.studio_ingress_parse_shelf([
             {"type": "image", "data": f"data:image/png;base64,{png_b64}", "label": "Dot"},
             "メモ: テスト",
             "   ",
@@ -1464,9 +1466,9 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertEqual([(item["type"], item["label"], item["mime"]) for item in shelf],
                          [("image", "Dot", "image/png"), ("text", "Item 2", None)])
         with self.assertRaises(ValueError):
-            ui.studio_ingress_parse_shelf(["x"] * 21)
+            image_tools.studio_ingress_parse_shelf(["x"] * 21)
         with self.assertRaises(ValueError):
-            ui.studio_ingress_parse_shelf([{"mime": "image/jpeg", "data": png_b64}])
+            image_tools.studio_ingress_parse_shelf([{"mime": "image/jpeg", "data": png_b64}])
 
     def test_procedural_pixel_grid_photo_grid_and_size_estimator(self):
         """🎨 Procedural pixel_grid_*, photo_grid_convert, and image_size_inspect / image_size_estimate (transferred from Ironmate)."""
@@ -1494,16 +1496,16 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(100)), 102)
         self.assertEqual(ui.base64_bytes_for_chars(135), 99)
         self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(102, True), True), 102)
-        signals, pixels = ui.image_size_inspect(cloud_png)
+        signals, pixels = image_tools.image_size_inspect(cloud_png)
         self.assertEqual((signals["format"], signals["width"], signals["height"]), ("png", 32, 32))
         self.assertEqual(signals["cell_scale"], 2)
         self.assertIsNotNone(pixels)
 
-        est = ui.image_size_estimate(cloud_png, limit_bytes=len(cloud_png), verify=True)
+        est = image_tools.image_size_estimate(cloud_png, limit_bytes=len(cloud_png), verify=True)
         self.assertEqual(est["confidence"], "verified")
         self.assertTrue(est["achievable"])
         self.assertIsNotNone(est["recommended"])
-        dim_est = ui.image_size_estimate(width=64, height=64, nbytes=10_000, limit_chars=4_000, data_uri=True)
+        dim_est = image_tools.image_size_estimate(width=64, height=64, nbytes=10_000, limit_chars=4_000, data_uri=True)
         self.assertEqual(dim_est["confidence"], "low")
         self.assertTrue(dim_est["data_uri"])
 
@@ -1517,26 +1519,26 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         blank = (2, 2, px(white, white, white, white))
 
         rows = [
-            ui.image_diagnostic_row(ref, ref, 0),
-            ui.image_diagnostic_row(ref, shifted, 1),
-            ui.image_diagnostic_row(ref, blank, 2),
+            image_tools.image_diagnostic_row(ref, ref, 0),
+            image_tools.image_diagnostic_row(ref, shifted, 1),
+            image_tools.image_diagnostic_row(ref, blank, 2),
         ]
         self.assertEqual(rows[0]["balance_score"], 100.0)
         self.assertEqual(rows[0]["missing_foreground"], 0)
         self.assertEqual(rows[1]["aligned_iou"], 1.0)
         self.assertEqual(rows[2]["missing_foreground"], 1)
 
-        pareto = ui.image_pareto_indices(rows)
+        pareto = image_tools.image_pareto_indices(rows)
         self.assertEqual(pareto["indices"], [0])
 
-        selected = ui.image_select_quality(rows, "balance_score", max_missing_foreground=0)
+        selected = image_tools.image_select_quality(rows, "balance_score", max_missing_foreground=0)
         self.assertEqual(selected["selected_index"], 0)
         self.assertEqual([e["index"] for e in selected["excluded"]], [1, 2])
 
-        relations = ui.image_rank_relations(rows, left="iou")
+        relations = image_tools.image_rank_relations(rows, left="iou")
         self.assertEqual(relations["balance_score"]["pairs"], 3)
         with self.assertRaises(ValueError):
-            ui.image_select_quality(rows, "unknown_metric")
+            image_tools.image_select_quality(rows, "unknown_metric")
 
     def test_two_images_are_compared_in_numbers_one_can_work_out_by_hand(self):
         """🔍 image_error, image_blend, image_foreground, image_edge_energy, image_translate, mask_overlap, image_compare (Ironmate's image_compare and studio_image_quality)."""
@@ -1545,73 +1547,73 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         red, clear, white, black = (255, 0, 0, 255), (0, 0, 0, 0), (255, 255, 255, 255), (0, 0, 0, 255)
         a = (2, 2, px(red, clear, clear, clear))                              # one red pixel, top left
         b = (2, 2, px(clear, red, clear, clear))                              # the same pixel, one to the right
-        self.assertEqual(ui.image_error(a, a), {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0, "exact_rgba_pixels": 4, "pixels": 4})
-        error = ui.image_error(a, b)                                          # on white: 2 pixels differ, in green and blue, by 255 each
+        self.assertEqual(image_tools.image_error(a, a), {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0, "exact_rgba_pixels": 4, "pixels": 4})
+        error = image_tools.image_error(a, b)                                          # on white: 2 pixels differ, in green and blue, by 255 each
         self.assertEqual((error["rgb_mae"], error["alpha_mae"], error["exact_rgba_pixels"]), (4 * 255 / 12, 2 * 255 / 4, 2))
         self.assertAlmostEqual(error["rgb_rmse"], math.sqrt(4 * 255 * 255 / 12))
-        self.assertEqual(ui.image_error((1, 1, px((0, 0, 0, 128))), (1, 1, px(black)), (0, 0, 0))["rgb_mae"], 0.0)   # on black, half-clear black is black
-        self.assertEqual(ui.image_blend(a, b, 0), a); self.assertEqual(ui.image_blend(a, b, 10), b)
-        half = ui.image_blend((1, 1, px(red)), (1, 1, px((0, 0, 255, 255))), 5)
+        self.assertEqual(image_tools.image_error((1, 1, px((0, 0, 0, 128))), (1, 1, px(black)), (0, 0, 0))["rgb_mae"], 0.0)   # on black, half-clear black is black
+        self.assertEqual(image_tools.image_blend(a, b, 0), a); self.assertEqual(image_tools.image_blend(a, b, 10), b)
+        half = image_tools.image_blend((1, 1, px(red)), (1, 1, px((0, 0, 255, 255))), 5)
         self.assertEqual(half, (1, 1, px((128, 0, 128, 255))))
-        self.assertEqual(ui.image_blend((1, 1, px(red)), (1, 1, px(clear)), 5), (1, 1, px((255, 0, 0, 128))))   # a clear pixel has no colour to mix in
-        self.assertEqual(ui.image_foreground((3, 1, px(red, white, (250, 250, 250, 255)))), {0})
-        self.assertEqual(ui.image_foreground((2, 1, px((0, 0, 0, 32), (0, 0, 0, 33)))), {1})                 # 32 away from white is not enough, 33 is
-        self.assertEqual(ui.image_edge_energy((2, 2, px(white, black, white, white))), [765, 765, 0, 0])      # right neighbour, then the one below
-        moved = ui.image_translate(a, 1, 0)
+        self.assertEqual(image_tools.image_blend((1, 1, px(red)), (1, 1, px(clear)), 5), (1, 1, px((255, 0, 0, 128))))   # a clear pixel has no colour to mix in
+        self.assertEqual(image_tools.image_foreground((3, 1, px(red, white, (250, 250, 250, 255)))), {0})
+        self.assertEqual(image_tools.image_foreground((2, 1, px((0, 0, 0, 32), (0, 0, 0, 33)))), {1})                 # 32 away from white is not enough, 33 is
+        self.assertEqual(image_tools.image_edge_energy((2, 2, px(white, black, white, white))), [765, 765, 0, 0])      # right neighbour, then the one below
+        moved = image_tools.image_translate(a, 1, 0)
         self.assertEqual((moved["image"], moved["clipped_nonfill"]), (b, 0))
-        self.assertEqual(ui.image_translate(moved["image"], -1, 0)["image"], a)                               # nothing clipped: back exactly
-        self.assertEqual(ui.image_translate(b, 1, 0)["clipped_nonfill"], 1)
-        self.assertEqual(ui.image_translate(a, 0, 5, white)["image"], (2, 2, px(white) * 4))
-        self.assertEqual(ui.mask_overlap(2, 2, {0}, {0}), {"IoU": 1.0, "Dice": 1.0, "Energy_Dice": None, "Symmetric_Near_Field": 1.0})
-        self.assertEqual(ui.mask_overlap(2, 2, set(), set())["IoU"], 1.0)
-        miss = ui.mask_overlap(2, 2, {0}, {1})                                # no overlap, but the two pixels touch by an edge: a half each way
+        self.assertEqual(image_tools.image_translate(moved["image"], -1, 0)["image"], a)                               # nothing clipped: back exactly
+        self.assertEqual(image_tools.image_translate(b, 1, 0)["clipped_nonfill"], 1)
+        self.assertEqual(image_tools.image_translate(a, 0, 5, white)["image"], (2, 2, px(white) * 4))
+        self.assertEqual(image_tools.mask_overlap(2, 2, {0}, {0}), {"IoU": 1.0, "Dice": 1.0, "Energy_Dice": None, "Symmetric_Near_Field": 1.0})
+        self.assertEqual(image_tools.mask_overlap(2, 2, set(), set())["IoU"], 1.0)
+        miss = image_tools.mask_overlap(2, 2, {0}, {1})                                # no overlap, but the two pixels touch by an edge: a half each way
         self.assertEqual((miss["IoU"], miss["Dice"], miss["Symmetric_Near_Field"]), (0.0, 0.0, 0.5))
-        self.assertEqual(ui.mask_overlap(2, 2, {0}, {3})["Symmetric_Near_Field"], 0.0)                         # diagonal: not touching
-        self.assertEqual(ui.mask_overlap(2, 2, {0, 1}, {1, 3}, [5, 1, 0, 2])["Energy_Dice"], 2 * 1 / (6 + 3))
-        same = ui.image_compare(a, a)
+        self.assertEqual(image_tools.mask_overlap(2, 2, {0}, {3})["Symmetric_Near_Field"], 0.0)                         # diagonal: not touching
+        self.assertEqual(image_tools.mask_overlap(2, 2, {0, 1}, {1, 3}, [5, 1, 0, 2])["Energy_Dice"], 2 * 1 / (6 + 3))
+        same = image_tools.image_compare(a, a)
         self.assertEqual((same["IoU"], same["RGBA_L1_Similarity"], same["Aligned_IoU"], same["Alignment_L1_Pixels"]), (1.0, 1.0, 1.0, 0))
-        shifted = ui.image_compare(a, b)                                      # the shape is whole, one pixel to the right: said apart, not hidden
+        shifted = image_tools.image_compare(a, b)                                      # the shape is whole, one pixel to the right: said apart, not hidden
         self.assertEqual((shifted["IoU"], shifted["Aligned_IoU"], shifted["Alignment_dx"], shifted["Alignment_dy"], shifted["Alignment_L1_Pixels"]), (0.0, 1.0, -1, 0, 1))
         self.assertEqual(shifted["RGBA_L1_Similarity"], 1 - (4 * 255) / (16 * 255))
-        self.assertEqual(ui.image_compare(a, b, radius=0)["Aligned_IoU"], 0.0)
-        decoded = ui.studio_png_decode(ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff"], "pixels": [[1, 0], [0, 0]]}))
-        self.assertEqual(ui.image_compare(decoded, a)["RGBA_L1_Similarity"], 1.0)                             # a decoded PNG is an image
-        for call, message in ((lambda: ui.image_error(a, (1, 1, px(red))), "same size"), (lambda: ui.image_error((2, 2, b"x"), a), "an image is"),
-                              (lambda: ui.image_error((0, 2, b""), a), "an image is"), (lambda: ui.image_error(a, a, (0, 0, 256)), "background"),
-                              (lambda: ui.image_blend(a, b, 11), "blend needs"), (lambda: ui.image_blend(a, b, 1, 1), "blend needs"),
-                              (lambda: ui.image_translate(a, 0.5, 0), "integer translation"), (lambda: ui.image_translate(a, 1, 0, (0, 0, 0)), "fill"),
-                              (lambda: ui.mask_overlap(2, 2, {4}, set()), "outside grid"), (lambda: ui.mask_overlap(2, 2, {0}, {0}, [1, 2]), "energy"),
-                              (lambda: ui.mask_overlap(0, 2, set(), set()), "a grid has"), (lambda: ui.image_compare(a, b, radius=17), "radius"),
-                              (lambda: ui.image_compare(a, b, threshold=256), "threshold")):
+        self.assertEqual(image_tools.image_compare(a, b, radius=0)["Aligned_IoU"], 0.0)
+        decoded = studio.studio_png_decode(ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff"], "pixels": [[1, 0], [0, 0]]}))
+        self.assertEqual(image_tools.image_compare(decoded, a)["RGBA_L1_Similarity"], 1.0)                             # a decoded PNG is an image
+        for call, message in ((lambda: image_tools.image_error(a, (1, 1, px(red))), "same size"), (lambda: image_tools.image_error((2, 2, b"x"), a), "an image is"),
+                              (lambda: image_tools.image_error((0, 2, b""), a), "an image is"), (lambda: image_tools.image_error(a, a, (0, 0, 256)), "background"),
+                              (lambda: image_tools.image_blend(a, b, 11), "blend needs"), (lambda: image_tools.image_blend(a, b, 1, 1), "blend needs"),
+                              (lambda: image_tools.image_translate(a, 0.5, 0), "integer translation"), (lambda: image_tools.image_translate(a, 1, 0, (0, 0, 0)), "fill"),
+                              (lambda: image_tools.mask_overlap(2, 2, {4}, set()), "outside grid"), (lambda: image_tools.mask_overlap(2, 2, {0}, {0}, [1, 2]), "energy"),
+                              (lambda: image_tools.mask_overlap(0, 2, set(), set()), "a grid has"), (lambda: image_tools.image_compare(a, b, radius=17), "radius"),
+                              (lambda: image_tools.image_compare(a, b, threshold=256), "threshold")):
             with self.assertRaisesRegex(ValueError, message):
                 call()
         rng = random.Random(11)                                               # random images: what must hold whatever the pixels are
         for _ in range(20):
             w, h = rng.randint(1, 6), rng.randint(1, 6)
             x, y = ((w, h, bytes(rng.choice((0, 255, rng.randrange(256))) for _ in range(w * h * 4))) for _ in range(2))
-            result, back = ui.image_compare(x, y, radius=1), ui.image_compare(y, x, radius=1)
+            result, back = image_tools.image_compare(x, y, radius=1), image_tools.image_compare(y, x, radius=1)
             self.assertTrue(0 <= result["IoU"] <= result["Aligned_IoU"] <= 1 and 0 <= result["RGBA_L1_Similarity"] <= 1 and 0 <= result["Symmetric_Near_Field"] <= 1)
             self.assertEqual((result["IoU"], result["Dice"], result["RGBA_L1_Similarity"]), (back["IoU"], back["Dice"], back["RGBA_L1_Similarity"]))
-            self.assertEqual(ui.image_error(x, x)["exact_rgba_pixels"], w * h)
-            self.assertLessEqual(ui.image_error(x, y)["rgb_mae"], ui.image_error(x, y)["rgb_rmse"] + 1e-9)
+            self.assertEqual(image_tools.image_error(x, x)["exact_rgba_pixels"], w * h)
+            self.assertLessEqual(image_tools.image_error(x, y)["rgb_mae"], image_tools.image_error(x, y)["rgb_rmse"] + 1e-9)
 
     def test_many_images_with_a_status_each_become_one_page_and_a_summary(self):
         """🗂️ image_thumbnail, image_digest_validate, image_digest_html, image_digest_markdown, image_digest (Ironmate's image_digest)."""
         ui = pysaiyanweboo
         red, blue = bytes((255, 0, 0, 255)), bytes((0, 0, 255, 255))
-        thumb = ui.image_thumbnail((4, 2, red * 2 + blue * 2 + red * 2 + blue * 2), 2, 3)   # 4 x 2 at width 2 is 2 x 1: the rest is white
+        thumb = image_tools.image_thumbnail((4, 2, red * 2 + blue * 2 + red * 2 + blue * 2), 2, 3)   # 4 x 2 at width 2 is 2 x 1: the rest is white
         self.assertEqual(thumb, (2, 3, red + blue + b"\xff" * 16))
-        self.assertEqual(ui.image_thumbnail((2, 2, red + blue + blue + red), 1, 1), (1, 1, bytes((128, 0, 128, 255))))   # the mean of what it covers
-        self.assertEqual(ui.image_thumbnail((1, 4, red * 4), 2, 2)[2], red * 4)                                   # taller than the tile: cut
-        spec = {"schema": ui.IMAGE_DIGEST_SCHEMA, "title": "Screens <1>", "rows": ["home", "list|2"], "cols": ["phone", "desktop"],
+        self.assertEqual(image_tools.image_thumbnail((2, 2, red + blue + blue + red), 1, 1), (1, 1, bytes((128, 0, 128, 255))))   # the mean of what it covers
+        self.assertEqual(image_tools.image_thumbnail((1, 4, red * 4), 2, 2)[2], red * 4)                                   # taller than the tile: cut
+        spec = {"schema": image_tools.IMAGE_DIGEST_SCHEMA, "title": "Screens <1>", "rows": ["home", "list|2"], "cols": ["phone", "desktop"],
                 "meta": {"build": "abc", "link": "https://example.com/run?a=1&b=2"},
                 "cells": [{"row": "home", "col": "phone", "image": "shots/a.png", "status": "pass"},
                           {"row": "home", "col": "desktop", "image": "shots/b.png", "status": "fail", "notes": ["320px:overlap", "<b>", "3", "4", "5", "6", "7"]},
                           {"row": "list|2", "col": "phone"}]}
-        data = ui.image_digest_validate(spec)
+        data = image_tools.image_digest_validate(spec)
         self.assertEqual([c["status"] for c in data["cells"]], ["pass", "fail", "unknown"]); self.assertEqual(len(data["cells"][1]["notes"]), 6)
-        images = {"shots/a.png": ui.studio_png_encode(2, 2, red * 4), "shots/b.png": (3, 1, blue * 3)}             # PNG bytes, or an image already decoded
-        page, summary, info = ui.image_digest(spec, images)
+        images = {"shots/a.png": studio.studio_png_encode(2, 2, red * 4), "shots/b.png": (3, 1, blue * 3)}             # PNG bytes, or an image already decoded
+        page, summary, info = image_tools.image_digest(spec, images)
         self.assertEqual(info, {"schema": "ironmate-image-digest/1", "tile": [64, 128], "bytes": len(page.encode("utf-8")), "fits": True, "rows": 2, "cols": 2,
                                 "passed": 1, "statuses": {"fail": 1, "pass": 1, "unknown": 1}})
         self.assertTrue(page.startswith("<!doctype html>") and "<title>Screens &lt;1&gt;</title>" in page and "<script" not in page and "http://" not in page)
@@ -1619,15 +1621,15 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertIn('<td class="s-fail">', page); self.assertIn('<td class="missing">not run</td>', page); self.assertIn("320px:overlap<br>&lt;b&gt;", page)
         self.assertIn('<a href="https://example.com/run?a=1&amp;b=2">link</a>', page); self.assertIn("Thumbnails 64x128 px · build abc", page)
         png = base64.b64decode(re.search(r'base64,([A-Za-z0-9+/=]+)"', page)[1])
-        self.assertEqual(ui.studio_png_decode(png)[:2], (64, 128))
+        self.assertEqual(studio.studio_png_decode(png)[:2], (64, 128))
         self.assertEqual(summary.splitlines(), ["<!-- ironmate-image-digest -->", "### Screens <1>", "", "1/4 passed; build abc. [Link](https://example.com/run?a=1&b=2)", "",
                                                 "| Row | Passed | Needs a look |", "| --- | --- | --- |", "| home | 1/2 | desktop (320px:overlap, &lt;b&gt;) |",
                                                 "| list&#124;2 | 0/2 | phone (unknown); desktop (not run) |"])
-        self.assertEqual(ui.image_digest_markdown(data, marker="<!-- mine -->").splitlines()[0], "<!-- mine -->")
+        self.assertEqual(image_tools.image_digest_markdown(data, marker="<!-- mine -->").splitlines()[0], "<!-- mine -->")
         noisy = {name: (200, 400, random.Random(i).randbytes(200 * 400 * 4)) for i, name in enumerate(images)}     # noise does not compress: the tiles must shrink
-        small_page, _, small = ui.image_digest(spec, noisy, max_bytes=20_000)
+        small_page, _, small = image_tools.image_digest(spec, noisy, max_bytes=20_000)
         self.assertEqual((small["tile"], small["fits"]), ([32, 64], True)); self.assertLessEqual(len(small_page.encode("utf-8")), 20_000)
-        self.assertEqual(ui.image_digest(spec, noisy, max_bytes=20_000, tile=(16, 32))[2]["tile"], [16, 32])
+        self.assertEqual(image_tools.image_digest(spec, noisy, max_bytes=20_000, tile=(16, 32))[2]["tile"], [16, 32])
         for bad, message in (({**spec, "schema": "x"}, "expected schema"), ({**spec, "rows": ["a", "a"]}, "rows must be"), ({**spec, "cols": []}, "cols must be"),
                              ({**spec, "cells": [{"row": "nope", "col": "phone"}]}, "listed row"), ({**spec, "cells": [spec["cells"][0]] * 2}, "two cells"),
                              ({**spec, "cells": [{"row": "home", "col": "phone", "status": "Pass"}]}, "status must be"),
@@ -1636,10 +1638,10 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
                              ({**spec, "cells": [{"row": "home", "col": "phone", "notes": ["x" * 201]}]}, "notes must be"),
                              ({**spec, "meta": {"link": "http://example.com"}}, "https URL"), ({**spec, "title": "a\nb"}, "title must be")):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
-                ui.image_digest_validate(bad)
-        for call, message in ((lambda: ui.image_digest(spec, {}), "no such image"), (lambda: ui.image_digest(spec, images, max_bytes=100), "max_bytes"),
-                              (lambda: ui.image_digest(spec, images, tile=(8, 8)), "tile must be"), (lambda: ui.image_thumbnail((2, 2, b"x"), 2, 2), "an image is"),
-                              (lambda: ui.image_thumbnail((1, 1, red), 0, 2), "thumbnail is")):
+                image_tools.image_digest_validate(bad)
+        for call, message in ((lambda: image_tools.image_digest(spec, {}), "no such image"), (lambda: image_tools.image_digest(spec, images, max_bytes=100), "max_bytes"),
+                              (lambda: image_tools.image_digest(spec, images, tile=(8, 8)), "tile must be"), (lambda: image_tools.image_thumbnail((2, 2, b"x"), 2, 2), "an image is"),
+                              (lambda: image_tools.image_thumbnail((1, 1, red), 0, 2), "thumbnail is")):
             with self.assertRaisesRegex(ValueError, message):
                 call()
 
@@ -1650,7 +1652,7 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         from ironlib.svg_dsl import SvgDslError, rasterize
         ui = pysaiyanweboo
         grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 3, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00ff0080"], "pixels": [[0, 1, 2], [2, 1, 0]]}
-        self.assertEqual(rasterize(ui.pixel_grid_svg(grid)), ui.studio_png_decode(ui.pixel_grid_png(grid)))
+        self.assertEqual(rasterize(ui.pixel_grid_svg(grid)), studio.studio_png_decode(ui.pixel_grid_png(grid)))
         with self.assertRaisesRegex(SvgDslError, "stroke"):
             rasterize('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="1" height="1" stroke="#000"/></svg>')
         self.assertFalse(hasattr(ui, "svg_rasterize") or hasattr(ui, "SvgError"))   # 🧹 one owner: no PSWB copy or alias
@@ -1685,11 +1687,11 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertEqual(ui.slide_deck_edit(three, "delete", 2)[1], 1); self.assertEqual(ui.slide_deck_edit(checked, "delete", 0), (checked, 0))  # the last page stays
         self.assertEqual(len(deck["slides"]), 1)                                                           # the deck handed in is never changed
         shape = lambda kind, **more: {"id": kind, "kind": kind, "x": 128, "y": 64, "w": 256, "h": 128, "rotation": 90, "opacity": 0.5, "fill": "#ff8800", "stroke": "#000000", "strokeWidth": 2, **more}
-        picture = ui.studio_image_layer("data:image/png;base64," + base64.b64encode(ui.studio_png_encode(1, 1, bytes(4))).decode(), 1, 1, "pic", name="Photo")
+        picture = studio.studio_image_layer("data:image/png;base64," + base64.b64encode(studio.studio_png_encode(1, 1, bytes(4))).decode(), 1, 1, "pic", name="Photo")
         self.assertEqual([ui.slide_layer_native(l) for l in (shape("rect"), shape("arrow"), shape("arrow", headStyle="beginner"), page["layers"][0], {**page["layers"][0], "mono": True}, picture)],
                          [True, True, False, True, False, False])
         scene = {**page, "layers": [page["layers"][0], page["layers"][1], shape("rect"), shape("arrow"), picture, {**picture, "id": "pic2"}]}
-        png = ui.studio_png_encode(1, 1, bytes(4))
+        png = studio.studio_png_encode(1, 1, bytes(4))
         made = ui.slide_deck_pptx({"schema": ui.SLIDE_DECK_SCHEMA, "title": "A$$B $& <1>", "slides": [scene, {**page, "layers": [picture]}]}, self._slide_shell(), lambda layer, scene: png)
         self.assertEqual({k: made[k] for k in ("native", "images", "slides")}, {"native": 5, "images": 3, "slides": 2})   # an arrow is a shaft and a head
         with zipfile.ZipFile(io.BytesIO(made["data"])) as package:
@@ -1732,7 +1734,7 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
                               (lambda: ui.slide_deck_pptx({**deck, "title": "bad\x01"}, self._slide_shell()), "制御文字"),
                               (lambda: ui.slide_deck_pptx({**deck, "slides": [{**ui.slide_template(4096, 64), "layers": [{**page["layers"][0], "fontSize": 4}]}]}, self._slide_shell()), "文字サイズ"),
                               (lambda: ui.slide_deck_pptx(deck, {}), "空パッケージ"), (lambda: ui.zip_stored({"a": 1}), "ZIP")):
-            with self.assertRaisesRegex(ui.StudioError, message):
+            with self.assertRaisesRegex(studio.StudioError, message):
                 call()
 
     def test_studio_pages_sheet_waits_for_its_page_and_draws_with_the_theme_only(self):
@@ -1761,37 +1763,37 @@ STUDIO_GOLDEN = json.loads((Path(__file__).resolve().parent / "fixtures" / "stud
 def studio_call(fn, arg):
     """The Python reference for each function recorded from Ironmate's studio/core.js."""
     if fn == "jsnum":
-        return pysaiyanweboo.js_number(arg)
+        return studio.js_number(arg)
     if fn == "jsjson":
-        return pysaiyanweboo.js_json(arg)
+        return studio.js_json(arg)
     if fn == "heatColor":
-        return pysaiyanweboo.studio_heat_color(*arg)
+        return studio.studio_heat_color(*arg)
     if fn == "matrix":
-        return pysaiyanweboo.studio_matrix(arg)
+        return studio.studio_matrix(arg)
     if fn == "validate":
-        return pysaiyanweboo.studio_validate(arg)
+        return studio.studio_validate(arg)
     if fn == "mosaic":
-        return list(pysaiyanweboo.studio_mosaic_rgba(bytes(arg[0]), *arg[1:]))
+        return list(studio.studio_mosaic_rgba(bytes(arg[0]), *arg[1:]))
     if fn == "arrow":
-        return pysaiyanweboo.studio_arrow_geometry(*arg)
+        return studio.studio_arrow_geometry(*arg)
     if fn == "outputSize":
-        return pysaiyanweboo.studio_output_size(*arg)
+        return studio.studio_output_size(*arg)
     if fn == "pngPayload":
-        return pysaiyanweboo.studio_png_payload(bytes(arg))
+        return studio.studio_png_payload(bytes(arg))
     if fn == "textLayout":
-        return pysaiyanweboo.studio_text_layout(arg)
+        return studio.studio_text_layout(arg)
     if fn == "layerSVG":
-        return pysaiyanweboo.studio_layer_svg(arg)
+        return studio.studio_layer_svg(arg)
     if fn == "svg":
-        return pysaiyanweboo.studio_svg(arg[0], None, arg[1])
+        return studio.studio_svg(arg[0], None, arg[1])
     if fn == "words":
-        return pysaiyanweboo.studio_words(arg)
+        return studio.studio_words(arg)
     if fn == "graphemes":
-        return pysaiyanweboo.studio_graphemes(arg)
+        return studio.studio_graphemes(arg)
     if fn == "sincos":
-        return [pysaiyanweboo.studio_sin(arg), pysaiyanweboo.studio_cos(arg)]
+        return [studio.studio_sin(arg), studio.studio_cos(arg)]
     if fn in ("demo", "stampDemo"):
-        scene = pysaiyanweboo.studio_demo_scene() if fn == "demo" else pysaiyanweboo.studio_stamp_demo_scene()
+        scene = studio.studio_demo_scene() if fn == "demo" else studio.studio_stamp_demo_scene()
         for i, layer in enumerate(scene["layers"]):
             layer["id"] = f"L{i}"
         return scene
@@ -1800,7 +1802,7 @@ def studio_call(fn, arg):
         states = []
         for op, scene in arg:
             if op == "new":
-                history = pysaiyanweboo.StudioHistory(scene)
+                history = studio.StudioHistory(scene)
             elif op == "commit":
                 history.commit(scene)
             elif op == "undo":
@@ -1808,7 +1810,7 @@ def studio_call(fn, arg):
             else:
                 history.redo()
             states.append([history.index, len(history.items)])
-        return {"states": states, "items": history.items, "workspace": pysaiyanweboo.studio_workspace_text(history)}
+        return {"states": states, "items": history.items, "workspace": studio.studio_workspace_text(history)}
     raise AssertionError(fn)
 
 
@@ -1817,15 +1819,15 @@ class ImageStudioTests(unittest.TestCase):
 
     def heatmap(self, source):
         # Exercise the editor's existing placement API, not a second scene importer.
-        scene = ui.studio_blank()
-        scene["layers"].append(ui.studio_matrix_layer(source, "heatmap"))
+        scene = studio.studio_blank()
+        scene["layers"].append(studio.studio_matrix_layer(source, "heatmap"))
         return scene
 
     def blank(self, **patch):
-        return {"schema": pysaiyanweboo.STUDIO_SCHEMA, "width": 64, "height": 64, "background": "none", "layers": [], **patch}
+        return {"schema": studio.STUDIO_SCHEMA, "width": 64, "height": 64, "background": "none", "layers": [], **patch}
 
     def history(self):
-        history = pysaiyanweboo.StudioHistory(self.blank())
+        history = studio.StudioHistory(self.blank())
         following = history.current
         following["background"] = "#123456"
         history.commit(following)
@@ -1841,7 +1843,7 @@ class ImageStudioTests(unittest.TestCase):
                 encoding="utf-8",
             )
             scene = tmp / "scene.json"
-            scene.write_text(pysaiyanweboo.js_json(self.blank()), encoding="utf-8")
+            scene.write_text(studio.js_json(self.blank()), encoding="utf-8")
             relative_scene = os.path.relpath(scene, ROOT)
             with mock.patch.dict(os.environ, {"PYTHONPATH": str(tmp)}):
                 # Prove this interpreter would load the hook without -S.
@@ -1857,7 +1859,7 @@ class ImageStudioTests(unittest.TestCase):
                 finally:
                     os.chdir(previous)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertEqual(done.stdout, pysaiyanweboo.studio_render(self.blank()) + "\n")
+                self.assertEqual(done.stdout, studio.studio_render(self.blank()) + "\n")
                 self.assertFalse(marker.exists(), "CLI must skip site customization")
 
     # --- the originals' own outputs -------------------------------------------------------------------------------------------------------------
@@ -1868,7 +1870,7 @@ class ImageStudioTests(unittest.TestCase):
             counts[fn] = counts.get(fn, 0) + 1
             with self.subTest(fn=fn, n=counts[fn]):
                 if "error" in case:
-                    with self.assertRaises(pysaiyanweboo.StudioError) as caught:
+                    with self.assertRaises(studio.StudioError) as caught:
                         studio_call(fn, arg)
                     self.assertEqual(str(caught.exception), case["error"])
                 else:
@@ -1886,7 +1888,7 @@ class ImageStudioTests(unittest.TestCase):
         self.assertEqual(layer["source"], source)
         self.assertIsNot(layer["source"], source)
         self.assertIsNone(layer["z"][0][1])
-        self.assertEqual(pysaiyanweboo.studio_validate(scene), scene, "a scene made from a matrix is already valid")
+        self.assertEqual(studio.studio_validate(scene), scene, "a scene made from a matrix is already valid")
 
     def test_optional_heatmap_palette_round_trips_and_renders_through_cli(self):
         old = self.heatmap([[0, 0.5, None, 1]])
@@ -1903,8 +1905,8 @@ class ImageStudioTests(unittest.TestCase):
             result = pswb_cli("--studio-render", path, cwd=ROOT)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(re.findall(r'fill="([^"]+)"><title>', result.stdout), expected)
-        self.assertNotIn("palette", ui.studio_validate(old)["layers"][0])
-        self.assertEqual(re.findall(r'fill="([^"]+)"><title>', ui.studio_svg(old)),
+        self.assertNotIn("palette", studio.studio_validate(old)["layers"][0])
+        self.assertEqual(re.findall(r'fill="([^"]+)"><title>', studio.studio_svg(old)),
                          ["#440154", "#21918C", "none", "#FDE725"])
 
     def test_bad_heatmap_palettes_are_rejected(self):
@@ -1913,8 +1915,8 @@ class ImageStudioTests(unittest.TestCase):
             with self.subTest(palette=repr(palette)[:60]):
                 scene = self.heatmap([[0]])
                 scene["layers"][0]["palette"] = palette
-                with self.assertRaisesRegex(ui.StudioError, "配色"):
-                    ui.studio_validate(scene)
+                with self.assertRaisesRegex(studio.StudioError, "配色"):
+                    studio.studio_validate(scene)
 
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_image_studio_and_standalone_browser_color_match(self):
@@ -1938,22 +1940,22 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
   assert.throws(()=>validate({...scene,layers:[{...l,palette}]}),StudioError);
 }
 """
-        node_js(script, json.dumps(scene), json.dumps(ui.studio_svg(scene)))
+        node_js(script, json.dumps(scene), json.dumps(studio.studio_svg(scene)))
 
     def test_unsafe_or_empty_matrices_are_refused(self):
         for source in ([[True]], [[float("inf")]], [[2 ** 53]], [[1e100]], [[2 ** 1024]], [[1], [1, 2]], [], {"data": []}):
-            with self.subTest(source=repr(source)[:30]), self.assertRaises(pysaiyanweboo.StudioError):
+            with self.subTest(source=repr(source)[:30]), self.assertRaises(studio.StudioError):
                 self.heatmap(source)
 
     def test_transparent_rgb_does_not_pollute_a_block_average(self):
         # one opaque red pixel and one fully transparent blue pixel average to half-transparent red, not purple
-        got = pysaiyanweboo.studio_mosaic_rgba(bytes([255, 0, 0, 255, 0, 0, 255, 0]), 2, 1, 2, 256)
+        got = studio.studio_mosaic_rgba(bytes([255, 0, 0, 255, 0, 0, 255, 0]), 2, 1, 2, 256)
         self.assertEqual(list(got), [255, 0, 0, 128] * 2)
 
     def test_svg_escapes_text_and_keeps_gaps_visible(self):
         scene = self.heatmap([[1, None, 2]])
         scene["layers"].append({"id": "text", "kind": "text", "name": "custom", "x": 10, "y": 20, "w": 500, "h": 100, "opacity": 0.5, "rotation": 30, "fontSize": 40, "fill": "#112233", "text": "<script>alert(1)</script> & 🌱\n次へ"})
-        svg = pysaiyanweboo.studio_svg(scene)
+        svg = studio.studio_svg(scene)
         self.assertNotIn("<script>", svg)
         self.assertIn("&lt;script&gt;", svg)
         self.assertIn("欠測", svg)
@@ -1961,7 +1963,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     def test_history_saves_a_copy_undoes_and_branches(self):
         scene = self.heatmap([[1, None, 2]])
-        history = pysaiyanweboo.StudioHistory(scene)
+        history = studio.StudioHistory(scene)
         edit = history.current
         edit["layers"][0]["levels"] = 4
         history.commit(edit)
@@ -1979,7 +1981,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(len(history.items), 2, "an edit that changes nothing is not recorded")
 
     def test_forty_states_at_most(self):
-        history = pysaiyanweboo.StudioHistory(self.blank())
+        history = studio.StudioHistory(self.blank())
         for i in range(60):
             scene = history.current
             scene["width"] = 64 + i + 1
@@ -1988,22 +1990,22 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     def test_untrusted_scenes_with_outside_images_or_bad_geometry_are_refused(self):
         scene = self.heatmap([[1]])
-        nan = pysaiyanweboo.studio_clone(scene)
+        nan = studio.studio_clone(scene)
         nan["layers"][0]["rotation"] = float("nan")
-        outside = pysaiyanweboo.studio_clone(scene)
+        outside = studio.studio_clone(scene)
         outside["layers"][0] = {**outside["layers"][0], "kind": "image", "src": "https://example.com/a.png", "cell": 1, "levels": 256}
-        twin = pysaiyanweboo.studio_clone(scene)
-        twin["layers"].append(pysaiyanweboo.studio_clone(twin["layers"][0]))
+        twin = studio.studio_clone(scene)
+        twin["layers"].append(studio.studio_clone(twin["layers"][0]))
         for bad in (nan, outside, twin):
-            with self.assertRaises(pysaiyanweboo.StudioError):
-                pysaiyanweboo.studio_svg(bad)
+            with self.assertRaises(studio.StudioError):
+                studio.studio_svg(bad)
 
     # --- Ironmate's tests/studio_workspace.test.cjs ---------------------------------------------------------------------------------------------
     def test_workspace_restores_index_redo_branch_unicode_and_is_detached(self):
         history = self.history()
         history.items[1]["source"] = {"note": "🌱日本語"}
-        text = pysaiyanweboo.studio_workspace_text(history)
-        restored = pysaiyanweboo.studio_workspace_history(text)
+        text = studio.studio_workspace_text(history)
+        restored = studio.studio_workspace_history(text)
         self.assertEqual(restored.index, 0)
         self.assertEqual(restored.current, history.current)
         self.assertEqual(restored.redo(), history.items[1])
@@ -2012,129 +2014,129 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertIn("🌱日本語", text, "Unicode is written as it is")
 
     def test_workspace_validates_index_schema_count_and_every_scene(self):
-        record = json.loads(pysaiyanweboo.studio_workspace_text(self.history()))
+        record = json.loads(studio.studio_workspace_text(self.history()))
         for patch in ({"schema": "wrong"}, {"index": -1}, {"index": 2}, {"index": 0.5}, {"items": []}, {"items": [self.blank()] * 41}, {"items": [self.blank(), self.blank(width=-1)]}, {"items": "x"}, {"index": True}):
-            with self.subTest(patch=str(patch)[:40]), self.assertRaises(pysaiyanweboo.StudioError):
-                pysaiyanweboo.studio_workspace_history(json.dumps({**record, **patch}))
-        history = pysaiyanweboo.StudioHistory(self.blank())
+            with self.subTest(patch=str(patch)[:40]), self.assertRaises(studio.StudioError):
+                studio.studio_workspace_history(json.dumps({**record, **patch}))
+        history = studio.StudioHistory(self.blank())
         history.index = 1
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_workspace_text(history)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_workspace_text(history)
         for bad in (None, 5, b"{}", "", "[]", "{", "null"):
-            with self.subTest(bad=repr(bad)), self.assertRaises((pysaiyanweboo.StudioError, ValueError)):
-                pysaiyanweboo.studio_workspace_history(bad)
+            with self.subTest(bad=repr(bad)), self.assertRaises((studio.StudioError, ValueError)):
+                studio.studio_workspace_history(bad)
 
     def test_workspace_limit_is_32_mib_of_utf8_inclusive(self):
-        text = pysaiyanweboo.studio_workspace_text(self.history())
-        limit = pysaiyanweboo.STUDIO_WORKSPACE_MAX_BYTES
+        text = studio.studio_workspace_text(self.history())
+        limit = studio.STUDIO_WORKSPACE_MAX_BYTES
         exact = text + " " * (limit - len(text.encode("utf-8")))
         self.assertEqual(len(exact.encode("utf-8")), limit)
-        self.assertEqual(pysaiyanweboo.studio_workspace_history(exact).current, self.blank())
-        with self.assertRaisesRegex(pysaiyanweboo.StudioError, "32MiB"):
-            pysaiyanweboo.studio_workspace_history(exact + " ")
+        self.assertEqual(studio.studio_workspace_history(exact).current, self.blank())
+        with self.assertRaisesRegex(studio.StudioError, "32MiB"):
+            studio.studio_workspace_history(exact + " ")
         # below 32M characters yet above 32 MiB as UTF-8
         large = json.loads(text)
         large["items"][0]["source"] = "🌱" * 8_388_608
         multibyte = json.dumps(large, ensure_ascii=False)
         self.assertLess(len(multibyte), limit)
         self.assertGreater(len(multibyte.encode("utf-8")), limit)
-        with self.assertRaisesRegex(pysaiyanweboo.StudioError, "32MiB"):
-            pysaiyanweboo.studio_workspace_history(multibyte)
+        with self.assertRaisesRegex(studio.StudioError, "32MiB"):
+            studio.studio_workspace_history(multibyte)
 
     def test_writer_refuses_repeated_images_over_budget_and_accepts_a_trimmed_history(self):
         scene = self.blank()
         scene["layers"].append({"id": "img", "kind": "image", "x": 0, "y": 0, "w": 64, "h": 64, "rotation": 0, "opacity": 1, "src": "data:image/png;base64," + "A" * 8_000_000, "cell": 1, "levels": 256})
-        history = pysaiyanweboo.StudioHistory(scene)
+        history = studio.StudioHistory(scene)
         history.items = [scene] * 5
         history.index = 2
-        with self.assertRaisesRegex(pysaiyanweboo.StudioError, "32MiB"):
-            pysaiyanweboo.studio_workspace_text(history)
+        with self.assertRaisesRegex(studio.StudioError, "32MiB"):
+            studio.studio_workspace_text(history)
         self.assertEqual(len(history.items), 5, "a refused save does not touch the history")
-        trimmed = pysaiyanweboo.StudioHistory(history.current)
-        self.assertEqual(pysaiyanweboo.studio_workspace_history(pysaiyanweboo.studio_workspace_text(trimmed)).current, history.current)
+        trimmed = studio.StudioHistory(history.current)
+        self.assertEqual(studio.studio_workspace_history(studio.studio_workspace_text(trimmed)).current, history.current)
 
     # --- the scene and its parts ---------------------------------------------------------------------------------------------------------------
     def test_refusal_messages_are_the_originals_japanese_text(self):
         cases = [(self.blank(schema="x"), "シーンの形式・サイズが不正です（最大100レイヤー、4MP）"), (self.blank(width=0), "シーンの形式・サイズが不正です（最大100レイヤー、4MP）")]
         for scene, message in cases:
-            with self.assertRaises(pysaiyanweboo.StudioError) as caught:
-                pysaiyanweboo.studio_validate(scene)
+            with self.assertRaises(studio.StudioError) as caught:
+                studio.studio_validate(scene)
             self.assertEqual(str(caught.exception), message)
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_validate(self.blank(layers=[pysaiyanweboo.studio_base_layer("rect", "a")] * 101))
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_validate(self.blank(width=4096, height=4096))
-        self.assertEqual(pysaiyanweboo.studio_validate(self.blank(width=2048, height=2048))["width"], 2048)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_validate(self.blank(layers=[studio.studio_base_layer("rect", "a")] * 101))
+        with self.assertRaises(studio.StudioError):
+            studio.studio_validate(self.blank(width=4096, height=4096))
+        self.assertEqual(studio.studio_validate(self.blank(width=2048, height=2048))["width"], 2048)
 
     def test_a_click_places_every_tool_where_it_was_pressed(self):
         for tool in ("rect", "ellipse", "triangle", "text", "stamp", "arrow", "clock"):
-            layer = pysaiyanweboo.studio_place(tool, "a", 123.5, 45, text="x")
+            layer = studio.studio_place(tool, "a", 123.5, 45, text="x")
             self.assertEqual((layer["x"], layer["y"]), (123.5, 45), tool)
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_place("star", "a", 0, 0)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_place("star", "a", 0, 0)
 
     def test_the_two_demo_scenes_are_valid_and_drawn(self):
-        for scene in (pysaiyanweboo.studio_demo_scene(), pysaiyanweboo.studio_stamp_demo_scene(), pysaiyanweboo.studio_blank()):
-            self.assertEqual(pysaiyanweboo.studio_validate(scene), scene)
-            svg = pysaiyanweboo.studio_svg(scene)
+        for scene in (studio.studio_demo_scene(), studio.studio_stamp_demo_scene(), studio.studio_blank()):
+            self.assertEqual(studio.studio_validate(scene), scene)
+            svg = studio.studio_svg(scene)
             self.assertTrue(svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
             ET.fromstring(svg)
-        kinds = {layer["kind"] for layer in pysaiyanweboo.studio_demo_scene()["layers"]} | {layer["kind"] for layer in pysaiyanweboo.studio_stamp_demo_scene()["layers"]}
+        kinds = {layer["kind"] for layer in studio.studio_demo_scene()["layers"]} | {layer["kind"] for layer in studio.studio_stamp_demo_scene()["layers"]}
         self.assertGreaterEqual(len(kinds), 4)
 
     def test_every_layer_kind_is_drawn_as_well_formed_svg(self):
         scene = self.blank(width=400, height=300, background="#FFFFFF")
-        scene["layers"] = [pysaiyanweboo.studio_place(tool, tool, 40 + 8 * i, 40 + 8 * i) for i, tool in enumerate(("rect", "ellipse", "triangle", "arrow", "clock"))]
-        scene["layers"].append(pysaiyanweboo.studio_text_layer("Hello, 世界 🌱", "t", 20, 200))
-        scene["layers"].append(pysaiyanweboo.studio_matrix_layer([[1, 2], [3, None]], "h", 400, 300))
-        document = ET.fromstring(pysaiyanweboo.studio_svg(scene))
+        scene["layers"] = [studio.studio_place(tool, tool, 40 + 8 * i, 40 + 8 * i) for i, tool in enumerate(("rect", "ellipse", "triangle", "arrow", "clock"))]
+        scene["layers"].append(studio.studio_text_layer("Hello, 世界 🌱", "t", 20, 200))
+        scene["layers"].append(studio.studio_matrix_layer([[1, 2], [3, None]], "h", 400, 300))
+        document = ET.fromstring(studio.studio_svg(scene))
         self.assertEqual(document.get("width"), "400")
         ids = [g.get("data-layer") for g in document.iter("{http://www.w3.org/2000/svg}g") if g.get("data-layer")]
         self.assertEqual(ids, ["rect", "ellipse", "triangle", "arrow", "clock", "t", "h"])
 
     def test_scale_and_output_size(self):
-        self.assertEqual(pysaiyanweboo.studio_output_size(self.blank(width=333, height=720), 2), {"width": 666, "height": 1440})
+        self.assertEqual(studio.studio_output_size(self.blank(width=333, height=720), 2), {"width": 666, "height": 1440})
         for scale in (0.2, 9, "x", 0):
-            with self.assertRaises(pysaiyanweboo.StudioError):
-                pysaiyanweboo.studio_output_size(self.blank(), scale)
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_output_size(self.blank(width=4096, height=4096), 8)
-        svg = pysaiyanweboo.studio_svg(self.blank(width=100, height=64), None, 4)
+            with self.assertRaises(studio.StudioError):
+                studio.studio_output_size(self.blank(), scale)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_output_size(self.blank(width=4096, height=4096), 8)
+        svg = studio.studio_svg(self.blank(width=100, height=64), None, 4)
         self.assertIn('width="400" height="256" viewBox="0 0 100 64"', svg)
 
     def test_text_wraps_by_words_and_by_characters_for_long_words(self):
-        layer = {**pysaiyanweboo.studio_text_layer("a very long line of ordinary words that should wrap into several lines", "t", 0, 0, wrap=True), "w": 120, "fontSize": 16}
-        paragraphs = pysaiyanweboo.studio_text_layout(layer)
+        layer = {**studio.studio_text_layer("a very long line of ordinary words that should wrap into several lines", "t", 0, 0, wrap=True), "w": 120, "fontSize": 16}
+        paragraphs = studio.studio_text_layout(layer)
         self.assertEqual(len(paragraphs), 1)
         lines = paragraphs[0]
         self.assertGreater(len(lines), 2)
         self.assertEqual("".join(lines).replace(" ", ""), layer["text"].replace(" ", ""))
-        self.assertTrue(all(pysaiyanweboo.studio_measure(line, layer) <= layer["w"] for line in lines))
-        glued = pysaiyanweboo.studio_text_layout({**layer, "text": "x" * 40, "w": 100})[0]
-        self.assertTrue(all(pysaiyanweboo.studio_measure(line, layer) <= 100 for line in glued) and "".join(glued) == "x" * 40)
-        self.assertEqual(pysaiyanweboo.studio_words("Hello, world! can't stop 3.14"), ["Hello", ",", " ", "world", "!", " ", "can't", " ", "stop", " ", "3.14"])
-        self.assertEqual(pysaiyanweboo.studio_graphemes("é🇯🇵👨‍👩‍👧x"), ["é", "🇯🇵", "👨‍👩‍👧", "x"])
+        self.assertTrue(all(studio.studio_measure(line, layer) <= layer["w"] for line in lines))
+        glued = studio.studio_text_layout({**layer, "text": "x" * 40, "w": 100})[0]
+        self.assertTrue(all(studio.studio_measure(line, layer) <= 100 for line in glued) and "".join(glued) == "x" * 40)
+        self.assertEqual(studio.studio_words("Hello, world! can't stop 3.14"), ["Hello", ",", " ", "world", "!", " ", "can't", " ", "stop", " ", "3.14"])
+        self.assertEqual(studio.studio_graphemes("é🇯🇵👨‍👩‍👧x"), ["é", "🇯🇵", "👨‍👩‍👧", "x"])
 
     def test_a_line_may_be_exactly_as_wide_as_the_box(self):
         measure = lambda text: len(text) * 10
-        layer = {**pysaiyanweboo.studio_text_layer("abcd efgh ij", "t", 0, 0, wrap=True), "fontSize": 10}
+        layer = {**studio.studio_text_layer("abcd efgh ij", "t", 0, 0, wrap=True), "fontSize": 10}
         for width, want in ((40, ["abcd", "efgh", "ij"]), (39, ["abc", "d", "efg", "h", "ij"]), (50, ["abcd", "efgh", "ij"]), (90, ["abcd efgh", "ij"]), (89, ["abcd", "efgh ij"]), (110, ["abcd efgh", "ij"]),
                            (120, ["abcd efgh ij"]), (119, ["abcd efgh", "ij"])):
-            self.assertEqual(pysaiyanweboo.studio_text_layout({**layer, "w": width}, measure), [want], width)
+            self.assertEqual(studio.studio_text_layout({**layer, "w": width}, measure), [want], width)
         # a word longer than the box is cut between characters, and a character exactly filling the box stays
-        self.assertEqual(pysaiyanweboo.studio_text_layout({**layer, "text": "abcdefghij", "w": 30}, measure), [["abc", "def", "ghi", "j"]])
-        self.assertEqual(pysaiyanweboo.studio_text_layout({**layer, "text": "abcdefghij", "w": 25}, measure), [["ab", "cd", "ef", "gh", "ij"]])
-        self.assertEqual(pysaiyanweboo.studio_text_layout({**layer, "text": "ab", "w": 5}, measure), [["a", "b"]], "a glyph wider than the box is never squeezed")
+        self.assertEqual(studio.studio_text_layout({**layer, "text": "abcdefghij", "w": 30}, measure), [["abc", "def", "ghi", "j"]])
+        self.assertEqual(studio.studio_text_layout({**layer, "text": "abcdefghij", "w": 25}, measure), [["ab", "cd", "ef", "gh", "ij"]])
+        self.assertEqual(studio.studio_text_layout({**layer, "text": "ab", "w": 5}, measure), [["a", "b"]], "a glyph wider than the box is never squeezed")
 
     def test_the_workspace_writer_stops_at_exactly_32_mib(self):
-        limit = pysaiyanweboo.STUDIO_WORKSPACE_MAX_BYTES
+        limit = studio.STUDIO_WORKSPACE_MAX_BYTES
         scene = self.blank(source="")
-        empty = len(pysaiyanweboo.studio_workspace_text(pysaiyanweboo.StudioHistory(scene)).encode("utf-8"))
-        fits = pysaiyanweboo.StudioHistory(self.blank(source="x" * (limit - empty)))
-        self.assertEqual(len(pysaiyanweboo.studio_workspace_text(fits).encode("utf-8")), limit)
-        over = pysaiyanweboo.StudioHistory(self.blank(source="x" * (limit - empty + 1)))
-        with self.assertRaisesRegex(pysaiyanweboo.StudioError, "32MiB"):
-            pysaiyanweboo.studio_workspace_text(over)
+        empty = len(studio.studio_workspace_text(studio.StudioHistory(scene)).encode("utf-8"))
+        fits = studio.StudioHistory(self.blank(source="x" * (limit - empty)))
+        self.assertEqual(len(studio.studio_workspace_text(fits).encode("utf-8")), limit)
+        over = studio.StudioHistory(self.blank(source="x" * (limit - empty + 1)))
+        with self.assertRaisesRegex(studio.StudioError, "32MiB"):
+            studio.studio_workspace_text(over)
 
     def test_clock_hands_use_the_fdlibm_sin_and_cos_of_node(self):
         # Node 22's Math.sin and Math.cos; glibc gives -0.5984721441039565 for sin(-2.5), one bit away, and other engines and versions differ in the last bit too
@@ -2142,20 +2144,20 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
                             (7.9, 0.998941341839772, -0.04600212563953695), (0.5235987755982988, 0.49999999999999994, 0.8660254037844387),
                             (1.0471975511965976, 0.8660254037844386, 0.5000000000000001), (5.497787143782139, -0.707106781186547, 0.707106781186548),
                             (0.1, 0.09983341664682815, 0.9950041652780257), (2.356194490192345, 0.7071067811865476, -0.7071067811865475)):
-            self.assertEqual((pysaiyanweboo.studio_sin(x), pysaiyanweboo.studio_cos(x)), (sin, cos), x)
+            self.assertEqual((studio.studio_sin(x), studio.studio_cos(x)), (sin, cos), x)
         for x in (0, math.pi / 2, math.pi, -math.pi, 2 * math.pi, 6.9):
-            self.assertAlmostEqual(pysaiyanweboo.studio_sin(x), math.sin(x), places=12)
-            self.assertAlmostEqual(pysaiyanweboo.studio_cos(x), math.cos(x), places=12)
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_sin(12345.6789)
+            self.assertAlmostEqual(studio.studio_sin(x), math.sin(x), places=12)
+            self.assertAlmostEqual(studio.studio_cos(x), math.cos(x), places=12)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_sin(12345.6789)
 
     def test_studio_json_is_read_the_way_json_parse_reads_it(self):
-        self.assertEqual(pysaiyanweboo.studio_parse("[9007199254740993, 9007199254740995, 1e2, -0, 1.5]"), [9007199254740992, 9007199254740996.0, 100.0, 0, 1.5])
-        self.assertEqual(pysaiyanweboo.js_number(pysaiyanweboo.studio_parse("9007199254740995")), "9007199254740996")
+        self.assertEqual(studio.studio_parse("[9007199254740993, 9007199254740995, 1e2, -0, 1.5]"), [9007199254740992, 9007199254740996.0, 100.0, 0, 1.5])
+        self.assertEqual(studio.js_number(studio.studio_parse("9007199254740995")), "9007199254740996")
         for text in ("1" + "0" * 400, "1e999", "NaN", "Infinity", "-Infinity", "[" * 100000):
             with self.subTest(text=text[:12]), self.assertRaises(ValueError):
-                pysaiyanweboo.studio_parse(text)
-        with self.assertRaises(pysaiyanweboo.StudioError):
+                studio.studio_parse(text)
+        with self.assertRaises(studio.StudioError):
             self.heatmap([[2 ** 1024]])
         with tempfile.TemporaryDirectory() as tmp:
             big = Path(tmp) / "big.json"
@@ -2163,24 +2165,24 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             self.assertEqual(pswb_cli("--studio-render", big, cwd=ROOT, timeout=60).returncode, 2)
 
     def test_javascript_number_and_json_text(self):
-        self.assertEqual([pysaiyanweboo.js_number(x) for x in (1.0, 0.1 + 0.2, 1e21, 1e-7, 123456789.123456789, -0.0, 100, 2 ** 53)], ["1", "0.30000000000000004", "1e+21", "1e-7", "123456789.12345679", "0", "100", "9007199254740992"])
-        self.assertEqual(pysaiyanweboo.js_json({"b": 1, "2": 2, "1": 3, "a": [1.0, None, True, "é\n\""]}), '{"1":3,"2":2,"b":1,"a":[1,null,true,"é\\n\\""]}')
-        self.assertEqual(pysaiyanweboo.js_json({"a": [1, {"b": 2}], "c": []}, 2), '{\n  "a": [\n    1,\n    {\n      "b": 2\n    }\n  ],\n  "c": []\n}')
+        self.assertEqual([studio.js_number(x) for x in (1.0, 0.1 + 0.2, 1e21, 1e-7, 123456789.123456789, -0.0, 100, 2 ** 53)], ["1", "0.30000000000000004", "1e+21", "1e-7", "123456789.12345679", "0", "100", "9007199254740992"])
+        self.assertEqual(studio.js_json({"b": 1, "2": 2, "1": 3, "a": [1.0, None, True, "é\n\""]}), '{"1":3,"2":2,"b":1,"a":[1,null,true,"é\\n\\""]}')
+        self.assertEqual(studio.js_json({"a": [1, {"b": 2}], "c": []}, 2), '{\n  "a": [\n    1,\n    {\n      "b": 2\n    }\n  ],\n  "c": []\n}')
 
     # --- images --------------------------------------------------------------------------------------------------------------------------------
     def test_png_codec_round_trips_and_refuses_what_it_cannot_read(self):
         rng = random.Random(7)
         rgba = bytes(rng.randrange(256) for _ in range(5 * 3 * 4))
-        data = pysaiyanweboo.studio_png_encode(5, 3, rgba)
-        self.assertEqual(pysaiyanweboo.studio_png_decode(data), (5, 3, rgba))
-        self.assertEqual(pysaiyanweboo.studio_png_payload(data)["mimeType"], "image/png")
+        data = studio.studio_png_encode(5, 3, rgba)
+        self.assertEqual(studio.studio_png_decode(data), (5, 3, rgba))
+        self.assertEqual(studio.studio_png_payload(data)["mimeType"], "image/png")
         broken = bytearray(data)
         broken[-20] ^= 1
         for bad in (b"GIF89a", bytes(broken), data[:30], b"\x89PNG\r\n\x1a\n"):
-            with self.subTest(bad=bad[:12]), self.assertRaises(pysaiyanweboo.StudioError):
-                pysaiyanweboo.studio_png_decode(bad)
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_png_encode(2, 2, b"\0" * 5)
+            with self.subTest(bad=bad[:12]), self.assertRaises(studio.StudioError):
+                studio.studio_png_decode(bad)
+        with self.assertRaises(studio.StudioError):
+            studio.studio_png_encode(2, 2, b"\0" * 5)
 
     def test_png_filters_and_colour_types_that_browsers_write_are_read(self):
         def png(width, height, color, rows, palette=b"", trns=b""):
@@ -2189,20 +2191,20 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             out += (chunk(b"PLTE", palette) if palette else b"") + (chunk(b"tRNS", trns) if trns else b"")
             return out + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
         # RGB, grey, grey+alpha and palette, each with the filter a browser might choose
-        self.assertEqual(pysaiyanweboo.studio_png_decode(png(2, 1, 2, [b"\x00" + bytes([1, 2, 3, 4, 5, 6])]))[2], bytes([1, 2, 3, 255, 4, 5, 6, 255]))
-        self.assertEqual(pysaiyanweboo.studio_png_decode(png(2, 1, 0, [b"\x00" + bytes([9, 200])]))[2], bytes([9, 9, 9, 255, 200, 200, 200, 255]))
-        self.assertEqual(pysaiyanweboo.studio_png_decode(png(1, 1, 4, [b"\x00" + bytes([7, 128])]))[2], bytes([7, 7, 7, 128]))
-        self.assertEqual(pysaiyanweboo.studio_png_decode(png(2, 1, 3, [b"\x00" + bytes([1, 0])], palette=bytes([10, 20, 30, 40, 50, 60]), trns=bytes([255, 100])))[2], bytes([40, 50, 60, 100, 10, 20, 30, 255]))
-        sub = pysaiyanweboo.studio_png_decode(png(3, 1, 0, [b"\x01" + bytes([10, 5, 5])]))[2]
+        self.assertEqual(studio.studio_png_decode(png(2, 1, 2, [b"\x00" + bytes([1, 2, 3, 4, 5, 6])]))[2], bytes([1, 2, 3, 255, 4, 5, 6, 255]))
+        self.assertEqual(studio.studio_png_decode(png(2, 1, 0, [b"\x00" + bytes([9, 200])]))[2], bytes([9, 9, 9, 255, 200, 200, 200, 255]))
+        self.assertEqual(studio.studio_png_decode(png(1, 1, 4, [b"\x00" + bytes([7, 128])]))[2], bytes([7, 7, 7, 128]))
+        self.assertEqual(studio.studio_png_decode(png(2, 1, 3, [b"\x00" + bytes([1, 0])], palette=bytes([10, 20, 30, 40, 50, 60]), trns=bytes([255, 100])))[2], bytes([40, 50, 60, 100, 10, 20, 30, 255]))
+        sub = studio.studio_png_decode(png(3, 1, 0, [b"\x01" + bytes([10, 5, 5])]))[2]
         self.assertEqual(sub, bytes([10, 10, 10, 255, 15, 15, 15, 255, 20, 20, 20, 255]))
-        up = pysaiyanweboo.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x02" + bytes([1, 2])]))[2]
+        up = studio.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x02" + bytes([1, 2])]))[2]
         self.assertEqual(up[8:], bytes([11, 11, 11, 255, 22, 22, 22, 255]))
-        average = pysaiyanweboo.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x03" + bytes([4, 4])]))[2]
+        average = studio.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x03" + bytes([4, 4])]))[2]
         self.assertEqual(average[8:], bytes([9, 9, 9, 255, 18, 18, 18, 255]))
-        paeth = pysaiyanweboo.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x04" + bytes([1, 1])]))[2]
+        paeth = studio.studio_png_decode(png(2, 2, 0, [b"\x00" + bytes([10, 20]), b"\x04" + bytes([1, 1])]))[2]
         self.assertEqual(paeth[8:], bytes([11, 11, 11, 255, 21, 21, 21, 255]))
-        with self.assertRaises(pysaiyanweboo.StudioError):
-            pysaiyanweboo.studio_png_decode(png(1, 1, 0, [b"\x09" + bytes([0])]))
+        with self.assertRaises(studio.StudioError):
+            studio.studio_png_decode(png(1, 1, 0, [b"\x09" + bytes([0])]))
 
     def png_file(self, width, height, color, rows, depth=8, interlace=0, palette=b"", trns=b"", crc_ok=True, iend=True, idat=True):
         def chunk(kind, body):
@@ -2250,7 +2252,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
                         rows.append(self.filtered(kind, row, previous, bpp))
                         previous = row
                     data = self.png_file(width, height, color, rows, palette=palette if color == 3 else b"", trns=trns if color == 3 else b"")
-                    got_width, got_height, rgba = pysaiyanweboo.studio_png_decode(data)
+                    got_width, got_height, rgba = studio.studio_png_decode(data)
                     self.assertEqual((got_width, got_height), (width, height))
                     with Image.open(io.BytesIO(data)) as image:
                         image.load()
@@ -2264,12 +2266,12 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         data = self.png_file(3, 5, 6, rows)
         with Image.open(io.BytesIO(data)) as image:
             image.load()
-            self.assertEqual(pysaiyanweboo.studio_png_decode(data)[2], image.convert("RGBA").tobytes())
+            self.assertEqual(studio.studio_png_decode(data)[2], image.convert("RGBA").tobytes())
 
     def test_a_png_the_studio_cannot_use_is_refused_with_its_reason(self):
         zeros = lambda w, h, c=4: [b"\x00" + bytes(w * c)] * h
         ok = self.png_file(2, 2, 6, zeros(2, 2))
-        self.assertEqual(pysaiyanweboo.studio_png_decode(ok)[:2], (2, 2))
+        self.assertEqual(studio.studio_png_decode(ok)[:2], (2, 2))
         unsupported = "8ビット・非インターレースの4MP以下のPNGに対応しています"
         broken = "PNGが壊れています"
         cases = [(self.png_file(2, 2, 6, zeros(2, 2), depth=16), unsupported), (self.png_file(2, 2, 6, zeros(2, 2), interlace=1), unsupported), (self.png_file(2, 2, 1, zeros(2, 2)), unsupported),
@@ -2278,122 +2280,122 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
                  (self.png_file(2, 2, 6, zeros(2, 1)), broken), (self.png_file(2, 2, 6, [b"\x09" + bytes(8)] * 2), broken), (ok[:-3], broken), (ok[:20], broken), (b"\x89PNG\r\n\x1a\n", broken),
                  (b"GIF89a" + bytes(40), "PNGではありません")]
         for data, message in cases:
-            with self.assertRaises(pysaiyanweboo.StudioError) as caught:
-                pysaiyanweboo.studio_png_decode(data)
+            with self.assertRaises(studio.StudioError) as caught:
+                studio.studio_png_decode(data)
             self.assertEqual(str(caught.exception), message)
-        self.assertEqual(pysaiyanweboo.studio_png_decode(self.png_file(2048, 2048, 0, [b"\x00" + bytes(2048)] * 2048))[:2], (2048, 2048), "4 MP exactly is fine")
-        self.assertEqual(pysaiyanweboo.studio_png_decode(self.png_file(2, 2, 6, zeros(2, 2), iend=False))[:2], (2, 2), "a file that stops after its image data is still read")
+        self.assertEqual(studio.studio_png_decode(self.png_file(2048, 2048, 0, [b"\x00" + bytes(2048)] * 2048))[:2], (2048, 2048), "4 MP exactly is fine")
+        self.assertEqual(studio.studio_png_decode(self.png_file(2, 2, 6, zeros(2, 2), iend=False))[:2], (2, 2), "a file that stops after its image data is still read")
         trailing = ok + b"junk"
-        self.assertEqual(pysaiyanweboo.studio_png_decode(trailing)[:2], (2, 2))
+        self.assertEqual(studio.studio_png_decode(trailing)[:2], (2, 2))
 
     def test_every_limit_is_exact(self):
         def refused(call, message=None):
-            with self.assertRaises(pysaiyanweboo.StudioError) as caught:
+            with self.assertRaises(studio.StudioError) as caught:
                 call()
             if message:
                 self.assertEqual(str(caught.exception), message)
         # the PNG hand-off: 32 MiB exactly, one byte over, the signature, eight bytes at least
         signature = bytes([137, 80, 78, 71, 13, 10, 26, 10])
         limit = 32 * 1024 * 1024
-        self.assertEqual(pysaiyanweboo.studio_png_payload(signature + bytes(limit - 8))["bytes"], limit)
-        refused(lambda: pysaiyanweboo.studio_png_payload(signature + bytes(limit - 7)), "32MiB以下のPNGが必要です")
-        self.assertEqual(pysaiyanweboo.studio_png_payload(signature)["bytes"], 8)
-        refused(lambda: pysaiyanweboo.studio_png_payload(signature[:7]))
-        refused(lambda: pysaiyanweboo.studio_png_payload(b"x" * 20))
+        self.assertEqual(studio.studio_png_payload(signature + bytes(limit - 8))["bytes"], limit)
+        refused(lambda: studio.studio_png_payload(signature + bytes(limit - 7)), "32MiB以下のPNGが必要です")
+        self.assertEqual(studio.studio_png_payload(signature)["bytes"], 8)
+        refused(lambda: studio.studio_png_payload(signature[:7]))
+        refused(lambda: studio.studio_png_payload(b"x" * 20))
         # numbers in a matrix: 2**53 - 1 is the largest safe whole number
-        self.assertEqual(pysaiyanweboo.studio_matrix([[2 ** 53 - 1, -(2 ** 53 - 1)]])["high"], 2 ** 53 - 1)
+        self.assertEqual(studio.studio_matrix([[2 ** 53 - 1, -(2 ** 53 - 1)]])["high"], 2 ** 53 - 1)
         for bad in (2 ** 53, -(2 ** 53), float(2 ** 53), 2.0 ** 60, 2 ** 54):
-            refused(lambda: pysaiyanweboo.studio_matrix([[bad]]))
-        refused(lambda: pysaiyanweboo.studio_matrix({"z": [[1]], "zmin": 2 ** 53}), "色の範囲には有限の安全な数値を指定してください")
-        self.assertEqual(pysaiyanweboo.studio_matrix([[None, None]])["low"], 0)
-        self.assertEqual(pysaiyanweboo.studio_matrix([[None, None]])["high"], 1)
+            refused(lambda: studio.studio_matrix([[bad]]))
+        refused(lambda: studio.studio_matrix({"z": [[1]], "zmin": 2 ** 53}), "色の範囲には有限の安全な数値を指定してください")
+        self.assertEqual(studio.studio_matrix([[None, None]])["low"], 0)
+        self.assertEqual(studio.studio_matrix([[None, None]])["high"], 1)
         # sizes of a scene: 64 to 4096 a side, 4 MP, 100 layers, ids of 100 UTF-16 units
         for width, height, ok in ((64, 64, True), (63, 64, False), (64, 63, False), (4096, 1024, True), (4096, 1025, False), (4097, 64, False), (2048, 2048, True), (2049, 2048, False)):
             scene = self.blank(width=width, height=height)
             if ok:
-                self.assertEqual(pysaiyanweboo.studio_validate(scene)["width"], width)
+                self.assertEqual(studio.studio_validate(scene)["width"], width)
             else:
-                refused(lambda: pysaiyanweboo.studio_validate(scene), "シーンの形式・サイズが不正です（最大100レイヤー、4MP）")
-        layer = lambda i: pysaiyanweboo.studio_base_layer("rect", f"r{i}") | {"fill": "none", "stroke": "none", "strokeWidth": 0}
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[layer(i) for i in range(100)]))["layers"]), 100)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[layer(i) for i in range(101)])))
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[layer(0) | {"id": "x" * 100}]))["layers"]), 1)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[layer(0) | {"id": "x" * 101}])), "レイヤーのIDまたは種類が不正です")
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[layer(0) | {"id": "😀" * 50}]))["layers"]), 1, "100 UTF-16 units")
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[layer(0) | {"id": "😀" * 51}])))
+                refused(lambda: studio.studio_validate(scene), "シーンの形式・サイズが不正です（最大100レイヤー、4MP）")
+        layer = lambda i: studio.studio_base_layer("rect", f"r{i}") | {"fill": "none", "stroke": "none", "strokeWidth": 0}
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[layer(i) for i in range(100)]))["layers"]), 100)
+        refused(lambda: studio.studio_validate(self.blank(layers=[layer(i) for i in range(101)])))
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[layer(0) | {"id": "x" * 100}]))["layers"]), 1)
+        refused(lambda: studio.studio_validate(self.blank(layers=[layer(0) | {"id": "x" * 101}])), "レイヤーのIDまたは種類が不正です")
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[layer(0) | {"id": "😀" * 50}]))["layers"]), 1, "100 UTF-16 units")
+        refused(lambda: studio.studio_validate(self.blank(layers=[layer(0) | {"id": "😀" * 51}])))
         for field, low, high in (("x", -8192, 8192), ("y", -8192, 8192), ("w", 1, 8192), ("h", 1, 8192), ("rotation", -360, 360), ("opacity", 0, 1), ("strokeWidth", 0, 64)):
             for value, ok in ((low, True), (high, True), (low - 1, False), (high + 1, False)):
-                call = lambda: pysaiyanweboo.studio_validate(self.blank(layers=[layer(0) | {field: value}]))
+                call = lambda: studio.studio_validate(self.blank(layers=[layer(0) | {field: value}]))
                 self.assertEqual(call()["layers"][0][field], value) if ok else refused(call)
         # text: 2000 UTF-16 units, 4 to 512 px
-        text = pysaiyanweboo.studio_text_layer("a", "t", 0, 0)
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[text | {"text": "a" * 2000}]))["layers"]), 1)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[text | {"text": "a" * 2001}])), "テキストが不正です")
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[text | {"text": "😀" * 1000}]))["layers"]), 1)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[text | {"text": "😀" * 1001}])))
+        text = studio.studio_text_layer("a", "t", 0, 0)
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[text | {"text": "a" * 2000}]))["layers"]), 1)
+        refused(lambda: studio.studio_validate(self.blank(layers=[text | {"text": "a" * 2001}])), "テキストが不正です")
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[text | {"text": "😀" * 1000}]))["layers"]), 1)
+        refused(lambda: studio.studio_validate(self.blank(layers=[text | {"text": "😀" * 1001}])))
         for size, ok in ((4, True), (512, True), (3.9, False), (512.1, False)):
-            call = lambda: pysaiyanweboo.studio_validate(self.blank(layers=[text | {"fontSize": size}]))
+            call = lambda: studio.studio_validate(self.blank(layers=[text | {"fontSize": size}]))
             self.assertEqual(call()["layers"][0]["fontSize"], size) if ok else refused(call, "テキストが不正です")
         # images: a PNG data URI of at most 12,000,000 characters, 20,000,000 in all; a mosaic cell 1..512 and 2..256 levels
-        image = lambda n, i=0: pysaiyanweboo.studio_image_layer("data:image/png;base64," + "A" * (n - 22), 1, 1, f"i{i}") | {"w": 1, "h": 1}
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[image(12000000)]))["layers"]), 1)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[image(12000001)])), "画像は埋め込みPNGが必要です")
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[image(10000000, 0), image(10000000, 1)]))["layers"]), 2)
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[image(10000000, 0), image(10000001, 1)])), "シーンの画像合計は20MB以下にしてください")
-        self.assertEqual(len(pysaiyanweboo.studio_validate(self.blank(layers=[image(100, 0), image(100, 1)]))["layers"]), 2, "the total starts from zero")
+        image = lambda n, i=0: studio.studio_image_layer("data:image/png;base64," + "A" * (n - 22), 1, 1, f"i{i}") | {"w": 1, "h": 1}
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[image(12000000)]))["layers"]), 1)
+        refused(lambda: studio.studio_validate(self.blank(layers=[image(12000001)])), "画像は埋め込みPNGが必要です")
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[image(10000000, 0), image(10000000, 1)]))["layers"]), 2)
+        refused(lambda: studio.studio_validate(self.blank(layers=[image(10000000, 0), image(10000001, 1)])), "シーンの画像合計は20MB以下にしてください")
+        self.assertEqual(len(studio.studio_validate(self.blank(layers=[image(100, 0), image(100, 1)]))["layers"]), 2, "the total starts from zero")
         for field, low, high in (("cell", 1, 512), ("levels", 2, 256)):
             for value, ok in ((low, True), (high, True), (low - 1, False), (high + 1, False), (low + 0.5, False)):
-                call = lambda: pysaiyanweboo.studio_validate(self.blank(layers=[image(100) | {field: value}]))
+                call = lambda: studio.studio_validate(self.blank(layers=[image(100) | {field: value}]))
                 self.assertEqual(call()["layers"][0][field], value) if ok else refused(call, "モザイク設定が不正です")
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[image(100) | {"cell": 0, "levels": 256}])))
-        refused(lambda: pysaiyanweboo.studio_validate(self.blank(layers=[image(100) | {"cell": 1, "levels": 1}])))
+        refused(lambda: studio.studio_validate(self.blank(layers=[image(100) | {"cell": 0, "levels": 256}])))
+        refused(lambda: studio.studio_validate(self.blank(layers=[image(100) | {"cell": 1, "levels": 1}])))
         # a workspace holds 1 to 40 states
         for count, ok in ((1, True), (40, True), (41, False), (0, False)):
-            record = json.dumps({"schema": pysaiyanweboo.STUDIO_WORKSPACE_SCHEMA, "items": [self.blank()] * count, "index": 0})
-            self.assertEqual(len(pysaiyanweboo.studio_workspace_history(record).items), count) if ok else refused(lambda: pysaiyanweboo.studio_workspace_history(record), "作業履歴の形式が不正です")
-        history = pysaiyanweboo.StudioHistory(self.blank())
+            record = json.dumps({"schema": studio.STUDIO_WORKSPACE_SCHEMA, "items": [self.blank()] * count, "index": 0})
+            self.assertEqual(len(studio.studio_workspace_history(record).items), count) if ok else refused(lambda: studio.studio_workspace_history(record), "作業履歴の形式が不正です")
+        history = studio.StudioHistory(self.blank())
         history.items = [self.blank()] * 40
-        self.assertEqual(len(json.loads(pysaiyanweboo.studio_workspace_text(history))["items"]), 40)
+        self.assertEqual(len(json.loads(studio.studio_workspace_text(history))["items"]), 40)
         history.items = [self.blank()] * 41
-        refused(lambda: pysaiyanweboo.studio_workspace_text(history), "作業履歴の形式が不正です")
+        refused(lambda: studio.studio_workspace_text(history), "作業履歴の形式が不正です")
         # the mosaic's own checks
         for args in ((b"\0" * 4, 1, 1, 0), (b"\0" * 4, 1, 1, 513), (b"\0" * 4, 1, 1, 1, 1), (b"\0" * 4, 1, 1, 1, 257), (b"\0" * 4, 0, 1, 1), (b"\0" * 4, 1, 0, 1), (b"\0" * 3, 1, 1, 1), (b"\0" * 4, 1.5, 1, 1)):
-            refused(lambda: pysaiyanweboo.studio_mosaic_rgba(*args), "モザイク入力が不正です")
-        self.assertEqual(len(pysaiyanweboo.studio_mosaic_rgba(b"\0" * 4, 1, 1, 512, 2)), 4)
-        self.assertEqual(len(pysaiyanweboo.studio_mosaic_rgba(b"\0" * 4 * 4, 2, 2, 1, 256)), 16)
+            refused(lambda: studio.studio_mosaic_rgba(*args), "モザイク入力が不正です")
+        self.assertEqual(len(studio.studio_mosaic_rgba(b"\0" * 4, 1, 1, 512, 2)), 4)
+        self.assertEqual(len(studio.studio_mosaic_rgba(b"\0" * 4 * 4, 2, 2, 1, 256)), 16)
 
     def test_defaults_text_boxes_and_json_text(self):
-        arrow = pysaiyanweboo.studio_place("arrow", "a", 1, 2)
-        self.assertEqual((arrow["headStyle"], arrow["headPlacement"], arrow["fill"], arrow["stroke"], arrow["headSize"], arrow["strokeWidth"]), ("beginner", "tip", pysaiyanweboo.STUDIO_FILL, pysaiyanweboo.STUDIO_STROKE, 28, 4))
-        clock = pysaiyanweboo.studio_place("clock", "c", 1, 2)
+        arrow = studio.studio_place("arrow", "a", 1, 2)
+        self.assertEqual((arrow["headStyle"], arrow["headPlacement"], arrow["fill"], arrow["stroke"], arrow["headSize"], arrow["strokeWidth"]), ("beginner", "tip", studio.STUDIO_FILL, studio.STUDIO_STROKE, 28, 4))
+        clock = studio.studio_place("clock", "c", 1, 2)
         self.assertEqual((clock["hour"], clock["minute"], clock["name"], clock["w"], clock["h"]), (10, 10, "時計 10:10", 160, 160))
-        text = pysaiyanweboo.studio_place("text", "t", 1, 2)
+        text = studio.studio_place("text", "t", 1, 2)
         self.assertEqual((text["mono"], text["wrap"], text["font"], text["text"]), (True, False, "sans", ""))
-        rect = pysaiyanweboo.studio_place("rect", "r", 1, 2)
-        self.assertEqual((rect["fill"], rect["w"], rect["h"], rect["outline"] if "outline" in rect else None), (pysaiyanweboo.STUDIO_FILL, 180, 120, None))
+        rect = studio.studio_place("rect", "r", 1, 2)
+        self.assertEqual((rect["fill"], rect["w"], rect["h"], rect["outline"] if "outline" in rect else None), (studio.STUDIO_FILL, 180, 120, None))
         # a text stamp is as wide as its longest line (48 px a character, 120 to 700) and as high as its lines (62.4 px each, 70 at least)
         for value, w, h in (("", 120, 70), ("ab", 120, 70), ("abc", 144, 70), ("a" * 14, 672, 70), ("a" * 15, 700, 70), ("a\nbcde", 192, 2 * 48 * 1.3), ("ab\nc\nd", 120, 3 * 48 * 1.3), ("😀😀😀", 144, 70)):
-            layer = pysaiyanweboo.studio_text_layer(value, "t", 0, 0)
+            layer = studio.studio_text_layer(value, "t", 0, 0)
             self.assertEqual((layer["w"], layer["h"]), (w, h), value)
-        self.assertEqual(pysaiyanweboo.studio_text_layer("123456789012345", "t", 0, 0)["name"], "文字 / 123456789012")
-        self.assertEqual(pysaiyanweboo.studio_text_layer("😀" * 14, "t", 0, 0)["name"], "文字 / " + "😀" * 12, "a name takes twelve characters, not twelve UTF-16 units")
-        self.assertEqual(pysaiyanweboo.js_json({"é": "日本", "k": "\u2028"}), '{"é":"日本","k":"\u2028"}'.replace("\\u2028", "\u2028"))
-        self.assertEqual(pysaiyanweboo.js_json({"b": 1, "a": {"2": 1, "1": 2, "x": 3}}), '{"b":1,"a":{"1":2,"2":1,"x":3}}')
-        self.assertEqual(pysaiyanweboo.js_json([float("nan"), float("inf")]), "[null,null]")
+        self.assertEqual(studio.studio_text_layer("123456789012345", "t", 0, 0)["name"], "文字 / 123456789012")
+        self.assertEqual(studio.studio_text_layer("😀" * 14, "t", 0, 0)["name"], "文字 / " + "😀" * 12, "a name takes twelve characters, not twelve UTF-16 units")
+        self.assertEqual(studio.js_json({"é": "日本", "k": "\u2028"}), '{"é":"日本","k":"\u2028"}'.replace("\\u2028", "\u2028"))
+        self.assertEqual(studio.js_json({"b": 1, "a": {"2": 1, "1": 2, "x": 3}}), '{"b":1,"a":{"1":2,"2":1,"x":3}}')
+        self.assertEqual(studio.js_json([float("nan"), float("inf")]), "[null,null]")
 
     def test_an_image_layer_is_mosaicked_from_its_embedded_original(self):
         rgba = bytes([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255])
-        src = "data:image/png;base64," + base64.b64encode(pysaiyanweboo.studio_png_encode(2, 2, rgba)).decode("ascii")
-        scene = self.blank(width=64, height=64, layers=[pysaiyanweboo.studio_image_layer(src, 2, 2, "img", 64)])
-        plain = pysaiyanweboo.studio_render(scene)
+        src = "data:image/png;base64," + base64.b64encode(studio.studio_png_encode(2, 2, rgba)).decode("ascii")
+        scene = self.blank(width=64, height=64, layers=[studio.studio_image_layer(src, 2, 2, "img", 64)])
+        plain = studio.studio_render(scene)
         self.assertIn(src, plain, "a layer that keeps every pixel passes its image through")
         scene["layers"][0]["cell"] = 2
-        mosaic = pysaiyanweboo.studio_render(scene)
+        mosaic = studio.studio_render(scene)
         self.assertNotIn(src, mosaic)
         one = re.search(r"data:image/png;base64,([A-Za-z0-9+/=]+)", mosaic).group(1)
-        width, height, pixels = pysaiyanweboo.studio_png_decode(base64.b64decode(one))
+        width, height, pixels = studio.studio_png_decode(base64.b64decode(one))
         self.assertEqual((width, height), (2, 2))
-        self.assertEqual(pixels, bytes(pysaiyanweboo.studio_mosaic_rgba(rgba, 2, 2, 2, 256)))
+        self.assertEqual(pixels, bytes(studio.studio_mosaic_rgba(rgba, 2, 2, 2, 256)))
         self.assertEqual(len(set(pixels[i:i + 4] for i in range(0, 16, 4))), 1)
 
     # --- the command line ----------------------------------------------------------------------------------------------------------------------
@@ -2401,27 +2403,27 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             scene = tmp / "scene.json"
-            scene.write_text(pysaiyanweboo.js_json(pysaiyanweboo.studio_demo_scene(), 2), encoding="utf-8")
+            scene.write_text(studio.js_json(studio.studio_demo_scene(), 2), encoding="utf-8")
             done = pswb_cli("--studio-render", scene, cwd=ROOT, timeout=60)
             self.assertEqual((done.returncode, done.stderr), (0, ""))
-            self.assertEqual(done.stdout, pysaiyanweboo.studio_render(pysaiyanweboo.studio_demo_scene()) + "\n")
+            self.assertEqual(done.stdout, studio.studio_render(studio.studio_demo_scene()) + "\n")
             done = pswb_cli("--studio-render", scene, "--scale", "2", cwd=ROOT, timeout=60)
             self.assertIn('width="2560" height="1440"', done.stdout)
             done = pswb_cli("--studio-render", scene, "--format", "json", cwd=ROOT, timeout=60)
-            self.assertEqual(json.loads(done.stdout), pysaiyanweboo.studio_validate(pysaiyanweboo.studio_demo_scene()))
+            self.assertEqual(json.loads(done.stdout), studio.studio_validate(studio.studio_demo_scene()))
             result = tmp / "scene-out.json"
             done = pswb_cli("--studio-render", scene, "--format", "json", "-o", result, cwd=ROOT, timeout=60)
             self.assertEqual((done.returncode, done.stdout), (0, ""))
-            self.assertEqual(json.loads(result.read_text(encoding="utf-8")), ui.studio_validate(ui.studio_demo_scene()))
+            self.assertEqual(json.loads(result.read_text(encoding="utf-8")), studio.studio_validate(studio.studio_demo_scene()))
             old = result.read_bytes()
             done = pswb_cli("--studio-render", scene, "-o", result, cwd=ROOT, timeout=60)
             self.assertEqual(done.returncode, 2)
             self.assertIn("--force", done.stderr)
             self.assertEqual(result.read_bytes(), old, "an existing file is never replaced without --force")
             self.assertEqual(pswb_cli("--studio-render", scene, "-o", result, "--force", cwd=ROOT, timeout=60).returncode, 0)
-            self.assertEqual(result.read_text(encoding="utf-8"), ui.studio_render(ui.studio_demo_scene()))
+            self.assertEqual(result.read_text(encoding="utf-8"), studio.studio_render(studio.studio_demo_scene()))
             png = tmp / "a.png"
-            png.write_bytes(pysaiyanweboo.studio_png_encode(1, 1, bytes([1, 2, 3, 4])))
+            png.write_bytes(studio.studio_png_encode(1, 1, bytes([1, 2, 3, 4])))
             done = pswb_cli("--studio-base64", png, cwd=ROOT, timeout=60)
             self.assertEqual(base64.b64decode(done.stdout.strip()), png.read_bytes())
             done = pswb_cli("--studio-base64", png, "--data-uri", cwd=ROOT, timeout=60)
@@ -2456,15 +2458,15 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertEqual(page.count('<script type="module">'), 1)
         self.assertEqual(page.count('id="imagestudio"'), 1)
         self.assertNotRegex(page, r"https?://(?!www\.w3\.org/2000/svg)")
-        html = pysaiyanweboo.imagestudio_html()
+        html = studio.imagestudio_html()
         names = re.findall(r'data-is="([a-z0-9]+)"', html)
         self.assertEqual(len(names), len(set(names)), "every control has its own name")
         source = pysaiyanweboo._JS["imagestudio.js"]
         used = set(re.findall(r"\bel\.([a-z0-9]+)\b", source)) | set(re.findall(r'"([a-z]+)"', " ".join(re.findall(r"for\((?:const|let) \w+ of ?\[([^\]]*)\]\)el\[", source))))
         self.assertEqual(used - set(names), set(), "the script uses only controls the page has")
         self.assertEqual(set(names) - used, set(), "every control is used by the script")
-        self.assertEqual(len(re.findall(r'name="is-tool"', html)), len(pysaiyanweboo.STUDIO_TOOLS))
-        self.assertEqual(len(re.findall(r"data-stamp=", html)), len(pysaiyanweboo.STUDIO_EMOJI) + len(pysaiyanweboo.STUDIO_KAOMOJI))
+        self.assertEqual(len(re.findall(r'name="is-tool"', html)), len(studio.STUDIO_TOOLS))
+        self.assertEqual(len(re.findall(r"data-stamp=", html)), len(studio.STUDIO_EMOJI) + len(studio.STUDIO_KAOMOJI))
         self.assertIn("globalThis.pswbImageStudio=api", page)
         self.assertIn(".ui-imagestudio", pysaiyanweboo.bundled_css())
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", pysaiyanweboo._CSS["imagestudio.css"])), "pixel sizes are multiples of 8")
@@ -2475,12 +2477,12 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     def test_the_js_constants_are_the_python_values(self):
         source = pysaiyanweboo._JS["imagestudio.js"]
-        want = {"SCHEMA": pysaiyanweboo.STUDIO_SCHEMA, "WORKSPACE_SCHEMA": pysaiyanweboo.STUDIO_WORKSPACE_SCHEMA, "WORKSPACE_MAX_BYTES": pysaiyanweboo.STUDIO_WORKSPACE_MAX_BYTES, "PALETTE": list(pysaiyanweboo.STUDIO_PALETTE),
-                "FILL": pysaiyanweboo.STUDIO_FILL, "STROKE": pysaiyanweboo.STUDIO_STROKE, "BACKGROUND": pysaiyanweboo.STUDIO_BACKGROUND, "WSPACE": pysaiyanweboo._STU_WSPACE, "MIDLETTER": pysaiyanweboo._STU_MIDLETTER,
-                "MIDNUM": pysaiyanweboo._STU_MIDNUM, "MIDNUMLET": pysaiyanweboo._STU_MIDNUMLET, "NEWLINE": pysaiyanweboo._STU_NEWLINE, "KATAKANA": [list(r) for r in pysaiyanweboo._STU_KATAKANA],
-                "HAN_HIRAGANA": [list(r) for r in pysaiyanweboo._STU_HAN_HIRAGANA], "PICTOGRAPHIC": [list(r) for r in pysaiyanweboo._STU_PICTOGRAPHIC], "WORD_OVERRIDES": [[k, [list(r) for r in rs]] for k, rs in pysaiyanweboo._STU_WORD_OVERRIDES],
-                "GRAPHEME_OVERRIDES": [[k, [list(r) for r in rs]] for k, rs in pysaiyanweboo._STU_GRAPHEME_OVERRIDES]}
-        text = pysaiyanweboo._studio_js_constants()
+        want = {"SCHEMA": studio.STUDIO_SCHEMA, "WORKSPACE_SCHEMA": studio.STUDIO_WORKSPACE_SCHEMA, "WORKSPACE_MAX_BYTES": studio.STUDIO_WORKSPACE_MAX_BYTES, "PALETTE": list(studio.STUDIO_PALETTE),
+                "FILL": studio.STUDIO_FILL, "STROKE": studio.STUDIO_STROKE, "BACKGROUND": studio.STUDIO_BACKGROUND, "WSPACE": studio._STU_WSPACE, "MIDLETTER": studio._STU_MIDLETTER,
+                "MIDNUM": studio._STU_MIDNUM, "MIDNUMLET": studio._STU_MIDNUMLET, "NEWLINE": studio._STU_NEWLINE, "KATAKANA": [list(r) for r in studio._STU_KATAKANA],
+                "HAN_HIRAGANA": [list(r) for r in studio._STU_HAN_HIRAGANA], "PICTOGRAPHIC": [list(r) for r in studio._STU_PICTOGRAPHIC], "WORD_OVERRIDES": [[k, [list(r) for r in rs]] for k, rs in studio._STU_WORD_OVERRIDES],
+                "GRAPHEME_OVERRIDES": [[k, [list(r) for r in rs]] for k, rs in studio._STU_GRAPHEME_OVERRIDES]}
+        text = studio._studio_js_constants()
         self.assertIn(text, source, "the module starts from these lines")
         found, decoder = {}, json.JSONDecoder()
         for line in text.splitlines():
@@ -2501,7 +2503,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
             self.assertNotEqual(adapter["click"]["before"], adapter["click"]["after"])
             self.assertTrue(all("imagestudio" in selector or selector.startswith("#is-") for selector in adapter["elements"]))
             self.assertFalse(any(selector.startswith("select") or "[data-is=\"scale\"]" in selector for selector in adapter["elements"]), "a select is covered through its label")
-        self.assertEqual(len(pysaiyanweboo.studio_demo_scene()["layers"]), int(pysaiyanweboo.BTK_ADAPTERS["pswb-image-studio"]["click"]["before"]))
+        self.assertEqual(len(studio.studio_demo_scene()["layers"]), int(pysaiyanweboo.BTK_ADAPTERS["pswb-image-studio"]["click"]["before"]))
 
     def test_random_scenes_survive_validation_and_a_workspace_round_trip(self):
         rng = random.Random(2026)
@@ -2509,15 +2511,15 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         for _ in range(60):
             scene = self.blank(width=rng.randint(64, 900), height=rng.randint(64, 700), background=rng.choice(["none", "#FFFFFF", "#18A7A1"]))
             for i in range(rng.randint(0, 6)):
-                scene["layers"].append(pysaiyanweboo.studio_place(rng.choice(kinds), f"L{i}", rng.randint(-50, 900), rng.randint(-50, 700), outline=rng.random() < 0.5))
-            history = pysaiyanweboo.StudioHistory(scene)
+                scene["layers"].append(studio.studio_place(rng.choice(kinds), f"L{i}", rng.randint(-50, 900), rng.randint(-50, 700), outline=rng.random() < 0.5))
+            history = studio.StudioHistory(scene)
             checked = history.current
-            edit = pysaiyanweboo.studio_clone(checked)
-            edit["layers"].append(pysaiyanweboo.studio_text_layer(rng.choice(["a", "日本語", "x y z", "🌱"]), "text", rng.randint(0, 100), rng.randint(0, 100)))
+            edit = studio.studio_clone(checked)
+            edit["layers"].append(studio.studio_text_layer(rng.choice(["a", "日本語", "x y z", "🌱"]), "text", rng.randint(0, 100), rng.randint(0, 100)))
             history.commit(edit)
-            restored = pysaiyanweboo.studio_workspace_history(pysaiyanweboo.studio_workspace_text(history))
+            restored = studio.studio_workspace_history(studio.studio_workspace_text(history))
             self.assertEqual((restored.index, restored.items), (history.index, history.items))
-            ET.fromstring(pysaiyanweboo.studio_svg(restored.current))
+            ET.fromstring(studio.studio_svg(restored.current))
 
 
 # ═══ 📜 static contract ═══════════════════════════════════════════════════════════════════════════════════
@@ -3015,7 +3017,7 @@ def test_a_notice_band_has_a_label_text_and_an_optional_link():
 
 def test_studio_html_keeps_the_entry_controls_banner_output_and_folded_details():
     """🧰 studio_html (#691): title and what works first, then picker/toolbar, banner, one output slot, technical notes folded."""
-    html = ui.studio_html(title="📄 PDF工房", intro="様式を選んで記入する。", picker='<p class="library-picker">pick</p>',
+    html = studio.studio_html(title="📄 PDF工房", intro="様式を選んで記入する。", picker='<p class="library-picker">pick</p>',
                           toolbar='<button type="button">▶</button>', banner=ui.notice_html("プレビューできない", tone="warn"),
                           output='<iframe title="preview"></iframe>', details="<p>座標TOON</p>", id="pdfStudio")
     assert html.startswith('<section class="ui-studio" id="pdfStudio"><h1>📄 PDF工房</h1>')
@@ -3025,7 +3027,7 @@ def test_studio_html_keeps_the_entry_controls_banner_output_and_folded_details()
     assert "<summary>技術詳細</summary><p>座標TOON</p>" in html
     assert "PDF工房" in html and "&lt;" not in html.split("<h1>")[1][:20]
     with pytest.raises(ValueError):
-        ui.studio_html(title="", intro="x")
+        studio.studio_html(title="", intro="x")
     node_js(r"""
 import assert from "node:assert/strict";
 import {bindStudioOutput} from "./js/ui.js";
@@ -3411,7 +3413,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(getattr(ui, part["html"]))
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else getattr(ui, part["html"]))   # 🖌️ #717
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
