@@ -8211,3 +8211,17 @@ def test_the_chats_controls_are_named_in_the_pages_language():
     assert 'closest("[lang]")?.lang==="ja"?ja:en' in source and 'setAttribute("aria-label","' not in source   # one place decides, no fixed English name
     markup = ui.chat_html()
     assert 'aria-label="💬 message"' in markup and 'aria-label="send"' in markup
+
+
+def test_the_empty_favorites_panel_says_so_in_the_chrome_language():
+    """⭐ With nothing starred, the panel said only ☆ (hidden from readers). It now says there are no favorites yet,
+    in the chrome's own language, and 🌐 has the sentence in all eleven languages (#698)."""
+    for lang, said in (("ja", "お気に入りはまだありません"), ("en", "No favorites yet"), ("de", "Noch keine Favoriten")):
+        markup = ui.chrome_html({"lang": lang})
+        panel = markup.partition('data-menu="favorites"')[2].partition("</details>")[0]
+        empty = re.search(r'<p class="ui-world-empty" data-fav-empty>(.*?)</p>', panel)
+        assert empty and 'aria-hidden="true">☆</span>' in empty[1] and f">{said}</span>" in empty[1], lang
+        texts = json.loads(html.unescape(re.search(r'data-texts="([^"]*)"', empty[1])[1]))
+        assert texts == dict(zip([code for code, _ in ui.CHROME_LANGS], ui._CHROME_WORDS["fav-empty"]))
+        assert 'aria-hidden="true">☆</p>' not in panel
+    assert ".ui-world-empty[data-fav-empty]{font-size:1rem}" in ui.css_source("chrome.css")

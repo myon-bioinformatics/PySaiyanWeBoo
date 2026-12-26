@@ -10557,6 +10557,7 @@ _CHROME_WORDS = {
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
     "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
     "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
+    "fav-empty": ("お気に入りはまだありません", "No favorites yet", "Aucun favori pour le moment", "Aún no hay favoritos", "Ainda não há favoritos", "لا توجد مفضلة بعد", "还没有收藏", "Избранного пока нет", "Belum ada favorit", "Noch keine Favoriten", "Bado hakuna vipendwa"),
     "clip-clear": ("コピー履歴を消す", "Clear the copies", "Effacer les copies", "Borrar las copias", "Apagar as cópias", "مسح النسخ", "清除复制记录", "Очистить копии", "Hapus salinan", "Kopien löschen", "Futa nakala"),
     "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
     "help": ("使い方", "How to use", "Mode d'emploi", "Cómo se usa", "Como usar", "طريقة الاستخدام", "使用方法", "Как пользоваться", "Cara pakai", "Bedienung", "Jinsi ya kutumia"),
@@ -10663,6 +10664,13 @@ def _chrome_href(value: Any) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= 200 or not re.fullmatch(r"(?:https://|\.{1,2}/|/(?!/)|#)[^\s\"'<>\\]*", value):
         raise ValueError("href is a ./ ../ / path, a # fragment or an https:// address, up to 200 characters")
     return value
+
+
+def _chrome_texts(key: str, lang: str) -> str:
+    """``data-texts`` of one catalogue word and the word itself, in the chrome's own language (🌐 swaps it later)."""
+    codes = [code for code, _ in CHROME_LANGS]
+    texts = dict(zip(codes, _CHROME_WORDS[key]))
+    return f' data-texts="{_attr_json(texts)}">{escape(chrome_word(key, lang))}'
 
 
 def _chrome_said(key: str, labels: dict[str, str] | None = None) -> str:
@@ -11495,7 +11503,7 @@ def chrome_html(spec: Any = None) -> str:
     home = _chrome_home_html(chrome)
     head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
-            _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" aria-hidden="true">☆</p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
     side = (_chrome_menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
@@ -15610,6 +15618,7 @@ _CSS["chrome.css"] = (
     ":where(.ui-chrome) .ui-world[data-js] .ui-world-star,:where(.ui-chrome) .ui-world[data-js] .ui-world-bag-rm{display:inline-flex;align-items:center;justify-content:center}"
     ":where(.ui-chrome) .ui-world-rows li{display:flex;align-items:center}:where(.ui-chrome) .ui-world-rows li[hidden]{display:none}:where(.ui-chrome) .ui-world-rows li>a{flex:1;min-width:0}:where(.ui-chrome) .ui-world-favs,:where(.ui-chrome) .ui-world-bag{width:100%}"
     ":where(.ui-chrome) .ui-world-favs:empty,:where(.ui-chrome) .ui-world-bag:empty{display:none}:where(.ui-chrome) .ui-world-empty{margin:0;width:100%;text-align:center;font-size:1.5rem;color:var(--ui-muted)}"
+    ":where(.ui-chrome) .ui-world-empty[data-fav-empty]{font-size:1rem}:where(.ui-chrome) .ui-world-empty[data-fav-empty]>span[aria-hidden]{display:block}"
     ":where(.ui-chrome) .ui-world-panel:has(.ui-world-favs:not(:empty),.ui-world-bag:not(:empty)) .ui-world-empty{display:none}"
     ":where(.ui-chrome) .ui-world-panel{position:absolute;top:8px;right:72px;width:min(320px,calc(100% - 88px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:16px;border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgb(0 0 0 / .25)}"
     ":where(.ui-chrome) .ui-world-panel h3{margin:0 0 8px}:where(.ui-chrome) .ui-world-panel button{min-height:40px}:where(.ui-chrome) .ui-world-rows{list-style:none;margin:0;padding:0}"
