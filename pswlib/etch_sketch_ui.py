@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from html import escape
 import json
 import math
 
+from pswlib.html import attr_labels, attr_text, json_attr
 from pysaiyanweboo import UI_FONT, _design_regions, _refuse_style_end, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
 
 __all__ = [
@@ -81,7 +81,7 @@ def etch_sketch_html(
 
     if not isinstance(show_title, bool):
         raise ValueError("show_title must be bool")
-    safe_title = escape(str(title), quote=True)
+    safe_title = attr_text(title)
     visible_title = f"<strong>{safe_title}</strong>" if show_title else ""
     section_label = "" if show_title else f' aria-label="{safe_title}"'
     head_justify = "space-between" if show_title else "flex-end"
@@ -94,7 +94,7 @@ def etch_sketch_html(
         raise ValueError("etch words are shake, sensor, dial_x, dial_y, horizontal, vertical and optional sensor_hint, each some text")
     shake_design = design_label_attrs(say["shake"]) if design else ""
     sensor_design = design_label_attrs(say["sensor"]) if design else ""
-    say = {k: escape(v, quote=True) for k, v in say.items()}
+    say = attr_labels(say)
     sensor_title = f' title="{say["sensor_hint"]}"' if "sensor_hint" in say else ""
     config = {
         "width": w,
@@ -106,7 +106,7 @@ def etch_sketch_html(
         "shakeGain": s_gain,
         "lineWidth": lw,
     }
-    config_json = escape(json.dumps(config, separators=(",", ":")), quote=True)
+    config_json = json_attr(config)
 
     css = (
         f"#{eid}{{display:inline-flex;flex-direction:column;gap:.75rem;padding:1rem;"
