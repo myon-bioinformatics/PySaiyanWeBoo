@@ -14,6 +14,31 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 @unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
 class RenderMarketIntegrationTests(unittest.TestCase):
+    def test_formulas_inside_sentences_with_the_real_markdown_and_ironmate(self):
+        code = r'''
+import sys
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "markdown")]
+import markdown as md
+from pswlib import render_market as market
+
+source = "\n\n".join((
+    "同じ質量 $m$ の 2 物体、垂直抗力 $N = -\\frac{1}{2}kx$ が 0。値段は $5 and $10、`$x$`、$\\begin{x}$。",
+    "| 量 | 式 |\n|---|---|\n| 周期 | $T = 2π√(m/k)$ |",
+))
+page = market.render_document(source, markdown=md)
+body = page[page.index("<body"):]
+assert body.count("<math") == 3 and 'display="block"' not in body, body          # inline: two in the sentence, one in the table cell
+assert "<mfrac><mrow><mo>−</mo><mn>1</mn></mrow><mn>2</mn></mfrac>" in body and "<msqrt>" in body
+assert "$5 and $10" in body and "<code>$x$</code>" in body and "$\\begin{x}$" in body   # prices, code and what Ironmate refuses stay as written
+assert "$m$" not in body and "$N" not in body
+text = market.render_terminal(source, markdown=md, color=False, width=100)
+assert "質量 m の 2 物体" in text and "T = 2π√(m/k)" in text and "$5 and $10" in text and "$m$" not in text, text
+'''
+        result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_toon_caption_static_semantics_with_blueprobe(self):
         code = r'''
 import sys
