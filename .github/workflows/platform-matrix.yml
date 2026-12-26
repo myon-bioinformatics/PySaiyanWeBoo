@@ -61,8 +61,8 @@ jobs:
         # In WebKit that class does its phone half in the iPhone 13 profile, so the iPhone lane stays the probe only.
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
-          github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests"}' ||
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests PartsBrowserTests"},
+          github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests SiteChromeBrowserTests"}' ||
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests SiteChromeBrowserTests PartsBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
           github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests PartsBrowserTests"},
           {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests PartsBrowserTests"},
