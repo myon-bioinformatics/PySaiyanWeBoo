@@ -19799,8 +19799,10 @@ export function paintTimelineAppearances(host, rows) {
   }
 }
 
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. A field changed is the only one kept;
- ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own record, readParent / writeParent the parent's. */
+/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. 🌐 shows the defaults it sets.
+ A track shows only the fields it overrides: an inherited font or size stays blank, with the inherited value as its placeholder, and an inherited
+ bold or italic stays indeterminate. A field changed is the only one kept; ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own
+ record, readParent / writeParent the parent's. */
 export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
   const row = document.createElement("div");
   row.className = "ui-studio-track-appearance";
@@ -19870,17 +19872,29 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
   };
 
   const syncFields = () => {
-    const appearance = shown(slot.value);
+    const id = slot.value, appearance = shown(id), kept = own(id), track = id !== ALL;
+    const inherited = words.studio_appearance_inherit || "";
     color.value = appearance.color;
-    font.value = appearance.font;
-    size.value = String(appearance.size);
-    for (const [key, box] of Object.entries(switches)) box.checked = appearance[key] === true;
+    if (track && kept.color == null) color.dataset.inherited = "";
+    else delete color.dataset.inherited;
+    color.title = track && kept.color == null ? inherited : "";
+    if (track && kept.font == null) { font.value = ""; font.placeholder = appearance.font; }
+    else { font.value = appearance.font; font.placeholder = ""; }
+    if (track && kept.size == null) { size.value = ""; size.placeholder = String(appearance.size); }
+    else { size.value = String(appearance.size); size.placeholder = ""; }
+    for (const [key, box] of Object.entries(switches)) {
+      const follows = track && kept[key] == null;
+      box.indeterminate = follows;
+      box.checked = appearance[key] === true;
+      box.title = follows ? inherited : "";
+    }
   };
 
   // A field typed is kept only when it is valid; an emptied font or size inherits again.
   const set = (field, value) => {
     const record = { ...own(slot.value), [field]: value };
     keep(slot.value, explicitAppearance(record));
+    syncFields();
   };
 
   slot.onchange = syncFields;
