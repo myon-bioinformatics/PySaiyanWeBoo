@@ -116,12 +116,13 @@ sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
 import dragowing as dw
 import pysaiyanweboo as ui
 assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None], [0, 2]],
                    "x": ["列A", "列B"], "y": ["行1", "行2"], "zmin": -4, "zmax": 8}]}
 scene = dw.heatmap_scene(source)
-assert ui.studio_validate(scene) == scene
-assert "欠測" in ui.studio_render(scene)
+assert studio.studio_validate(scene) == scene
+assert "欠測" in studio.studio_render(scene)
 layer = scene["layers"][0]
 assert layer["z"] == source["data"][0]["z"]
 assert (layer["xlabels"], layer["ylabels"], layer["low"], layer["high"]) == (
@@ -129,7 +130,7 @@ assert (layer["xlabels"], layer["ylabels"], layer["low"], layer["high"]) == (
 # DRAW owns invalid numeric inputs and source/layer detachment; see
 # its tests/test_figures.py at the same pinned source revision.
 defaults = dw.heatmap_scene({"z": [[None, None]], "x": None, "y": None})
-assert ui.studio_validate(defaults) == defaults
+assert studio.studio_validate(defaults) == defaults
 assert defaults["layers"][0]["xlabels"] == [0, 1]
 print(json.dumps(scene, ensure_ascii=False))
 '''

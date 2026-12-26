@@ -26,6 +26,7 @@ import subprocess
 from unittest import mock
 
 import pysaiyanweboo as ui
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
 
 class ObjectPartColorsTests(unittest.TestCase):
@@ -125,7 +126,7 @@ class PixelGridPartsTests(unittest.TestCase):
         for bad in ([None, "輪郭"], "輪郭", [None, 1, ""]):
             with self.assertRaises(ValueError):
                 pixel_grid_parts({**self.GRID, "parts": bad})
-            with self.assertRaises(ui.StudioError):
+            with self.assertRaises(studio.StudioError):
                 ui.pixel_grid_validate({**self.GRID, "parts": bad})
         self.assertNotIn("parts", ui.pixel_grid_header(self.GRID))      # names are free text: never in the PNG's header
 

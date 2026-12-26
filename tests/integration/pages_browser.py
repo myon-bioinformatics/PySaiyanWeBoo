@@ -23,6 +23,7 @@ from unittest import mock
 import playwright.sync_api as _sync_api
 from playwright.sync_api import expect
 from btklib import gif_recorder
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
 _start_playwright = _sync_api.sync_playwright
 
@@ -1378,7 +1379,7 @@ class RunbookBrowserTests(unittest.TestCase):
             for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab',
                          '🏷 section 型「▶️ 実行」· 実物「▶️ よく使うコマンド」'):
                 self.assertIn(mark, said)
-            width, height, rgba = ui.studio_png_decode((root / 'moved' / 'overlay-360.png').read_bytes())
+            width, height, rgba = studio.studio_png_decode((root / 'moved' / 'overlay-360.png').read_bytes())
             red = sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 200 and rgba[i + 1] < 80 and rgba[i + 2] < 80)
             self.assertGreater(red, 200)
 
@@ -1414,7 +1415,7 @@ class RunbookBrowserTests(unittest.TestCase):
             assets, shared = guide / 'assets', root / 'shared'
             assets.mkdir(parents=True)
             shared.mkdir()
-            png = ui.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128)
+            png = studio.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128)
             (assets / 'local.png').write_bytes(png)
             (shared / 'root.png').write_bytes(png)
             (shared / 'color.css').write_text('main { padding-left: 16px; color: rgb(12, 34, 56); }', encoding='utf-8')
@@ -1469,7 +1470,7 @@ class RunbookBrowserTests(unittest.TestCase):
                         self.assertIsNone(row['previous'])
                     self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()})
                     for width in widths:
-                        w, h, _ = ui.studio_png_decode((pictures / f'overlay-{width}.png').read_bytes())
+                        w, h, _ = studio.studio_png_decode((pictures / f'overlay-{width}.png').read_bytes())
                         self.assertEqual((w, h), (width, 800))
                         self.assertEqual((w % 8, h % 8), (0, 0))
 
@@ -1529,7 +1530,7 @@ class RunbookBrowserTests(unittest.TestCase):
             self.assertIn('360px 💥 ぶつかる', found[0])
             self.assertIn('section#first', found[0])
             self.assertIn('section#second', found[0])
-            width, height, rgba = ui.studio_png_decode((pictures / 'overlay-360.png').read_bytes())
+            width, height, rgba = studio.studio_png_decode((pictures / 'overlay-360.png').read_bytes())
             self.assertEqual((width, height), (360, 800))
             red = sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 200 and rgba[i + 1] < 80 and rgba[i + 2] < 80)
             self.assertGreater(red, 400)
@@ -1568,7 +1569,7 @@ class RunbookBrowserTests(unittest.TestCase):
             public, site = root / 'public root', root / 'public root/nested guide'
             image = public / 'shared/logo.png'
             image.parent.mkdir(parents=True)
-            image.write_bytes(ui.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128))
+            image.write_bytes(studio.studio_png_encode(16, 8, bytes([32, 128, 64, 255]) * 128))
             source, model = root / 'source.page.json', root / 'reference/model.html'
             source.write_text(json.dumps({'schema': ui.PAGE_SCHEMA, 'title': 'Final artifact guide', 'blocks': [
                 {'type': 'image', 'src': '../shared/logo.png', 'alt': 'Published logo'}]}), encoding='utf-8')
@@ -1600,7 +1601,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     else:
                         self.assertIn('✅ 重なる', report)
                     for width in (360, 1280):
-                        w, h, _ = ui.studio_png_decode((evidence / f'overlay-{width}.png').read_bytes())
+                        w, h, _ = studio.studio_png_decode((evidence / f'overlay-{width}.png').read_bytes())
                         self.assertEqual((w, h), (width, 800))
                         self.assertEqual((w % 8, h % 8), (0, 0))
                     self.assertFalse(list(public.rglob('overlay*')))
@@ -8823,7 +8824,7 @@ STUDIO_TEXTS = ['hello world', "Hello, world! can't stop", 'a very long line of 
 
 def studio_random_scene(r, wrap=True):
     import pysaiyanweboo as w
-    scene = w.studio_blank()
+    scene = studio.studio_blank()
     scene.update(width=r.randint(64, 900), height=r.randint(64, 700), background=r.choice(['none', '#FFFFFF', '#18A7A1', '#f8f7f2']))
     number = lambda low, high: r.choice([r.randint(low, high), round(r.uniform(low, high), r.choice([1, 2, 3]))])
     for i in range(r.randint(0, 7)):
@@ -8831,19 +8832,19 @@ def studio_random_scene(r, wrap=True):
         lid = f'L{i}' + r.choice(['', 'é', '😀'])
         if kind == 'heatmap':
             cols = r.randint(1, 4)
-            layer = w.studio_matrix_layer({'z': [[None if r.random() < 0.15 else r.choice([r.randint(-5, 9), round(r.uniform(-5, 9), 3)]) for _ in range(cols)] for _ in range(r.randint(1, 4))]}, lid)
+            layer = studio.studio_matrix_layer({'z': [[None if r.random() < 0.15 else r.choice([r.randint(-5, 9), round(r.uniform(-5, 9), 3)]) for _ in range(cols)] for _ in range(r.randint(1, 4))]}, lid)
             layer['levels'] = r.choice([0, 0, 2, 5, 256])
             layer['labels'] = r.choice([True, False])
         elif kind == 'image':
-            layer = w.studio_image_layer('data:image/png;base64,' + base64.b64encode(w.studio_png_encode(2, 2, bytes(r.randrange(256) for _ in range(16)))).decode('ascii'), 2, 2, lid, scene['width'])
+            layer = studio.studio_image_layer('data:image/png;base64,' + base64.b64encode(studio.studio_png_encode(2, 2, bytes(r.randrange(256) for _ in range(16)))).decode('ascii'), 2, 2, lid, scene['width'])
             layer.update(cell=r.choice([1, 2, 8]), levels=r.choice([256, 4]), sampling=r.choice(['pixelated', 'smooth']), mono=r.choice([True, False]), fill=r.choice(['#18a7a1', '#FFFFFF']))
         elif kind == 'text':
-            layer = w.studio_place('text', lid, 0, 0, fill=r.choice(['#18a7a1', '#FFFFFF', 'none']), text=r.choice(STUDIO_TEXTS), font=r.choice(['sans', 'mono']), mono=r.choice([True, False]), wrap=wrap and r.choice([True, False]))
+            layer = studio.studio_place('text', lid, 0, 0, fill=r.choice(['#18a7a1', '#FFFFFF', 'none']), text=r.choice(STUDIO_TEXTS), font=r.choice(['sans', 'mono']), mono=r.choice([True, False]), wrap=wrap and r.choice([True, False]))
             layer.update(fontSize=number(6, 96), w=r.choice([40, 120, 300, 700]))
             if r.random() < 0.3:
                 layer['bold'] = r.choice([True, False])
         else:
-            layer = w.studio_place(kind, lid, 0, 0, outline=r.random() < 0.3, arrow_style=r.choice(['beginner', 'triangle']), arrow_placement=r.choice(['tip', 'middle']),
+            layer = studio.studio_place(kind, lid, 0, 0, outline=r.random() < 0.3, arrow_style=r.choice(['beginner', 'triangle']), arrow_placement=r.choice(['tip', 'middle']),
                                    clock_time=f'{r.randint(0, 23)}:{r.randint(0, 59):02d}', fill=r.choice(['#18a7a1', '#FFFFFF', 'none']))
             layer.update(strokeWidth=r.choice([0, 1, 3, 6, 64]))
             if kind == 'arrow':
@@ -8859,7 +8860,7 @@ def studio_random_scene(r, wrap=True):
 
 def studio_damage(r, scene):
     import pysaiyanweboo as w
-    scene = w.studio_clone(scene)
+    scene = studio.studio_clone(scene)
     bad = [None, 0, -1, 9999, 'x', True, [], {}, 1.5, '#12345g', '', 2 ** 40, 0.5, 100000, 'none', '#FFFFFF']
     layers = scene['layers']
     if not layers or r.random() < 0.3:
@@ -9023,8 +9024,8 @@ class ImageStudioBrowserTests(PageCase):
             scale = r.choice([1, 1, 2, 0.5, 4, 0.25])
             jobs.append(['svg', [scene, scale]])
             try:
-                expect.append({'ok': w.studio_svg(scene, None, scale)})
-            except w.StudioError as error:
+                expect.append({'ok': studio.studio_svg(scene, None, scale)})
+            except studio.StudioError as error:
                 expect.append({'error': str(error)})
         for want, got, job in zip(expect, self.call(page, jobs), jobs):
             if 'error' in want:
@@ -9042,8 +9043,8 @@ class ImageStudioBrowserTests(PageCase):
             scene = studio_damage(r, studio_random_scene(r))
             jobs.append(['validate', scene])
             try:
-                expect.append({'ok': w.studio_validate(scene)})
-            except w.StudioError as error:
+                expect.append({'ok': studio.studio_validate(scene)})
+            except studio.StudioError as error:
                 expect.append({'error': str(error)})
         for want, got, job in zip(expect, self.call(page, jobs), jobs):
             if 'error' in want:
@@ -9059,23 +9060,23 @@ class ImageStudioBrowserTests(PageCase):
         r = random.Random('studio-wrap')
         jobs, expect = [], []
         for _ in range(300):
-            layer = w.studio_text_layer(r.choice(STUDIO_TEXTS), 't', 0, 0, wrap=True)
+            layer = studio.studio_text_layer(r.choice(STUDIO_TEXTS), 't', 0, 0, wrap=True)
             layer.update(w=r.choice([40, 80, 120, 300, 700]), fontSize=r.choice([8, 16, 24, 48]), font=r.choice(['sans', 'mono']))
             jobs.append(['textLayout', layer])
-            expect.append(w.studio_text_layout(layer))
+            expect.append(studio.studio_text_layout(layer))
         alphabet = list('abcAB 019.,;:\'_-\t"') + ['é', 'ñ', '́', '한', '국', '어', '😀', '👍', '‍', '️', '🇯', '🇵', '!', '(', '　', 'あ', 'ア', '漢']
         for _ in range(300):
             text = ''.join(r.choice(alphabet) for _ in range(r.randint(0, 14)))
             jobs.append(['words', text])
-            expect.append(w.studio_words(text))
+            expect.append(studio.studio_words(text))
             jobs.append(['graphemes', text])
-            expect.append(w.studio_graphemes(text))
+            expect.append(studio.studio_graphemes(text))
         for _ in range(300):
-            layer = w.studio_text_layer(r.choice(STUDIO_TEXTS + ['abcd efgh ij', 'abcdefghij', 'ab cd ef gh']), 't', 0, 0, wrap=True)
+            layer = studio.studio_text_layer(r.choice(STUDIO_TEXTS + ['abcd efgh ij', 'abcdefghij', 'ab cd ef gh']), 't', 0, 0, wrap=True)
             per = r.choice([1, 5, 10])
             layer.update(w=per * r.choice([1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 20, 40]) + r.choice([0, 0, -1, 1]))
             jobs.append(['textLayoutM', [layer, per]])
-            expect.append(w.studio_text_layout(layer, lambda text, per=per: len(text) * per))
+            expect.append(studio.studio_text_layout(layer, lambda text, per=per: len(text) * per))
         got = self.call(page, jobs)
         for job, want, out in zip(jobs, expect, got):
             self.assertEqual(out.get('ok'), want, job)
@@ -9092,34 +9093,34 @@ class ImageStudioBrowserTests(PageCase):
             x, y = r.choice([r.randint(-50, 900), round(r.uniform(-50, 900), 3)]), r.randint(0, 600)
             camel = {'arrowStyle': opts['arrow_style'], 'arrowPlacement': opts['arrow_placement'], 'clockTime': opts['clock_time'], **{k: v for k, v in opts.items() if k not in ('arrow_style', 'arrow_placement', 'clock_time')}}
             jobs.append(['place', [tool, f'id{_}', x, y, camel]])
-            expect.append(w.studio_place(tool, f'id{_}', x, y, **opts))
+            expect.append(studio.studio_place(tool, f'id{_}', x, y, **opts))
         for tool in ('rect', 'ellipse', 'triangle', 'text', 'stamp', 'arrow', 'clock'):
             jobs.append(['place', [tool, 'd', 3, 4, {}]])
-            expect.append(w.studio_place(tool, 'd', 3, 4))
+            expect.append(studio.studio_place(tool, 'd', 3, 4))
             jobs.append(['place', [tool, 'p', 3, 4, {'fill': '#112233', 'text': 'x', 'outline': True}]])
-            expect.append(w.studio_place(tool, 'p', 3, 4, fill='#112233', text='x', outline=True))
+            expect.append(studio.studio_place(tool, 'p', 3, 4, fill='#112233', text='x', outline=True))
         jobs.append(['place', ['star', 'x', 0, 0, {}]])
         jobs += [['demo', None], ['stampDemo', None], ['blank', None], ['matrixLayer', [[[1, 2], [3, 4]], 'm', 640, 480]], ['matrixLayer', [{'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm']],
                  ['imageLayer', ['data:image/png;base64,AAAA', 40, 30, 'i', 640]], ['imageLayer', ['data:image/png;base64,AAAA', 1, 3, 'i']], ['textLayer', ['hi\nthere', 't', 5, 6]]]
-        expect += [None, w.studio_demo_scene(), w.studio_stamp_demo_scene(), w.studio_blank(), w.studio_matrix_layer([[1, 2], [3, 4]], 'm', 640, 480),
-                   w.studio_matrix_layer({'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm'), w.studio_image_layer('data:image/png;base64,AAAA', 40, 30, 'i', 640), w.studio_image_layer('data:image/png;base64,AAAA', 1, 3, 'i'),
-                   w.studio_text_layer('hi\nthere', 't', 5, 6)]
+        expect += [None, studio.studio_demo_scene(), studio.studio_stamp_demo_scene(), studio.studio_blank(), studio.studio_matrix_layer([[1, 2], [3, 4]], 'm', 640, 480),
+                   studio.studio_matrix_layer({'data': [{'type': 'heatmap', 'z': [[0, 1]]}]}, 'm'), studio.studio_image_layer('data:image/png;base64,AAAA', 40, 30, 'i', 640), studio.studio_image_layer('data:image/png;base64,AAAA', 1, 3, 'i'),
+                   studio.studio_text_layer('hi\nthere', 't', 5, 6)]
         for job, want, out in zip(jobs, expect, self.call(page, jobs)):
             if want is None:
                 self.assertEqual(out, {'error': '道具が不正です'})
             else:
-                self.assertEqual(out['ok'] if 'ok' in out else out, json.loads(w.js_json(want)), job[0])
-                self.assertEqual(json.dumps(out['ok'], separators=(',', ':'), ensure_ascii=False), w.js_json(want), 'the key order is the same too')
+                self.assertEqual(out['ok'] if 'ok' in out else out, json.loads(studio.js_json(want)), job[0])
+                self.assertEqual(json.dumps(out['ok'], separators=(',', ':'), ensure_ascii=False), studio.js_json(want), 'the key order is the same too')
         # histories and workspace files: the same text from the same edits
         h_jobs, h_expect = [], []
         for _ in range(40):
             base = studio_random_scene(r, wrap=False)
             steps = [studio_random_scene(r, wrap=False) for _ in range(r.randint(0, 4))]
             h_jobs.append(['workspace', [base, *steps]])
-            history = w.StudioHistory(base)
+            history = studio.StudioHistory(base)
             for step in steps:
                 history.commit(step)
-            h_expect.append(w.studio_workspace_text(history))
+            h_expect.append(studio.studio_workspace_text(history))
         for job, want, out in zip(h_jobs, h_expect, self.call(page, h_jobs)):
             self.assertTrue('ok' in out and self.same(out['ok'], want), out)
 
@@ -9130,20 +9131,20 @@ class ImageStudioBrowserTests(PageCase):
         r = random.Random('studio-sincos')
         xs = [r.uniform(-8, 8) for _ in range(4000)] + [r.uniform(0, 0.8) for _ in range(300)] + [i * math.pi / 6 for i in range(-12, 13)] + [0, 1e-9, math.pi / 2, -math.pi / 2, math.pi, 2 * math.pi, 8, -8, 2.5, -2.5]
         got = page.evaluate('xs => xs.map(x => [pswbImageStudio.sin(x), pswbImageStudio.cos(x)])', xs)
-        self.assertEqual([[w.studio_sin(x), w.studio_cos(x)] for x in xs], got)
+        self.assertEqual([[studio.studio_sin(x), studio.studio_cos(x)] for x in xs], got)
         for x in (8.5, -9, 100, 1e6):
             self.assertEqual(page.evaluate('x => { try { pswbImageStudio.sin(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
             self.assertEqual(page.evaluate('x => { try { pswbImageStudio.cos(x) } catch (e) { return e.message } }', x), '角度が大きすぎます')
-            with self.assertRaises(w.StudioError):
-                w.studio_sin(x)
+            with self.assertRaises(studio.StudioError):
+                studio.studio_sin(x)
 
     def test_every_limit_is_exact_and_the_same_in_the_page(self):
         import pysaiyanweboo as w
         page = self.page()
-        blank = lambda **patch: {'schema': w.STUDIO_SCHEMA, 'width': 64, 'height': 64, 'background': 'none', 'layers': [], **patch}
-        layer = lambda i=0, **patch: {**w.studio_base_layer('rect', f'r{i}'), 'fill': 'none', 'stroke': 'none', 'strokeWidth': 0, **patch}
-        text = w.studio_text_layer('a', 't', 0, 0)
-        image = lambda n, i=0, **patch: {**w.studio_image_layer('data:image/png;base64,' + 'A' * (n - 22), 1, 1, f'i{i}'), 'w': 1, 'h': 1, **patch}
+        blank = lambda **patch: {'schema': studio.STUDIO_SCHEMA, 'width': 64, 'height': 64, 'background': 'none', 'layers': [], **patch}
+        layer = lambda i=0, **patch: {**studio.studio_base_layer('rect', f'r{i}'), 'fill': 'none', 'stroke': 'none', 'strokeWidth': 0, **patch}
+        text = studio.studio_text_layer('a', 't', 0, 0)
+        image = lambda n, i=0, **patch: {**studio.studio_image_layer('data:image/png;base64,' + 'A' * (n - 22), 1, 1, f'i{i}'), 'w': 1, 'h': 1, **patch}
         jobs = []
         for width, height in ((64, 64), (63, 64), (64, 63), (4096, 1024), (4096, 1025), (4097, 64), (2048, 2048), (2049, 2048), (64.5, 64), (64, '64')):
             jobs.append(['validate', blank(width=width, height=height)])
@@ -9187,9 +9188,9 @@ class ImageStudioBrowserTests(PageCase):
         expect = []
         for kind, arg in jobs:
             try:
-                expect.append({'ok': {'validate': w.studio_validate, 'matrix': w.studio_matrix, 'mosaic': lambda a: list(w.studio_mosaic_rgba(bytes(a[0]), *a[1:])), 'arrow': lambda a: w.studio_arrow_geometry(*a),
-                                      'outputSize': lambda a: w.studio_output_size(*a)}[kind](arg)})
-            except w.StudioError as error:
+                expect.append({'ok': {'validate': studio.studio_validate, 'matrix': studio.studio_matrix, 'mosaic': lambda a: list(studio.studio_mosaic_rgba(bytes(a[0]), *a[1:])), 'arrow': lambda a: studio.studio_arrow_geometry(*a),
+                                      'outputSize': lambda a: studio.studio_output_size(*a)}[kind](arg)})
+            except studio.StudioError as error:
                 expect.append({'error': str(error)})
         def wire(value):
             if isinstance(value, str) and value.startswith('data:image/png;base64,A') and len(value) > 10000:
@@ -9247,7 +9248,7 @@ class ImageStudioBrowserTests(PageCase):
             ops = [['commit', r.choice(scenes)] if r.random() < 0.45 else [r.choice(['undo', 'redo', 'undo', 'redo', 'commit']), None] for _ in range(r.randint(1, 60))]
             ops = [[op, scene if op == 'commit' and scene is not None else r.choice(scenes)] if op == 'commit' else [op, None] for op, scene in ops]
             jobs.append(['historyRun', [scenes[0], *ops]])
-            history, seen = w.StudioHistory(scenes[0]), []
+            history, seen = studio.StudioHistory(scenes[0]), []
             for op, scene in ops:
                 if op == 'commit':
                     history.commit(scene)
@@ -9255,15 +9256,15 @@ class ImageStudioBrowserTests(PageCase):
                     history.undo()
                 else:
                     history.redo()
-                seen.append([history.index, len(history.items), w.js_json(history.current)])
+                seen.append([history.index, len(history.items), studio.js_json(history.current)])
             expect.append(seen)
         # past the forty-state limit
-        scenes = [dict(w.studio_blank(), width=64 + i) for i in range(70)]
+        scenes = [dict(studio.studio_blank(), width=64 + i) for i in range(70)]
         jobs.append(['historyRun', [scenes[0], *[['commit', s] for s in scenes[1:]], ['undo', None], ['commit', scenes[5]], ['redo', None]]])
-        history, seen = w.StudioHistory(scenes[0]), []
+        history, seen = studio.StudioHistory(scenes[0]), []
         for op, scene in [*[('commit', s) for s in scenes[1:]], ('undo', None), ('commit', scenes[5]), ('redo', None)]:
             history.commit(scene) if op == 'commit' else history.undo() if op == 'undo' else history.redo()
-            seen.append([history.index, len(history.items), w.js_json(history.current)])
+            seen.append([history.index, len(history.items), studio.js_json(history.current)])
         expect.append(seen)
         for job, want, out in zip(jobs, expect, self.call(page, jobs)):
             self.assertEqual(out.get('ok'), want)
@@ -9282,11 +9283,11 @@ class ImageStudioBrowserTests(PageCase):
                     data[k] = r.choice([0, 255, 128])
             cell, levels = r.choice([1, 2, 3, 4, 7, 512]), r.choice([256, 2, 3, 16, 255])
             jobs.append(['mosaic', [data, width, height, cell, levels]])
-            expect.append(list(w.studio_mosaic_rgba(bytes(data), width, height, cell, levels)))
+            expect.append(list(studio.studio_mosaic_rgba(bytes(data), width, height, cell, levels)))
         for _ in range(20):
             payload = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + bytes(r.randrange(256) for _ in range(r.choice([0, 1, 50, 20000])))
             jobs.append(['pngPayload', list(payload)])
-            expect.append(w.studio_png_payload(payload))
+            expect.append(studio.studio_png_payload(payload))
         for job, want, out in zip(jobs, expect, self.call(page, jobs)):
             self.assertEqual(out.get('ok'), want, job[0])
         self.assertEqual(self.call(page, [['pngPayload', [1, 2, 3]]])[0], {'error': '32MiB以下のPNGが必要です'})
@@ -9297,13 +9298,13 @@ class ImageStudioBrowserTests(PageCase):
         page = self.page()
         self.assertEqual((self.data(page, 'layers'), self.data(page, 'tool'), self.data(page, 'metrics'), self.status(page)), ('8', 'select', 'canvas', 'Ready.'))
         self.assertEqual((page.input_value('[data-is="cell"]'), page.inner_text('[data-is="cellout"]'), page.input_value('[data-is="levels"]'), page.inner_text('[data-is="levelsout"]')), ('1', '1 px', '256', '256'), 'with nothing selected the sliders rest at their defaults')
-        self.assertEqual(self.scene(page), json.loads(w.js_json(w.studio_demo_scene())))
+        self.assertEqual(self.scene(page), json.loads(studio.js_json(studio.studio_demo_scene())))
         self.assertEqual(page.inner_text('[data-is="size"]'), '1280 × 720')
         for scale in (1, 2, 4):
             page.select_option('[data-is="scale"]', str(scale))
             download, data = self.download(page, '[data-is="svg"]')
             self.assertEqual(download.suggested_filename, 'ironmate-image.svg')
-            self.assertEqual(data.decode('utf-8'), w.studio_svg(w.studio_demo_scene(), None, scale))
+            self.assertEqual(data.decode('utf-8'), studio.studio_svg(studio.studio_demo_scene(), None, scale))
         self.assertEqual(self.status(page), 'Saved the SVG')
         page.select_option('[data-is="scale"]', '8')
         page.click('[data-is="svg"]')
@@ -9327,8 +9328,8 @@ class ImageStudioBrowserTests(PageCase):
         for layer, (tool, x, y) in zip(scene['layers'], cases):
             self.assertAlmostEqual(layer['x'], x, delta=1.5)
             self.assertAlmostEqual(layer['y'], y, delta=1.5)
-            expect = w.studio_place(tool, layer['id'], layer['x'], layer['y'], fill='#112233', stroke='#445566', text='Hi there', clock_time='03:45')
-            self.assertEqual(layer, json.loads(w.js_json(expect)), tool)
+            expect = studio.studio_place(tool, layer['id'], layer['x'], layer['y'], fill='#112233', stroke='#445566', text='Hi there', clock_time='03:45')
+            self.assertEqual(layer, json.loads(studio.js_json(expect)), tool)
         self.assertEqual(self.data(page, 'layers'), '6')
         self.assertEqual(self.data(page, 'selected'), scene['layers'][-1]['id'])
         self.assertEqual((scene['layers'][-1]['hour'], scene['layers'][-1]['minute']), (3, 45))
@@ -9619,7 +9620,7 @@ class ImageStudioBrowserTests(PageCase):
         self.blank(page)
         rng = random.Random(5)
         rgba = bytes(v for _ in range(16 * 12) for v in (rng.randrange(256), rng.randrange(256), rng.randrange(256), 255))
-        png = w.studio_png_encode(16, 12, rgba)
+        png = studio.studio_png_encode(16, 12, rgba)
         self.paint(page, lambda: page.set_input_files('[data-is="file"]', files=[{'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png}]))
         layer = self.scene(page)['layers'][0]
         self.assertEqual((layer['kind'], layer['cell'], layer['levels'], layer['sampling'], layer['mono'], layer['name']), ('image', 1, 256, 'pixelated', False, 'photo.png'))
@@ -9632,8 +9633,8 @@ class ImageStudioBrowserTests(PageCase):
             page.wait_for_function('([cell, levels]) => { const l = pswbImageStudio.app.scene.layers[0]; return l.cell === cell && l.levels === levels }', arg=[cell, levels])
             source = page.evaluate('async () => { const s = pswbImageStudio.app.scene; return (await pswbImageStudio.app.imageSource(s))(s.layers[0]) }')
             got = self.pixels(base64.b64decode(source.split(',', 1)[1])).tobytes()
-            self.assertEqual(got, bytes(w.studio_mosaic_rgba(rgba, 16, 12, cell, levels)), (cell, levels))
-            self.assertEqual(w.studio_png_decode(base64.b64decode(source.split(',', 1)[1]))[2], got, 'the Python decoder reads what the browser wrote')
+            self.assertEqual(got, bytes(studio.studio_mosaic_rgba(rgba, 16, 12, cell, levels)), (cell, levels))
+            self.assertEqual(studio.studio_png_decode(base64.b64decode(source.split(',', 1)[1]))[2], got, 'the Python decoder reads what the browser wrote')
         self.assertEqual(self.scene(page)['layers'][0]['src'], layer['src'], 'the original is never rewritten')
         plain = page.evaluate('async src => { const s = pswbImageStudio.app.scene; s.layers[0].cell = 1; s.layers[0].levels = 256; return (await pswbImageStudio.app.imageSource(s))(s.layers[0]) }', layer['src'])
         self.assertEqual(plain, layer['src'], 'a layer that keeps every pixel passes its own image through')
@@ -9650,7 +9651,7 @@ class ImageStudioBrowserTests(PageCase):
         import pysaiyanweboo as w
         page = self.page()
         self.blank(page)
-        png = w.studio_png_encode(4, 4, bytes([200, 30, 60, 255]) * 16)
+        png = studio.studio_png_encode(4, 4, bytes([200, 30, 60, 255]) * 16)
         text = base64.b64encode(png).decode('ascii')
         for value in ('data:image/png;base64,' + text, text, ' \n'.join([text[:20], text[20:]])):
             self.paint(page, lambda: (page.fill('[data-is="b64in"]', value), page.click('[data-is="b64import"]')))
@@ -9671,7 +9672,7 @@ class ImageStudioBrowserTests(PageCase):
         import pysaiyanweboo as w
         page = self.page()
         self.blank(page)
-        png = w.studio_png_encode(2, 2, bytes([1, 2, 3, 255]) * 4)
+        png = studio.studio_png_encode(2, 2, bytes([1, 2, 3, 255]) * 4)
         page.evaluate('''text => { Object.defineProperty(navigator, "clipboard", {configurable: true, value: {readText: async () => text}}) }''', 'data:image/png;base64,' + base64.b64encode(png).decode())
         self.paint(page, lambda: page.click('[data-is="paste"]'))
         self.assertEqual(self.scene(page)['layers'][0]['name'], 'クリップボード画像')
@@ -9684,9 +9685,9 @@ class ImageStudioBrowserTests(PageCase):
     def test_png_and_base64_exports_hold_what_the_board_shows(self):
         import pysaiyanweboo as w
         page = self.page()
-        scene = w.studio_blank()
+        scene = studio.studio_blank()
         scene.update(width=128, height=96, background='#FFFFFF')
-        scene['layers'] = [{**w.studio_base_layer('rect', 'red', 0, 0, 64, 48), 'fill': '#FF0000', 'stroke': 'none', 'strokeWidth': 0}, {**w.studio_base_layer('rect', 'blue', 64, 48, 64, 48), 'fill': '#0000FF', 'stroke': 'none', 'strokeWidth': 0}]
+        scene['layers'] = [{**studio.studio_base_layer('rect', 'red', 0, 0, 64, 48), 'fill': '#FF0000', 'stroke': 'none', 'strokeWidth': 0}, {**studio.studio_base_layer('rect', 'blue', 64, 48, 64, 48), 'fill': '#0000FF', 'stroke': 'none', 'strokeWidth': 0}]
         page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
         near = lambda a, b: all(abs(x - y) <= 2 for x, y in zip(a, b))
         for scale in (1, 2, 4):
@@ -9716,7 +9717,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertTrue(text.startswith('data:image/png;base64,'))
         png = base64.b64decode(text.split(',', 1)[1])
         self.assertEqual(self.pixels(png).size, (256, 192))
-        self.assertEqual(w.studio_png_payload(png)['dataUri'], text)
+        self.assertEqual(studio.studio_png_payload(png)['dataUri'], text)
         self.assertIn(f'{len(png):,}', page.inner_text('[data-is="b64status"]'))
         page.select_option('[data-is="b64mode"]', 'base64')
         self.assertEqual(page.input_value('[data-is="b64text"]'), text.split(',', 1)[1])
@@ -9733,22 +9734,22 @@ class ImageStudioBrowserTests(PageCase):
         scene = self.scene(page)
         download, data = self.download(page, '[data-is="jsonsave"]')
         self.assertEqual(download.suggested_filename, 'ironmate-scene.json')
-        self.assertEqual(data.decode('utf-8'), w.js_json(w.studio_validate(scene), 2), 'the same text as the command line')
+        self.assertEqual(data.decode('utf-8'), studio.js_json(studio.studio_validate(scene), 2), 'the same text as the command line')
         self.assertEqual(page.evaluate('() => pswbImageStudio.app.dirty'), False)
         _, workspace = self.download(page, '[data-is="wssave"]')
-        restored = w.studio_workspace_history(workspace.decode('utf-8'))
+        restored = studio.studio_workspace_history(workspace.decode('utf-8'))
         self.assertEqual((restored.index, len(restored.items), restored.current), (4, 5, scene))
-        self.assertEqual(workspace.decode('utf-8'), w.studio_workspace_text(restored))
+        self.assertEqual(workspace.decode('utf-8'), studio.studio_workspace_text(restored))
         # open a different scene, then bring the saved history back
-        other = w.studio_demo_scene()
-        self.paint(page, lambda: page.set_input_files('[data-is="jsonopen"]', files=[{'name': 's.json', 'mimeType': 'application/json', 'buffer': w.js_json(other).encode()}]))
+        other = studio.studio_demo_scene()
+        self.paint(page, lambda: page.set_input_files('[data-is="jsonopen"]', files=[{'name': 's.json', 'mimeType': 'application/json', 'buffer': studio.js_json(other).encode()}]))
         self.assertEqual(self.data(page, 'layers'), '8')
         self.paint(page, lambda: page.click('[data-is="undo"]'))
         self.assertEqual(self.scene(page), scene, 'opening a file is an edit that can be undone')
         self.paint(page, lambda: page.click('[data-is="redo"]'))
-        history = w.StudioHistory(other)
+        history = studio.StudioHistory(other)
         history.commit(scene)
-        self.paint(page, lambda: page.set_input_files('[data-is="wsopen"]', files=[{'name': 'w.json', 'mimeType': 'application/json', 'buffer': w.studio_workspace_text(history).encode()}]))
+        self.paint(page, lambda: page.set_input_files('[data-is="wsopen"]', files=[{'name': 'w.json', 'mimeType': 'application/json', 'buffer': studio.studio_workspace_text(history).encode()}]))
         self.assertEqual((self.scene(page), page.evaluate('() => [pswbImageStudio.app.history.index, pswbImageStudio.app.history.items.length]')), (scene, [1, 2]))
         before = self.scene(page)
         for field, content, message in (('jsonopen', b'{"schema": "x"}', 'シーンの形式・サイズが不正です（最大100レイヤー、4MP）'), ('jsonopen', b'{nope', None), ('wsopen', b'{"schema": "ironmate-studio-workspace/1", "items": [], "index": 0}', '作業履歴の形式が不正です'),
@@ -9833,17 +9834,17 @@ class ImageStudioBrowserTests(PageCase):
         self.blank(page)
         def attempt(png, cell):
             src = 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')
-            scene = w.studio_blank()
-            scene['layers'] = [w.studio_image_layer(src, 1, 1, 'img', 1280)]
+            scene = studio.studio_blank()
+            scene['layers'] = [studio.studio_image_layer(src, 1, 1, 'img', 1280)]
             page.evaluate('async s => { await pswbImageStudio.app.replaceScene(s) }', scene)
             self.paint(page, lambda: page.mouse.click(*self.at(page, 100, 100)))
             page.evaluate('() => { document.querySelector("#imagestudio").dataset.error = "" }')
             page.evaluate('c => { const e = document.querySelector("[data-is=cell]"); e.value = c; e.dispatchEvent(new Event("change")) }', cell)
-        big = w.studio_png_encode(2049, 2048, bytes(2049 * 2048 * 4))
+        big = studio.studio_png_encode(2049, 2048, bytes(2049 * 2048 * 4))
         attempt(big, 2)
         page.wait_for_function('() => document.querySelector("#imagestudio").dataset.error === "1"')
         self.assertEqual(self.status(page), '画像は4MP以下にしてください')
-        fits = w.studio_png_encode(2048, 2048, bytes(2048 * 2048 * 4))
+        fits = studio.studio_png_encode(2048, 2048, bytes(2048 * 2048 * 4))
         attempt(fits, 2)
         page.wait_for_function('() => pswbImageStudio.app.scene.layers[0].cell === 2')
         page.wait_for_timeout(300)
@@ -9866,14 +9867,14 @@ class ImageStudioBrowserTests(PageCase):
         self.upload(page, '[data-is="file"]', 'empty.png', b'')
         page.wait_for_function('() => document.querySelector("#imagestudio").dataset.error === "1"')
         self.assertEqual(self.status(page), '画像は32MiB以下にしてください', 'an empty file is refused with the same words')
-        scene_text = w.js_json(w.studio_demo_scene())
+        scene_text = studio.js_json(studio.studio_demo_scene())
         padded = scene_text + ' ' * (20000000 - len(scene_text.encode('utf-8')))
         self.paint(page, lambda: self.upload(page, '[data-is="jsonopen"]', 's.json', padded.encode('utf-8')))
         self.assertEqual(self.data(page, 'layers'), '8', 'a scene file of exactly 20,000,000 bytes is read')
         self.upload(page, '[data-is="jsonopen"]', 's.json', (padded + ' ').encode('utf-8'))
         page.wait_for_function('() => document.querySelector("[data-is=status]").textContent === "JSONは20MB以下にしてください"')
-        history = w.StudioHistory(w.studio_blank())
-        text = w.studio_workspace_text(history)
+        history = studio.StudioHistory(studio.studio_blank())
+        text = studio.studio_workspace_text(history)
         fits = text + ' ' * (limit - len(text.encode('utf-8')))
         self.paint(page, lambda: self.upload(page, '[data-is="wsopen"]', 'w.json', fits.encode('utf-8')))
         self.assertEqual(self.status(page), 'Restored the history')
@@ -9905,12 +9906,12 @@ class ImageStudioBrowserTests(PageCase):
         page = self.page()
         self.paint(page, lambda: page.click('[data-is="stampdemo"]'))
         scene = self.scene(page)
-        self.assertEqual(scene, json.loads(w.js_json(w.studio_stamp_demo_scene())))
+        self.assertEqual(scene, json.loads(studio.js_json(studio.studio_stamp_demo_scene())))
         self.assertEqual(page.evaluate('() => pswbImageStudio.app.history.items.length'), 2)
         download, data = self.download(page, '[data-is="svg"]')
-        self.assertTrue(self.same(data.decode('utf-8'), w.studio_svg(w.studio_stamp_demo_scene())))
+        self.assertTrue(self.same(data.decode('utf-8'), studio.studio_svg(studio.studio_stamp_demo_scene())))
         # wrapped text is measured with the installed fonts in the page and with an estimate in Python: both fit the box
-        layer = {**w.studio_text_layer('a very long line of ordinary words that should wrap', 't', 0, 0, wrap=True), 'w': 200, 'fontSize': 24}
+        layer = {**studio.studio_text_layer('a very long line of ordinary words that should wrap', 't', 0, 0, wrap=True), 'w': 200, 'fontSize': 24}
         page.evaluate('() => pswbImageStudio.useCanvasMetrics(true)')
         lines = page.evaluate('l => pswbImageStudio.textLayout(l)[0]', layer)
         self.assertGreater(len(lines), 1)

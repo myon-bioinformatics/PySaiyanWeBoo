@@ -20,6 +20,7 @@ import yaml
 
 import pysaiyanweboo
 from support import cli_args, node_js, pswb_cli
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -842,12 +843,12 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     import sys
     w, h = 3, 2                                            # top-left see-through, one opaque red pixel
     rgba = bytes([0, 0, 0, 0] * 5 + [255, 0, 0, 255])
-    (tmp_path / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(w, h, rgba))
+    (tmp_path / "icon.png").write_bytes(studio.studio_png_encode(w, h, rgba))
     spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png", "blocks": [{"type": "text", "text": "x"}]}
     cached, files = pysaiyanweboo.home_screen(spec, tmp_path)
     assert sorted(files) == ["icon-180.png", "icon-192.png", "icon-512.png", "manifest.webmanifest"]
     for size in pysaiyanweboo.HOME_SIZES:
-        sw, sh, pixels = pysaiyanweboo.studio_png_decode(files[f"icon-{size}.png"])
+        sw, sh, pixels = studio.studio_png_decode(files[f"icon-{size}.png"])
         assert (sw, sh) == (size, size) and set(pixels[3::4]) == {255}                       # square and opaque
         assert pixels[:3] == b"\xff\xff\xff" and base64.b64decode(cached["home"]["icons"][str(size)]) == files[f"icon-{size}.png"]
     manifest = json.loads(files["manifest.webmanifest"])
@@ -858,7 +859,7 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     stale = {**cached, "home": {**cached["home"], "icons": {**cached["home"]["icons"], "180": "AAAA"}}}
     assert pysaiyanweboo.home_screen(stale, tmp_path)[0]["home"]["icons"]["180"] == "AAAA"           # same source: cache kept
     assert pysaiyanweboo.home_screen({**stale, "home": {**stale["home"], "source_sha256": "0"}}, tmp_path)[0] == cached
-    given = pysaiyanweboo.studio_png_encode(1, 1, b"\x00\x80\x00\xff")                     # 📐 a size made elsewhere is kept
+    given = studio.studio_png_encode(1, 1, b"\x00\x80\x00\xff")                     # 📐 a size made elsewhere is kept
     (tmp_path / "icon-512.png").write_bytes(given)
     kept, files = pysaiyanweboo.home_screen(spec, tmp_path)
     assert files["icon-512.png"] == given and kept["home"]["icons"]["180"] == cached["home"]["icons"]["180"]
@@ -1194,7 +1195,7 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     page = (site / "index.html").read_text(encoding="utf-8")
     assert sorted(p.name for p in written) == ["guide.page.json", "index.html"] and "found-it" in page and "find" in page
     assert "data-ui-back" in page and json.loads((repo / "page.json").read_text(encoding="utf-8")) == spec   # 📘 keep the authored source
-    (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+    (site / "icon.png").write_bytes(studio.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
     names = sorted(p.name for p in pysaiyanweboo.guide_site(repo / "page.json", site, features=["-"], root=repo))
     assert names == ["guide.page.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest"]
     assert "home" in json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
@@ -1236,7 +1237,7 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
         spec["icon"] = "./icon.png"
     if icon == "present":
         site.mkdir()
-        (site / "icon.png").write_bytes(pysaiyanweboo.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
+        (site / "icon.png").write_bytes(studio.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
     original = json.dumps(spec, ensure_ascii=False)
     source.write_text(original, encoding="utf-8")
     pysaiyanweboo.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])

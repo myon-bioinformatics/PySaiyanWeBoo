@@ -20,6 +20,8 @@ import pysaiyanweboo as ui
 from pswlib.browser import mount_html
 from pysaiyanweboo import classic_script, render_document
 from support import node26, node_js
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
+from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -589,7 +591,7 @@ def test_pixel_grid_rgba_reuses_exact_palette_bytes_for_preview_and_png():
     assert ui.pixel_grid_rgba(grid, 2) == expected
     assert ui.pixel_grid_rgba(grid, 2, scanlines=True) == b"".join(
         b"\x00" + expected[i:i+16] for i in range(0, len(expected), 16))
-    assert ui.studio_png_decode(ui.pixel_grid_png(grid, 2)) == (4, 4, expected)
+    assert studio.studio_png_decode(ui.pixel_grid_png(grid, 2)) == (4, 4, expected)
     assert grid["pixels"] == [[0, 1], [2, 0]]
     for scale in (0, 65, True, 1.5):
         with pytest.raises(ValueError):
@@ -633,39 +635,39 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
     source = (2, 2, pixels)
     expected = cache.png_encode(*source)
     with patch.object(cache, "png_encode", wraps=cache.png_encode) as encode:
-        png = ui.studio_png_encode(*source)
+        png = studio.studio_png_encode(*source)
         assert png == expected
         encode.assert_called_once_with(*source)
     with patch.object(cache, "png_decode", wraps=cache.png_decode) as decode:
-        assert ui.studio_png_decode(png) == source
+        assert studio.studio_png_decode(png) == source
         decode.assert_called_once_with(png, max_pixels=4_194_304)
     with patch.object(cache, "resize_pixels", wraps=cache.resize_pixels) as resize:
-        assert ui.studio_png_decode(ui.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
+        assert studio.studio_png_decode(ui.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
         resize.assert_called_once_with(*source, 1, opaque=True, nearest=True)
     with patch.object(rgba, "tile", wraps=rgba.tile) as tile, patch.object(rgba, "metrics", wraps=rgba.metrics) as metrics:
-        thumbnail = ui.image_thumbnail(source, 1, 2)
+        thumbnail = image_tools.image_thumbnail(source, 1, 2)
         assert thumbnail == (1, 2, bytes((128, 0, 128, 128)) + bytes([255]) * 4)
-        assert ui.image_error(thumbnail, thumbnail)["exact_rgba_pixels"] == 2
+        assert image_tools.image_error(thumbnail, thumbnail)["exact_rgba_pixels"] == 2
         assert tile.call_count == metrics.call_count == 1
     for data in (pixels, bytearray(pixels)):
         original = bytes(data)
         image = (2, 2, data)
         for height, expected_pixels in ((1, pixels[:8]), (2, pixels), (3, pixels + b"\xff" * 8)):
-            assert ui.image_thumbnail(image, 2, height) == (2, height, expected_pixels)
+            assert image_tools.image_thumbnail(image, 2, height) == (2, height, expected_pixels)
         transparent = (1, 1, bytes((255, 0, 0, 0)))
         other = (1, 1, bytes((0, 255, 0, 0)))
-        assert ui.image_error(transparent, other) == {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0,
+        assert image_tools.image_error(transparent, other) == {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0,
                                                      "exact_rgba_pixels": 0, "pixels": 1}
         assert bytes(data) == original
-    assert ui.image_thumbnail(source, 2, 2)[2] is pixels
+    assert image_tools.image_thumbnail(source, 2, 2)[2] is pixels
     mutable = bytearray(pixels)
-    snapshot = ui.image_thumbnail((2, 2, mutable), 2, 2)[2]
+    snapshot = image_tools.image_thumbnail((2, 2, mutable), 2, 2)[2]
     mutable[0] ^= 255
     assert type(snapshot) is bytes and snapshot == pixels
     for invalid in (pixels[:-1], pixels + b"\x00"):
         with pytest.raises(ValueError):
-            ui.image_thumbnail((2, 2, invalid), 2, 2)
+            image_tools.image_thumbnail((2, 2, invalid), 2, 2)
     with pytest.raises(ValueError):
-        ui.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
+        image_tools.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
     with pytest.raises(ValueError):
-        ui.image_error(source, (1, 4, pixels))
+        image_tools.image_error(source, (1, 4, pixels))

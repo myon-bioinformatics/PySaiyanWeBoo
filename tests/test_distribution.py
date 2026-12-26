@@ -19,7 +19,7 @@ AUDIT_PIN = (
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
-                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/workbench.py",
+                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py",
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
@@ -144,8 +144,9 @@ for kinds in (64, 128, 4096, "kana"):
     assert ui.save_state(ui.save_text(state, kinds), kinds) == state
 assert "pswlib.rgba" not in sys.modules
 pixel = (1, 1, bytes((60, 80, 120, 127)))
-assert ui.studio_png_decode(ui.studio_png_encode(*pixel)) == pixel
-assert ui.image_error(pixel, ui.image_thumbnail(pixel, 1, 1))["exact_rgba_pixels"] == 1
+from pswlib import studio, image_tools   # 🖌️ #717: the studio and image tools live in pswlib/
+assert studio.studio_png_decode(studio.studio_png_encode(*pixel)) == pixel
+assert image_tools.image_error(pixel, image_tools.image_thumbnail(pixel, 1, 1))["exact_rgba_pixels"] == 1
 for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
