@@ -215,7 +215,8 @@ def test_the_only_committed_html_is_the_front_page():
 
 def test_tooling_probe_child_keeps_exit_status_with_junit(tmp_path):
     from scripts.ci_checks import JUNIT_IMPORTER_PIN
-    from pswlib.xml_structure import parse_xml_element
+    import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+    from ironlib.xml_structure import parse_xml_element
     importer = ROOT / ".junit-tools" / "xprobe" / "xprobe.py"
     if not importer.is_file() and os.environ.get("GITHUB_ACTIONS") != "true":
         pytest.skip("optional local JUnit regression: fetch the pinned importer (TOOLING.md, Python JUnit evidence)")
@@ -986,15 +987,15 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
         ("myon-bioinformatics/BlueProbe", "blueprobe.py", "vendor/blueprobe.py"),  # test-only static DOM observation
         ("myon-bioinformatics/BlueProbe", "LICENSE", "vendor/BlueProbe-LICENSE"),
-        ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "pswlib/html.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
-        ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "pswlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
-        ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "pswlib/json_structure.py"),
+        ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "vendor/ironlib/html_structure.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
+        ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "vendor/ironlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
+        ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "vendor/ironlib/json_structure.py"),
         *(("toon-format/toon-python", f"src/toon_format/{name}", f"vendor/toon_format/{name}")   # 📜 the TOON codec json_structure finds beside pswlib
           for name in ("__init__.py", "_api.py", "_decoder.py", "_encoder.py", "_errors.py", "_text.py")),
         ("toon-format/toon-python", "LICENSE", "vendor/toon_format/LICENSE"),
-        ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "pswlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
-        ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "pswlib/page_ooxml.py"),  # canonical OOXML writing
-        ("myon-bioinformatics/Ironmate", "ironlib/svg_dsl.py", "pswlib/svg_dsl.py"),  # 🖨️ SVG raster profile is Ironmate's (#451)
+        ("myon-bioinformatics/Ironmate", "ironlib/xml_structure.py", "vendor/ironlib/xml_structure.py"),  # 🧾 bounded XML parsing is Ironmate's (JUnit reader)
+        ("myon-bioinformatics/Ironmate", "ironlib/page_ooxml.py", "vendor/ironlib/page_ooxml.py"),  # canonical OOXML writing
+        ("myon-bioinformatics/Ironmate", "ironlib/svg_dsl.py", "vendor/ironlib/svg_dsl.py"),  # 🖨️ SVG raster profile is Ironmate's (#451)
     }
     actual = {(e["repository"], e["source"], e["destination"]) for e in _lock_entries()}
     assert actual == expected
