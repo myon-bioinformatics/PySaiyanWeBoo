@@ -1,4 +1,4 @@
-"""✂️ 🌫️ Image layers: crop and blur (pswlib.studio and its twin image-effects.js; the workbench's slides bake the same SVG).
+"""✂️ 🌫️ Image layers: crop and blur (pswlib.studio and its twin image-effects.js; the workbench's slides hand the layer to Ironmate's core as it is).
 
 crop: the part of the original the box shows, fractions 0..1; blur: a Gaussian blur's standard deviation in scene pixels, 0..64.
 The order is crop → mosaic → blur. Neither rewrites ``src``."""
@@ -195,17 +195,22 @@ class CropBlurPageTests(unittest.TestCase):
         self.assertIn('<button type="button" data-property="crop" data-kinds="image">↩️ 切り抜きを戻す</button>', after["detail"])
         self.assertLess(after["detail"].index('data-property="cell"'), after["detail"].index('data-property="blur"'))
 
-    def test_the_workbench_bakes_them_and_hands_the_core_a_plain_picture(self):
+    def test_the_workbench_hands_the_core_the_layer_as_it_is(self):
         script = wb.workbench_static_assets()["studio.js"].decode()
         shared = re.sub(r"^export ", "", pysaiyanweboo._JS["image-effects.js"], flags=re.M)
-        self.assertIn(shared, script)   # the same functions as the image studio
-        self.assertNotIn("D.validate(deck)", script)   # every deck that comes in is also checked for crop and blur
-        self.assertEqual(script.count("checked("), 4)
-        for call in ("C.svg(flat(s), source)", "C.scenePng(flat(s), await slideSource(s))", "C.svg(flat(scene), await slideSource(scene))", "C.svg(flat(s), await slideSource(s))"):
-            self.assertIn(call, script)
-        # 📽 PPTX: the picture goes in as it looks (cropped, mosaicked, blurred), without the fields and without what the crop left out
-        self.assertIn("D.layerPng(bare(l), () => (needsMosaic(l) ? sources.get(mosaicKey(l)) : l.src))", script)
-        self.assertNotIn("C.svg(s,", script)
+        self.assertIn(shared, script)   # the same functions as the image studio (the inspector's imageCropped)
+        slides = script[script.index("const C = window.StudioCore,"):]
+        # Ironmate's core checks crop and blur itself (validate) and draws them (svg, scenePng, layerPng): nothing is baked or stripped here
+        self.assertEqual(slides.count("D.validate("), 3)
+        for call in ("C.svg(s, source)", "C.scenePng(s, await slideSource(s))", "C.svg(scene, await slideSource(scene))", "C.svg(s, await slideSource(s))"):
+            self.assertIn(call, slides)
+        # the mosaic is counted inside the crop, by the core; a blur or a crop alone needs no picture made here
+        self.assertIn("C.mosaicSource(img, cell, levels, crop)", slides)
+        self.assertIn('needsMosaic = (l) => l.kind === "image" && (l.cell !== 1 || l.levels !== 256);', slides)
+        # 📽 PPTX: the core draws the picture as it looks (cropped, mosaicked, blurred) from the layer itself
+        self.assertIn("D.layerPng(l, () => (needsMosaic(l) ? sources.get(mosaicKey(l)) : l.src))", slides)
+        for gone in ("bake", "flat(s", "flat(scene", "bare(", "checked(", "lastBaked", "toDataURL", "E.imageSVG", "E.imageEffects", "E.imageCropRect"):
+            self.assertNotIn(gone, slides)
 
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_javascript_agrees_with_python(self):
