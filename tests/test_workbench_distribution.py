@@ -366,6 +366,8 @@ def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
     assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
     script = ui.workbench_static_assets()["studio.js"].decode()
     assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
+    # ✏️ a painted or imported 👾 is kept unless the person says yes to drawing the picked shape over it
+    assert 'window.IronmateWorkbench?.edited && !confirm(' in script and "get edited()" in script
 
 
 def workbench_design_spec():
