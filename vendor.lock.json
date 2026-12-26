@@ -130,11 +130,11 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "811634275d48164b8bfd396e2cd9c6368e09b0a5",
+      "commit": "6385ac131526cef49d718890c61aea44b9e1027a",
       "source": "ironlib/mathml.py",
       "destination": "vendor/ironlib/mathml.py",
-      "blob_sha": "8dae025a843a67bca6261a72da13f39dfea65714",
-      "sha256": "6dac5a950a6e55c0419b568a1f9221d8d7e943e99c15a854cb0f00d8730a356e"
+      "blob_sha": "80c4407a39add4e07686841a4f49b5cf4c8fe857",
+      "sha256": "0125abeffc21bf8c5b5c7555d0f91bb173fd2619299337faf35106b33b00af8c"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
@@ -279,6 +279,24 @@
       "destination": "pswlib/ascii_artist.py",
       "blob_sha": "e1918eb73f363f1a3b4788be22f5b8bba0de1766",
       "sha256": "060c98261c4a4f7f9e80bea409cdd4e652fe672bc77f6288892cd915cdaa3075"
+    },
+    {
+      "repository": "myon-bioinformatics/TaxOntOy",
+      "ref": "main",
+      "commit": "a71a970bf55e042d158af0d0357105a294fe08ae",
+      "source": "taxolib/math-notation.toon",
+      "destination": "vendor/ironlib/math-notation.toon",
+      "blob_sha": "26c9eb44230acd597c5b5fdda9c61b5f7c8e054b",
+      "sha256": "a6aaad9cc07f602b7f97cd3e35547a65d52fda3d89fd6a681fef01f2ea1b9754"
+    },
+    {
+      "repository": "myon-bioinformatics/TaxOntOy",
+      "ref": "main",
+      "commit": "a71a970bf55e042d158af0d0357105a294fe08ae",
+      "source": "LICENSE",
+      "destination": "vendor/taxontoy-LICENSE",
+      "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
+      "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     }
   ]
 }

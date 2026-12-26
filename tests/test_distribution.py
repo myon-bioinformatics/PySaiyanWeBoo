@@ -24,7 +24,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
-HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").glob("*.py")))
+HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
 # 📜 The pinned TOON codec (vendor.lock.json: toon-format/toon-python) installs as toon_format beside pswlib,
 # where ironlib.json_structure._toon() looks; the sdist keeps it at its vendored place.
 CODEC = tuple(sorted(p.name for p in (ROOT / "vendor/toon_format").glob("*.py"))) + ("LICENSE",)

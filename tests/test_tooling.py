@@ -991,6 +991,8 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/Ironmate", "ironlib/html_structure.py", "vendor/ironlib/html_structure.py"),   # 🏷 HTML structure is Ironmate's (shipped in the wheel; same LICENSE text as ours)
         ("myon-bioinformatics/Ironmate", "ironlib/mathml.py", "vendor/ironlib/mathml.py"),         # ∑ MathML structure is Ironmate's (shipped in the wheel)
         ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py", "vendor/ironlib/json_structure.py"),
+        ("myon-bioinformatics/TaxOntOy", "taxolib/math-notation.toon", "vendor/ironlib/math-notation.toon"),   # 📖 the written forms ironlib.mathml reads
+        ("myon-bioinformatics/TaxOntOy", "LICENSE", "vendor/taxontoy-LICENSE"),
         *(("toon-format/toon-python", f"src/toon_format/{name}", f"vendor/toon_format/{name}")   # 📜 the TOON codec json_structure finds beside pswlib
           for name in ("__init__.py", "_api.py", "_decoder.py", "_encoder.py", "_errors.py", "_text.py")),
         ("toon-format/toon-python", "LICENSE", "vendor/toon_format/LICENSE"),
