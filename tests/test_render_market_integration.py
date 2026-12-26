@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from support import cli_args
-from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +116,7 @@ sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
 import dragowing as dw
 import pysaiyanweboo as ui
 assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
+from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
 source = {"data": [{"type": "heatmap", "z": [[-2.123456789012345, None], [0, 2]],
                    "x": ["列A", "列B"], "y": ["行1", "行2"], "zmin": -4, "zmax": 8}]}
