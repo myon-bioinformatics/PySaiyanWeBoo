@@ -93,18 +93,33 @@ def tetris_board_html(
     element_id: str = "tetris-board",
     trace: Mapping[str, object] | None = None,
     design: bool = False,
+    show_title: bool = True,
+    words: Mapping[str, str] | None = None,
 ) -> str:
     """Return a fragment that replays one FFSS ``tetris-board/v1`` record.
 
     Frames are embedded and drawn in order. After the last frame the same
     record starts again. With no trace the board stays empty and Play is off.
-    ``title`` is rendered as text.
+    ``title`` is rendered as text and remains the accessible name when
+    ``show_title=False`` lets the host supply its own heading. ``words`` may
+    override the static play, restart, speed and controls labels as plain text.
+    Explicit button labels can include their own emoji; default markup is unchanged.
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
     workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design)
     eid = _validate_part_scope(element_id, "element_id")
+    if not isinstance(show_title, bool):
+        raise ValueError("show_title must be bool")
+    if words is not None and not isinstance(words, Mapping):
+        raise ValueError("words must be a mapping")
+    words = {} if words is None else words
+    say = {"play": "Play / Pause", "restart": "Restart", "speed": "Speed", "controls": "Controls"}
+    if words.keys() - say.keys() or not all(isinstance(v, str) and v.strip() for v in words.values()):
+        raise ValueError("tetris words are play, restart, speed and controls, each some text")
+    say.update(words)
     safe_title = escape(str(title), quote=True)
+    visible_title = f'<h1 class="tb-title" data-tb-title>{safe_title}</h1>' if show_title else ""
     replay = None if trace is None else _replay(trace)
     replay_json = json.dumps(replay, separators=(",", ":")).replace("<", "\\u003c")
     disabled = "" if replay else " disabled"
@@ -135,9 +150,12 @@ def tetris_board_html(
                 f"#{eid} .tb-controls{{gap:var(--ui-game-control-gap,8px)}}"
                 f"#{eid} .tb-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
                 f"#{eid} .tb-read{{font-size:var(--ui-game-status-size,16px)}}")
+    if not show_title:
+        css += f"#{eid} .tb-head:empty{{display:none}}"
     _refuse_style_end(css)
-    play_design = design_label_attrs("▶️ Play / Pause") if design else ""
-    restart_design = design_label_attrs("↩️ Restart") if design else ""
+    play_design = design_label_attrs(words.get("play", "▶️ Play / Pause")) if design else ""
+    restart_design = design_label_attrs(words.get("restart", "↩️ Restart")) if design else ""
+    say = {key: escape(value, quote=True) for key, value in say.items()}
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
     canvas_w = width * 16
     canvas_h = height * 16
@@ -146,16 +164,16 @@ def tetris_board_html(
         f'<section id="{eid}" class="tetris-board" aria-label="{safe_title}">'
         f'<script type="application/json" data-tb-trace>{replay_json}</script>'
         + workspace + f'<header class="tb-head"{head_design}>'
-        f'<h1 class="tb-title" data-tb-title>{escape(str(title))}</h1>'
+        f'{visible_title}'
         "</header>"
         f'<div class="tb-stage"{stage_design}>'
         f'<canvas data-tb-canvas width="{canvas_w}" height="{canvas_h}"></canvas>'
         '<p class="tb-read" data-tb-read></p>'
         "</div>"
-        f'<section class="tb-controls" aria-label="Controls"{control_design}>'
-        f'<button type="button" class="tb-primary" data-tb-play{disabled}{play_design}>Play / Pause</button>'
-        f'<button type="button" data-tb-restart{disabled}{restart_design}>Restart</button>'
-        '<label class="tb-speed">Speed '
+        f'<section class="tb-controls" aria-label="{say["controls"]}"{control_design}>'
+        f'<button type="button" class="tb-primary" data-tb-play{disabled}{play_design}>{say["play"]}</button>'
+        f'<button type="button" data-tb-restart{disabled}{restart_design}>{say["restart"]}</button>'
+        f'<label class="tb-speed">{say["speed"]} '
         '<input type="range" min="1" max="16" value="4" data-tb-speed>'
         "</label></section>" + workspace_end + "</section>"
         f"<script>{script}</script>"

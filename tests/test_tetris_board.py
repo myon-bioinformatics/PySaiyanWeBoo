@@ -76,6 +76,37 @@ class TetrisBoardTests(unittest.TestCase):
             tetris_board_html(design="true")
 
 
+    def test_host_words_and_heading_preserve_replay(self):
+        title = '盤面 <title> & "名前"'
+        words = {"play": "▶️ 再生 <&>", "restart": "↩️ 再開", "speed": "速度", "controls": '操作 "欄"'}
+        for design in (False, True):
+            baseline = tetris_board_html(title=title, trace=TRACE, design=design)
+            self.assertEqual(baseline, tetris_board_html(title=title, trace=TRACE, design=design,
+                                                        show_title=True, words={}))
+            _, expected_data, expected_code = parts(baseline)
+            for show_title in (False, True):
+                with self.subTest(design=design, show_title=show_title):
+                    page = tetris_board_html(title=title, trace=TRACE, design=design,
+                                             show_title=show_title, words=words)
+                    fragment, data, code = parts(page)
+                    self.assertEqual((data, code), (expected_data, expected_code))
+                    self.assertEqual(any(tag == "h1" for tag, _ in fragment.elements), show_title)
+                    section, = (attrs for _, attrs in fragment.elements if attrs.get("class") == "tetris-board")
+                    controls, = (attrs for _, attrs in fragment.elements if attrs.get("class") == "tb-controls")
+                    self.assertEqual(section["aria-label"], title)
+                    self.assertEqual(controls["aria-label"], words["controls"])
+                    self.assertIn("▶️ 再生 &lt;&amp;&gt;</button>", page)
+                    self.assertIn("↩️ 再開</button>", page)
+                    self.assertIn("速度 <input", page)
+                    self.assertEqual(".tb-head:empty{display:none}" in page, not show_title)
+                    if design:
+                        play, = (attrs for _, attrs in fragment.elements if "data-tb-play" in attrs)
+                        self.assertEqual(play["data-ui-design-words"], "再生 <&>")
+        for options in ({"show_title": 0}, {"show_title": "false"}, {"words": []},
+                        {"words": {"play": ""}}, {"words": {"speed": 2}}, {"words": {"other": "x"}}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                tetris_board_html(**options)
+
     def test_rendered_controls_and_embedded_frames(self):
         html = tetris_board_html(element_id="tetris-fixture", trace=TRACE)
         fragment, replay, code = parts(html)
