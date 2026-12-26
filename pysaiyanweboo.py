@@ -1360,6 +1360,8 @@ _CSS["parts.css"] = (
     ".ui-toggle:has(>.ui-toggle-row)>.ui-toggle-panel>.ui-toggle-state{display:none}}"
     # 🏷️ the chips show only where :has() can act on them; display:none rows are not counted, so the count (last in the page, drawn beside the name) is of what is shown
     ".ui-filter{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;margin:16px 0;counter-reset:ui-shown}.ui-filter>*{grid-column:1/-1;margin:0}.ui-filter-head{overflow-wrap:anywhere}.ui-filter>.ui-filter-head{grid-column:1}.ui-filter li{counter-increment:ui-shown}"
+    # the first row shown need not be the first row: every row has its line, and the first one's is clipped away
+    ".ui-filter>.ui-list{overflow:clip}.ui-filter>.ui-list>li{margin-top:-1px;border-top:thin solid var(--ui-border)}.ui-filter .ui-list-row:focus-visible{outline-offset:-2px}"
     ".ui-filter-chips{display:none;gap:8px;padding:8px 2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.ui-filter:has(>.ui-list)>.ui-filter-chips{display:flex}"
     ".ui-filter-chips>label{display:flex;flex:none;align-items:center;gap:8px;box-sizing:border-box;min-block-size:48px;padding:0 16px;border:thin solid var(--ui-border);border-radius:24px;cursor:pointer}"
     ".ui-filter-chips input{inline-size:16px;block-size:16px;margin:0;accent-color:var(--ui-accent)}.ui-filter-chips>label:has(:checked){border-color:var(--ui-accent);background:var(--ui-panel);font-weight:600}"
@@ -4234,7 +4236,7 @@ def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
     if block["type"] == "accordion":
         return [line for row in map(_filled, block["items"]) for line in [*("▾ " + row["text"]).split("\n"), *("  " + inner for inner in inside(row))]]
     if block["type"] == "switch":   # both states, as tabs are, the one it starts in named after the label
-        return [_terminal_row({**block, "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
+        return [_terminal_row({**_filled(block), "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
             line for word, key in (("オン", "blocks"), ("オフ", "off")) if block.get(key)
             for line in ("▸ " + word, *("  " + inner for inner in _terminal_nested(block[key], room - 2)))]
     return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
@@ -4377,8 +4379,8 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("parts.css")
     if "ui-toggle-row" in fragment:
         css += css_source("switch.css")
-    if "ui-stepper" in fragment:
-        css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step
+    if any(name in fragment for name in ("ui-stepper", "ui-toggle-row", "ui-filter-chips")):
+        css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step; the focus ring
     if "data-ui-progress" in fragment:
         css += css_source("busy.css")
     if "ui-params" in fragment:
