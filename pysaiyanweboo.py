@@ -1319,7 +1319,7 @@ _CSS["parts.css"] = (
     ".ui-checklist{display:flex;flex-direction:column;margin:16px 0;counter-reset:ui-all ui-done}.ui-checklist>.ui-list{margin:0;order:1}"
     ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all);content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
     ".ui-checklist li{counter-increment:ui-all}.ui-checklist li:has(:checked){counter-increment:ui-all ui-done}"
-    ".ui-checklist label{cursor:pointer}.ui-checklist small{max-inline-size:50%;overflow-wrap:anywhere}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
+    ".ui-checklist label{cursor:pointer}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
     ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
     ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery li{display:flex;flex:0 0 min(208px,80%);scroll-snap-align:center}"
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
@@ -1336,8 +1336,8 @@ _CSS["parts.css"] = (
     ".ui-dialog::backdrop{background:rgb(0 0 0/.4)}.ui-dialog-head{position:sticky;inset-block-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 -16px;padding:16px 16px 8px;background:var(--ui-bg);overflow-wrap:anywhere}"
     ".ui-button[popovertarget^=ui-dialog-]{min-inline-size:48px;min-block-size:48px}.ui-button:has(+.ui-dialog){margin:8px 8px 8px 0}"
     ".ui-screen{box-sizing:border-box;max-inline-size:100%;margin:16px 0;overflow:clip;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-bg)}"
-    ".ui-screen[data-ui-chrome=phone]{inline-size:384px;margin-inline:auto;border-width:8px;border-radius:32px}.ui-screen-bar{display:flex;align-items:center;gap:8px;margin:0;padding:8px 16px;border-bottom:thin solid var(--ui-border);background:var(--ui-panel);overflow-wrap:anywhere}"
-    ".ui-screen-bar>span{color:var(--ui-muted)}.ui-screen[data-ui-chrome=phone]>.ui-screen-bar{justify-content:center}.ui-screen[data-ui-chrome=browser]>.ui-screen-bar>b{flex:1;padding:0 16px;border:thin solid var(--ui-border);border-radius:16px;font-weight:400}"
+    ".ui-screen[data-ui-frame=phone]{inline-size:384px;margin-inline:auto;border-width:8px;border-radius:32px}.ui-screen-bar{display:flex;align-items:center;gap:8px;margin:0;padding:8px 16px;border-bottom:thin solid var(--ui-border);background:var(--ui-panel);overflow-wrap:anywhere}"
+    ".ui-screen-bar>span{color:var(--ui-muted)}.ui-screen[data-ui-frame=phone]>.ui-screen-bar{justify-content:center}.ui-screen[data-ui-frame=browser]>.ui-screen-bar>b{flex:1;padding:0 16px;border:thin solid var(--ui-border);border-radius:16px;font-weight:400}"
     ".ui-screen-body{padding:0 16px;overflow-x:auto}"
     ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;overflow-wrap:anywhere;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
     ".ui-links[data-ui-look~=buttons]>a:hover,.ui-links[data-ui-look~=buttons]>a:focus-visible{background:var(--ui-panel);text-decoration:underline}"
@@ -1365,7 +1365,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-list li+li{border-top:thin solid var(--ui-border)}"
                        ".ui-list-row{display:flex;align-items:center;gap:8px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none}"
                        ".ui-list-row>b{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border:thin solid var(--ui-border);border-radius:50%;font-weight:400}"
-                       ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;color:var(--ui-muted)}"
+                       ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;max-inline-size:50%;overflow-wrap:anywhere;color:var(--ui-muted)}"
                        "a.ui-list-row::after{content:'›'}a.ui-list-row:hover,a.ui-list-row:focus-visible{background:var(--ui-panel)}"
                        ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
                        ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
@@ -3682,7 +3682,7 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     chrome = block.get("chrome", "window")
     if chrome not in SCREEN_CHROMES:
         raise ValueError(f"screen chrome is one of {', '.join(SCREEN_CHROMES)}")
-    return (f'<section class="ui-screen" data-ui-chrome="{chrome}" aria-label="{title}"{_block_look(block)}>'
+    return (f'<section class="ui-screen" data-ui-frame="{chrome}" aria-label="{title}"{_block_look(block)}>'
             f'<p class="ui-screen-bar"><span aria-hidden="true">{"" if chrome == "phone" else "●●●"}</span><b>{title}</b></p>'
             f'<div class="ui-screen-body">{inside(block)}</div></section>')
 
@@ -9849,6 +9849,7 @@ function bindSheet(dialog){
   dialog.addEventListener("click",event=>{
     // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
     // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
+    if(event.target instanceof Element&&event.target.closest('a[href^="#"]')){dialog.close();return}   // 🔗 a link to a place on this page: the sheet would cover it
     if(event.target!==dialog)return;
     const r=dialog.getBoundingClientRect();
     if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");

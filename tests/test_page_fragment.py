@@ -428,7 +428,7 @@ console.log(JSON.stringify(actual));
         "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "rating", "value": 5}]},
                    '<button type="button" class="ui-button" popovertarget="ui-dialog-about">詳しく &lt;?&gt;</button>'
                    '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about-title"><div class="ui-dialog-head">'
-                   '<b id="ui-dialog-about-title">説明 &lt;b&gt;</b><button type="button" class="ui-button" popovertarget="ui-dialog-about" '
+                   '<b id="ui-dialog-about-title">説明 &lt;b&gt;</b><button type="button" class="ui-button" autofocus popovertarget="ui-dialog-about" '
                    'popovertargetaction="hide" aria-label="閉じる">✕</button></div><p>本文 &lt;i&gt;</p>'
                    '<p class="ui-rating"><span role="img" aria-label="評価 5／5">★★★★★</span></p></div>',
                    ["┌─ 🪟 説明 <b> " + "─" * 24 + "┐", "│ 本文 <i>", "│ ★★★★★", "└" + "─" * 38 + "┘"], (".ui-dialog{", ".ui-rating>span{")),
@@ -437,13 +437,13 @@ console.log(JSON.stringify(actual));
                        '<li aria-current="page">紙</li></ol></nav>', ["🏠 <a> › 道具 › 紙"], (".ui-crumbs>ol{",)),
         "bubbles": ({"items": [{"text": "空き <は>?", "who": "A <b>", "side": "left", "reaction": ""},
                                {"text": "あります", "who": "", "side": "right", "reaction": "👍"}]},
-                    '<ol class="ui-bubbles"><li><small>A &lt;b&gt;</small><p>空き &lt;は&gt;?</p></li><li data-ui-mine><p>あります</p><span>👍</span></li></ol>',
-                    ["A <b>：「空き <は>?」", "        「あります」👍"], (".ui-bubbles{",)),
+                    '<ol class="ui-bubbles"><li><small>A &lt;b&gt;</small><p>空き &lt;は&gt;?</p></li><li data-ui-mine><small role="img" aria-label="自分">🙋</small><p>あります</p><span>👍</span></li></ol>',
+                    ["A <b>：「空き <は>?」", "        🙋：「あります」👍"], (".ui-bubbles{",)),
         "rating": ({"value": 3, "text": "12 件 <b>"}, '<p class="ui-rating"><span role="img" aria-label="評価 3／5">★★★☆☆</span> 12 件 &lt;b&gt;</p>',
                    ["★★★☆☆ 12 件 <b>"], (".ui-rating>span{",)),
         "divider": ({"text": "または <b>"}, '<p class="ui-rule"><span>または &lt;b&gt;</span></p>', ["── または <b> ──"], (".ui-rule{",)),
         "screen": ({"chrome": "phone", "title": "受信 <箱>", "note": "1 <件>", "blocks": [{"type": "divider"}]},
-                   '<section class="ui-screen" data-ui-chrome="phone" aria-label="受信 &lt;箱&gt;"><p class="ui-screen-bar"><span aria-hidden="true"></span>'
+                   '<section class="ui-screen" data-ui-frame="phone" aria-label="受信 &lt;箱&gt;"><p class="ui-screen-bar"><span aria-hidden="true"></span>'
                    '<b>受信 &lt;箱&gt;</b></p><div class="ui-screen-body"><p>1 &lt;件&gt;</p><hr class="ui-rule"></div></section>',
                    ["┌─ 受信 <箱> " + "─" * 26 + "┐", "│ 1 <件>", "│ " + "─" * 24, "└" + "─" * 38 + "┘"], (".ui-screen{", ".ui-rule{")),
     }
