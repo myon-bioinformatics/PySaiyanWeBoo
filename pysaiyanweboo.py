@@ -2893,6 +2893,291 @@ if(typeof document!=="undefined"){bindStudy();document.addEventListener("ui-view
 """
 
 
+MODE_PANELS = ("simulation", "explanation", "quiz")
+_MODE_PANEL_LABELS = {"simulation": "シミュレーション", "explanation": "解説", "quiz": "クイズ"}
+
+
+def mode_panels_html(panels: Any, *, id: str, labels: Mapping[str, str] | None = None) -> str:
+    """🗂️ One region that mounts simulation, explanation and quiz as radio tabs (no script).
+
+    ``panels`` maps each of ``simulation``, ``explanation`` and ``quiz`` to trusted HTML.
+    Hosts keep live canvases in the simulation panel and fill the quiz panel with ``quiz_html``.
+    """
+    if not isinstance(panels, Mapping) or set(panels) != set(MODE_PANELS):
+        raise ValueError("mode panels need simulation, explanation and quiz")
+    names = dict(_MODE_PANEL_LABELS)
+    if labels is not None:
+        if not isinstance(labels, Mapping) or set(labels) - set(MODE_PANELS):
+            raise ValueError("mode panel labels name simulation, explanation or quiz")
+        for key, value in labels.items():
+            names[key] = _spec_text(value, "mode panel label", limit=100, required=True)
+    if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
+        raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
+    return _tabs_markup([(names[mode], panels[mode]) for mode in MODE_PANELS], id=id,
+                        container_class="ui-tabs ui-mode-panels", container_attrs=" data-ui-mode-panels",
+                        panel_attrs=tuple(f' data-ui-mode="{mode}"' for mode in MODE_PANELS))
+
+
+def mode_panels_css() -> str:
+    """The tab rules plus a wrapping mode strip; not part of bundled_css()."""
+    return (tabs_css() + ".ui-mode-panels{display:flex;flex-wrap:wrap;align-items:stretch}"
+            ".ui-mode-panels>.ui-tab{display:inline-flex;align-items:center;min-height:44px}")
+
+
+def _quiz_number(value: Any, label: str) -> float:
+    if type(value) is bool or type(value) not in (int, float):
+        raise ValueError(f"quiz {label} is a finite number")
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"quiz {label} is a finite number") from None
+    if not math.isfinite(number):
+        raise ValueError(f"quiz {label} is a finite number")
+    return number
+
+
+def quiz_validate(spec: Any) -> dict:
+    """Generic quiz set from JSON or a mapping: choice or number items, staged hints, plain text.
+
+    Domain generation, model lookup and mastery stay with the caller. ``model`` is an optional
+    host reference (for example an ffss model id) and is not rendered as HTML.
+    """
+    if not isinstance(spec, dict) or set(spec) - {"id", "questions", "title"}:
+        raise ValueError("quiz has id, questions and optional title")
+    key = spec.get("id")
+    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+        raise ValueError("quiz id is 1..40 of a-z, 0-9 and -")
+    questions = spec.get("questions")
+    if not isinstance(questions, list) or not 1 <= len(questions) <= 200:
+        raise ValueError("quiz has 1..200 questions")
+    result = []
+    allowed = {"question", "kind", "choices", "answer", "tolerance", "unit", "hints", "hint", "explain", "model"}
+    for q in questions:
+        if not isinstance(q, dict) or set(q) - allowed:
+            raise ValueError("unknown quiz question field")
+        kind = q.get("kind")
+        if kind is None:
+            kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
+        if kind not in ("choice", "number"):
+            raise ValueError("quiz question kind is choice or number")
+        item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
+                                "explain": _spec_text(q.get("explain"), "explanation", required=True)}
+        if kind == "choice":
+            if "tolerance" in q or "unit" in q:
+                raise ValueError("a choice question has no tolerance or unit")
+            choices = q.get("choices")
+            if not isinstance(choices, list) or not 2 <= len(choices) <= 8:
+                raise ValueError("quiz question has 2..8 choices")
+            choices = [_spec_text(c, "choice", limit=1000, required=True) for c in choices]
+            if len({c.strip() for c in choices}) != len(choices):
+                raise ValueError("quiz choices must be distinct")
+            answer = q.get("answer")
+            if type(answer) is not int or not 0 <= answer < len(choices):
+                raise ValueError("quiz answer is a zero-based choice index")
+            item.update(choices=choices, answer=answer)
+        else:
+            if "choices" in q:
+                raise ValueError("a number question has no choices")
+            item["answer"] = _quiz_number(q.get("answer"), "answer")
+            item["tolerance"] = _quiz_number(q.get("tolerance", 0), "tolerance")
+            if item["tolerance"] < 0:
+                raise ValueError("quiz tolerance is a finite number")
+            if "unit" in q:
+                item["unit"] = _spec_text(q["unit"], "unit", limit=40, required=True)
+        hints = q.get("hints", [q["hint"]] if "hint" in q else [])
+        if "hints" in q and "hint" in q:
+            raise ValueError("quiz hints is a list; hint is the one-step form")
+        if not isinstance(hints, list) or len(hints) > 5:
+            raise ValueError("quiz hints is a list of at most 5 texts")
+        item["hints"] = [_spec_text(h, "hint", required=True) for h in hints]
+        if "model" in q:
+            item["model"] = _spec_text(q["model"], "model", limit=80, required=True)
+        result.append(item)
+    return {"id": key, "title": _spec_text(spec.get("title", "クイズ"), "quiz title", limit=200, required=True),
+            "questions": result}
+
+
+def quiz_load(source: Any) -> dict:
+    """A quiz spec from a mapping, JSON text, or TOON text (Ironmate's reader)."""
+    if isinstance(source, dict):
+        return quiz_validate(source)
+    if not isinstance(source, str):
+        raise ValueError("quiz source is a mapping, JSON or TOON text")
+    text = source.strip()
+    if not text:
+        raise ValueError("quiz source is a mapping, JSON or TOON text")
+    if text[0] in "{[":
+        return quiz_validate(json.loads(text))
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_toon
+    return quiz_validate(parse_toon(text))
+
+
+def quiz_html(spec: Any) -> str:
+    """Static-first quiz cards: choices or a number, staged hints, an explanation slot, progress, score and retry.
+
+    Without JavaScript every question, hint and answer stays readable. ``component_parts("quiz", spec)``
+    or a ``quiz`` page block adds immediate grading. Existing renderers fill ``[data-quiz-explain-slot]``.
+    """
+    data = quiz_validate(spec if isinstance(spec, dict) else quiz_load(spec))
+    key = "ui-quiz-" + data["id"]
+    cards = []
+    for i, q in enumerate(data["questions"], 1):
+        ident = f"{key}-{i}"
+        hints = "".join(
+            f'<details data-quiz-hint-static="{n}"><summary>ヒント {n}</summary>{_study_paragraphs(h)}</details>'
+            f'<p data-quiz-hint-text="{n}" hidden>{escape(h)}</p>'
+            for n, h in enumerate(q["hints"], 1))
+        hint_btn = ('<button type="button" class="ui-button" data-quiz-hint hidden>ヒント</button>' if q["hints"] else "")
+        if q["kind"] == "choice":
+            answer_attr = str(q["answer"])
+            body = "".join(f'<label class="ui-quiz-choice"><input type="radio" name="{ident}" value="{j}">'
+                           f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
+            shown = f'{chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}'
+        else:
+            answer_attr = str(int(q["answer"])) if float(q["answer"]).is_integer() else str(q["answer"])
+            unit = f' {escape(q["unit"])}' if "unit" in q else ""
+            body = (f'<label class="ui-quiz-number">数値{unit} '
+                    f'<input class="ui-input" type="number" step="any" inputmode="decimal" data-quiz-number></label>')
+            shown = escape(answer_attr) + unit
+        model = f' data-quiz-model="{escape(q["model"], quote=True)}"' if "model" in q else ""
+        tol = f' data-quiz-tolerance="{q["tolerance"]}"' if q["kind"] == "number" else ""
+        cards.append(
+            f'<article class="ui-card ui-quiz-card" data-quiz-kind="{q["kind"]}" data-quiz-answer="{escape(answer_attr, quote=True)}"{tol}{model}>'
+            f'<fieldset><legend>{i}. {escape(q["question"])}</legend>{hint_btn}{hints}{body}'
+            f'<button type="button" class="ui-button" data-quiz-submit hidden>回答</button></fieldset>'
+            f'<p data-quiz-feedback role="status" hidden></p>'
+            f'<div data-quiz-explain hidden><div data-quiz-explain-slot>{_study_paragraphs(q["explain"])}</div></div>'
+            f'<details data-quiz-static><summary>正解・解説</summary><p><strong>正解: {shown}</strong></p>'
+            f'{_study_paragraphs(q["explain"])}</details></article>')
+    gauge = progress_html("回答済み", id=key + "-progress", value=0, maximum=len(cards))
+    return (f'<section class="ui-quiz ui-panel" id="{key}" data-ui-quiz aria-labelledby="{key}-title">'
+            f'<h2 id="{key}-title">{escape(data["title"])}</h2>'
+            f'<div data-quiz-controls hidden>{gauge}<p data-quiz-place></p></div>'
+            + "".join(cards)
+            + '<div data-quiz-summary hidden><p data-quiz-score role="status"></p>'
+            '<button type="button" class="ui-button" data-quiz-retry>もう一度</button>'
+            '<button type="button" class="ui-button" data-quiz-retry-wrong>間違い直し</button></div>'
+            '<p class="ui-muted">このクイズでの正解は習得確定を意味しません。</p></section>')
+
+
+def quiz_css() -> str:
+    """Only pages using a quiz need these layout rules; they stay out of bundled_css()."""
+    return ("@layer components{.ui-quiz,.ui-quiz-card,.ui-quiz fieldset{min-width:0}"
+            ".ui-quiz fieldset{border:0;padding:0;margin:.5rem 0}"
+            ".ui-quiz legend{font-weight:600;max-width:100%;overflow-wrap:anywhere}"
+            ".ui-quiz p,.ui-quiz summary,.ui-quiz-choice span{overflow-wrap:anywhere}"
+            ".ui-quiz-choice{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.25rem .4rem;"
+            "border-bottom:1px solid var(--ui-border);cursor:pointer}"
+            ".ui-quiz-choice input{flex:none}.ui-quiz-choice span{min-width:0}"
+            ".ui-quiz-number{display:inline-flex;align-items:center;gap:8px;min-height:44px}"
+            ".ui-quiz [data-quiz-controls],.ui-quiz [data-quiz-summary]{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}"
+            ".ui-quiz [data-quiz-controls][hidden],.ui-quiz [data-quiz-summary][hidden],.ui-quiz-card[hidden],"
+            ".ui-quiz [data-quiz-feedback][hidden],.ui-quiz [data-quiz-explain][hidden],"
+            ".ui-quiz [data-quiz-hint][hidden],.ui-quiz [data-quiz-hint-text][hidden],"
+            ".ui-quiz [data-quiz-submit][hidden],.ui-quiz [data-quiz-static][hidden]{display:none}"
+            ".ui-quiz [data-quiz-controls] [data-ui-progress],.ui-quiz [data-quiz-score],.ui-quiz [data-quiz-place]{flex-basis:100%}"
+            ".ui-quiz .ui-button{min-height:44px}.ui-quiz summary{cursor:pointer;min-height:32px}"
+            ".ui-quiz-card[data-quiz-state=wrong] [data-quiz-feedback]{color:var(--ui-danger)}"
+            ".ui-quiz-card[data-quiz-state=correct] [data-quiz-feedback]{color:var(--ui-accent)}}")
+
+
+_JS["quiz.js"] = r"""// Quiz sessions: one item at a time, immediate grading, staged hints, score and retry.
+export function bindQuiz(root=document){
+  const sets=[...(root.matches?.("[data-ui-quiz]")?[root]:[]),...root.querySelectorAll("[data-ui-quiz]")];
+  for(const set of sets){
+    if(set.hasAttribute("data-quiz-mounted"))continue;
+    set.setAttribute("data-quiz-mounted","");
+    const cards=[...set.querySelectorAll(".ui-quiz-card")],controls=set.querySelector("[data-quiz-controls]");
+    const summary=set.querySelector("[data-quiz-summary]"),score=set.querySelector("[data-quiz-score]");
+    const place=set.querySelector("[data-quiz-place]"),retry=set.querySelector("[data-quiz-retry]");
+    const retryWrong=set.querySelector("[data-quiz-retry-wrong]");
+    let order=cards.map((_,i)=>i),at=0,correct=0,answered=0;
+    const card=()=>cards[order[at]];
+    const show=()=>{
+      for(const item of cards)item.hidden=true;
+      summary.hidden=true;
+      const current=card();current.hidden=false;
+      place.textContent=(at+1)+" / "+order.length;
+      setProgress(set.querySelector("[data-ui-progress]"),answered,order.length);
+    };
+    const resetCard=item=>{
+      delete item.dataset.quizState;delete item.dataset.quizHint;
+      item.querySelector("[data-quiz-feedback]").hidden=true;
+      item.querySelector("[data-quiz-explain]").hidden=true;
+      item.querySelector("[data-quiz-static]").hidden=true;
+      item.querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio")input.checked=false;else input.value=""});
+      item.querySelectorAll("[data-quiz-hint-text]").forEach(node=>node.hidden=true);
+      item.querySelectorAll("[data-quiz-hint-static]").forEach(node=>node.hidden=true);
+      const hint=item.querySelector("[data-quiz-hint]");if(hint){hint.hidden=false;hint.disabled=false}
+      const submit=item.querySelector("[data-quiz-submit]");submit.hidden=false;submit.disabled=false;submit.textContent=at===order.length-1&&item===card()?"結果":"回答";
+    };
+    const grade=item=>{
+      if(item.dataset.quizState)return;
+      const kind=item.dataset.quizKind;let ok=false,given=null;
+      if(kind==="choice"){
+        const picked=item.querySelector("input:checked");if(!picked)return;
+        given=Number(picked.value);ok=picked.value===item.dataset.quizAnswer;
+      }else{
+        const field=item.querySelector("[data-quiz-number]"),value=field.value.trim();
+        if(value===""||!Number.isFinite(Number(value)))return;
+        given=Number(value);ok=Math.abs(given-Number(item.dataset.quizAnswer))<=Number(item.dataset.quizTolerance||0);
+      }
+      item.dataset.quizState=ok?"correct":"wrong";
+      answered++;if(ok)correct++;
+      const out=item.querySelector("[data-quiz-feedback]");
+      out.textContent=ok?"正解":"不正解。正解: "+(kind==="choice"?item.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent:item.dataset.quizAnswer);
+      out.hidden=false;item.querySelector("[data-quiz-explain]").hidden=false;
+      item.querySelectorAll("input").forEach(input=>input.disabled=true);
+      const submit=item.querySelector("[data-quiz-submit]");
+      submit.textContent=at===order.length-1?"結果":"次へ";
+      setProgress(set.querySelector("[data-ui-progress]"),answered,order.length);
+      item.dispatchEvent(new CustomEvent("ui-quiz-answered",{bubbles:true,detail:{
+        id:set.id.slice("ui-quiz-".length),index:cards.indexOf(item),kind,given,correct:ok,model:item.dataset.quizModel||null}}));
+    };
+    const finish=()=>{
+      for(const item of cards)item.hidden=true;
+      summary.hidden=false;
+      score.textContent=correct+" / "+order.length+" 正解";
+      retryWrong.hidden=!cards.some(item=>item.dataset.quizState==="wrong");
+      set.dispatchEvent(new CustomEvent("ui-quiz-complete",{bubbles:true,detail:{
+        id:set.id.slice("ui-quiz-".length),correct,total:order.length,
+        answers:cards.map((item,index)=>({index,state:item.dataset.quizState||"unanswered"}))}}));
+    };
+    const start=(indexes)=>{
+      order=indexes;at=0;correct=0;answered=0;
+      for(const item of cards)resetCard(item);
+      show();
+    };
+    set.addEventListener("click",event=>{
+      const item=event.target.closest(".ui-quiz-card");
+      if(event.target.matches("[data-quiz-hint]")&&item){
+        const next=Number(item.dataset.quizHint||0)+1,text=item.querySelector('[data-quiz-hint-text="'+next+'"]');
+        if(!text)return;text.hidden=false;item.dataset.quizHint=String(next);
+        if(!item.querySelector('[data-quiz-hint-text="'+(next+1)+'"]'))event.target.disabled=true;
+        return;
+      }
+      if(event.target.matches("[data-quiz-submit]")&&item){
+        if(!item.dataset.quizState){grade(item);return}
+        if(at===order.length-1){finish();return}
+        at++;show();resetCard(card());
+        return;
+      }
+      if(event.target===retry)start(cards.map((_,i)=>i));
+      if(event.target===retryWrong)start(cards.map((item,i)=>item.dataset.quizState==="wrong"?i:null).filter(i=>i!==null));
+    });
+    controls.hidden=false;
+    for(const item of cards){item.querySelector("[data-quiz-static]").hidden=true;item.querySelector("[data-quiz-submit]").hidden=false;
+      const hint=item.querySelector("[data-quiz-hint]");if(hint)hint.hidden=false;
+      item.querySelectorAll("[data-quiz-hint-static]").forEach(node=>node.hidden=true)}
+    start(cards.map((_,i)=>i));
+  }
+  return sets;
+}
+if(typeof document!=="undefined"){bindQuiz();document.addEventListener("ui-view",()=>bindQuiz())}
+"""
+
+
 
 # Relative media time is independent of the UTC appointment timeline.
 MEDIA_MAX_US = 86_400_000_000
@@ -3039,9 +3324,9 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 
 PAGE_SCHEMA = "pswb-page/1"
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face")
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face"})
+                                 "badges", "section", "tabs", "mode-panels", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -3066,11 +3351,20 @@ def tabs_html(tabs: Any, *, id: str) -> str:
         raise ValueError(f"tabs lists 2..{_TABS_MAX} (label, html)")
     if not isinstance(id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", id):
         raise ValueError("tabs id is 1..40 of a-z, 0-9 and -")
+    return _tabs_markup(tabs, id=id)
+
+
+def _tabs_markup(tabs: Any, *, id: str, container_class: str = "ui-tabs",
+                 container_attrs: str = "", panel_attrs: tuple[str, ...] | None = None) -> str:
+    """Shared radio-tab markup. Extra attributes are written on the container and each direct panel."""
     name = f"ui-tabs-{id}"
+    extras = panel_attrs if panel_attrs is not None else ("",) * len(tabs)
+    if len(extras) != len(tabs):
+        raise ValueError("tabs panel attributes match the tab list")
     heads = "".join(f'<input type="radio" class="ui-tab-input" name="{name}" id="{name}-{i}"{" checked" if i == 0 else ""}>'
                     f'<label class="ui-tab" for="{name}-{i}">{escape(_spec_text(label, "tab label", limit=100, required=True))}</label>' for i, (label, _) in enumerate(tabs))
-    panels = "".join(f'<div class="ui-tab-panel">{body}</div>' for _, body in tabs)
-    return f'<div class="ui-tabs" data-ui-tabs>{heads}{panels}</div>'
+    panels = "".join(f'<div class="ui-tab-panel"{extra}>{body}</div>' for extra, (_, body) in zip(extras, tabs))
+    return f'<div class="{container_class}" data-ui-tabs{container_attrs}>{heads}{panels}</div>'
 
 
 def _page_stats_block(block: Mapping[str, Any]) -> str:
@@ -3147,6 +3441,29 @@ def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool)
                        "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs], id=key)
 
 
+def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
+    panels = block.get("panels")
+    if not isinstance(panels, list) or len(panels) != 3:
+        raise ValueError("mode-panels has simulation, explanation and quiz")
+    key = block.get("id")
+    if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key):
+        raise ValueError("mode-panels id is 1..40 of a-z, 0-9 and -")
+    mapped = {}
+    for panel in panels:
+        if not isinstance(panel, dict) or panel.keys() - {"mode", "blocks"} or panel.get("mode") not in MODE_PANELS:
+            raise ValueError("a mode panel has mode and blocks")
+        if panel["mode"] in mapped:
+            raise ValueError("mode-panels names each mode once")
+        mapped[panel["mode"]] = "".join(_page_block(b, depth=depth + 1, static_only=static_only)
+                                        for b in _blocks(panel.get("blocks", []), depth))
+    if set(mapped) != set(MODE_PANELS):
+        raise ValueError("mode-panels has simulation, explanation and quiz")
+    labels = block.get("labels")
+    if labels is not None and (not isinstance(labels, dict) or set(labels) - set(MODE_PANELS)):
+        raise ValueError("mode panel labels name simulation, explanation or quiz")
+    return mode_panels_html(mapped, id=key, labels=labels)
+
+
 _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
     kind: frozenset(fields) | {"type"}
     for kind, fields in {
@@ -3163,6 +3480,8 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "revision": {"old", "new", "old_label", "new_label", "id"},
         "details": {"summary", "open", "blocks"},
         "study": {"id", "title", "questions", "page_size"},
+        "quiz": {"id", "title", "questions"},
+        "mode-panels": {"id", "panels", "labels"},
         "params": {"controls", "choices", "buttons", "metrics", "fields", "note", "note_id", "title", "id"},
         "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
                         "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
@@ -3331,6 +3650,10 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return journal_html(block)
     if kind == "study":
         return study_html({k: v for k, v in block.items() if k != "type"})
+    if kind == "quiz":
+        return quiz_html({k: v for k, v in block.items() if k != "type"})
+    if kind == "mode-panels":
+        return _page_mode_panels_block(block, depth=depth, static_only=static_only)
     if kind == "tabs":
         return _page_tabs_block(block, depth=depth, static_only=static_only)
     # section
@@ -3562,6 +3885,8 @@ def page_fragment_css(fragment: str) -> str:
         css += media_timeline_css()
     if "data-ui-tabs" in fragment:
         css += tabs_css()
+    if "data-ui-mode-panels" in fragment:
+        css += mode_panels_css()
     if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list")):
         css += css_source("records.css")
     if "ui-stepper" in fragment:
@@ -3885,7 +4210,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     icon, note and href; a row with href is one link),
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
-    guide, see ``runbook_html``), ``journal``, ``study`` (interactive question cards), and ``file-capacity``
+    guide, see ``runbook_html``), ``journal``, ``study`` (interactive question cards), ``quiz`` (choice or number items with
+    immediate grading), ``mode-panels`` (simulation / explanation / quiz in one tabbed region), and ``file-capacity``
     (id, label; selected file metadata and standard padded Base64 length, without reading or uploading the file).
     Text is never HTML; links and images are relative paths or HTTPS. The theme is one
     of ours, ``auto`` or a brand registered with ``theme_css`` (its CSS is appended when registered in this process);
@@ -3933,6 +4259,9 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     if "data-ui-study" in body_html:
         css += css_source("pager.css") + study_css()
         scripts.append(module_script(js_source("busy.js") + "\n" + js_source("pager.js") + "\n" + js_source("study.js")))
+    if "data-ui-quiz" in body_html:
+        css += quiz_css()
+        scripts.append(module_script(js_source("busy.js") + "\n" + js_source("quiz.js")))
     if " data-ui-file-capacity>" in body_html:
         part = COMPONENTS["file-capacity"]
         css += "".join(css_source(name) for name in part["css"])
@@ -8882,6 +9211,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "sheet": {"html": "sheet_html", "css": ("shared.css", "sheet.css",), "js": ("sheet.js",)},
     "confirm": {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
     "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
+    "mode-panels": {"html": "mode_panels_html", "css": ("mode_panels_css",), "js": ()},
     "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
     "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
     "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
@@ -8891,6 +9221,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
                        'bindPylab(root, {pythonRoom, startTask}); root.dataset.pylabMounted = "";}'},
     "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
     "study": {"html": "study_html", "css": ("busy.css", "pager.css", "study_css"), "js": ("busy.js", "pager.js", "study.js")},
+    "quiz": {"html": "quiz_html", "css": ("busy.css", "quiz_css"), "js": ("busy.js", "quiz.js")},
     "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
     "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
     "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("shared.css", "imagestudio.css",), "js": ("imagestudio.js",)},
@@ -8911,7 +9242,9 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 }
 # Stylesheets that are built rather than stored: the spec (the first argument) decides them.
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
-                  "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(), "study_css": lambda *a, **k: study_css(),
+                  "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(),
+                  "mode_panels_css": lambda *a, **k: mode_panels_css(), "study_css": lambda *a, **k: study_css(),
+                  "quiz_css": lambda *a, **k: quiz_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
                                                ".ui-view-frame{display:block;width:100%;height:calc(100dvh - 72px);border:0}"
                                                ".ui-view-tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;padding:8px}"
@@ -8998,7 +9331,15 @@ def _component_main(args: Any) -> str:
             text = raw.decode("utf-8")
         else:
             text = args.spec.read_text(encoding="utf-8")
-        positional = (json.loads(text),)
+        if args.spec != Path("-") and args.spec.suffix == ".toon":
+            positional = (_spec_file(args.spec),)
+        else:
+            try:
+                positional = (json.loads(text),)
+            except json.JSONDecodeError:
+                import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+                from ironlib.json_structure import parse_toon
+                positional = (parse_toon(text),)
     kwargs: dict[str, Any] = {}
     for item in args.set:
         key, sep, value = item.partition("=")
@@ -9874,7 +10215,12 @@ _CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:w
                       ".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px;padding:0}"
                       ".ui-studio{display:grid;gap:8px;min-width:0}.ui-studio-lead{margin:0}"
                       ".ui-studio-output{min-width:0}.ui-studio-output:empty{display:none}"
-                      ".ui-studio-details{margin:0}}")
+                      ".ui-studio-details{margin:0}"
+                      # 📚 wrapping category buttons keep one row height; ⏩ a parameter label keeps a gap before its input (#674)
+                      ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px;min-width:0}"
+                      ".ui-choice-nav{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}"
+                      ".ui-choice-nav>.ui-button{display:inline-flex;align-items:center;justify-content:flex-start;"
+                      "min-height:48px;white-space:normal;overflow-wrap:anywhere;text-align:start;box-sizing:border-box}}")
 
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------

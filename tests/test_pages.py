@@ -2953,6 +2953,8 @@ def args_for(name):
             "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "study": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
+            "quiz": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
+            "mode-panels": (({"simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"},), {"id": "lab"}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
                             "renderer": "./renderer.mjs"}),
