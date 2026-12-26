@@ -68,6 +68,7 @@ In the same way `bindLabels()` switches `data-ui-labels` between emoji faces (th
 control carries both (`data-ui-word="エクスポート"` beside its `📤`), the 💻 To textual ↔️ 📱 To iconic button is `labels_switch_html()` (or a header
 row with `key: "labels"`), and rows marked `data-ui-group` get a light dashed line between them, for groups such as create /
 update / delete. The choice is remembered in the browser.
+A workshop page uses `studio_html(title=…, intro=…, picker=…, toolbar=…, banner=…, output=…, details=…)`: the title and what works first, then the shared pull-down and `.ui-studio-row`, an error or fallback banner, one `[data-ui-studio-output]` slot (`bindStudioOutput` mounts and unmounts it), and technical notes folded under `<details>`.
 A studio's controls are `toolbar_html(groups)`: rows of groups (`[("create", [{act, face, word, words, candidates?, close?, href?}]), …]`,
 checked by `toolbar_validate`), each control an emoji face with its short word, and one candidate row that `bindToolbar(root, run)`
 (`ui.js`) opens under the pressed row: a candidate runs its own act (`⬜` → `rect`), or the button's act with its face (a stamp:
@@ -1003,7 +1004,7 @@ is such a run: the weights, then one token of the messages a question would send
 asked meanwhile waits for it).
 🧠 `createLocalModel(runtime, {nCtx, memory, leanGb, refuseGb, judge})` guards memory before it reads weights: `memory()` (default
 `deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, rounded only toward a lower positive estimate, except desktop Chrome's 4 GiB ceiling within 256 KiB) below `leanGb` (4) reads `runtime.lite`
-when configured and uses half of `nCtx` (2048), so 🔧 tools stay off. Below `refuseGb` (1) or when neither estimate is available (as on Safari),
+when configured. Half of `nCtx` (2048) applies only when the same full weights stay loaded on a lean device, so 🔧 tools stay off. A lighter GGUF keeps `nCtx` (halving 2048 to 1024 would drop a ~1349-token prompt). Below `refuseGb` (1) or when neither estimate is available (as on Safari),
 only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
 (a `createNliJudge()`) starts with the weights (on a lean device once they are in; if known memory refuses the LLM, the judge alone).
 With unknown memory and no lite model neither starts. `nCtx` must be an integer >= 2; tools need a full plan and at least 2048 loaded tokens.

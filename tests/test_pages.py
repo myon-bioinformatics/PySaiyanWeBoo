@@ -2953,6 +2953,8 @@ def args_for(name):
             "notice": (("Maintenance tonight.",), {"href": "news/"}),
             "journal": (({"id": "j", "fields": [{"name": "at", "label": "📅", "kind": "datetime"}, {"name": "what", "label": "📝", "kind": "text"}]},), {}),
             "study": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
+            "quiz": (({"id": "test", "questions": [{"question": "2+2?", "choices": ["3", "4"], "answer": 1, "explain": "2+2=4"}]},), {}),
+            "mode-panels": (({"simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"},), {"id": "lab"}),
             "rows": ((["Alpha", "Beta"],), {"label": "Layers"}),
             "pylab": ((), {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/full/",
                             "renderer": "./renderer.mjs"}),
@@ -3009,6 +3011,34 @@ def test_a_notice_band_has_a_label_text_and_an_optional_link():
     parts = ui.component_parts("notice", "x")
     assert parts["css"] == ui.css_source("notice.css") and parts["js"] == ""
     assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
+
+
+def test_studio_html_keeps_the_entry_controls_banner_output_and_folded_details():
+    """🧰 studio_html (#691): title and what works first, then picker/toolbar, banner, one output slot, technical notes folded."""
+    html = ui.studio_html(title="📄 PDF工房", intro="様式を選んで記入する。", picker='<p class="library-picker">pick</p>',
+                          toolbar='<button type="button">▶</button>', banner=ui.notice_html("プレビューできない", tone="warn"),
+                          output='<iframe title="preview"></iframe>', details="<p>座標TOON</p>", id="pdfStudio")
+    assert html.startswith('<section class="ui-studio" id="pdfStudio"><h1>📄 PDF工房</h1>')
+    assert html.index("様式を選んで記入する。") < html.index("library-picker") < html.index("ui-studio-row")
+    assert html.index("ui-notice") < html.index("data-ui-studio-output") < html.index("<details")
+    assert 'data-ui-studio-output><iframe title="preview"></iframe></div>' in html
+    assert "<summary>技術詳細</summary><p>座標TOON</p>" in html
+    assert "PDF工房" in html and "&lt;" not in html.split("<h1>")[1][:20]
+    with pytest.raises(ValueError):
+        ui.studio_html(title="", intro="x")
+    node_js(r"""
+import assert from "node:assert/strict";
+import {bindStudioOutput} from "./js/ui.js";
+const root={querySelector:sel=>sel==="[data-ui-studio-output]"?slot:null};
+const slot={hidden:true,nodes:[],replaceChildren(...nodes){this.nodes=nodes},matches:()=>false};
+const api=bindStudioOutput(root);
+assert.equal(api.slot,slot);
+const first={id:1}, second={id:2};
+api.mount(first); assert.deepEqual(slot.nodes,[first]); assert.equal(slot.hidden,false);
+api.mount(second); assert.deepEqual(slot.nodes,[second]);
+api.unmount(); assert.deepEqual(slot.nodes,[]);
+assert.equal(bindStudioOutput({querySelector:()=>null}),null);
+""")
 
 
 @pytest.mark.parametrize("kwargs,word", [

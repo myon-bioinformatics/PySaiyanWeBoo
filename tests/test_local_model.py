@@ -190,7 +190,8 @@ assert.deepEqual(events,[["judge-close"],["exit"]]);
 const lean=make(2);events=[];
 const tools={list:[{function:{name:"safe"}}],call:async()=>({result:""})};
 await lean(msgs,show,64,tools);await settle();
-assert.deepEqual(events.slice(0,3),[["load",runtime.lite,1024],["loaded"],["judge"]]);
+assert.deepEqual(events.slice(0,3),[["load",runtime.lite,2048],["loaded"],["judge"]]);
+assert.equal(lean.plan().n_ctx,2048);   // lite keeps nCtx; only the same full weights lose half the context
 assert.ok(events.some(([kind,withTools])=>kind==="chat"&&!withTools));
 // lean without lighter weights keeps the page's model at half the context
 const plain=make(2,{runtime:{wllama:runtime.wllama,model:runtime.model}});
@@ -210,9 +211,9 @@ assert.deepEqual(events,[["judge"]]);
 // Missing or invalid estimates never select the full model or concurrent startup.
 for(const invalid of [undefined,null,NaN,Infinity,-Infinity,-1,0,"8"]){
   const candidate=make(invalid);events=[];
-  assert.deepEqual(candidate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:runtime.lite});
+  assert.deepEqual(candidate.plan(),{level:"none",gb:undefined,n_ctx:2048,model:runtime.lite});
   await candidate(msgs,show);await settle();
-  assert.deepEqual(events.slice(0,3),[["load",runtime.lite,1024],["loaded"],["judge"]]);
+  assert.deepEqual(events.slice(0,3),[["load",runtime.lite,2048],["loaded"],["judge"]]);
   await candidate.unload();
   const reads=[];
   const blocked=make(invalid,{runtime:{wllama:runtime.wllama,model:runtime.model},
@@ -249,12 +250,13 @@ for (const navigator of [
     fetchWasm:async url=>requests.push(url),
   };
   const generate=createLocalModel(runtime,hooks);
-  assert.deepEqual(generate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:null});
+  assert.deepEqual(generate.plan(),{level:"none",gb:undefined,n_ctx:1024,model:null});   // no lite: fail closed, half context unused
   generate.warmRuntime();
   await assert.rejects(generate.warm([]), {message: /^🧠 メモリ未観測/});
   await assert.rejects(generate([],()=>{}), {message: /^🧠 メモリ未観測/});
   assert.deepEqual(requests,[]);
   assert.equal(createLocalModel({...runtime,lite},hooks).plan().model,lite);
+  assert.equal(createLocalModel({...runtime,lite},hooks).plan().n_ctx,2048);
   assert.equal(deviceMemoryGb({navigator:{...navigator,deviceMemory:8},performance:{}}),8);
 }
 """)
@@ -263,7 +265,9 @@ for (const navigator of [
 def test_selective_release_and_context_policy():
     node_js(r"""
 import assert from "node:assert/strict";
-import {createLocalModel} from "./js/local-model.js";
+import {createLocalModel, deviceMemoryGb} from "./js/local-model.js";
+import {readFileSync} from "node:fs";
+const uiLocalModel=readFileSync(new URL("./js/local-model.js", import.meta.url),"utf8");
 const runtime={wllama:"https://runtime.test/",model:"https://weights.test/full.gguf",lite:"https://weights.test/lite.gguf"};
 const msgs=[{role:"user",content:"test"}],show=()=>{},events=[];
 let unblock,stopInference;
@@ -294,13 +298,14 @@ await assert.rejects(full.unload("bad"),RangeError);
 assert.deepEqual(events,[["exit"]]);
 await full.unload();assert.deepEqual(events,[["exit"],["close"]]);
 for(const nCtx of [0,1,NaN,Infinity,2.5,"2048"])assert.throws(()=>make(8,{nCtx}),RangeError);
-assert.equal(make(2,{nCtx:4097}).plan().n_ctx,2048);
+assert.equal(make(2,{nCtx:4097}).plan().n_ctx,4097);   // lite keeps nCtx
+assert.equal(createLocalModel({wllama:runtime.wllama,model:runtime.model},{memory:()=>2,nCtx:4097}).plan().n_ctx,2048);   // same full weights: half
 const lean=make(2,{nCtx:8192});
 events.length=0;unblock=true;
 const pending=lean(msgs,show,64,{list:[{function:{name:"safe"}}],call:async()=>({result:""})});
 await tick();assert.equal(typeof unblock,"function");
 await lean.unload("nli");unblock();await pending;await tick();
-assert.deepEqual(events,[["load",runtime.lite,4096],["close"],["chat",false]]);
+assert.deepEqual(events,[["load",runtime.lite,8192],["close"],["chat",false]]);
 // NLI-only release is allowed during LLM inference; LLM/all still refuse.
 events.length=0;stopInference=true;
 const active=lean(msgs,show);await tick();
@@ -309,6 +314,9 @@ await assert.rejects(lean.unload(),/生成中/);
 await lean.unload("nli");stopInference();await active;
 assert.deepEqual(events,[["chat",false],["close"]]);
 await lean.unload("llm");
+// local-model.js never prefixes ⚠️: chat.js adds it. iOS Safari without deviceMemory stays fail-closed without lite.
+assert.equal(/throw new Error\("[^"]*⚠/.test(uiLocalModel),false);
+assert.equal(deviceMemoryGb({navigator:{userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"},performance:{}}),undefined);
 // Cancelling full startup with llm target does not close the judge.
 events.length=0;unblock=true;
 const loading=full(msgs,show),rejected=assert.rejects(loading,{name:"AbortError"});
