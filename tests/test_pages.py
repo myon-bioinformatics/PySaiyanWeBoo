@@ -4488,6 +4488,21 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
 
 
+def test_the_same_unnamed_blocks_in_two_views_keep_their_own_ids():
+    """🆔 Blocks without an id are named after what they hold, so a view adds its name: two pages may carry the same tabs and dialog."""
+    said = [{"type": "text", "text": "x"}]
+    page = ui.page_fragment([
+        {"type": "tabs", "tabs": [{"label": "a", "blocks": said}, {"label": "b", "blocks": said}]},
+        {"type": "dialog", "title": "t", "label": "open", "blocks": said}, {"type": "progress", "label": "p", "value": 1},
+        {"type": "accordion", "one": True, "items": [{"text": "q", "note": "r"}]}])
+    html = ui.component_parts("views", [{"source": f"tools/#{name}", "document": f"<main>{page}</main>"} for name in ("a", "b")])["html"]
+    ids = re.findall(r'\bid="(ui-(?:tabs|dialog|progress)-[^"]+)"', html)
+    assert len(ids) == len(set(ids)) >= 8 and sum("-a" in key for key in ids) == sum("-b" in key for key in ids) == len(ids) // 2
+    for key in re.findall(r'\b(?:for|popovertarget|aria-labelledby)="(ui-[^"]+)"', html):
+        assert key in ids, key
+    assert len(set(re.findall(r'<details name="(ui-fold-[^"]+)"', html))) == 2
+
+
 def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     """🧰 views_html: 🏠 lists the views in order; a joined view brings its <head>'s own parts and its <body> as a template, links rebased
     to the page (a link to itself: its #name), the shared sheet left to the page; a framed app (one with its own CSP, unless told) runs

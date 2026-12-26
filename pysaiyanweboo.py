@@ -11540,7 +11540,9 @@ def _view_join(page: str, source: str, name: str, at: str, shared_css: Sequence[
     # Strip document metadata, never literal markup inside a script (e.g. a nested frame's CSP).
     metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
     head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
-    return title, _view_rebase(_view_once(head + body, shared_css), source, name, at), classes[1] if classes else ""
+    # 🆔 a block without an id is named after what it holds (_block_id), so the same tabs or dialog in two views take their view's name
+    markup = re.sub(r"\bui-(?:tabs|dialog|progress|fold)-[0-9a-f]{8}\b", rf"\g<0>-{name}", _view_once(head + body, shared_css))
+    return title, _view_rebase(markup, source, name, at), classes[1] if classes else ""
 
 
 def _view_once(markup: str, shared_css: Sequence[str] = ()) -> str:
