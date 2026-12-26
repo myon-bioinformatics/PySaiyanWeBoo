@@ -568,20 +568,29 @@ links and CSS-only tabs still use the same page renderer. Full `page_document`
 also accepts these new block kinds. Script-dependent runbooks and journals are
 not accepted inside static fragments.
 
-Three static blocks began as `ui-mock` pictures in ascii_artist and are real parts here: `notice`
-(`{text, title?, tone?}`, the `notice()` callout), `stepper` (`{steps, current?, label?}`: an ordered list whose
-current step, counted from 1, carries `aria-current="step"`; earlier steps show ✓; a step is text or `{label, note?}`,
-the note under it; `current` one past the last step means every step is done) and `list`
-(`{items: [{text, icon?, note?, value?, href?}]}`: rows; a row with `href` is one link at least 48px tall; `value` is a
-short text or number at the end of the row). No script.
-In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認 — note` and `• text — note  value <href>`.
+These static blocks began as `ui-mock` pictures in ascii_artist and are real parts here: native HTML and CSS, no script.
+In every `items` an empty cell is a field left out, so rows that differ still fit one TOON table (`items[3]{text,note,href}:`).
+An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown field or word is refused.
 
-Two more came the same way. `breadcrumb` (`{items, label?}`: 2..8 items, each text or `{label, href?}`) is a
-`<nav aria-label="パンくずリスト"><ol>`: an item with `href` is a link, the last one is the page itself
-(`aria-current="page"`, never a link). `rating` (`{items: [{label, value, note?}], maximum?}`: 1..10 rows, `maximum`
-3..10 and 5 when left out, `value` from 0 to `maximum` in steps of 0.5) shows each row as its label, a standard
-`<meter>`, ★☆ marks (`aria-hidden`) and the value as text (`3.5 / 5`). In a terminal they are
-`ホーム <../> › 道具 › 計算` and `★★★☆☆ 3.5/5  label — note` (a ★ per whole point; a half shows in the number only).
+| `type` | Fields (`?` optional) | On the page | In a terminal |
+| --- | --- | --- | --- |
+| `notice` | `text, title?, tone?` (`info`, `warn`, `block`) | the `notice()` callout | `ℹ️ title：text` |
+| `stepper` | `steps, current?, label?` (a step: text or `{label, note?}`) | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓; one past the last means all done | `✓ 1 入力` / `▶ 2 確認 — note` |
+| `list` | `items{text, icon?, note?, value?, href?}` | rows; one with `href` is one link at least 48px tall; `value` is a short text or number at the end | `• text — note  value <href>` |
+| `checklist` | `title?, items{text, checked?, note?}` | checkboxes a reader ticks; CSS counts them, nothing is stored | `title 1 / 3`, `☑ text — note` / `☐ text` |
+| `accordion` | `items{text, note?, open?, blocks?}, one?, id?` | `<details>` rows; `one: true` keeps one open | `▾ text`, its content indented |
+| `gallery` | `label?, items{title, note?, art? or src?, href?}` | cards in one row that scrolls sideways | `📄 title — note <href>` |
+| `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
+| `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?` | a frame around real blocks | a box |
+| `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
+| `bubbles` | `items{text, who?, side?, reaction?}` (`side`: `left`, `right`) | a conversation; `right` is the reader's side | `who：「text」👍`, the right side indented |
+| `rating` | `items{label, value, note?}` (1..10)`, maximum?` (3..10, else 5) | rows of a `<meter>`, stars (decoration) and `3.5 / 5`; steps of 0.5 | `★★★☆☆ 3.5/5  label — note` |
+| `divider` | `text?` | a rule, with a word in it | `── text ──` |
+
+`look` dresses `card`, `section`, `details`, `accordion`, `list`, `checklist`, `gallery`, `dialog`, `screen` and `tabs`: `clear` (see-through),
+`strong` (a thick accent edge) and `shadow`, in any mix with spaces between. `tabs` also take `segments`, `links` take `buttons`.
+A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog` and `accordion` make their own id from what they
+hold; name one (`id`) only when two on a page are identical.
 
 The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `brows` 🤨, `mustache` 🥸, `beard` 🧔, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀

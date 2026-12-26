@@ -206,13 +206,15 @@ class StepperAndListExtensionTests(unittest.TestCase):
         self.assertEqual(text_lines([block]), ["田 見積もり — 10:24  ¥1,200 <税込> <a.html>", "• 件数  3", "• 割合  0.5"])
 
     def test_list_value_refuses_bad_input(self):
-        for value, message in (("", "invalid list value"), (" ", "invalid list value"), ("v" * 41, "invalid list value"),
+        for value, message in (("v" * 41, "invalid list value"),
                                (None, "invalid list value"), (True, "invalid list value"), (["a"], "invalid list value"),
                                (float("inf"), "list value number must be finite"), (float("nan"), "list value number must be finite")):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError) as caught:
                     ui.page_fragment([{"type": "list", "items": [{"text": "a", "value": value}]}])
                 self.assertIn(message, str(caught.exception))
+        self.assertEqual(ui.page_fragment([{"type": "list", "items": [{"text": "a", "value": ""}]}]),          # an empty cell is a field left out
+                         ui.page_fragment([{"type": "list", "items": [{"text": "a"}]}]))
         with self.assertRaises(ValueError) as caught:
             ui.page_fragment([{"type": "list", "items": [{"text": "a", "onclick": "x"}]}])
         self.assertIn("a list item has text and optional icon, note, value and href", str(caught.exception))
