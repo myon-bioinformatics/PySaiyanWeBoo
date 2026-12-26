@@ -581,6 +581,21 @@ console.log(JSON.stringify(actual));
             self.assertIn(f"[data-ui-tags~='{n}']{{display:block}}", css)
         self.assertNotIn("style=", ui.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
 
+    def test_tabs_as_a_pull_down(self):
+        tabs = {"type": "tabs", "id": "t", "tabs": [{"label": "紙 <\">", "blocks": [{"type": "text", "text": "中"}]}, {"label": "絵"}]}
+        fragment, css = ui.page_fragment([{**tabs, "look": "select clear"}]), ui.tabs_css()
+        self.assertEqual(fragment, '<div class="ui-tabs" data-ui-tabs data-ui-look="select clear"><label class="ui-tab-row"><span aria-hidden="true">🗂️</span>'
+                         '<select id="ui-tabs-t" aria-label="表示の切り替え" autocomplete="off"><option>紙 &lt;&quot;&gt;</option><option>絵</option></select></label>'
+                         '<div class="ui-tab-panel" data-ui-tab="紙 &lt;&quot;&gt;"><p>中</p></div><div class="ui-tab-panel" data-ui-tab="絵"></div></div>')
+        self.assertIn(css, ui.page_fragment_css(fragment))
+        self.assertIn("@supports selector(:has(*)){.ui-tab-panel{display:none}", css)                                      # no :has(): every panel is read
+        self.assertRegex(css, r"@media print\{.*\.ui-tab-panel\[data-ui-tab\]\{display:block\}")                           # and on paper
+        self.assertEqual(ui.page_fence_text(json.dumps([{**tabs, "look": "select"}])), ui.page_fence_text(json.dumps([tabs])))
+        for count in (1, 9):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                ui.page_fragment([{"type": "tabs", "look": "select", "tabs": [{"label": "a"}] * count}])
+        self.assertIn(".ui-accordion summary{padding:16px!important;list-style-position:inside;", ui.css_source("parts.css"))   # ▶ keeps off the border in any host
+
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
         boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "details", "summary": "s"}, {"type": "accordion", "items": rows},

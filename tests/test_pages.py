@@ -3199,16 +3199,19 @@ def test_still_annotations_refuse(call, word):
 def test_tabs_need_no_script_and_the_page_block_uses_them():
     """🗂️ tabs_html: radio inputs and labels, the first shown; the page spec's tabs block is the same markup."""
     html = ui.tabs_html([("About", "<p>a</p>"), ("Skills <b>", "<p>b</p>")], id="profile")
-    assert html == ('<div class="ui-tabs" data-ui-tabs><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-0" checked>'
-                    '<label class="ui-tab" for="ui-tabs-profile-0">About</label><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-1">'
-                    '<label class="ui-tab" for="ui-tabs-profile-1">Skills &lt;b&gt;</label><div class="ui-tab-panel"><p>a</p></div><div class="ui-tab-panel"><p>b</p></div></div>')
+    assert html == ('<div class="ui-tabs" data-ui-tabs><div class="ui-tab-row"><span><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-0" checked>'
+                    '<label class="ui-tab" for="ui-tabs-profile-0">About</label></span><span><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-1">'
+                    '<label class="ui-tab" for="ui-tabs-profile-1">Skills &lt;b&gt;</label></span></div><div class="ui-tab-panel"><p>a</p></div><div class="ui-tab-panel"><p>b</p></div></div>')
     block = ui._page_block({"type": "tabs", "id": "profile", "tabs": [{"label": "About", "blocks": [{"type": "text", "text": "a"}]},
                                                                       {"label": "Skills <b>", "blocks": [{"type": "text", "text": "b"}]}]}, depth=0)
     assert block == html
     css = ui.component_parts("tabs", [("A", ""), ("B", "")], id="t")["css"]
-    assert ".ui-tabs>.ui-tab-input:nth-of-type(2):checked~.ui-tab-panel:nth-of-type(2){display:block}" in css == ui.tabs_css()
-    assert (".ui-tab-input{position:absolute;inline-size:1px;block-size:1px;margin:0;"
-            "overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}") in css
+    assert (".ui-tabs:has(>.ui-tab-row>span:nth-child(2)>.ui-tab-input:checked,>.ui-tab-row>select>option:nth-child(2):checked)"
+            ">.ui-tab-panel:nth-child(3){display:block}") in css == ui.tabs_css()
+    assert (".ui-tab-input{position:absolute;inset:0;box-sizing:border-box;inline-size:100%;block-size:100%;margin:0;opacity:0;pointer-events:none}") in css
+    assert ".ui-tab-row>span{display:inline-block;position:relative;" in css                   # an unseen radio never leaves its label, so never widens the page
+    row = css.split(".ui-tab-row{", 1)[1].split("}", 1)[0].split(";")
+    assert {"overflow-x:auto", "white-space:nowrap", "contain:inline-size"} <= set(row)         # ↔️ one row that scrolls sideways, whatever holds it
     for bad, kw in (([("A", "")], {"id": "t"}), ([("A", "")] * 9, {"id": "t"}), ([("A", ""), ("B", "")], {"id": "T x"}), ([("", ""), ("B", "")], {"id": "t"})):
         with pytest.raises(ValueError):
             ui.tabs_html(bad, **kw)
