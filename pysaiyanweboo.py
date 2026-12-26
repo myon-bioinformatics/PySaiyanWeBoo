@@ -2937,7 +2937,7 @@ def _quiz_number(value: Any, label: str) -> float:
 
 
 def quiz_validate(spec: Any) -> dict:
-    """Generic quiz set from JSON or a mapping: choice or number items, staged hints, plain text.
+    """Generic quiz set from JSON or a mapping: choice, multi, number or text, staged hints.
 
     Domain generation, model lookup and mastery stay with the caller. ``model`` is an optional
     host reference (for example an ffss model id) and is not rendered as HTML.
@@ -2958,11 +2958,11 @@ def quiz_validate(spec: Any) -> dict:
         kind = q.get("kind")
         if kind is None:
             kind = "choice" if "choices" in q else "number" if type(q.get("answer")) in (int, float) and type(q.get("answer")) is not bool else None
-        if kind not in ("choice", "number"):
-            raise ValueError("quiz question kind is choice or number")
+        if kind not in ("choice", "multi", "number", "text"):
+            raise ValueError("quiz question kind is choice, multi, number or text")
         item: dict[str, Any] = {"kind": kind, "question": _spec_text(q.get("question"), "question", required=True),
                                 "explain": _spec_text(q.get("explain"), "explanation", required=True)}
-        if kind == "choice":
+        if kind in ("choice", "multi"):
             if "tolerance" in q or "unit" in q:
                 raise ValueError("a choice question has no tolerance or unit")
             choices = q.get("choices")
@@ -2972,9 +2972,23 @@ def quiz_validate(spec: Any) -> dict:
             if len({c.strip() for c in choices}) != len(choices):
                 raise ValueError("quiz choices must be distinct")
             answer = q.get("answer")
-            if type(answer) is not int or not 0 <= answer < len(choices):
-                raise ValueError("quiz answer is a zero-based choice index")
+            if kind == "choice":
+                if type(answer) is not int or not 0 <= answer < len(choices):
+                    raise ValueError("quiz answer is a zero-based choice index")
+            else:
+                if (not isinstance(answer, list) or not 1 <= len(answer) <= len(choices)
+                        or any(type(a) is not int or not 0 <= a < len(choices) for a in answer)
+                        or len(set(answer)) != len(answer)):
+                    raise ValueError("quiz multi answer is a nonempty set of distinct choice indices")
+                answer = sorted(answer)
             item.update(choices=choices, answer=answer)
+        elif kind == "text":
+            if any(field in q for field in ("choices", "tolerance", "unit")):
+                raise ValueError("a text question has no choices, tolerance or unit")
+            answer = _spec_text(q.get("answer"), "text answer", limit=1000, required=True)
+            if "\n" in answer:
+                raise ValueError("quiz text answer must be a single line")
+            item["answer"] = answer
         else:
             if "choices" in q:
                 raise ValueError("a number question has no choices")
@@ -3014,7 +3028,7 @@ def quiz_load(source: Any) -> dict:
 
 
 def quiz_html(spec: Any) -> str:
-    """Static-first quiz cards: choices or a number, staged hints, an explanation slot, progress, score and retry.
+    """Static-first quiz cards: choices, multiple choices, number or text, hints, explanation, progress, retry.
 
     Without JavaScript every question, hint and answer stays readable. ``component_parts("quiz", spec)``
     or a ``quiz`` page block adds immediate grading. Existing renderers fill ``[data-quiz-explain-slot]``.
@@ -3034,6 +3048,16 @@ def quiz_html(spec: Any) -> str:
             body = "".join(f'<label class="ui-quiz-choice"><input type="radio" name="{ident}" value="{j}">'
                            f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
             shown = f'{chr(65+q["answer"])}. {escape(q["choices"][q["answer"]])}'
+        elif q["kind"] == "multi":
+            answer_attr = json.dumps(q["answer"], separators=(",", ":"))
+            body = "".join(f'<label class="ui-quiz-choice"><input type="checkbox" name="{ident}" value="{j}">'
+                           f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
+            shown = " / ".join(f'{chr(65+j)}. {escape(q["choices"][j])}' for j in q["answer"])
+        elif q["kind"] == "text":
+            answer_attr = q["answer"]
+            body = ('<label class="ui-quiz-number">文字回答 '
+                    '<input class="ui-input" type="text" maxlength="2000" data-quiz-text></label>')
+            shown = escape(answer_attr)
         else:
             answer_attr = str(int(q["answer"])) if float(q["answer"]).is_integer() else str(q["answer"])
             unit = f' {escape(q["unit"])}' if "unit" in q else ""
@@ -3106,7 +3130,7 @@ export function bindQuiz(root=document){
       item.querySelector("[data-quiz-feedback]").hidden=true;
       item.querySelector("[data-quiz-explain]").hidden=true;
       item.querySelector("[data-quiz-static]").hidden=true;
-      item.querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio")input.checked=false;else input.value=""});
+      item.querySelectorAll("input").forEach(input=>{input.disabled=false;if(input.type==="radio"||input.type==="checkbox")input.checked=false;else input.value=""});
       item.querySelectorAll("[data-quiz-hint-text]").forEach(node=>node.hidden=true);
       item.querySelectorAll("[data-quiz-hint-static]").forEach(node=>node.hidden=true);
       const hint=item.querySelector("[data-quiz-hint]");if(hint){hint.hidden=false;hint.disabled=false}
@@ -3114,10 +3138,20 @@ export function bindQuiz(root=document){
     };
     const grade=item=>{
       if(item.dataset.quizState)return;
-      const kind=item.dataset.quizKind;let ok=false,given=null;
+      const kind=item.dataset.quizKind;let ok=false,given=null,shown=item.dataset.quizAnswer;
       if(kind==="choice"){
         const picked=item.querySelector("input:checked");if(!picked)return;
         given=Number(picked.value);ok=picked.value===item.dataset.quizAnswer;
+        shown=item.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent;
+      }else if(kind==="multi"){
+        given=[...item.querySelectorAll("input:checked")].map(input=>Number(input.value)).sort((a,b)=>a-b);
+        if(!given.length)return;
+        const expected=JSON.parse(item.dataset.quizAnswer);
+        ok=given.length===expected.length&&given.every((value,i)=>value===expected[i]);
+        shown=expected.map(i=>item.querySelectorAll(".ui-quiz-choice span")[i].textContent).join(" / ");
+      }else if(kind==="text"){
+        given=item.querySelector("[data-quiz-text]").value;if(!given.trim())return;
+        ok=given===item.dataset.quizAnswer;
       }else{
         const field=item.querySelector("[data-quiz-number]"),value=field.value.trim();
         if(value===""||!Number.isFinite(Number(value)))return;
@@ -3126,7 +3160,7 @@ export function bindQuiz(root=document){
       item.dataset.quizState=ok?"correct":"wrong";
       answered++;if(ok)correct++;
       const out=item.querySelector("[data-quiz-feedback]");
-      out.textContent=ok?"正解":"不正解。正解: "+(kind==="choice"?item.querySelectorAll(".ui-quiz-choice span")[Number(item.dataset.quizAnswer)].textContent:item.dataset.quizAnswer);
+      out.textContent=ok?"正解":"不正解。正解: "+shown;
       out.hidden=false;item.querySelector("[data-quiz-explain]").hidden=false;
       item.querySelectorAll("input").forEach(input=>input.disabled=true);
       const submit=item.querySelector("[data-quiz-submit]");
