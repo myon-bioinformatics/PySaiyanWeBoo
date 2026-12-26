@@ -446,7 +446,7 @@ for the JSON and CSS generator (Python; Node reaches it through `vendor/py_launc
 `pysaiyanweboo.py` is a portable, stdlib-only HTML emitter. Standalone users copy the
 file from GitHub and run that copy with Python 3.12+. The copy accepts text or
 explicitly authored HTML and CSS, and it needs no npm, Deno, browser, or
-installed package. The repository root is also an installable project for
+installed package. `chrome_html()` works in that copy too. Drawing a face block (`page_fragment` or `page_document` with a `face` block) and listing the browser modules (`js_modules()`) need `pswlib` beside the copy. The repository root is also an installable project for
 Python 3.12 or newer, with no third-party runtime dependencies, so
 `uv pip install` of the git URL installs the same module. Layout output is
 meant for Python/`pytest` one-liners. JavaScript is omitted by default; shared

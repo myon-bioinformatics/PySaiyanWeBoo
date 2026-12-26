@@ -11457,12 +11457,23 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
     return _chrome_spell_html(spell, mode, root=root) if spell else ""
 
 
+def _chrome_face_parts() -> tuple[dict[str, Any], ...]:
+    """🎨 The parts of the round face, each with its default color: 頭, 頬, 目 and 口. 🫧 reads them as ``--ui-gaze-<id>`` (⚙️'s 🫧 row
+    paints those, for every 🫧 of the page); a face drawn with ``ids=True`` is painted on the ``targets`` (as the sensory face is).
+    ``pswlib.round_face.round_face_parts`` returns these same parts. They stay here so ⚙️ of a lone ``pysaiyanweboo.py`` copy
+    (without ``pswlib``) still draws its 🫧 row."""
+    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
+            {"id": "cheeks", "label": _CHROME_WORDS["cheeks"][0], "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
+            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
+            {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
+
+
 def _chrome_face_parts_html(chrome_id: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
-    from pswlib.round_face import round_face_parts   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
-    return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(round_face_parts()), quote=True)}">'
+    parts = _chrome_face_parts()   # 🙂 #711 Phase 3: the same parts as pswlib.round_face.round_face_parts, kept here so ⚙️ needs no pswlib
+    return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(parts), quote=True)}">'
             '<span aria-hidden="true">🫧</span>' +
-            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=round_face_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
+            object_part_color_controls_html(scope=f"{chrome_id}-face", parts=parts, object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
                                             reset_all_label="🧽 " + _CHROME_WORDS["parts-reset"][0]) +   # the picker's own defaults, as 🌐 knows them
@@ -17010,9 +17021,9 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
 
 
 def js_modules() -> dict[str, str]:
+    """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     from pswlib import round_face   # 🙂 #711 Phase 3: the gaze avatar lives in pswlib/round_face.py
 
-    """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     return {**dict(_JS.items()), "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
             "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": round_face.GAZE_AVATAR_JS}   # 🙂 #711 Phase 3
 

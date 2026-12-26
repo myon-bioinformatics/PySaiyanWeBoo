@@ -39,11 +39,9 @@ def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: 
 def round_face_parts() -> tuple[dict[str, Any], ...]:
     """🎨 The parts of the round face (``round_face_shapes``), each with its default color: 頭, 頬, 目 and 口. 🫧 (``gaze_avatar_html``)
     reads them as ``--ui-gaze-<id>`` (⚙️'s 🫧 row paints those, for every 🫧 of the page); a face drawn with ``ids=True`` is
-    painted on the ``targets`` (as the sensory face is). One drawing, one set of parts, wherever the face is shown."""
-    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
-            {"id": "cheeks", "label": _CHROME_WORDS["cheeks"][0], "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
-            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
-            {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
+    painted on the ``targets`` (as the sensory face is). One drawing, one set of parts, wherever the face is shown.
+    The one definition is ``pysaiyanweboo._chrome_face_parts``, which ⚙️'s 🫧 row reads without importing this module."""
+    return _chrome_face_parts()
 
 
 def round_face_wear() -> tuple[dict[str, Any], ...]:
@@ -418,6 +416,7 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
 # pysaiyanweboo (which imports it back for the gaze-avatar component) asks for its names.
 from pysaiyanweboo import (  # noqa: E402
     _CHROME_WORDS,
+    _chrome_face_parts,
     _PART_HEX6,
     _attr_json,
     _element_id,

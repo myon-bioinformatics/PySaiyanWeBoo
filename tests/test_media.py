@@ -672,3 +672,185 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
         image_tools.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
     with pytest.raises(ValueError):
         image_tools.image_error(source, (1, 4, pixels))
+
+
+
+# 🟦 #711 Phase 3 review: the reachable paths of pswlib/pixel_grid.py that no test ran, and the pixel-grid fill of _JSModules.
+
+
+def _sym(rows):
+    return [[1 if c == "#" else 0 for c in row] for row in rows]
+
+
+def _widths(widths):
+    size = max(widths) + 4
+    grid = [[0] * size for _ in range(size)]
+    top = (size - len(widths)) // 2
+    for i, w in enumerate(widths):
+        left = (size - w) // 2
+        grid[top + i][left:left + w] = [1] * w
+    return grid
+
+
+def _png(width, height, mode="RGBA", **save):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new(mode, (width, height), 1 if mode == "P" else (200, 30, 30, 255)[:len(mode)]).save(out, "PNG", **save)
+    return out.getvalue()
+
+
+def test_base64_bytes_for_chars_refuses_what_is_not_a_nonnegative_int():
+    for bad in (-1, 1.5, True, "8", None):
+        with pytest.raises(ValueError, match="nonnegative integer"):
+            pixel_grid.base64_bytes_for_chars(bad)
+    assert pixel_grid.base64_bytes_for_chars(0) == 0
+    assert pixel_grid.base64_bytes_for_chars(8) == 6
+    assert pixel_grid.base64_bytes_for_chars(8, True) == 0          # the data URI prefix takes more than 8 characters
+
+
+def test_pixel_grid_validate_and_resize_accept_256_cells_a_side():
+    grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 256, "height": 1, "colors": ["#00000000", "#ff0000ff"],
+            "pixels": [[i % 2 for i in range(256)]]}
+    assert pixel_grid.pixel_grid_validate(grid)["width"] == 256
+    wide = pixel_grid.pixel_grid_resize({**grid, "width": 2, "pixels": [[0, 1]]}, 256, 256)
+    assert (wide["width"], wide["height"], len(wide["pixels"][0])) == (256, 256, 256)
+    for bad in ({**grid, "width": 257, "pixels": [[0] * 257]},):
+        with pytest.raises(studio.StudioError):
+            pixel_grid.pixel_grid_validate(bad)
+    with pytest.raises(studio.StudioError):
+        pixel_grid.pixel_grid_resize(grid, 257, 1)
+
+
+def test_procedural_mask_builders_stop_after_their_variants():
+    assert pixel_grid._pg_triangle(16, 1) is None                  # the triangle has one variant
+    for build in (pixel_grid._pg_diamond, pixel_grid._pg_circle, pixel_grid._pg_rock):
+        assert build(16, 9) is not None and build(16, 10) is None
+    assert pixel_grid._pg_center([[0, 0], [0, 0]]) == [[0, 0], [0, 0]]   # an empty grid stays as it is
+
+
+def test_procedural_silhouette_gives_up_when_no_variant_is_clean(monkeypatch):
+    monkeypatch.setattr(pixel_grid, "pixel_grid_mask_problem", lambda name, grid: "jagged edge")
+    with pytest.raises(ValueError, match="triangle cannot be drawn cleanly at size 16: jagged edge"):
+        pixel_grid.pixel_grid_silhouette("triangle", 16)          # variant 1 is None: the triangle stops there
+    with pytest.raises(ValueError, match="cloud cannot be drawn cleanly at size 16: jagged edge"):
+        pixel_grid.pixel_grid_silhouette("cloud", 16)             # the cloud tries all 60 variants
+    with pytest.raises(ValueError, match="unknown mask"):
+        pixel_grid.pixel_grid_silhouette("star", 16)
+
+
+@pytest.mark.parametrize("name, rows, reason", [
+    ("cloud", ["....."] * 5, "empty"),
+    ("cloud", ["..#.."] * 5, "no transparent margin"),
+    ("cloud", [".......", "..#.#..", "...#...", "..#.#..", "......."], "not 4-connected"),
+    ("cloud", [".......", "..##...", "..###..", "...##..", "......."], "not left-right symmetric"),
+    ("circle", [".......", "..###..", ".#####.", ".#####.", "..###..", "..###..", "......."], "not top-bottom symmetric"),
+    ("triangle", [".......", "..###..", ".##.##.", ".#####.", "..###..", "......."], "column has a gap"),
+    ("triangle", [".......", ".##.##.", ".#####.", ".#####.", "..###..", "......."], "row has a gap"),
+    ("triangle", ["........", "...##...", "...##...", "..####..", ".######.", "........"], "jagged edge"),
+    ("triangle", None, "jagged edge"),
+])
+def test_pixel_grid_mask_problem_names_each_refusal(name, rows, reason):
+    grid = _widths([2, 4, 10, 12, 14]) if rows is None else _sym(rows)   # None: steps of 1 then 3, a jump more than twice the last
+    assert pixel_grid.pixel_grid_mask_problem(name, grid) == reason
+
+
+def test_pixel_grid_mask_problem_checks_each_mask_shape():
+    drawn = {mask: pixel_grid.pixel_grid_silhouette(mask, 24 if mask == "cloud" else 16) for mask in pixel_grid.PIXEL_GRID_MASKS}
+    assert pixel_grid.pixel_grid_mask_problem("triangle", drawn["diamond"]) == "not a triangle"
+    assert pixel_grid.pixel_grid_mask_problem("diamond", drawn["circle"]) == "not a diamond"
+    assert pixel_grid.pixel_grid_mask_problem("circle", drawn["diamond"]) == "not round"
+    assert pixel_grid.pixel_grid_mask_problem("rock", drawn["circle"]) == "not a rock"
+    assert pixel_grid.pixel_grid_mask_problem("cloud", drawn["circle"]) == "not a cloud"
+    for mask, grid in drawn.items():
+        assert pixel_grid.pixel_grid_mask_problem(mask, grid) is None
+
+
+def test_pixel_grid_render_refuses_unknown_palette_and_draws_highlight():
+    with pytest.raises(ValueError, match="unknown palette or effect"):
+        pixel_grid.pixel_grid_render("cloud", "C99", "normal", 16)
+    with pytest.raises(ValueError, match="unknown palette or effect"):
+        pixel_grid.pixel_grid_render("cloud", "C01", "glow", 16)
+    art = pixel_grid.pixel_grid_render("cloud", "C01", "highlight", 16)
+    assert 3 in {v for row in art["pixels"] for v in row} and art["effect"] == "highlight"
+
+
+def test_photo_grid_convert_refuses_bad_arguments_and_large_inputs():
+    png = _png(8, 8)
+    for kwargs, message in ((dict(size=7), "size must be"), (dict(fit="stretch"), "fit must be"),
+                            (dict(palette="ZZ"), "unknown palette"), (dict(colors=0), "colors must be"),
+                            (dict(colors=17), "colors must be")):
+        with pytest.raises(ValueError, match=message):
+            pixel_grid.photo_grid_convert(png, **{"size": 8, **kwargs})
+    with pytest.raises(ValueError, match="input exceeds 10 bytes"):
+        pixel_grid.photo_grid_convert(png, size=8, max_bytes=10)
+    big = _png(40, 40)
+    with pytest.raises(ValueError, match="image has 1600 pixels; limit is 100"):
+        pixel_grid.photo_grid_convert(big, size=8, max_pixels=100)
+
+
+def test_photo_grid_convert_reads_png_pillow_reads_and_other_formats():
+    import base64
+    import io
+    from PIL import Image
+    palette_png = _png(12, 10, "P")                                # not 8-bit RGBA: the stdlib reader refuses, Pillow reads it
+    with pytest.raises(ValueError):
+        studio.studio_png_decode(palette_png)
+    assert pixel_grid.photo_grid_convert(palette_png, size=8)["source"] == {"width": 12, "height": 10}
+    for fmt in ("JPEG", "WEBP"):
+        out = io.BytesIO()
+        Image.new("RGB", (20, 12), (10, 200, 30)).save(out, fmt)
+        assert pixel_grid.photo_grid_convert(out.getvalue(), size=8)["source"] == {"width": 20, "height": 12}
+        with pytest.raises(ValueError, match="image has 240 pixels; limit is 10"):
+            pixel_grid.photo_grid_convert(out.getvalue(), size=8, max_pixels=10)
+    with pytest.raises(ValueError, match="unrecognized or unsupported image format"):
+        pixel_grid._pg_decode_image_rows(b"GIF89a" + bytes(30), 1000)
+    with pytest.raises(ValueError, match="unsupported image"):
+        pixel_grid.photo_grid_convert(base64.b64encode(b"GIF89a" + bytes(30)).decode(), size=8)
+
+
+def test_photo_grid_convert_says_when_pillow_is_needed(monkeypatch):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (20, 12), (10, 200, 30)).save(out, "JPEG")
+    monkeypatch.setitem(sys.modules, "PIL", None)                  # the optional Pillow is missing
+    with pytest.raises(ValueError, match="needs the optional Pillow package"):
+        pixel_grid.photo_grid_convert(out.getvalue(), size=8)
+
+
+def test_median_cut_splits_at_half_the_weight_and_photo_grid_quantizes():
+    assert pixel_grid._pg_median_cut([((0, 0, 0), 10), ((50, 0, 0), 1), ((100, 0, 0), 1)], 2) == [(0, 0, 0), (75, 0, 0)]
+    assert pixel_grid._pg_median_cut([((7, 7, 7), 3)], 4) == [(7, 7, 7)]   # one color cannot split
+    png = pixel_grid.pixel_grid_png(pixel_grid.pixel_grid_render("cloud", "C01", "outline", 16), 2)
+    for colors in (1, 2, 16):
+        art = pixel_grid.photo_grid_convert(png, size=16, colors=colors)
+        assert art["quantize"] == "median_cut" and len(art["colors"]) <= colors + 1
+
+
+def _run_fresh(body):
+    """A new interpreter, so no earlier read has filled pixel-grid.js."""
+    code = "\n".join([
+        "import json, pysaiyanweboo as u",
+        "from pswlib import pixel_grid",
+        "want = 'export const PIXEL_GRID_SCHEMA=' + json.dumps(pixel_grid.PIXEL_GRID_SCHEMA) + ';'",
+        "assert '__PIXEL_GRID_SCHEMA__' in dict.get(u._JS, 'pixel-grid.js')",
+        body,
+    ])
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
+def test_js_modules_writes_the_pixel_grid_schema_in():
+    _run_fresh("modules = u.js_modules()\n"
+               "assert want in modules['pixel-grid.js'] and '__PIXEL_GRID_SCHEMA__' not in modules['pixel-grid.js']")
+
+
+def test_js_getitem_writes_the_pixel_grid_schema_in():
+    _run_fresh("direct = u._JS['pixel-grid.js']\n"
+               "assert want in direct and '__PIXEL_GRID_SCHEMA__' not in direct\n"
+               "assert u._JS.get('pixel-grid.js') == direct and dict.items(u._JS) is not None")
+
+
+def test_js_modules_keeps_its_docstring():
+    assert pysaiyanweboo.js_modules.__doc__.startswith("Every browser module by file name")
