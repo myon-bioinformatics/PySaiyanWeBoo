@@ -15502,6 +15502,30 @@ _JS["pixel-editor.js"] = r"""export function bindPixelEditor({ root, catalog, gr
 
 
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
+# ✂️ 🌫️ An image layer's crop and blur (pswlib.studio: studio_image_effects, studio_image_svg, studio_crop_rect, studio_crop_layer), once for
+# imagestudio.js (joined in below, like heatmap-color.js) and for the workbench's slides (pswlib.workbench bakes the same SVG into the picture its core draws).
+_JS["image-effects.js"] = r"""export function imageEffects(l){
+ const c=l.crop,b=l.blur,n=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi;
+ if(c!==undefined&&(c===null||typeof c!=="object"||Array.isArray(c)||!["x","y","w","h"].every(k=>n(c[k],0,1))||!(c.w>0)||!(c.h>0)||c.x+c.w>1+1e-9||c.y+c.h>1+1e-9))throw new TypeError("切り抜きの指定が不正です");
+ if(b!==undefined&&!n(b,0,64))throw new TypeError("ぼかしの指定が不正です");
+ return{crop:c===undefined||(c.x===0&&c.y===0&&c.w===1&&c.h===1)?null:c,blur:b===undefined?0:b}}
+export function imageSVG(l,href,id){
+ const{crop,blur}=imageEffects(l),rendering=l.sampling==="smooth"?"auto":"pixelated";
+ let body=crop?`<svg width="${l.w}" height="${l.h}" viewBox="${crop.x} ${crop.y} ${crop.w} ${crop.h}" preserveAspectRatio="none"><image href="${href}" width="1" height="1" preserveAspectRatio="none" image-rendering="${rendering}"/></svg>`
+  :`<image href="${href}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${rendering}"/>`;
+ if(blur)body=`<defs><clipPath id="box-${id}"><rect width="${l.w}" height="${l.h}"/></clipPath><filter id="blur-${id}" filterUnits="userSpaceOnUse" x="${-3*blur}" y="${-3*blur}" width="${l.w+6*blur}" height="${l.h+6*blur}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter></defs><g clip-path="url(#box-${id})"><g filter="url(#blur-${id})">${body}</g></g>`;
+ return body}
+export function imageCropRect(l,width,height){
+ const{crop}=imageEffects(l);if(!crop)return[0,0,width,height];
+ const x=Math.min(width-1,Math.floor(crop.x*width)),y=Math.min(height-1,Math.floor(crop.y*height));
+ return[x,y,Math.max(1,Math.min(width,Math.ceil((crop.x+crop.w)*width))-x),Math.max(1,Math.min(height,Math.ceil((crop.y+crop.h)*height))-y)]}
+export function imageCropped(l,crop,cos=Math.cos,sin=Math.sin){
+ const whole={x:0,y:0,w:1,h:1},old=imageEffects(l).crop||whole,next={...l,crop:crop===null?whole:crop},clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ let now=imageEffects(next).crop;if(!now){delete next.crop;now=whole}
+ const fw=l.w/old.w,fh=l.h/old.h,w=clamp(fw*now.w,1,8192),h=clamp(fh*now.h,1,8192),a=l.rotation*Math.PI/180,c=cos(a),s=sin(a);
+ const dx=(now.x-old.x)*fw+(w-l.w)/2,dy=(now.y-old.y)*fh+(h-l.h)/2;
+ return{...next,x:clamp(l.x+l.w/2+c*dx-s*dy-w/2,-8192,8192),y:clamp(l.y+l.h/2+s*dx+c*dy-h/2,-8192,8192),w,h}}
+"""
 _JS["imagestudio.js"] = "/* PSWB imagestudio: the Ironmate image studio in the page (memory only). Scene checks, SVG, history, workspace files and the layers a click places are the functions of pysaiyanweboo.py (studio_*) and give the same text; the editor on top is the page's. Python is the reference; this must agree. Differences: text is measured with the installed fonts here (a fixed 0.65 em / 1 em estimate in Python), words and graphemes follow the same rules as Python (Latin, Hangul, kana and Han; the Japanese dictionary of Intl.Segmenter is not used, so every engine gives the same lines), and the clock hands use fdlibm's sin and cos written out here and in Python (V8's of Node 22), not the engine's Math.sin and Math.cos, which differ in the last bit between engines and versions. */\n" + r"""const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
 export const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
 const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
@@ -15550,7 +15574,7 @@ export async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMA
 export const CLIPBOARD_MESSAGES={"clipboard-unsupported":"This browser cannot read the clipboard here. Use the file picker or paste into the box.","clipboard-denied":"Reading the clipboard is not allowed. Check the permission, or use the file picker or paste into the box.",
  "clipboard-invalid-image":"The image on the clipboard is not valid.","clipboard-read-failed":"Could not read the clipboard. Try again, or use the file picker.","clipboard-no-image":"The clipboard has no PNG, JPEG or WebP image, or image text."};
 export function pngBase64Text(bytes,dataUri=true){if(!(bytes.length>=8&&sniffImageMime(bytes)==="image/png"))throw new Error("not a PNG");if(bytes.length>MAX_IMAGE)throw new Error("over 32 MiB");const text=toBase64(bytes);return dataUri?"data:image/png;base64,"+text:text}
-""" + "__STUDIO_JS_CONSTANTS__" + _JS["heatmap-color.js"] + r"""export class StudioError extends Error{}
+""" + "__STUDIO_JS_CONSTANTS__" + _JS["heatmap-color.js"] + _JS["image-effects.js"] + r"""export class StudioError extends Error{}
 const fail=message=>{throw new StudioError(message)};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -15595,7 +15619,8 @@ export function validate(scene){
    if(typeof l.src!=="string"||l.src.length>12000000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(l.src))fail("画像は埋め込みPNGが必要です");
    imageBytes+=l.src.length;if(imageBytes>20000000)fail("シーンの画像合計は20MB以下にしてください");
    if(!Number.isInteger(l.cell)||!num(l.cell,1,512)||!Number.isInteger(l.levels)||!num(l.levels,2,256))fail("モザイク設定が不正です");
-   if(l.sampling!==undefined&&!["pixelated","smooth"].includes(l.sampling))fail("補間方式が不正です")}
+   if(l.sampling!==undefined&&!["pixelated","smooth"].includes(l.sampling))fail("補間方式が不正です");
+   try{imageEffects(l)}catch(error){fail(error.message)}}
   else if(l.kind==="heatmap"){matrix({z:l.z,x:l.xlabels,y:l.ylabels,zmin:l.low,zmax:l.high});heatColor(l.low,l.low,l.high,l.levels,l.palette)}
   else if(!color(l.fill)||!color(l.stroke)||!num(l.strokeWidth,0,64))fail("図形の色または線幅が不正です");
   if(l.kind==="arrow"){arrowGeometry(l.w,l.h,l.headSize,l.headPlacement);if(l.headStyle!==undefined&&!["triangle","beginner"].includes(l.headStyle))fail("矢羽根の形が不正です")}
@@ -15765,7 +15790,7 @@ export function layerSVG(l,imageSource=x=>x.src){
   if(l.kind==="triangle")body=`<polygon points="${l.w/2},0 ${l.w},${l.h} 0,${l.h}" ${attrs}/>`}
  else if(l.kind==="text"){
   body=`<text xml:space="preserve" fill="${l.fill}" font-family="${textFont(l)}" font-size="${l.fontSize}" font-weight="${l.bold?"700":"400"}" dominant-baseline="text-before-edge">`+textLayout(l).flat().map((line,i)=>`<tspan x="0" y="${i*l.fontSize*1.3}">${escape(line)}</tspan>`).join("")+"</text>"}
- else if(l.kind==="image")body=`<image href="${escape(imageSource(l))}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${l.sampling==="smooth"?"auto":"pixelated"}"/>`;
+ else if(l.kind==="image")body=imageSVG(l,escape(imageSource(l)),hexId(l.id));
  else if(l.kind==="arrow"){
   const g=arrowGeometry(l.w,l.h,l.headSize,l.headPlacement);
   body=`<line x1="${g.line[0]}" y1="${g.line[1]}" x2="${g.line[2]}" y2="${g.line[3]}" stroke="${l.stroke}" stroke-width="${l.strokeWidth}"/>`;
@@ -15860,18 +15885,20 @@ function mount(root){
  const say=(text,bad=false)=>{el.status.textContent=text;root.dataset.error=bad?"1":""};
  const guarded=fn=>async(...a)=>{try{await fn(...a)}catch(e){say(e.message||String(e),true)}};
  const decoded=src=>{if(!images.has(src))images.set(src,new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>img.naturalWidth*img.naturalHeight>4194304?reject(new Error("画像は4MP以下にしてください")):resolve(img);img.onerror=()=>reject(new Error("画像を読み込めません"));img.src=src}));return images.get(src)};
+ // ✂️ a mosaic is made inside the crop's pixels (crop → mosaic → blur), so its picture depends on the crop too
+ const sourceKey=l=>l.src+":"+l.cell+":"+l.levels+(l.cell===1&&l.levels===256?"":":"+JSON.stringify(imageEffects(l).crop));
  async function prepare(doc){
   const sources=new Map();
   for(const l of doc.layers.filter(l=>l.kind==="image")){
-   const key=l.src+":"+l.cell+":"+l.levels;
+   const key=sourceKey(l);
    if(processed.has(key)){sources.set(key,processed.get(key));continue}
    if(l.cell===1&&l.levels===256){processed.set(key,l.src);sources.set(key,l.src);continue}
    const img=await decoded(l.src),canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
    const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
-   const data=ctx.getImageData(0,0,canvas.width,canvas.height);data.data.set(mosaicRGBA(data.data,canvas.width,canvas.height,l.cell,l.levels));ctx.putImageData(data,0,0);
+   const[x,y,w,h]=imageCropRect(l,canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,l.cell,l.levels));ctx.putImageData(data,x,y);
    processed.set(key,canvas.toDataURL("image/png"));sources.set(key,processed.get(key));
    if(processed.size>16)processed.delete(processed.keys().next().value)}
-  return l=>sources.get(l.src+":"+l.cell+":"+l.levels)||l.src}
+  return l=>sources.get(sourceKey(l))||l.src}
  const selectionSVG=l=>`<g class="selection" transform="translate(${l.x} ${l.y}) rotate(${l.rotation} ${l.w/2} ${l.h/2})"><rect width="${l.w}" height="${l.h}" fill="none" stroke="#126fef" stroke-width="2" stroke-dasharray="8 5"/><rect class="handle" data-handle="resize" x="${l.w-9}" y="${l.h-9}" width="18" height="18" rx="3" fill="#126fef" stroke="white" stroke-width="2"/></g>`;
  const field=(node,value)=>{node.value=value??""};
  function inspect(){
@@ -15885,6 +15912,9 @@ function mount(root){
   if(kind==="clock")el.clock.value=String(l.hour).padStart(2,"0")+":"+String(l.minute).padStart(2,"0");
   el.fontfamily.disabled=kind!=="text";el.fontfamily.value=l?.font??"sans";el.fontsize.disabled=kind!=="text";el.fontsize.value=l?.fontSize??48;
   el.cell.disabled=kind!=="image";el.cell.value=l?.cell??1;el.cellout.textContent=`${l?.cell??1} px`;
+  const fx=kind==="image"?imageEffects(l):{crop:null,blur:0},part=fx.crop||{x:0,y:0,w:1,h:1};
+  el.blur.disabled=kind!=="image";el.blur.value=fx.blur;el.blurout.textContent=`${fx.blur} px`;el.cropreset.disabled=!fx.crop;
+  for(const f of["cropx","cropy","cropw","croph"]){el[f].disabled=kind!=="image";field(el[f],kind==="image"?Math.round(part[f[4]]*1e4)/100:"")}
   el.levels.disabled=!["image","heatmap"].includes(kind);el.levels.value=l?.levels||256;el.levelsout.textContent=kind==="heatmap"&&!l.levels?"continuous":(l?.levels??256);
   el.labels.disabled=kind!=="heatmap";el.labels.checked=l?.labels??true;el.continuous.disabled=kind!=="heatmap";
   for(const n of["delete","duplicate","front","back","custom","apply"])el[n].disabled=!l;
@@ -15970,6 +16000,13 @@ function mount(root){
  el.arrowplacement.onchange=()=>{if(current()?.kind==="arrow")patch({headPlacement:el.arrowplacement.value})};
  el.clock.onchange=guarded(()=>{if(current()?.kind==="clock"){const[hour,minute]=el.clock.value.split(":").map(Number);patch({hour,minute})}});
  for(const f of["cell","levels"])el[f].onchange=guarded(()=>{if(current())patch({[f]:Number(el[f].value)})});
+ el.blur.onchange=guarded(()=>{if(current()?.kind==="image")patch({blur:Number(el.blur.value)})});
+ // ✂️ the box follows the crop (imageCropped): the picture keeps its place and size, and a part that would pass the edge is cut to it
+ const crop=part=>change(doc=>{const i=doc.layers.findIndex(l=>l.id===selected);doc.layers[i]=imageCropped(doc.layers[i],part,cos,sin)});
+ for(const f of["cropx","cropy","cropw","croph"])el[f].onchange=guarded(()=>{
+  if(current()?.kind!=="image")return;
+  const[x,y,w,h]=[el.cropx,el.cropy,el.cropw,el.croph].map(node=>Number(node.value)/100);crop({x,y,w:Math.min(w,1-x),h:Math.min(h,1-y)})});
+ el.cropreset.onclick=guarded(()=>{if(current()?.kind==="image")crop(null)});
  el.labels.onchange=()=>{if(current()?.kind==="heatmap")patch({labels:el.labels.checked})};
  el.continuous.onclick=()=>{if(current()?.kind==="heatmap")patch({levels:0})};
  el.background.onchange=()=>change(doc=>{doc.background=el.background.value});
@@ -16031,7 +16068,7 @@ function mount(root){
   imageSource:async value=>prepare(validate(value)),setTool};
  render().then(()=>{root.dataset.ready="1";say("Ready.")},report)}
 const rootNode=document.querySelector("[data-ui-imagestudio]");
-const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKGROUND,StudioError,clone,escape,heatColor,matrix,validate,mosaicRGBA,arrowGeometry,outputSize,pngPayload,textFont,useCanvasMetrics,measureText,words,graphemes,sin,cos,textLayout,layerSVG,svg,History,workspaceText,workspaceHistory,blank,baseLayer,textLayer,place,matrixLayer,imageLayer,demoScene,stampDemoScene};
+const api={SCHEMA,WORKSPACE_SCHEMA,WORKSPACE_MAX_BYTES,PALETTE,FILL,STROKE,BACKGROUND,StudioError,clone,escape,heatColor,matrix,validate,mosaicRGBA,imageEffects,imageSVG,imageCropRect,imageCropped,arrowGeometry,outputSize,pngPayload,textFont,useCanvasMetrics,measureText,words,graphemes,sin,cos,textLayout,layerSVG,svg,History,workspaceText,workspaceHistory,blank,baseLayer,textLayer,place,matrixLayer,imageLayer,demoScene,stampDemoScene};
 globalThis.pswbImageStudio=api;
 if(rootNode)mount(rootNode);
 """

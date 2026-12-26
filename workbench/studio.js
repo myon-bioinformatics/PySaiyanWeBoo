@@ -523,6 +523,31 @@ globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };
 })();
 /* ⬆️ pysaiyanweboo */
 
+const WorkbenchImageEffects = (() => {
+function imageEffects(l){
+ const c=l.crop,b=l.blur,n=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi;
+ if(c!==undefined&&(c===null||typeof c!=="object"||Array.isArray(c)||!["x","y","w","h"].every(k=>n(c[k],0,1))||!(c.w>0)||!(c.h>0)||c.x+c.w>1+1e-9||c.y+c.h>1+1e-9))throw new TypeError("切り抜きの指定が不正です");
+ if(b!==undefined&&!n(b,0,64))throw new TypeError("ぼかしの指定が不正です");
+ return{crop:c===undefined||(c.x===0&&c.y===0&&c.w===1&&c.h===1)?null:c,blur:b===undefined?0:b}}
+function imageSVG(l,href,id){
+ const{crop,blur}=imageEffects(l),rendering=l.sampling==="smooth"?"auto":"pixelated";
+ let body=crop?`<svg width="${l.w}" height="${l.h}" viewBox="${crop.x} ${crop.y} ${crop.w} ${crop.h}" preserveAspectRatio="none"><image href="${href}" width="1" height="1" preserveAspectRatio="none" image-rendering="${rendering}"/></svg>`
+  :`<image href="${href}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${rendering}"/>`;
+ if(blur)body=`<defs><clipPath id="box-${id}"><rect width="${l.w}" height="${l.h}"/></clipPath><filter id="blur-${id}" filterUnits="userSpaceOnUse" x="${-3*blur}" y="${-3*blur}" width="${l.w+6*blur}" height="${l.h+6*blur}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter></defs><g clip-path="url(#box-${id})"><g filter="url(#blur-${id})">${body}</g></g>`;
+ return body}
+function imageCropRect(l,width,height){
+ const{crop}=imageEffects(l);if(!crop)return[0,0,width,height];
+ const x=Math.min(width-1,Math.floor(crop.x*width)),y=Math.min(height-1,Math.floor(crop.y*height));
+ return[x,y,Math.max(1,Math.min(width,Math.ceil((crop.x+crop.w)*width))-x),Math.max(1,Math.min(height,Math.ceil((crop.y+crop.h)*height))-y)]}
+function imageCropped(l,crop,cos=Math.cos,sin=Math.sin){
+ const whole={x:0,y:0,w:1,h:1},old=imageEffects(l).crop||whole,next={...l,crop:crop===null?whole:crop},clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ let now=imageEffects(next).crop;if(!now){delete next.crop;now=whole}
+ const fw=l.w/old.w,fh=l.h/old.h,w=clamp(fw*now.w,1,8192),h=clamp(fh*now.h,1,8192),a=l.rotation*Math.PI/180,c=cos(a),s=sin(a);
+ const dx=(now.x-old.x)*fw+(w-l.w)/2,dy=(now.y-old.y)*fh+(h-l.h)/2;
+ return{...next,x:clamp(l.x+l.w/2+c*dx-s*dy-w/2,-8192,8192),y:clamp(l.y+l.h/2+s*dx+c*dy-h/2,-8192,8192),w,h}}
+return {imageEffects,imageSVG,imageCropRect,imageCropped};
+})();
+
 /* Slides UI (data-page~="slides"): browser only. The slide stays pinned on top (PySaiyanWeBoo's 🖼️ stage), every control is
    an emoji (its words are in aria-label/title), PySaiyanWeBoo's pager (⬅️ 1/N ➡️) turns pages, and the deck is the same
    JSON / PPTX as Slide Studio. */
@@ -530,6 +555,7 @@ if (typeof document !== "undefined" && document.body && (document.body.dataset.p
 "use strict";
 const C = window.StudioCore,
   D = window.IronmateSlides,
+  E = WorkbenchImageEffects, // ✂️ 🌫️ PySaiyanWeBoo's image-effects.js (pswlib.studio's twin)
   $ = (id) => document.getElementById(id),
   stage = $("slides-stage"),
   edit = $("slides-edit"),
@@ -568,7 +594,7 @@ function note(text, error = false, code = "") {
 }
 function restore(text) {
   const saved = JSON.parse(text);
-  deck = D.validate(saved.deck);
+  deck = checked(saved.deck);
   active = Math.min(Math.max(0, saved.active | 0), deck.slides.length - 1);
   level = scales[saved.level] ? saved.level : plain;
   textFactor = Number.isFinite(saved.textFactor) && saved.textFactor >= Math.min(...scales)
@@ -595,7 +621,7 @@ function validatedEdit(fn) {
   const before = state(), previousSelection = selected;
   try {
     fn();
-    D.validate(deck);
+    checked(deck);
   } catch (e) {
     restore(before);
     selected = previousSelection;
@@ -611,41 +637,89 @@ function fit(l, least = 0) {
   // 📏 文字は箱の幅で折り返し、高さは行数に合わせて伸ばす（書き出しと同じ 1.3 行送り）
   if (l.kind === "text") l.h = Math.max(least, Math.ceil(C.textLayout(l).flat().length * l.fontSize * 1.3));
 }
-const mosaics = new Map(),
-  mosaicKey = (l) => l.src + ":" + l.cell + ":" + l.levels,
-  needsMosaic = (l) => l.kind === "image" && (l.cell !== 1 || l.levels !== 256);
+// ✂️ 🌫️ 切り抜き → モザイク → ぼかし。The deck keeps the original and the numbers (crop: 元の画像に対する割合, blur: スライド上の px); the core
+// (Ironmate's StudioCore) draws a plain picture, so the result is baked here from the same SVG the image studio draws (E.imageSVG) and the
+// layer goes to the core without crop / blur (flat): a core that learns them later cannot apply them twice.
+const effects = (l) => (l.kind === "image" ? E.imageEffects(l) : { crop: null, blur: 0 }),
+  baked = (l) => Boolean(effects(l).crop || effects(l).blur),
+  bare = (l) => (baked(l) ? (({ crop, blur, ...rest }) => rest)(l) : l),
+  flat = (s) => ({ ...s, layers: s.layers.map(bare) });
+function checked(value) {
+  const next = D.validate(value);
+  for (const s of next.slides) for (const l of s.layers) effects(l);
+  return next;
+}
+async function bake(img, l) {
+  const W = img.naturalWidth, H = img.naturalHeight, [x, y, w, h] = E.imageCropRect(l, W, H), { crop, blur } = effects(l);
+  let src = l.src;
+  if (l.cell !== 1 || l.levels !== 256) { // モザイクは切り抜いた範囲の中だけで数える
+    const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(x, y, w, h);
+    data.data.set(C.mosaicRGBA(data.data, w, h, l.cell, l.levels));
+    ctx.putImageData(data, x, y);
+    src = canvas.toDataURL("image/png");
+  }
+  // 切り抜いた画素をそのままの数で（ぼかすときはスライドの 2 倍以上の細かさ、4MP まで）
+  const pw = Math.max(1, Math.round((crop?.w ?? 1) * W)), ph = Math.max(1, Math.round((crop?.h ?? 1) * H)),
+    k = Math.min(blur ? Math.max(1, (2 * l.w) / pw, (2 * l.h) / ph) : 1, Math.sqrt(4194304 / (pw * ph))),
+    out = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(pw * k)), height: Math.max(1, Math.round(ph * k)) }),
+    url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${out.width}" height="${out.height}" viewBox="0 0 ${l.w} ${l.h}" preserveAspectRatio="none">${E.imageSVG(l, C.escape(src), "bake")}</svg>`], { type: "image/svg+xml" })),
+    picture = new Image();
+  try {
+    picture.src = url;
+    await picture.decode();
+    out.getContext("2d").drawImage(picture, 0, 0, out.width, out.height);
+    return out.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+const mosaics = new Map(), lastBaked = new Map(),
+  mosaicKey = (l) => l.src + ":" + l.cell + ":" + l.levels
+    + (baked(l) ? ":" + JSON.stringify([effects(l), l.sampling, ...(effects(l).blur ? [l.w, l.h] : [])]) : ""),
+  needsMosaic = (l) => l.kind === "image" && (l.cell !== 1 || l.levels !== 256 || baked(l));
 function mosaic(l) {
   const key = mosaicKey(l);
   if (mosaics.has(key)) return mosaics.get(key);
-  const img = new Image(), { cell, levels } = l;
+  const img = new Image(), { cell, levels, id } = l, snapshot = { ...l };
   img.src = l.src;
-  const entry = { src: l.src };
-  entry.ready = img.decode().then(() => { entry.src = C.mosaicSource(img, cell, levels); });
+  // until the picture is ready: this layer's last result (a resize or a new number does not flash the original), else the original
+  const entry = { src: baked(l) ? lastBaked.get(id) ?? l.src : l.src };
+  entry.ready = img.decode().then(() => (baked(snapshot) ? bake(img, snapshot) : C.mosaicSource(img, cell, levels))).then((src) => {
+    entry.src = src;
+    if (baked(snapshot)) {
+      lastBaked.delete(id);
+      lastBaked.set(id, src);
+      if (lastBaked.size > 16) lastBaked.delete(lastBaked.keys().next().value);
+    }
+  });
   mosaics.set(key, entry);
   if (mosaics.size > 16) mosaics.delete(mosaics.keys().next().value);
   return entry;
 }
 function slideImages(s) {
-  const entries = new Map();
+  const entries = new Map(), byLayer = new Map();
   for (const l of s.layers) if (needsMosaic(l)) {
     const key = mosaicKey(l);
     if (!entries.has(key)) entries.set(key, mosaic(l));
+    byLayer.set(l.id, entries.get(key));
   }
-  return { source: (l) => needsMosaic(l) ? entries.get(mosaicKey(l)).src : l.src, pending: [...entries.values()] };
+  return { source: (l) => byLayer.get(l.id)?.src ?? l.src, pending: [...entries.values()] };
 }
 async function slideSource(s) {
   const { source, pending } = slideImages(s);
   await Promise.all(pending.map((e) => e.ready));
   return source;
 }
-const pagePng = async (s = slide()) => C.scenePng(s, await slideSource(s)); // 🖼️ このページ（📤 PNG・Base64）
+const pagePng = async (s = slide()) => C.scenePng(flat(s), await slideSource(s)); // 🖼️ このページ（📤 PNG・Base64）
 const paintVersions = new WeakMap();
 function paint(node, s, format = () => {}) {
   const token = {};
   paintVersions.set(node, token);
   const draw = (source) => {
     if (paintVersions.get(node) !== token) return;
-    node.innerHTML = C.svg(s, source);
+    node.innerHTML = C.svg(flat(s), source);
     format(node.firstElementChild);
   };
   const { source, pending } = slideImages(s);
@@ -764,6 +838,16 @@ function renderGrid() {
 }
 // 🎛️ a field belongs to a kind of layer (data-kinds; none: every layer) or to the page ("page": nothing is selected)
 const fieldFor = (input, l) => (input.dataset.kinds ? input.dataset.kinds.split(" ").includes(l ? l.kind : "page") : !!l);
+// ✂️ 🌫️ 切り抜きは % で見せる（元の画像に対する割合）。ぼかしは無ければ 0
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 },
+  cropField = (key) => (/^crop[xywh]$/.test(key) ? key[4] : ""),
+  shown = (l, key) => (cropField(key) ? Math.round((effects(l).crop ?? WHOLE)[cropField(key)] * 1e4) / 100 : key === "blur" ? effects(l).blur : l[key]);
+function recrop(l, crop) {
+  // 絵は動かず同じ大きさのまま、箱が切り抜いた形・場所に合う（比率を保つ）
+  const next = E.imageCropped(l, crop);
+  if (!("crop" in next)) delete l.crop;
+  Object.assign(l, next);
+}
 function renderInspector() {
   const l = picked(), s = slide();
   inspector.hidden = !inspectorOpen;
@@ -776,7 +860,8 @@ function renderInspector() {
       if (key === "transparent") input.checked = s.background === "none";
       else input.value = key === "background" ? (s.background === "none" ? "#ffffff" : s.background.toLowerCase()) : s[key];
     } else if (input.type === "checkbox") input.checked = Boolean(l[key]);
-    else input.value = l[key] ?? (input.tagName === "SELECT" ? input.options[0].value : "");
+    else if (key === "crop") input.disabled = !effects(l).crop; // ↩️ 切り抜きを戻す
+    else input.value = shown(l, key) ?? (input.tagName === "SELECT" ? input.options[0].value : "");
   }
   syncLayerAppearance();
 }
@@ -792,15 +877,23 @@ inspector.addEventListener("change", (e) => {
   const input = e.target, key = input.dataset.property, l = picked();
   if (!key || !fieldFor(input, l)) return;
   if (input.type === "number" && (!input.value || !input.checkValidity())) {
-    input.value = (l || slide())[key];
+    input.value = l ? shown(l, key) : slide()[key];
     return;
   }
   run(() => change(() => {
     if (!l) return setPage(key, input);
+    if (cropField(key)) {
+      const c = { ...(effects(l).crop ?? WHOLE), [cropField(key)]: input.valueAsNumber / 100 };
+      return recrop(l, { ...c, w: Math.min(c.w, 1 - c.x), h: Math.min(c.h, 1 - c.y) });
+    }
     l[key] = input.type === "number" ? input.valueAsNumber : input.type === "checkbox" ? input.checked : input.value;
     if (key === "mono" && l.mono && !/^#/.test(l.fill ?? "")) l.fill = "#000000"; // 単色は 🎨 の塗りで（画像はまず黒）
     if (l.kind === "text" && ["italic", "w", "fontSize"].includes(key)) fit(l);
   }));
+});
+inspector.addEventListener("click", (e) => {
+  const l = picked();
+  if (e.target.dataset?.property === "crop" && l?.kind === "image") run(() => change(() => recrop(l, null)));
 });
 function layerList(s) {
   // 📚 奥 → 手前。2 つ以上あるときだけ出し、重なって触れないものもここから選べる（文字は先頭 3 字、ほかは形の記号）
@@ -1031,7 +1124,7 @@ function readMarkdownData(value) {
 }
 function replaceDeck(next) {
   const before = state();
-  deck = D.validate(next);
+  deck = checked(next);
   active = 0;
   level = plain;
   textFactor = 1;
@@ -1178,7 +1271,7 @@ const acts = {
   async "save-html"() {
     const pages = [];
     for (const [i, scene] of deck.slides.entries()) {
-      const svg = C.svg(scene, await slideSource(scene));
+      const svg = C.svg(flat(scene), await slideSource(scene));
       pages.push('<section><img alt="Slide ' + (i + 1) + '" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '"></section>');
     }
     save("ironmate-slides.html", '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1197,7 +1290,7 @@ const acts = {
   },
   async svg() {
     const s = slide();
-    save(`ironmate-slide-${active + 1}.svg`, C.svg(s, await slideSource(s)), "image/svg+xml");
+    save(`ironmate-slide-${active + 1}.svg`, C.svg(flat(s), await slideSource(s)), "image/svg+xml");
   },
   async png() {
     save(`ironmate-slide-${active + 1}.png`, await pagePng(), "image/png");
@@ -1221,7 +1314,8 @@ const acts = {
       for (const l of s.layers) if (needsMosaic(l)) sources.set(mosaicKey(l), source(l));
     }
     // 📽 The page measures (D.pptxRequest: lines, arrow heads, pictures); Ironmate's deck_file writes the PPTX in the host's room
-    const ask = await D.pptxRequest(deck, (l) => D.layerPng(l, (x) => (needsMosaic(x) ? sources.get(mosaicKey(x)) : x.src)));
+    // ✂️ 🌫️ a cropped or blurred picture goes in as it looks (the baked PNG): the PPTX does not hold what the crop left out
+    const ask = await D.pptxRequest(deck, (l) => D.layerPng(bare(l), () => (needsMosaic(l) ? sources.get(mosaicKey(l)) : l.src)));
     const made = await toonViaHost("pptx", ask).catch((error) => {
       throw error?.message === "no TOON host" ? Error("PPTX は 🐍 Ironmate の書き出し役がいる画面で保存できます。") : error;
     });

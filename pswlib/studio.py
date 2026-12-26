@@ -406,6 +406,7 @@ def studio_validate(scene: Any) -> dict[str, Any]:
             _stu_need(image_bytes <= 20000000, "シーンの画像合計は20MB以下にしてください")
             _stu_need(_js_int(layer.get("cell")) and _stu_num(layer.get("cell"), 1, 512) and _js_int(layer.get("levels")) and _stu_num(layer.get("levels"), 2, 256), "モザイク設定が不正です")
             _stu_need(not _stu_defined(layer, "sampling") or layer["sampling"] in ("pixelated", "smooth"), "補間方式が不正です")
+            studio_image_effects(layer)
         elif kind == "heatmap":
             studio_matrix({"z": layer.get("z"), "x": layer.get("xlabels"), "y": layer.get("ylabels"), "zmin": layer.get("low"), "zmax": layer.get("high")})
             studio_heat_color(layer.get("low", _STU_UNDEFINED), layer.get("low", _STU_UNDEFINED), layer.get("high", _STU_UNDEFINED), layer.get("levels", 0), layer.get("palette", _STU_UNDEFINED))
@@ -419,6 +420,70 @@ def studio_validate(scene: Any) -> dict[str, Any]:
         if kind == "clock":
             _stu_need(_js_int(layer.get("hour")) and _stu_num(layer.get("hour"), 0, 23) and _js_int(layer.get("minute")) and _stu_num(layer.get("minute"), 0, 59), "時計の時刻が不正です")
     return studio_clone(scene)
+
+
+def studio_image_effects(layer: Any) -> dict[str, Any]:
+    """✂️ 🌫️ An image layer's crop and blur, checked: ``{"crop": {x, y, w, h} or None, "blur": number}``. ``crop`` is the part of the ORIGINAL the box shows, as fractions of it
+    (0 ≤ x, y; 0 < w, h; x + w ≤ 1 and y + h ≤ 1, with 1e-9 of slack for sums such as 0.07 + 0.93; absent or the whole picture: None); ``blur`` is a Gaussian blur's standard deviation
+    in scene pixels, 0 to 64 (absent or 0: none). Neither changes ``src``. The order is crop → mosaic → blur: the mosaic's blocks are counted from the crop's corner and average only what
+    the crop keeps (``studio_image_source``), and the blur softens that result inside the layer's box (``studio_image_svg``)."""
+    crop, blur = _stu_get(layer, "crop"), _stu_get(layer, "blur")
+    if crop is not _STU_UNDEFINED:
+        _stu_need(isinstance(crop, dict) and all(_stu_num(_stu_get(crop, key), 0, 1) for key in "xywh") and crop["w"] > 0 and crop["h"] > 0
+                  and crop["x"] + crop["w"] <= 1 + 1e-9 and crop["y"] + crop["h"] <= 1 + 1e-9, "切り抜きの指定が不正です")
+        if crop["x"] == 0 and crop["y"] == 0 and crop["w"] == 1 and crop["h"] == 1:
+            crop = _STU_UNDEFINED
+    _stu_need(blur is _STU_UNDEFINED or _stu_num(blur, 0, 64), "ぼかしの指定が不正です")
+    return {"crop": None if crop is _STU_UNDEFINED else crop, "blur": 0 if blur is _STU_UNDEFINED else blur}
+
+
+def studio_image_svg(layer: dict[str, Any], href: str, layer_id: str) -> str:
+    """An image layer's picture in its box, in standard SVG only: a crop is a nested ``<svg viewBox>`` over the original drawn 1 × 1 (no pixels are rewritten), a blur is
+    ``feGaussianBlur`` (sRGB, its region 3 σ beyond the box) clipped to the box so it never reaches a neighbour. ``href`` is already escaped; ``layer_id`` names the clip and the filter."""
+    n = js_number
+    effects = studio_image_effects(layer)
+    crop, blur, w, h = effects["crop"], effects["blur"], layer["w"], layer["h"]
+    rendering = "auto" if layer.get("sampling") == "smooth" else "pixelated"
+    if crop:
+        body = (f'<svg width="{n(w)}" height="{n(h)}" viewBox="{n(crop["x"])} {n(crop["y"])} {n(crop["w"])} {n(crop["h"])}" preserveAspectRatio="none">'
+                f'<image href="{href}" width="1" height="1" preserveAspectRatio="none" image-rendering="{rendering}"/></svg>')
+    else:
+        body = f'<image href="{href}" width="{n(w)}" height="{n(h)}" preserveAspectRatio="none" image-rendering="{rendering}"/>'
+    if blur:
+        body = (f'<defs><clipPath id="box-{layer_id}"><rect width="{n(w)}" height="{n(h)}"/></clipPath>'
+                f'<filter id="blur-{layer_id}" filterUnits="userSpaceOnUse" x="{n(-3 * blur)}" y="{n(-3 * blur)}" width="{n(w + 6 * blur)}" height="{n(h + 6 * blur)}" '
+                f'color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="{n(blur)}"/></filter></defs>'
+                f'<g clip-path="url(#box-{layer_id})"><g filter="url(#blur-{layer_id})">{body}</g></g>')
+    return body
+
+
+def studio_crop_rect(layer: Any, width: int, height: int) -> tuple[int, int, int, int]:
+    """The crop in whole pixels of a ``width`` × ``height`` original, ``(x, y, w, h)``: every pixel the crop touches, at least one. A mosaic is computed inside this rectangle."""
+    crop = studio_image_effects(layer)["crop"]
+    if not crop:
+        return 0, 0, width, height
+    x, y = min(width - 1, math.floor(crop["x"] * width)), min(height - 1, math.floor(crop["y"] * height))
+    return (x, y, max(1, min(width, math.ceil((crop["x"] + crop["w"]) * width)) - x), max(1, min(height, math.ceil((crop["y"] + crop["h"]) * height)) - y))
+
+
+def studio_crop_layer(layer: dict[str, Any], crop: Any, cos: Any = None, sin: Any = None) -> dict[str, Any]:
+    """✂️ The layer after its crop becomes ``crop`` (None: the whole picture again), as a copy. The picture does not move or change size: the box takes the size and the place of the
+    new part (also when the layer is turned), so the proportions are kept and a crop never stretches. A whole-picture crop is stored as no ``crop`` at all."""
+    whole = {"x": 0, "y": 0, "w": 1, "h": 1}
+    old = studio_image_effects(layer)["crop"] or whole
+    following = {**layer, "crop": whole if crop is None else crop}
+    now = studio_image_effects(following)["crop"]
+    if now is None:
+        del following["crop"]
+        now = whole
+    clamp = lambda value, low, high: max(low, min(high, value))
+    fw, fh = layer["w"] / old["w"], layer["h"] / old["h"]
+    w, h = clamp(fw * now["w"], 1, 8192), clamp(fh * now["h"], 1, 8192)
+    a = layer["rotation"] * math.pi / 180
+    c, s = (cos or studio_cos)(a), (sin or studio_sin)(a)
+    dx, dy = (now["x"] - old["x"]) * fw + (w - layer["w"]) / 2, (now["y"] - old["y"]) * fh + (h - layer["h"]) / 2
+    following.update(x=clamp(layer["x"] + layer["w"] / 2 + c * dx - s * dy - w / 2, -8192, 8192), y=clamp(layer["y"] + layer["h"] / 2 + s * dx + c * dy - h / 2, -8192, 8192), w=w, h=h)
+    return following
 
 
 def studio_mosaic_rgba(data: Any, width: Any, height: Any, cell: Any, levels: Any = 256) -> bytes:
@@ -833,7 +898,7 @@ def studio_layer_svg(layer: dict[str, Any], image_source: Any = None) -> str:
                 + "".join(f'<tspan x="0" y="{n(i * layer["fontSize"] * 1.3)}">{studio_escape(line)}</tspan>' for i, line in enumerate(lines)) + "</text>")
     elif kind == "image":
         source = image_source(layer) if image_source else layer["src"]
-        body = f'<image href="{studio_escape(source)}" width="{n(w)}" height="{n(h)}" preserveAspectRatio="none" image-rendering="{"auto" if layer.get("sampling") == "smooth" else "pixelated"}"/>'
+        body = studio_image_svg(layer, studio_escape(source), _stu_layer_id(layer["id"]))
     elif kind == "arrow":
         body = _studio_arrow_svg(layer, w, h)
     elif kind == "clock":
@@ -1042,16 +1107,22 @@ def studio_png_encode(width: int, height: int, rgba: bytes) -> bytes:
 
 
 def studio_image_source(scene: dict[str, Any]) -> Any:
-    """For ``studio_svg``: each image layer's PNG after its own mosaic (cell and levels), made from the embedded original; layers that keep every pixel pass their image through."""
-    cache: dict[tuple[str, Any, Any], str] = {}
+    """For ``studio_svg``: each image layer's PNG after its own mosaic (cell and levels), made from the embedded original; layers that keep every pixel pass their image through.
+    ✂️ A cropped layer's mosaic is made inside the crop's pixels (``studio_crop_rect``): its blocks start at the crop's corner and the rest of the original is left as it is, unseen."""
+    cache: dict[tuple[Any, ...], str] = {}
 
     def source(layer: dict[str, Any]) -> str:
         if layer["cell"] == 1 and layer["levels"] == 256:
             return layer["src"]
-        key = (layer["src"], layer["cell"], layer["levels"])
+        key: tuple[Any, ...] = (layer["src"], layer["cell"], layer["levels"], js_json(studio_image_effects(layer)["crop"]))
         if key not in cache:
             width, height, rgba = studio_png_decode(base64.b64decode(layer["src"].split(",", 1)[1]))
-            cache[key] = "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, studio_mosaic_rgba(rgba, width, height, layer["cell"], layer["levels"]))).decode("ascii")
+            x, y, w, h = studio_crop_rect(layer, width, height)
+            part = studio_mosaic_rgba(b"".join(rgba[(j * width + x) * 4:(j * width + x + w) * 4] for j in range(y, y + h)), w, h, layer["cell"], layer["levels"])
+            out = bytearray(rgba)
+            for j in range(h):
+                out[((y + j) * width + x) * 4:((y + j) * width + x + w) * 4] = part[j * w * 4:(j + 1) * w * 4]
+            cache[key] = "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, bytes(out))).decode("ascii")
         return cache[key]
     return source
 
@@ -1128,9 +1199,13 @@ def imagestudio_html() -> str:
             '<label>Head place <select class="ui-input" data-is="arrowplacement" disabled><option value="tip">Tip</option><option value="middle">Middle</option></select></label>'
             '<label>Image scaling <select class="ui-input" data-is="sampling" disabled><option value="pixelated">Keep the dots</option><option value="smooth">Smooth</option></select></label></div>'
             '<div class="ui-is-grid"><label>Mosaic cell <output data-is="cellout">1 px</output><input type="range" data-is="cell" min="1" max="128" value="1" disabled></label>'
-            '<label>Colour levels <output data-is="levelsout">256</output><input type="range" data-is="levels" min="2" max="256" value="256" disabled></label></div>'
+            '<label>Colour levels <output data-is="levelsout">256</output><input type="range" data-is="levels" min="2" max="256" value="256" disabled></label>'
+            '<label>🌫️ Blur <output data-is="blurout">0 px</output><input type="range" data-is="blur" min="0" max="64" value="0" disabled></label></div>'
+            '<div class="ui-is-grid">' + number("cropx", "✂️ Left %", min="0", max="99", step="any") + number("cropy", "✂️ Top %", min="0", max="99", step="any")
+            + number("cropw", "✂️ Width %", min="1", max="100", step="any") + number("croph", "✂️ Height %", min="1", max="100", step="any") + '</div>'
+            f'<div class="ui-is-bar">{button("cropreset", "↩️ Whole picture", True)}</div>'
             f'<div class="ui-is-bar"><label><input type="checkbox" data-is="labels" checked disabled> Number labels</label>{button("continuous", "Heatmap in continuous colour", True)}{button("apply", "Apply text and colours", True)}</div>'
-            '<p class="ui-muted">Images are recomputed from the kept original; a mosaic never invents lost detail.</p>'
+            '<p class="ui-muted">Images are recomputed from the kept original; a mosaic never invents lost detail. ✂️ Crop, then mosaic, then 🌫️ blur: the box takes the cropped part, the picture keeps its size.</p>'
             '<h3>Add</h3><div class="ui-is-bar"><label>Photo or image <input class="ui-is-file" type="file" accept="image/png,image/jpeg,image/webp" data-is="file"></label>'
             f'{button("paste", "Paste an image")}</div>'
             '<label>PNG, JPEG or WebP as Base64 or a data URI<textarea class="ui-input" data-is="b64in" rows="2" spellcheck="false"></textarea></label>'
