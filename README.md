@@ -579,7 +579,7 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `list` | `items{text, icon?, note?, value?, href?}` | rows; one with `href` is one link at least 48px tall; `value` is a short text or number at the end | `• text — note  value <href>` |
 | `checklist` | `title?, items{text, checked?, note?}` | checkboxes a reader ticks; CSS counts them, nothing is stored | `title 1 / 3`, `☑ text — note` / `☐ text` |
 | `accordion` | `items{text, note?, open?, blocks?}, one?, id?` | `<details>` rows; `one: true` keeps one open | `▾ text`, its content indented |
-| `gallery` | `label?, items{title, note?, art? or src?, href?}` | cards in one row that scrolls sideways | `📄 title — note <href>` |
+| `gallery` | `label?, items{title, note?, art? or src?, href?, blocks?}` | cards in one row that scrolls sideways; a card may hold `blocks` (its `href` is then on the title alone) | `📄 title — note <href>`, its content indented |
 | `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
 | `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?` | a frame around real blocks | a box |
 | `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
@@ -588,7 +588,8 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `divider` | `text?` | a rule, with a word in it | `── text ──` |
 
 `look` dresses `card`, `section`, `details`, `accordion`, `list`, `checklist`, `gallery`, `dialog`, `screen` and `tabs`: `clear` (see-through),
-`strong` (a thick accent edge) and `shadow`, in any mix with spaces between. `tabs` also take `segments`, `links` take `buttons`.
+`strong` (a thick accent edge) and `shadow`, in any mix with spaces between. `tabs` also take `segments`, `links` take `buttons`, and
+`gallery` takes `wide`: cards for reading (480px, at most 88% of the row) that show a picture at its own aspect.
 A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog` and `accordion` make their own id from what they
 hold; name one (`id`) only when two on a page are identical.
 

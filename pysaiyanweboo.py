@@ -1333,10 +1333,12 @@ _CSS["parts.css"] = (
     ".ui-checklist li{counter-increment:ui-all}.ui-checklist li:has(:checked){counter-increment:ui-all ui-done}"
     ".ui-checklist label{cursor:pointer}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
     ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery li{display:flex;flex:0 0 min(208px,80%);scroll-snap-align:center}"
+    ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery>ul>li{display:flex;flex:0 0 min(208px,80%);min-inline-size:0;scroll-snap-align:center}.ui-gallery[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}"
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
-    ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}"
-    "a.ui-gallery-card:hover,a.ui-gallery-card:focus-visible{border-color:var(--ui-accent)}a.ui-gallery-card>b::after{content:' ›';content:' ›'/''}"
+    ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}.ui-gallery[data-ui-look~=wide]>ul>li>.ui-gallery-card>img{aspect-ratio:auto;height:auto;max-block-size:80dvh}"
+    # 🧩 a card's blocks: what is wider than the card scrolls in it; the card breaks any word, its tables and code do not
+    ".ui-gallery-card>div{min-inline-size:0;overflow-x:auto;overflow-wrap:break-word}.ui-gallery-card>div>:first-child{margin-top:0}.ui-gallery-card>div>:last-child{margin-bottom:0}.ui-gallery-card img{max-inline-size:100%;height:auto}"
+    "a.ui-gallery-card:hover,a.ui-gallery-card:focus-visible{border-color:var(--ui-accent)}a.ui-gallery-card>b::after,.ui-gallery-card>b>a::after{content:' ›';content:' ›'/''}"
     ".ui-bubbles{display:flex;flex-direction:column;gap:16px;margin:16px 0;padding:0;list-style:none}.ui-bubbles>li{position:relative;max-inline-size:80%;align-self:flex-start;overflow-wrap:anywhere}"
     ".ui-bubbles>li>p{margin:0;padding:8px 16px;border:thin solid var(--ui-border);border-radius:16px 16px 16px 0;background:var(--ui-panel);white-space:pre-line}.ui-bubbles small{color:var(--ui-muted)}"
     ".ui-bubbles>[data-ui-mine]{align-self:flex-end}.ui-bubbles>[data-ui-mine]>small{display:block;text-align:end}.ui-bubbles>[data-ui-mine]>p{border-color:var(--ui-accent);border-radius:16px 16px 0}"
@@ -3656,18 +3658,25 @@ def _page_checklist_block(block: Mapping[str, Any]) -> str:
             f'<ul class="ui-list" aria-label="{escape(title, quote=True)}"{_block_look(block)}>{rows}</ul></div>')
 
 
-def _page_gallery_block(block: Mapping[str, Any]) -> str:
-    """🖼 Cards in one row that scrolls sideways (scroll-snap, no script); a card with ``href`` is one link."""
+def _page_gallery_block(block: Mapping[str, Any], inside: Any) -> str:
+    """🖼 Cards in one row that scrolls sideways (scroll-snap, no script); a card with ``href`` is one link. A card may hold
+    ``blocks``, so real parts sit in it: then its ``href`` is on the title alone. ``look: wide`` makes cards for reading, and
+    shows a picture at its own aspect."""
     label = _spec_text(block.get("label", "一覧"), "gallery label", limit=100, required=True)
     cards = []
-    for row in _block_rows(block, ("title", "note", "art", "src", "href")):
+    for row in _block_rows(block, ("title", "note", "art", "src", "href", "blocks")):
         art = _row_text(row, "art", "span", limit=8, attrs=' class="ui-gallery-art" aria-hidden="true"')
         if "src" in row:
             art = f'<img src="{escape(_spec_href(row["src"]), quote=True)}" alt="" loading="lazy" decoding="async">'
-        inner = art + _row_text(row, "title", "b") + _row_text(row, "note", "small")
-        cards.append(f'<li><a class="ui-gallery-card" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
-                     if "href" in row else f'<li><div class="ui-gallery-card">{inner}</div></li>')
-    return (f'<section class="ui-gallery" tabindex="0" aria-label="{escape(label, quote=True)}"{_block_look(block)}>'
+        title, note, held = _row_text(row, "title", "b"), _row_text(row, "note", "small"), inside({"blocks": row.get("blocks", [])})
+        href = f' href="{escape(_spec_href(row["href"]), quote=True)}"' if "href" in row else ""
+        if href and not held:
+            cards.append(f'<li><a class="ui-gallery-card"{href}>{art}{title}{note}</a></li>')
+            continue
+        if href:
+            title = title.replace("<b>", f"<b><a{href}>").replace("</b>", "</a></b>")
+        cards.append(f'<li><div class="ui-gallery-card">{art}{title}{note}' + (f"<div>{held}</div>" if held else "") + "</div></li>")
+    return (f'<section class="ui-gallery" tabindex="0" aria-label="{escape(label, quote=True)}"{_block_look(block, "wide")}>'
             f'<ul>{"".join(cards)}</ul></section>')
 
 
@@ -3693,7 +3702,7 @@ SCREEN_CHROMES = ("window", "phone", "browser")
 
 
 def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
-    """🪟 The three blocks that hold blocks: ``accordion`` (native ``<details>``; ``one: true`` keeps one open through its
+    """🪟 The blocks that hold blocks: ``gallery`` (its cards), ``accordion`` (native ``<details>``; ``one: true`` keeps one open through its
     shared ``name``), ``dialog`` (a button and the ``popover`` it opens: Esc, outside and ✕ close it) and ``screen`` (a frame).
     Two equal ones on a page share the id made from what they hold; an ``id`` of their own keeps them apart."""
     kind = block["type"]
@@ -3701,6 +3710,8 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     def inside(holder: Mapping[str, Any]) -> str:
         text = "".join(f"<p>{escape(line)}</p>" for line in _spec_text(holder.get("note", ""), f"{kind} note").split("\n\n") if line.strip())
         return text + "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(holder.get("blocks", []), depth))
+    if kind == "gallery":
+        return _page_gallery_block(block, inside)
     if kind == "accordion":
         name = f' name="ui-fold-{_block_id(block)}"' if _row_flag(block, "one") else ""
         return f'<div class="ui-accordion"{_block_look(block)}>' + "".join(
@@ -3908,7 +3919,7 @@ def _page_badges_block(block: dict[str, Any]) -> str:
     return f'<p class="ui-badges">{" ".join(parts)}</p>'
 
 
-_PART_BLOCKS = {"list": _page_list_block, "checklist": _page_checklist_block, "gallery": _page_gallery_block, "breadcrumb": _page_breadcrumb_block,
+_PART_BLOCKS = {"list": _page_list_block, "checklist": _page_checklist_block, "breadcrumb": _page_breadcrumb_block,
                 "bubbles": _page_bubbles_block, "rating": _page_rating_block, "divider": _page_divider_block}
 
 
@@ -3981,7 +3992,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return _page_stepper_block(block)
     if kind in _PART_BLOCKS:
         return _PART_BLOCKS[kind](block)
-    if kind in ("accordion", "dialog", "screen"):
+    if kind in ("accordion", "dialog", "gallery", "screen"):
         return _page_box_block(block, depth=depth, static_only=static_only)
     if kind == "media-timeline":
         return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
@@ -4137,7 +4148,6 @@ _TERMINAL_PARTS = {
     "list": lambda b: [_terminal_row(r, "text", (r.get("icon") or "•") + " ") for r in b["items"]],
     "checklist": lambda b: [f"{b.get('title', 'チェックリスト')} {sum(r.get('checked') is True for r in b['items'])} / {len(b['items'])}"]
     + [_terminal_row(r, "text", "☑ " if r.get("checked") else "☐ ") for r in b["items"]],
-    "gallery": lambda b: [b.get("label", "一覧")] + [_terminal_row(r, "title", (r.get("art") or "•") + " ") for r in b["items"]],
     "bubbles": _terminal_bubbles_block,
     "divider": lambda b: [f"── {b['text']} ──" if b.get("text", "").strip() else "─" * 24],
 }
@@ -4146,6 +4156,9 @@ _TERMINAL_PARTS = {
 def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
     def inside(holder: Mapping[str, Any]) -> list[str]:
         return (holder["note"].split("\n") if holder.get("note", "").strip() else []) + _terminal_nested(holder.get("blocks") or [], room - 2)
+    if block["type"] == "gallery":
+        return [block.get("label", "一覧")] + [line for row in map(_filled, block["items"]) for line in [
+            *_terminal_row(row, "title", (row.get("art") or "•") + " ").split("\n"), *("  " + inner for inner in _terminal_nested(row.get("blocks") or [], room - 2))]]
     if block["type"] == "accordion":
         return [line for row in map(_filled, block["items"]) for line in [*("▾ " + row["text"]).split("\n"), *("  " + inner for inner in inside(row))]]
     return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
@@ -4225,7 +4238,7 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
     if kind in _TERMINAL_PARTS:
         items = [_filled(row) if isinstance(row, dict) else row for row in block.get("items", ())]
         return "\n".join(_TERMINAL_PARTS[kind]({**block, "items": items})).split("\n")
-    if kind in ("accordion", "dialog", "screen"):
+    if kind in ("accordion", "dialog", "gallery", "screen"):
         return _terminal_box_block(block, room)
     if kind == "media-timeline":
         return _terminal_media_timeline_block(block, room)
@@ -5039,12 +5052,12 @@ def guide_site(page: Any, site: Any, *, repository: str | None = None, features:
 
 
 def _size_images(blocks: Any, site: Path) -> None:
-    """📐 Each ``image`` block of a spec (in tabs, cards, sections and details too) whose GIF or PNG is a file under ``site`` and that
+    """📐 Each ``image`` block of a spec (in tabs, cards, sections, details, accordions and galleries too) whose GIF or PNG is a file under ``site`` and that
     says neither ``width`` nor ``height`` gets both from the file's header, so the page keeps its place while the image loads."""
     for block in blocks if isinstance(blocks, list) else []:
         if not isinstance(block, dict):
             continue
-        for inner in [block.get("blocks"), *(tab.get("blocks") for tab in block.get("tabs", []) if isinstance(tab, dict))]:
+        for inner in [block.get("blocks"), *(held.get("blocks") for key in ("tabs", "items") for held in block.get(key) or [] if isinstance(held, dict))]:
             _size_images(inner, site)
         src = block.get("src")
         if block.get("type") != "image" or "width" in block or "height" in block or not isinstance(src, str) or "://" in src:

@@ -491,13 +491,29 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_html(source), ui.page_fragment(blocks))                                             # an empty cell = a field left out
         self.assertEqual(ui.page_fence_text(source), ui.page_fence_text(json.dumps(blocks)))
 
+    def test_a_gallery_card_may_hold_blocks(self):
+        held = [{"type": "accordion", "items": [{"text": "Q", "note": "A"}]}]
+        cards = {"type": "gallery", "look": "wide", "items": [
+            {"title": "道具 <b>", "note": "印", "art": "🧰", "href": "#a?b&c", "blocks": held}, {"title": "表", "blocks": held}, {"title": "空", "href": "#d", "blocks": ""}]}
+        fragment, inner = ui.page_fragment([cards]), ui.page_fragment(held)
+        self.assertEqual(fragment, '<section class="ui-gallery" tabindex="0" aria-label="一覧" data-ui-look="wide"><ul>'
+                         '<li><div class="ui-gallery-card"><span class="ui-gallery-art" aria-hidden="true">🧰</span><b><a href="#a?b&amp;c">道具 &lt;b&gt;</a></b>'
+                         f'<small>印</small><div>{inner}</div></div></li><li><div class="ui-gallery-card"><b>表</b><div>{inner}</div></div></li>'
+                         '<li><a class="ui-gallery-card" href="#d"><b>空</b></a></li></ul></section>')                       # never a link round the parts
+        self.assertEqual(ui.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
+                         ["一覧", "🧰 道具 <b> — 印 <#a?b&c>", "  ▾ Q", "    A", "• 表", "  ▾ Q", "    A", "• 空 <#d>"])
+        self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", ui.page_fragment_css(fragment))
+        for bad in ("x", [{"type": "journal", "id": "j"}], [{"type": "nope"}]):
+            with self.subTest(blocks=bad), self.assertRaises(ValueError):
+                ui.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
+
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
         boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "details", "summary": "s"}, {"type": "accordion", "items": rows},
                  {"type": "list", "items": rows}, {"type": "checklist", "items": rows}, {"type": "gallery", "items": [{"title": "t"}]},
                  {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs}]
         for block, look in [(b, "clear strong shadow") for b in boxes] + [
-                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons")]:
+                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons")]:
             with self.subTest(block=block["type"], look=look):
                 dressed = ui.page_fragment([{**block, "look": look}])
                 self.assertEqual(dressed.count(f' data-ui-look="{look}"'), 1)
@@ -565,7 +581,7 @@ console.log(JSON.stringify(actual));
                     ui.page_fragment([block])
                 with self.assertRaises(ValueError):
                     ui.page_fence_text(json.dumps([block]))
-        for wrap in (lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
+        for wrap in (lambda b: {"type": "gallery", "items": [{"title": "t", "blocks": b}]}, lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
                      lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]}):
             deep = [{"type": "rating", "items": [{"label": "a", "value": 1}]}]
             for _ in range(3):
