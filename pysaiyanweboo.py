@@ -10949,6 +10949,7 @@ _CHROME_WORDS = {
     "theme-blue": ("青", "Blue", "Bleu", "Azul", "Azul", "أزرق", "蓝色", "Синяя", "Biru", "Blau", "Bluu"),
     "theme-purple": ("紫", "Purple", "Violet", "Morado", "Roxo", "بنفسجي", "紫色", "Фиолетовая", "Ungu", "Lila", "Zambarau"),
     "theme-terminal": ("端末", "Terminal", "Terminal", "Terminal", "Terminal", "طرفية", "终端", "Терминал", "Terminal", "Terminal", "Kituo"),
+    "face-style": ("顔のスタイル", "Face style", "Style du visage", "Estilo de cara", "Estilo do rosto", "نمط الوجه", "面部样式", "Стиль лица", "Gaya wajah", "Gesichtsstil", "Mtindo wa uso"),
     "face": ("🫧 の部位", "🫧 parts", "🫧 parties", "🫧 partes", "🫧 partes", "🫧 الأجزاء", "🫧 部分", "🫧 части", "🫧 bagian", "🫧 Teile", "🫧 sehemu"),
     "part": ("部位", "Part", "Partie", "Parte", "Parte", "الجزء", "部分", "Часть", "Bagian", "Teil", "Sehemu"),
     "part-color": ("部位の色", "Part color", "Couleur de la partie", "Color de la parte", "Cor da parte", "لون الجزء", "部分颜色", "Цвет части", "Warna bagian", "Teilfarbe", "Rangi ya sehemu"),
@@ -11801,7 +11802,8 @@ def _chrome_face_parts_html(chrome_id: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
     parts = _chrome_face_parts()   # 🙂 #711 Phase 3: the same parts as pswlib.round_face.round_face_parts, kept here so ⚙️ needs no pswlib
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(parts), quote=True)}">'
-            '<span aria-hidden="true">🫧</span>' +
+            '<label>🫧 <select data-chrome-face-style ' + _chrome_said("face-style") +
+            '><option value="flat">Flat</option><option value="solid">Solid</option></select></label>' +
             object_part_color_controls_html(scope=f"{chrome_id}-face", parts=parts, object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
                                             part_select_label=_CHROME_WORDS["part"][0],
                                             reset_part_label="🧽 " + _CHROME_WORDS["part-reset"][0],
@@ -13914,6 +13916,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // 🗒️ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
+ // 🫧 One style for the origin's header face; flat is the default, colors stay in their existing part picker.
+ const faceStyle=el.querySelector('[data-chrome-face-style]');
+ if(faceStyle){const [readStyle,writeStyle]=keeper('pswb-face-style'),
+  applyFaceStyle=value=>{const chosen=value==='solid'?'solid':'flat';faceStyle.value=chosen;
+   if(chosen==='solid')document.documentElement.dataset.uiFaceStyle=chosen;
+   else delete document.documentElement.dataset.uiFaceStyle;return chosen};
+  applyFaceStyle(readStyle());faceStyle.addEventListener('change',()=>{
+   const chosen=applyFaceStyle(faceStyle.value);writeStyle(chosen==='flat'?null:chosen)})}
  // 🫧 ⚙️'s row of the round face's parts: 🎨 paints the page's --ui-gaze-<part> (every 🫧 here follows), 🧽 puts a part back; only the
  // parts that differ from their default are kept, in this browser, for every page of this origin (pswb-face), as 🎨 is.
  for(const row of el.querySelectorAll('[data-chrome-face]')){const style=document.documentElement.style,[readFace,writeFace]=keeper('pswb-face');let saved={};try{saved=JSON.parse(readFace())||{}}catch{}
