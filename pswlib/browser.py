@@ -7,7 +7,7 @@ from collections.abc import Mapping
 import json
 
 import pysaiyanweboo as ui
-from .html import tag, trusted_html
+from ironlib.html_structure import tag, trusted_html
 
 __all__ = ["mount_html"]
 

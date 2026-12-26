@@ -123,7 +123,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/html_structure.py",
-      "destination": "pswlib/html.py",
+      "destination": "vendor/ironlib/html_structure.py",
       "blob_sha": "9ee7edd0d81d6a186c3c89595dbc700b1804535e",
       "sha256": "72a9d8929345d9df69bac2d112b770dd0ae1ad995a213c2c56a803f5178c95d1"
     },
@@ -132,7 +132,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/mathml.py",
-      "destination": "pswlib/mathml.py",
+      "destination": "vendor/ironlib/mathml.py",
       "blob_sha": "f160d9834c393a6ace54bd7cd6f57a1a24486998",
       "sha256": "5c0c4b2ab12ab0c61a6616e7b2e43316a0ddc09d48391ca249c0954596a055c9"
     },
@@ -141,7 +141,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/json_structure.py",
-      "destination": "pswlib/json_structure.py",
+      "destination": "vendor/ironlib/json_structure.py",
       "blob_sha": "1e52e3857da537623f4b675a3762c0d1730f32af",
       "sha256": "949fe85f6498fdae2330f4fe469f54b312d9c1d6aa4122f1389a287553d535ba"
     },
@@ -213,7 +213,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/xml_structure.py",
-      "destination": "pswlib/xml_structure.py",
+      "destination": "vendor/ironlib/xml_structure.py",
       "blob_sha": "52900697c3161c24e0d690aae7816ba22cf87c8f",
       "sha256": "0d88510b32847beb162eaeeae4d4ef828e1de4b8e9069b2df98f53d343378509"
     },
@@ -222,7 +222,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/page_ooxml.py",
-      "destination": "pswlib/page_ooxml.py",
+      "destination": "vendor/ironlib/page_ooxml.py",
       "blob_sha": "84e39f34ebce5d608d3343a7299ec3df70217b4e",
       "sha256": "5ca63fcda80e7a8d5ee4401742be6226b304ec4912d35068fd4889fce53651fe"
     },
@@ -231,7 +231,7 @@
       "ref": "main",
       "commit": "7968d0f9d28784c3a8f53e25d65b7feace98fe51",
       "source": "ironlib/svg_dsl.py",
-      "destination": "pswlib/svg_dsl.py",
+      "destination": "vendor/ironlib/svg_dsl.py",
       "blob_sha": "150cf55a5e2407e8992a2f7dfc07a4d569688628",
       "sha256": "dda53e5779725d40f23a140d7377bd4ab0b8d4aeb3823a36067d1e878a684cc1"
     },

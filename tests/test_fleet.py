@@ -198,7 +198,8 @@ class CanonicalCI(unittest.TestCase):
         import json
         from types import SimpleNamespace
         from unittest.mock import patch
-        from pswlib.json_structure import dump_toon
+        import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+        from ironlib.json_structure import dump_toon
         from scripts import ci_checks
 
         def blob_sha(data):

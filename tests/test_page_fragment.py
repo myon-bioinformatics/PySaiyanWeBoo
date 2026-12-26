@@ -4,7 +4,8 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
-from pswlib import json_structure
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import json_structure
 
 
 class PageFragmentTests(unittest.TestCase):

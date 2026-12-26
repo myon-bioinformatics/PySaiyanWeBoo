@@ -1,4 +1,4 @@
-_note: "Shared by tests/test_source_panel.py (pysaiyanweboo.source_extract / source_markdown) and SOURCE_JS in the same file (source.js in Node): both must give the same Markdown or the same error text."
+_note: "Shared by tests/test_pages.py (pysaiyanweboo.source_extract, then markdown.table) and SOURCE_JS in the same file (source.js in Node): both must give the same Markdown or the same error text."
 extract[20]:
   - name: scalars
     spec:
@@ -109,7 +109,7 @@ extract[20]:
             - [1]:
               - key: s
     source: "{\"s\": \"p|q\\nr\\r\\ns\"}"
-    markdown: "# x|y\n\n| a\\|b |\n| --- |\n| p\\|q r  s |\n"
+    markdown: "# x|y\n\n| a\\|b |\n| --- |\n| p\\|q<br>r\r<br>s |\n"
   - name: title-placeholders
     spec:
       id: t

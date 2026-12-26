@@ -17,15 +17,19 @@ AUDIT_PIN = (
     "CaChereCyCle", "db6044fbabd2d83337bfdf2e71ab700a2edc62f9",
     "cccclib/distribution.py", "d6288f9fe880a3ab9a43fd3d8fec563f91fd86a1",
 )
-LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/mathml.py", "pswlib/sfx.py", "pswlib/html.py", "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
+LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
+                 "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/json_structure.py", "pswlib/xml_structure.py", "pswlib/page_ooxml.py", "pswlib/svg_dsl.py",
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py",
                  "pswlib/makimono_pyodide.py", "pswlib/ascii_artist.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+# 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
+# they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
+HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").glob("*.py")))
 # 📜 The pinned TOON codec (vendor.lock.json: toon-format/toon-python) installs as toon_format beside pswlib,
-# where pswlib/json_structure._toon() looks; the sdist keeps it at its vendored place.
+# where ironlib.json_structure._toon() looks; the sdist keeps it at its vendored place.
 CODEC = tuple(sorted(p.name for p in (ROOT / "vendor/toon_format").glob("*.py"))) + ("LICENSE",)
-WHEEL_CODEC = tuple(f"toon_format/{name}" for name in CODEC)
-SDIST_CODEC = tuple(f"vendor/toon_format/{name}" for name in CODEC)
+WHEEL_CODEC = (*(f"toon_format/{name}" for name in CODEC), *(f"ironlib/{name}" for name in HELD))
+SDIST_CODEC = (*(f"vendor/toon_format/{name}" for name in CODEC), *(f"vendor/ironlib/{name}" for name in HELD))
 FORBIDDEN = (
     "tests/*", "docs/*", "examples/*", "reports/*", "build/*",
     "scripts/*", "tools/*", "vendor/*", "contract/*", "workbench/*",
@@ -146,16 +150,19 @@ for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
 from pswlib import render_market as market
-from pswlib import browser, etch_sketch_ui, html as html_authoring, mathml, pyramid_sort_wave, sensory_face, studio_data, tetris_board
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import html_structure as html_authoring, mathml
+from pswlib import browser, etch_sketch_ui, pyramid_sort_wave, sensory_face, studio_data, tetris_board
 import pswlib
 assert "markdown" not in sys.modules and "toon_format" not in sys.modules
 assert "ssislib" not in sys.modules and "dragowing" not in sys.modules
+held = "vendor/ironlib" if (base / "vendor/ironlib").is_dir() else "ironlib"   # 🏷 the checkout holds them in vendor/, an install beside pswlib
 for module, relative in (
     (ui, "pysaiyanweboo.py"),
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
-    (mathml, "pswlib/mathml.py"),
-    (html_authoring, "pswlib/html.py"),
+    (mathml, held + "/mathml.py"),
+    (html_authoring, held + "/html_structure.py"),
     (browser, "pswlib/browser.py"),
     (sensory_face, "pswlib/sensory_face.py"),
     (etch_sketch_ui, "pswlib/etch_sketch_ui.py"),
@@ -163,7 +170,7 @@ for module, relative in (
     (tetris_board, "pswlib/tetris_board.py"),
     (studio_data, "pswlib/studio_data.py"),
 ):
-    assert Path(module.__file__).resolve() == base / relative
+    assert Path(module.__file__).resolve() == base / relative, (module.__file__, relative)
 assert 'data-chrome-copy="中間データ"' in studio_data.studio_data_html("installed", {"toon": "TOON"})
 etch = etch_sketch_ui.etch_sketch_html(title="<fixture>", element_id="installed-etch")
 assert 'id="installed-etch"' in etch and '<strong>&lt;fixture&gt;</strong>' in etch
@@ -222,7 +229,7 @@ assert '<h3 id="native">Native</h3>' in body and '<h3 id="toon">TOON</h3>' in bo
 assert '<td>配布検査</td><td>&lt;fixture&gt;</td>' in body
 assert ui.page_fence_html(blocks) in body and 'class="ui-stat-value"' in body
 assert "検証済み" in ui.page_fence_text(blocks)
-assert Path(sys.modules["pswlib.json_structure"].__file__).resolve() == base / "pswlib/json_structure.py"
+assert Path(sys.modules["ironlib.json_structure"].__file__).resolve() == base / held / "json_structure.py"
 assert '<details>\n<summary>説明</summary>' in body
 assert body.count('<p>Caption &lt;source&gt; &amp; value</p>') == 3
 assert 'markdown="1"' not in body

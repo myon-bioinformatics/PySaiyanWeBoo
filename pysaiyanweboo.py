@@ -11,6 +11,7 @@ from collections.abc import Mapping
 import argparse, ast, base64, binascii, colorsys, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
 from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
 
+
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
 CANDIDATE_THEMES = ("green", "red", "blue", "purple", "terminal")
@@ -3349,7 +3350,8 @@ def page_fragment(blocks: list) -> str:
 
 def _page_fence_blocks(source: str) -> list:
     """Apply the page fence's text budget before Ironmate decodes the JSON or TOON 📜 body."""
-    from pswlib.json_structure import parse_json_or_toon
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_json_or_toon
 
     if not isinstance(source, str):
         raise ValueError("page fence must be JSON or TOON text")
@@ -4153,7 +4155,8 @@ def _spec_file(path: Any) -> Any:
     text = Path(path).read_text(encoding="utf-8")
     if Path(path).suffix != ".toon":
         return json.loads(text)
-    from pswlib.json_structure import parse_toon
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_toon
     return parse_toon(text)
 
 
@@ -10569,7 +10572,7 @@ def markdown_blocks(text: str) -> list[dict[str, Any]]:
     ``code`` (``lang``, its lines as written) and ``rule``. A link reads ``words (address)``, a picture its words, and the marks of
     bold, emphasis, code and escaping are taken off. It reads what that writer makes, not all of Markdown: anything else is a
     paragraph. A 💾 row hears these blocks (``ui-chrome-action``'s ``detail.blocks``); what file they become is its owner's to say
-    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``). 🧭 #617: this is the spec of the chrome's
+    (a Word, an Excel or a PowerPoint file is Ironmate's: ``ironlib.page_ooxml``). 🧭 #690: this is the spec of the chrome's
     ``markdownBlocks`` (same blocks in the browser), so it stays here; all of Markdown, with ``runs``, is markdown's ``markdown_to_blocks``."""
     if not isinstance(text, str):
         raise ValueError("markdown is text")
@@ -11143,7 +11146,7 @@ def chat_markdown(messages: Sequence[Any], *, title: str = "chat") -> str:
     """💾 A conversation as Markdown (chat.js's ↓ Markdown, ``chatMarkdown`` its twin): ``# 💬 title``, then for each message a
     ``### who · at`` heading (the exact time kept) and its text as it was said, inside a backtick fence longer than any run of backticks
     in it (at least three), so a heading-like line or an unclosed fence in a message stays that message's text and never becomes structure.
-    🧭 #617: this chat's own format (``who · at``), the spec of chat.js; markdown's ``chat_messages_to_markdown`` is the role/content one."""
+    🧭 #690: this chat's own format (``who · at``), the spec of chat.js; markdown's ``chat_messages_to_markdown`` is the role/content one."""
     if not isinstance(title, str) or not title.strip() or "\n" in title:
         raise ValueError("a chat transcript's title is one line of text")
     if not isinstance(messages, (list, tuple)):
@@ -14868,14 +14871,16 @@ def slide_deck_edit(deck: Any, action: str, active: int = 0) -> tuple[dict[str, 
 def slide_layer_native(layer: dict[str, Any]) -> bool:
     """Whether the layer is a plain shape or text box, which a slide file can keep editable, and not something only a picture can
     carry: rectangles, ellipses, triangles, text that is not a stamp, arrows with a triangular head (Ironmate's ``deck_layer_native``)."""
-    from pswlib.page_ooxml import deck_layer_native   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.page_ooxml import deck_layer_native   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     return deck_layer_native(layer)
 
 
 def zip_stored(files: dict[str, Any]) -> bytes:
     """A ZIP of ``files`` (name to text or bytes) in their order, stored without compression, UTF-8 names, one fixed date
     (2000-01-01), so the same files give the same bytes; at most 32 MiB (Ironmate's ``zip_stored``)."""
-    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     try:
         return page_ooxml.zip_stored(files)
     except ValueError as error:
@@ -14888,7 +14893,8 @@ def slide_deck_pptx(deck: Any, shell: dict[str, str], image_for_layer: Any = Non
     here and its text laid out by ``studio_text_layout`` (a browser that measures real glyphs may break lines elsewhere); 🐍 Ironmate's
     ``deck_pptx`` writes the Office XML. Text boxes, rectangles, ellipses, triangles and arrows stay editable and are counted in
     ``native``; for any other layer ``image_for_layer(layer, scene)`` gives PNG bytes, and equal pictures are stored once."""
-    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     deck = slide_deck_validate(deck)
     picture = (lambda layer, scene: image_for_layer(studio_clone(layer), scene)) if callable(image_for_layer) else None
     try:
@@ -16426,15 +16432,6 @@ def source_extract(spec: Any, source: Any) -> dict[str, Any]:
     return {"title": title, "tables": tables}
 
 
-def source_markdown(extract: dict[str, Any]) -> str:
-    """The Markdown of an extract: a ``#`` title, then one pipe table per table (``|`` escaped, line breaks flattened).
-    🧭 #617: the spec of source.js (shared fixtures) and of MAKIMONO's pokeapi stub, byte for byte; markdown's ``table`` escapes differently."""
-    cell = lambda value: str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")  # noqa: E731
-    tables = ["| " + " | ".join(cell(h) for h in t["headers"]) + " |\n| " + " | ".join("---" for _ in t["headers"]) + " |\n"
-              + "".join("| " + " | ".join(cell(c) for c in row) + " |\n" for row in t["rows"]) for t in extract["tables"]]
-    return "# " + str(extract["title"]).replace("\r", " ").replace("\n", " ") + "\n\n" + "\n".join(tables)
-
-
 def source_panel_html(spec: Any, *, heading_level: int = 2) -> str:
     """The panel ``source.js`` binds: Fetch asks one address once, Open shows it, and pasted JSON is read with no network. The spec rides in an attribute."""
     spec = source_spec(spec)
@@ -16458,7 +16455,7 @@ _CSS["source.css"] = ("@layer components{.ui-source label{display:block;margin:8
                       ".ui-source-row .ui-input{flex:1 1 192px;min-width:0}.ui-source>textarea.ui-input{width:100%;box-sizing:border-box;margin-bottom:8px}"
                       ".ui-source-error{margin:8px 0;color:var(--ui-danger);font-weight:600;overflow-wrap:anywhere}.ui-source-error[hidden],.ui-source .ui-output[hidden]{display:none}}")
 
-_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) is the reference; this must agree. */
+_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) extracts; Markdown tables are markdown.table's, and this must agree. */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;
@@ -16496,7 +16493,7 @@ _JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never re
       return {title,tables};
     }catch{fail(spec.error||'not the expected response');}
   }
-  const esc=s=>String(s).replace(/\|/g,'\\|').replace(/[\r\n]/g,' ');
+  const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\n/g,'<br>');   // markdown.table's cell escape
   function sourceMarkdown(x){
     return '# '+String(x.title).replace(/[\r\n]/g,' ')+'\n\n'+x.tables.map(t=>'| '+t.headers.map(esc).join(' | ')+' |\n| '+t.headers.map(()=>'---').join(' | ')+' |\n'+t.rows.map(r=>'| '+r.map(esc).join(' | ')+' |\n').join('')).join('\n');
   }
@@ -19609,7 +19606,8 @@ def _page_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int
         if args.home_screen:
             spec, files = home_screen(spec, args.home_screen)
             if args.page.suffix == ".toon":                         # 📜 the spec is written back in the language it was read in
-                from pswlib.json_structure import dump_toon
+                import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+                from ironlib.json_structure import dump_toon
                 written = dump_toon(spec)
             else:
                 written = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
