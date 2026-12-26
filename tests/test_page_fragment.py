@@ -398,7 +398,7 @@ console.log(JSON.stringify(actual));
             "田 見積もり <件> — 10:24 <https://example.com/a?x=1&y=2>", "• 請求書"])
         for bad in ({"type": "notice"}, {"type": "notice", "text": "t", "tone": "pink"}, {"type": "notice", "text": "t", "href": "x"},
                     {"type": "stepper", "steps": ["a"]}, {"type": "stepper", "steps": ["a"] * 9},
-                    {"type": "stepper", "steps": ["a", "b"], "current": 0}, {"type": "stepper", "steps": ["a", "b"], "current": 3},
+                    {"type": "stepper", "steps": ["a", "b"], "current": 0}, {"type": "stepper", "steps": ["a", "b"], "current": 4},
                     {"type": "stepper", "steps": ["a", 2]}, {"type": "stepper", "steps": ["a", "b"], "current": True},
                     {"type": "list", "items": []}, {"type": "list", "items": ["a"]}, {"type": "list", "items": [{"icon": "a"}]},
                     {"type": "list", "items": [{"text": "a", "href": "javascript:alert(1)"}]},
@@ -425,22 +425,17 @@ console.log(JSON.stringify(actual));
                     '<span class="ui-gallery-art" aria-hidden="true">📄</span><b>紙 &lt;b&gt;</b><small>印刷</small></a></li><li><div class="ui-gallery-card">'
                     '<img src="./a.png?x&amp;y" alt="" loading="lazy" decoding="async"><b>絵</b></div></li></ul></section>',
                     ['工房 <">', "📄 紙 <b> — 印刷 <#pdf?a&b>", "• 絵"], (".ui-gallery{",)),
-        "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "rating", "value": 5}]},
+        "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "text", "text": "中"}]},
                    '<button type="button" class="ui-button" popovertarget="ui-dialog-about">詳しく &lt;?&gt;</button>'
                    '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about-title"><div class="ui-dialog-head">'
                    '<b id="ui-dialog-about-title">説明 &lt;b&gt;</b><button type="button" class="ui-button" autofocus popovertarget="ui-dialog-about" '
                    'popovertargetaction="hide" aria-label="閉じる">✕</button></div><p>本文 &lt;i&gt;</p>'
-                   '<p class="ui-rating"><span role="img" aria-label="評価 5／5">★★★★★</span></p></div>',
-                   ["┌─ 🪟 説明 <b> " + "─" * 24 + "┐", "│ 本文 <i>", "│ ★★★★★", "└" + "─" * 38 + "┘"], (".ui-dialog{", ".ui-rating>span{")),
-        "breadcrumb": ({"items": ["🏠 <a>", {"text": "道具", "href": "./tools/?a&b"}, {"text": "紙", "href": ""}]},
-                       '<nav class="ui-crumbs" aria-label="現在地"><ol><li>🏠 &lt;a&gt;</li><li><a href="./tools/?a&amp;b">道具</a></li>'
-                       '<li aria-current="page">紙</li></ol></nav>', ["🏠 <a> › 道具 › 紙"], (".ui-crumbs>ol{",)),
+                   '<p>中</p></div>',
+                   ["┌─ 🪟 説明 <b> " + "─" * 24 + "┐", "│ 本文 <i>", "│ 中", "└" + "─" * 38 + "┘"], (".ui-dialog{",)),
         "bubbles": ({"items": [{"text": "空き <は>?", "who": "A <b>", "side": "left", "reaction": ""},
                                {"text": "あります", "who": "", "side": "right", "reaction": "👍"}]},
                     '<ol class="ui-bubbles"><li><small>A &lt;b&gt;</small><p>空き &lt;は&gt;?</p></li><li data-ui-mine><small role="img" aria-label="自分">🙋</small><p>あります</p><span>👍</span></li></ol>',
                     ["A <b>：「空き <は>?」", "        🙋：「あります」👍"], (".ui-bubbles{",)),
-        "rating": ({"value": 3, "text": "12 件 <b>"}, '<p class="ui-rating"><span role="img" aria-label="評価 3／5">★★★☆☆</span> 12 件 &lt;b&gt;</p>',
-                   ["★★★☆☆ 12 件 <b>"], (".ui-rating>span{",)),
         "divider": ({"text": "または <b>"}, '<p class="ui-rule"><span>または &lt;b&gt;</span></p>', ["── または <b> ──"], (".ui-rule{",)),
         "screen": ({"chrome": "phone", "title": "受信 <箱>", "note": "1 <件>", "blocks": [{"type": "divider"}]},
                    '<section class="ui-screen" data-ui-frame="phone" aria-label="受信 &lt;箱&gt;"><p class="ui-screen-bar"><span aria-hidden="true"></span>'
@@ -464,8 +459,7 @@ console.log(JSON.stringify(actual));
                 css = ui.page_fragment_css(fragment)
                 for rule in rules:
                     self.assertIn(rule, css)
-        self.assertEqual(ui.page_fragment([{"type": "divider"}, {"type": "rating", "value": 0}]),
-                         '<hr class="ui-rule"><p class="ui-rating"><span role="img" aria-label="評価 0／5">☆☆☆☆☆</span></p>')
+        self.assertEqual(ui.page_fragment([{"type": "divider"}]), '<hr class="ui-rule">')
         self.assertIn('<span aria-hidden="true">●●●</span>', ui.page_fragment([{"type": "screen", "title": "窓"}]))       # a window by default
         for plain in ("<p>plain</p>", ui.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
             self.assertNotIn(ui.css_source("parts.css"), ui.page_fragment_css(plain))                                      # only for the parts
@@ -482,7 +476,9 @@ console.log(JSON.stringify(actual));
       📄,紙,"","#pdf"
       "",絵,色,""
   - type: breadcrumb
-    items[2]: 表紙,紙
+    items[2]{label,href}:
+      表紙,"./"
+      紙,""
   - type: bubbles
     items[2]{text,side}:
       はい,right
@@ -490,7 +486,7 @@ console.log(JSON.stringify(actual));
 """
         blocks = [{"type": "checklist", "items": [{"text": "鍵", "checked": True, "note": ".env"}, {"text": "ログ"}]},
                   {"type": "gallery", "look": "clear shadow", "items": [{"art": "📄", "title": "紙", "href": "#pdf"}, {"title": "絵", "note": "色"}]},
-                  {"type": "breadcrumb", "items": ["表紙", "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]}]
+                  {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]}]
         self.assertEqual(ui.page_fence_html(source), ui.page_fragment(blocks))                                             # an empty cell = a field left out
         self.assertEqual(ui.page_fence_text(source), ui.page_fence_text(json.dumps(blocks)))
 
@@ -510,8 +506,8 @@ console.log(JSON.stringify(actual));
                 for bad in ("pink", look + " " + look.split()[0], ["clear"], None):
                     with self.assertRaises(ValueError):
                         ui.page_fragment([{**block, "look": bad}])
-        for block in ({"type": "card", "look": "segments"}, {"type": "list", "items": rows, "look": "buttons"}, {"type": "rating", "value": 1, "look": "clear"},
-                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"}):
+        for block in ({"type": "card", "look": "segments"}, {"type": "list", "items": rows, "look": "buttons"}, {"type": "rating", "items": [{"label": "a", "value": 1}], "look": "clear"},
+                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"}):
             with self.subTest(refused=block), self.assertRaises(ValueError):
                 ui.page_fragment([block])
 
@@ -533,17 +529,16 @@ console.log(JSON.stringify(actual));
 
     def test_ui_mock_parts_refuse_what_they_do_not_know(self):
         row, bad_link = {"text": "a"}, "javascript:alert(1)"
-        many = {"list": 101, "checklist": 101, "accordion": 101, "bubbles": 101, "gallery": 101, "breadcrumb": 9}
+        many = {"list": 101, "checklist": 101, "accordion": 101, "bubbles": 101, "gallery": 101}
         cases = [{"type": kind, **fields, "onclick": "x"} for kind, (fields, *_) in self.PARTS.items()]                    # a field no block has
         for kind, count in many.items():
             item = {"title": "a"} if kind == "gallery" else row
             ui.page_fragment([{"type": kind, "items": [item] * (count - 1)}])                                              # the most it takes
             cases += [{"type": kind, "items": items} for items in ([], [item] * count, None, item, [3], [{**item, "onclick": "x"}], [{"note": "a"}], [dict.fromkeys(item, "")])]
             cases.append({"type": kind})
-        cases += [{"type": "list", "items": [{**row, "href": bad_link}]}, {"type": "breadcrumb", "items": [{**row, "href": bad_link}]},
+        cases += [{"type": "list", "items": [{**row, "href": bad_link}]},
                   {"type": "gallery", "items": [{"title": "a", "href": bad_link}]}, {"type": "gallery", "items": [{"title": "a", "src": "data:image/png;base64,AA"}]},
-                  {"type": "gallery", "items": [{"title": "a", "art": "x" * 9}]}, {"type": "breadcrumb", "items": ["a", ""]},
-                  *({"type": "rating", "value": value} for value in (6, -1, True, 2.5, "3", None)), {"type": "rating"}, {"type": "rating", "value": 1, "text": 1},
+                  {"type": "gallery", "items": [{"title": "a", "art": "x" * 9}]},
                   {"type": "bubbles", "items": [{**row, "side": "up"}]}, {"type": "bubbles", "items": [{**row, "reaction": "x" * 9}]},
                   {"type": "checklist", "items": [{**row, "checked": 1}]}, {"type": "checklist", "items": [{**row, "checked": "true"}]}, {"type": "checklist", "title": "", "items": [row]},
                   {"type": "accordion", "items": [{**row, "open": "yes"}]}, {"type": "accordion", "one": 1, "items": [row]}, {"type": "accordion", "id": "A b", "one": True, "items": [row]},
@@ -558,7 +553,7 @@ console.log(JSON.stringify(actual));
                     ui.page_fence_text(json.dumps([block]))
         for wrap in (lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
                      lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]}):
-            deep = [{"type": "rating", "value": 1}]
+            deep = [{"type": "rating", "items": [{"label": "a", "value": 1}]}]
             for _ in range(3):
                 deep = [wrap(deep)]
             self.assertIn("★☆☆☆☆", ui.page_fragment(deep))

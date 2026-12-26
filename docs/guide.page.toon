@@ -211,9 +211,9 @@ blocks[3]:
               gallery,"label, items{title, note, art | src, href}"
               dialog,"title, label, note, id, blocks"
               screen,"title, chrome, note, blocks"
-              breadcrumb,"items{text, href}"
+              breadcrumb,"items{label, href}, label"
               bubbles,"items{text, who, side, reaction}"
-              rating,"value, text"
+              rating,"items{label, value, note}, maximum"
               divider,text
           - type: links
             look: buttons

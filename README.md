@@ -575,16 +575,16 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `type` | Fields (`?` optional) | On the page | In a terminal |
 | --- | --- | --- | --- |
 | `notice` | `text, title?, tone?` (`info`, `warn`, `block`) | the `notice()` callout | `ℹ️ title：text` |
-| `stepper` | `steps, current?, label?` | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓ | `✓ 1 入力` / `▶ 2 確認` |
-| `list` | `items{text, icon?, note?, href?}` | rows; one with `href` is one link at least 48px tall | `• text — note <href>` |
+| `stepper` | `steps, current?, label?` (a step: text or `{label, note?}`) | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓; one past the last means all done | `✓ 1 入力` / `▶ 2 確認 — note` |
+| `list` | `items{text, icon?, note?, value?, href?}` | rows; one with `href` is one link at least 48px tall; `value` is a short text or number at the end | `• text — note  value <href>` |
 | `checklist` | `title?, items{text, checked?, note?}` | checkboxes a reader ticks; CSS counts them, nothing is stored | `title 1 / 3`, `☑ text — note` / `☐ text` |
 | `accordion` | `items{text, note?, open?, blocks?}, one?, id?` | `<details>` rows; `one: true` keeps one open | `▾ text`, its content indented |
 | `gallery` | `label?, items{title, note?, art? or src?, href?}` | cards in one row that scrolls sideways | `📄 title — note <href>` |
 | `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
 | `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?` | a frame around real blocks | a box |
-| `breadcrumb` | `items`: texts or `{text, href?}` | the last one is here (`aria-current="page"`) | `表紙 › 道具 › 紙` |
+| `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
 | `bubbles` | `items{text, who?, side?, reaction?}` (`side`: `left`, `right`) | a conversation; `right` is the reader's side | `who：「text」👍`, the right side indented |
-| `rating` | `value` (0..5)`, text?` | stars, read as `評価 3／5` | `★★★☆☆ text` |
+| `rating` | `items{label, value, note?}` (1..10)`, maximum?` (3..10, else 5) | rows of a `<meter>`, stars (decoration) and `3.5 / 5`; steps of 0.5 | `★★★☆☆ 3.5/5  label — note` |
 | `divider` | `text?` | a rule, with a word in it | `── text ──` |
 
 `look` dresses `card`, `section`, `details`, `accordion`, `list`, `checklist`, `gallery`, `dialog`, `screen` and `tabs`: `clear` (see-through),

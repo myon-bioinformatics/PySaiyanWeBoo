@@ -1325,12 +1325,11 @@ _CSS["parts.css"] = (
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
     ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}"
     "a.ui-gallery-card:hover,a.ui-gallery-card:focus-visible{border-color:var(--ui-accent)}a.ui-gallery-card>b::after{content:' ›';content:' ›'/''}"
-    ".ui-crumbs>ol{display:flex;flex-wrap:wrap;column-gap:8px;margin:8px 0;padding:0;list-style:none}.ui-crumbs li{display:flex;align-items:center;gap:8px;min-width:0;min-block-size:48px;overflow-wrap:anywhere}.ui-crumbs a{min-width:0;padding:16px 0}.ui-crumbs li+li::before{content:'›';content:'›'/'';color:var(--ui-muted)}.ui-crumbs [aria-current]{font-weight:700}"
     ".ui-bubbles{display:flex;flex-direction:column;gap:16px;margin:16px 0;padding:0;list-style:none}.ui-bubbles>li{position:relative;max-inline-size:80%;align-self:flex-start;overflow-wrap:anywhere}"
     ".ui-bubbles>li>p{margin:0;padding:8px 16px;border:thin solid var(--ui-border);border-radius:16px 16px 16px 0;background:var(--ui-panel);white-space:pre-line}.ui-bubbles small{color:var(--ui-muted)}"
     ".ui-bubbles>[data-ui-mine]{align-self:flex-end}.ui-bubbles>[data-ui-mine]>small{display:block;text-align:end}.ui-bubbles>[data-ui-mine]>p{border-color:var(--ui-accent);border-radius:16px 16px 0}"
     ".ui-bubbles>li>span{position:absolute;inset:auto -8px -16px auto;padding:0 8px;border:thin solid var(--ui-border);border-radius:16px;background:var(--ui-bg)}.ui-bubbles>[data-ui-mine]>span{inset:auto auto -16px -8px}"
-    ".ui-rating>span{color:var(--ui-accent);letter-spacing:.125em}.ui-rule{margin:24px 0}p.ui-rule{display:flex;align-items:center;gap:16px;color:var(--ui-muted)}.ui-rating,.ui-rule>span{min-width:0;overflow-wrap:anywhere}"
+    ".ui-rule{margin:24px 0}p.ui-rule{display:flex;align-items:center;gap:16px;color:var(--ui-muted)}.ui-rule>span{min-width:0;overflow-wrap:anywhere}"
     "p.ui-rule::before,p.ui-rule::after{content:'';flex:1;border-top:thin solid var(--ui-border)}hr.ui-rule{border:0;border-top:thin solid var(--ui-border)}"
     ".ui-dialog{box-sizing:border-box;inline-size:min(560px,100% - 32px);max-block-size:80dvh;overflow:auto;overscroll-behavior:contain;padding:0 16px 16px;color:var(--ui-fg);background:var(--ui-bg);border:thin solid var(--ui-border);border-radius:16px}"
     ".ui-dialog::backdrop{background:rgb(0 0 0/.4)}.ui-dialog-head{position:sticky;inset-block-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 -16px;padding:16px 16px 8px;background:var(--ui-bg);overflow-wrap:anywhere}"
@@ -1360,6 +1359,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-stepper li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;overflow-wrap:anywhere;counter-increment:ui-step}"
                        ".ui-stepper li::before{content:counter(ui-step);display:grid;place-items:center;inline-size:32px;block-size:32px;border:thin solid currentColor;border-radius:50%}"
                        ".ui-stepper li[data-state=done]::before{content:'✓'}.ui-stepper li[aria-current]{font-weight:700}.ui-stepper li[aria-current]::before{border-width:.25rem}"
+                       ".ui-stepper li>small{font-weight:400;color:var(--ui-muted)}"
                        # 📋 list: rows of an icon, a text and a small note; a row with href is one link at least 48px tall.
                        ".ui-list{margin:16px 0;padding:0;list-style:none;border:thin solid var(--ui-border);border-radius:8px}"
                        ".ui-list li+li{border-top:thin solid var(--ui-border)}"
@@ -1367,6 +1367,16 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-list-row>b{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border:thin solid var(--ui-border);border-radius:50%;font-weight:400}"
                        ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;max-inline-size:50%;overflow-wrap:anywhere;color:var(--ui-muted)}"
                        "a.ui-list-row::after{content:'›'}a.ui-list-row:hover,a.ui-list-row:focus-visible{background:var(--ui-panel)}"
+                       ".ui-list-row>.ui-list-value{flex:none;max-inline-size:50%;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
+                       # 🧭 breadcrumb: the way down to this page, a nav with an ordered list; › between the steps, the page itself bold (aria-current) and never a link.
+                       ".ui-breadcrumb ol{display:flex;flex-wrap:wrap;column-gap:8px;margin:8px 0;padding:0;list-style:none}"
+                       ".ui-breadcrumb li{display:flex;align-items:center;gap:8px;min-width:0;min-block-size:48px;overflow-wrap:anywhere}.ui-breadcrumb a{min-width:0;padding:16px 0}.ui-breadcrumb li+li::before{content:'›';color:var(--ui-muted)}"
+                       ".ui-breadcrumb li[aria-current]{font-weight:700}"
+                       # ⭐ rating: rows of a label, a standard <meter>, stars (decoration) and the value as text, so it reads without CSS.
+                       ".ui-rating{display:grid;gap:8px;margin:16px 0;padding:0;list-style:none}"
+                       ".ui-rating li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.ui-rating label{display:flex;flex:1 1 160px;flex-wrap:wrap;align-items:center;gap:8px 16px;min-width:0}"
+                       ".ui-rating label>span{flex:1 1 96px;min-width:0;overflow-wrap:anywhere}.ui-rating meter{flex:0 1 160px;min-width:0;block-size:16px}"
+                       ".ui-rating b{font-weight:400}.ui-rating data{font-variant-numeric:tabular-nums}.ui-rating small{flex-basis:100%;color:var(--ui-muted)}"
                        ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
                        ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
                        ".ui-step[data-status=doing] [data-ui-status-tag]{border-style:dashed;color:var(--ui-accent)}.ui-step[data-status=pass] [data-ui-status-tag]{color:var(--ui-accent)}.ui-step[data-status=block] [data-ui-status-tag]{color:var(--ui-danger)}.ui-step[data-status=todo] [data-ui-status-tag]{color:var(--ui-muted)}.ui-step[data-status=hold] [data-ui-status-tag]{border-style:dashed}"
@@ -3516,18 +3526,46 @@ def _page_face_block(block: Mapping[str, Any]) -> str:
                            shape=block.get("shape", "round"), badge=block.get("badge", ""))
 
 
-def _page_stepper_block(block: Mapping[str, Any]) -> str:
-    steps, current = block.get("steps"), block.get("current", 1)
+def _stepper_steps(steps: Any) -> list[tuple[str, str]]:
+    """Each step as (label, note): a step is text or ``{label, note?}``."""
     if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
         raise ValueError("stepper has 2..8 steps")
-    if type(current) is not int or not 1 <= current <= len(steps):
+    out = []
+    for step in steps:
+        note = ""
+        if isinstance(step, dict):
+            if step.keys() - {"label", "note"}:
+                raise ValueError("a step is text or has label and optional note")
+            note = _spec_text(step["note"], "step note", limit=100) if "note" in step else ""
+            step = step.get("label")
+        out.append((_spec_text(step, "step", limit=100, required=True), note))
+    return out
+
+
+def _page_stepper_block(block: Mapping[str, Any]) -> str:
+    steps, current = _stepper_steps(block.get("steps")), block.get("current", 1)
+    if type(current) is not int or not 1 <= current <= len(steps) + 1:   # one past the last step: every step is done
         raise ValueError("stepper current is a step number from 1")
     label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
     return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}">' + "".join(
         "<li" + (' data-state="done"' if n < current else ' aria-current="step"' if n == current else "") + ">"
-        + escape(_spec_text(step, "step", limit=100, required=True))
-        + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "") + "</li>"
-        for n, step in enumerate(steps, 1)) + "</ol>")
+        + escape(step)
+        + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "")
+        + (f"<small>{escape(note)}</small>" if note else "") + "</li>"
+        for n, (step, note) in enumerate(steps, 1)) + "</ol>")
+
+
+def _list_value(value: Any) -> str:
+    """A list row's trailing value: short text, or a finite number shown as written."""
+    if type(value) in (int, float):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
+            raise ValueError("list value number must be finite")
+        value = str(value)
+    return _spec_text(value, "list value", limit=40, required=True)
 
 
 _BLOCK_LOOKS = {"clear", "strong", "shadow"}   # 🪟 a see-through ground, a thick accent edge, a shadow: any box-like block, in any mix
@@ -3555,7 +3593,7 @@ def _block_rows(block: Mapping[str, Any], fields: Sequence[str], *, limit: int =
     rows = []
     for item in items:
         if not isinstance(item, dict) or item.keys() - set(fields):
-            raise ValueError(f"a {kind} item has {fields[0]} and optional {', '.join(fields[1:])}")
+            raise ValueError(f"a {kind} item has {fields[0]} and optional {', '.join(fields[1:-1])} and {fields[-1]}")
         row = _filled(item)
         _spec_text(row.get(fields[0]), f"{kind} {fields[0]}", limit=1000, required=True)
         rows.append(row)
@@ -3585,9 +3623,10 @@ def _block_id(block: Mapping[str, Any]) -> str:
 
 def _page_list_block(block: Mapping[str, Any]) -> str:
     rows = []
-    for row in _block_rows(block, ("text", "icon", "note", "href")):
+    for row in _block_rows(block, ("text", "icon", "note", "value", "href")):
         inner = (_row_text(row, "icon", "b", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "text", "span")
-                 + _row_text(row, "note", "small", limit=100))
+                 + _row_text(row, "note", "small", limit=100)
+                 + (f'<span class="ui-list-value">{escape(_list_value(row["value"]))}</span>' if "value" in row else ""))
         rows.append(f'<li><a class="ui-list-row" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
                     if "href" in row else f'<li><div class="ui-list-row">{inner}</div></li>')
     return f'<ul class="ui-list"{_block_look(block)}>{"".join(rows)}</ul>'
@@ -3618,16 +3657,6 @@ def _page_gallery_block(block: Mapping[str, Any]) -> str:
             f'<ul>{"".join(cards)}</ul></section>')
 
 
-def _page_breadcrumb_block(block: Mapping[str, Any]) -> str:
-    items = block.get("items")
-    rows = _block_rows({**block, "items": [{"text": i} if isinstance(i, str) else i for i in items] if isinstance(items, list) else items},
-                       ("text", "href"), limit=8)
-    crumbs = [f'<a href="{escape(_spec_href(row["href"]), quote=True)}">{escape(row["text"])}</a>' if "href" in row
-              else escape(row["text"]) for row in rows]
-    return ('<nav class="ui-crumbs" aria-label="現在地"><ol>' + "".join(f"<li>{crumb}</li>" for crumb in crumbs[:-1])
-            + f'<li aria-current="page">{crumbs[-1]}</li></ol></nav>')
-
-
 def _page_bubbles_block(block: Mapping[str, Any]) -> str:
     """💬 A conversation in reading order; ``side: right`` is the reader's own side (🙋 when it names no ``who``, so the side is not told by place alone)."""
     rows = []
@@ -3639,14 +3668,6 @@ def _page_bubbles_block(block: Mapping[str, Any]) -> str:
         rows.append(f'<li{" data-ui-mine" if mine else ""}>{who}'
                     f'{_row_text(row, "text", "p", limit=1000)}{_row_text(row, "reaction", "span", limit=8)}</li>')
     return f'<ol class="ui-bubbles">{"".join(rows)}</ol>'
-
-
-def _page_rating_block(block: Mapping[str, Any]) -> str:
-    value, text = block.get("value"), _spec_text(block.get("text", ""), "rating text", limit=300)
-    if type(value) is not int or not 0 <= value <= 5:
-        raise ValueError("rating value is 0..5")
-    return (f'<p class="ui-rating"><span role="img" aria-label="評価 {value}／5">{"★" * value}{"☆" * (5 - value)}</span>'
-            f'{" " + escape(text) if text else ""}</p>')
 
 
 def _page_divider_block(block: Mapping[str, Any]) -> str:
@@ -3685,6 +3706,61 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     return (f'<section class="ui-screen" data-ui-frame="{chrome}" aria-label="{title}"{_block_look(block)}>'
             f'<p class="ui-screen-bar"><span aria-hidden="true">{"" if chrome == "phone" else "●●●"}</span><b>{title}</b></p>'
             f'<div class="ui-screen-body">{inside(block)}</div></section>')
+
+
+def _breadcrumb_items(items: Any) -> list[tuple[str, str | None]]:
+    """Each place as (label, href or None): text, or ``{label, href?}`` with the href checked as a list row's is."""
+    if not isinstance(items, list) or not 2 <= len(items) <= 8:
+        raise ValueError("breadcrumb has 2..8 items")
+    out = []
+    for item in items:
+        href = None
+        if isinstance(item, dict):
+            if item.keys() - {"label", "href"}:
+                raise ValueError("a breadcrumb item is text or has label and optional href")
+            href = _spec_href(item["href"]) if item.get("href", "") != "" else None   # an empty cell: no link
+            item = item.get("label")
+        out.append((_spec_text(item, "breadcrumb label", limit=100, required=True), href))
+    return out
+
+
+def _page_breadcrumb_block(block: Mapping[str, Any]) -> str:
+    items = _breadcrumb_items(block.get("items"))
+    label = _spec_text(block.get("label", "パンくずリスト"), "breadcrumb label", limit=100, required=True)
+    last = len(items) - 1   # the page itself: marked, never a link (its href is checked and not used)
+    return (f'<nav class="ui-breadcrumb" aria-label="{escape(label, quote=True)}"><ol>' + "".join(
+        f'<li aria-current="page">{escape(text)}</li>' if n == last
+        else f'<li><a href="{escape(href, quote=True)}">{escape(text)}</a></li>' if href else f"<li>{escape(text)}</li>"
+        for n, (text, href) in enumerate(items)) + "</ol></nav>")
+
+
+def _rating_rows(block: Mapping[str, Any]) -> tuple[int, list[tuple[str, int | float, str]]]:
+    """(maximum, rows of (label, value, note)): values are 0..maximum in steps of 0.5, whole ones as int."""
+    items, maximum = block.get("items"), block.get("maximum", 5)
+    if type(maximum) is not int or not 3 <= maximum <= 10:
+        raise ValueError("rating maximum is an integer 3..10")
+    if not isinstance(items, list) or not 1 <= len(items) <= 10:
+        raise ValueError("rating has 1..10 items")
+    rows = []
+    for item in items:
+        if not isinstance(item, dict) or item.keys() - {"label", "value", "note"}:
+            raise ValueError("a rating item has label, value and optional note")
+        value = item.get("value")
+        if type(value) not in (int, float) or not 0 <= value <= maximum or value * 2 != int(value * 2):   # NaN fails the range
+            raise ValueError(f"rating value is 0..{maximum} in steps of 0.5")
+        rows.append((_spec_text(item.get("label"), "rating label", limit=100, required=True),
+                     int(value) if value == int(value) else value,
+                     _spec_text(item["note"], "rating note", limit=100) if "note" in item else ""))
+    return maximum, rows
+
+
+def _page_rating_block(block: Mapping[str, Any]) -> str:
+    maximum, rows = _rating_rows(block)
+    return ('<ul class="ui-rating">' + "".join(
+        f'<li><label><span>{escape(label)}</span><meter min="0" max="{maximum}" value="{value}">{value} / {maximum}</meter></label>'
+        f'<b aria-hidden="true">{"★" * int(value)}{"☆" * (maximum - int(value))}</b>'
+        f'<data value="{value}">{value} / {maximum}</data>' + (f"<small>{escape(note)}</small>" if note else "") + "</li>"
+        for label, value, note in rows) + "</ul>")
 
 
 def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
@@ -3734,9 +3810,9 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "media-timeline": {"tracks", "duration_us", "position_us", "label"},
         "file-capacity": {"id", "label"},
         "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items", "look"},
-        "accordion": {"items", "one", "id", "look"}, "bubbles": {"items"}, "breadcrumb": {"items"}, "checklist": {"items", "title", "look"},
+        "accordion": {"items", "one", "id", "look"}, "bubbles": {"items"}, "checklist": {"items", "title", "look"},
         "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"}, "gallery": {"items", "label", "look"},
-        "rating": {"value", "text"}, "screen": {"title", "chrome", "note", "look", "blocks"},
+        "breadcrumb": {"items", "label"}, "rating": {"items", "maximum"}, "screen": {"title", "chrome", "note", "look", "blocks"},
         "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
         "revision": {"old", "new", "old_label", "new_label", "id"},
         "details": {"summary", "open", "look", "blocks"},
@@ -4028,8 +4104,8 @@ def _terminal_media_timeline_block(block: dict[str, Any], room: int) -> list[str
 
 
 def _terminal_row(row: Mapping[str, Any], text: str, lead: str = "") -> str:
-    """One item on one line: its text, then — note and <href> when it has them."""
-    return lead + row[text] + (f" — {row['note']}" if row.get("note") else "") + (f" <{row['href']}>" if row.get("href") else "")
+    """One item on one line: its text, then — note, its value and <href> when it has them."""
+    return lead + row[text] + (f" — {row['note']}" if row.get("note") else "") + (f"  {_list_value(row['value'])}" if "value" in row else "") + (f" <{row['href']}>" if row.get("href") else "")
 
 
 def _terminal_bubbles_block(block: dict[str, Any]) -> list[str]:
@@ -4043,9 +4119,7 @@ _TERMINAL_PARTS = {
     "checklist": lambda b: [f"{b.get('title', 'チェックリスト')} {sum(r.get('checked') is True for r in b['items'])} / {len(b['items'])}"]
     + [_terminal_row(r, "text", "☑ " if r.get("checked") else "☐ ") for r in b["items"]],
     "gallery": lambda b: [b.get("label", "一覧")] + [_terminal_row(r, "title", (r.get("art") or "•") + " ") for r in b["items"]],
-    "breadcrumb": lambda b: [" › ".join(r if isinstance(r, str) else r["text"] for r in b["items"])],
     "bubbles": _terminal_bubbles_block,
-    "rating": lambda b: ["★" * b["value"] + "☆" * (5 - b["value"]) + (" " + b["text"] if b.get("text") else "")],
     "divider": lambda b: [f"── {b['text']} ──" if b.get("text", "").strip() else "─" * 24],
 }
 
@@ -4119,7 +4193,16 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
         return _terminal_face_block(block)
     if kind == "stepper":
         current = block.get("current", 1)
-        return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
+        return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" + (f" — {note}" if note else "")
+                for n, (step, note) in enumerate(_stepper_steps(block["steps"]), 1)]
+    if kind == "breadcrumb":
+        items = _breadcrumb_items(block["items"])   # the page itself (last) shows no address, as it is no link on the page
+        return [" › ".join(text + (f" <{href}>" if href and n < len(items) - 1 else "") for n, (text, href) in enumerate(items))]
+    if kind == "rating":
+        maximum, rows = _rating_rows(block)   # ★ per whole point; a half shows in the number only (3.5/5)
+        shown = [f"{value}/{maximum}" for _, value, _ in rows]
+        return [f"{'★' * int(value)}{'☆' * (maximum - int(value))} {_pad_align(text, max(map(len, shown)), 'left', _cell_width)}  {label}"
+                + (f" — {note}" if note else "") for text, (label, value, note) in zip(shown, rows)]
     if kind in _TERMINAL_PARTS:
         items = [_filled(row) if isinstance(row, dict) else row for row in block.get("items", ())]
         return "\n".join(_TERMINAL_PARTS[kind]({**block, "items": items})).split("\n")
@@ -4179,9 +4262,9 @@ def page_fragment_css(fragment: str) -> str:
         css += tabs_css()
     if "data-ui-mode-panels" in fragment:
         css += mode_panels_css()
-    if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list")):   # ui-list: a checklist too
+    if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list", "ui-breadcrumb", "ui-rating")):
         css += css_source("records.css")
-    if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-crumbs", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rating", "ui-rule",
+    if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
                                          "ui-screen", "data-ui-look")):
         css += css_source("parts.css")
     if "ui-stepper" in fragment:
@@ -4501,12 +4584,13 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``stats`` (items [label, value, optional hint]), ``notice`` (text, optional title and tone info|warn|block: a callout), ``face`` (the round face: optional wear from
     ``round_face_wear``, colors by part or worn item, an expression from ``round_face_expressions`` or eyes and mouth from
     ``round_face_looks`` (eyes, mouth, and cheeks ``round`` or ``none``), size 32..256 and label; or an emoji, drawn when ``round_face_emoji`` has it and shown as text otherwise),
-    ``stepper`` (2..8 steps and the current step number from 1; earlier steps show ✓), ``list`` (1..100 rows of text with an optional
-    icon, note and href; a row with href is one link),
+    ``stepper`` (2..8 steps, each text or ``{label, note?}``, and the current step number from 1; earlier steps show ✓, one past the last
+    means all done), ``list`` (1..100 rows of text with an optional icon, note, trailing value and href; a row with href is one link),
+    ``breadcrumb`` (2..8 items, each text or ``{label, href?}``, and an optional label: a ``nav``; the last item is the page itself),
+    ``rating`` (1..10 items ``{label, value, note?}`` and an optional maximum 3..10, default 5; values in steps of 0.5 on a ``<meter>``),
     ``checklist`` (rows of text, checked and note a reader can tick; counted, not stored), ``accordion`` (items of text, note, open and blocks; ``one: true``
     keeps one open), ``dialog`` (a button ``label`` that opens title, note and blocks: HTML's popover), ``gallery`` (cards of title, note, art or src, and href in one row
-    that scrolls sideways), ``breadcrumb`` (texts or {text, href}; the last is here), ``bubbles`` (a conversation: text, who, side, reaction), ``rating`` (0..5 and a text),
-    ``divider`` (a rule, with a word), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
+    that scrolls sideways), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
     ``tabs`` also take ``segments`` and ``links`` ``buttons``. In ``items``, an empty cell is a field left out,
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
