@@ -3694,21 +3694,14 @@ def page_fence_html(source: str) -> str:
     return page_fragment(_page_fence_blocks(source))
 
 
-def _terminal_cells(text: str) -> int:
-    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
-
-
-def _terminal_pad(text: str, size: int) -> str:
-    return text + " " * max(0, size - _terminal_cells(text))
-
-
 def _terminal_show(value: Any) -> str:
     return "" if value is None else str(value)
 
 
 def _terminal_box(title: str, inner: list[str], room: int) -> list[str]:
+    from pswlib.ascii_artist import _cell_width   # 🏷 terminal cells are ascii_artist's (fixed-SHA vendor), emoji-aware
     top = f"┌─ {title} " if title else "┌"
-    lines = [top + "─" * max(1, room - _terminal_cells(top) - 1) + "┐"]
+    lines = [top + "─" * max(1, room - _cell_width(top) - 1) + "┐"]
     lines += [f"│ {line}" for line in inner]
     return lines + ["└" + "─" * (room - 2) + "┘"]
 
@@ -3734,6 +3727,7 @@ def _terminal_face_block(block: dict[str, Any]) -> list[str]:
 
 
 def _terminal_media_timeline_block(block: dict[str, Any], room: int) -> list[str]:
+    from pswlib.ascii_artist import _cell_clusters, _cell_width
     spec = media_timeline_spec(block["tracks"], duration_us=block["duration_us"])
     at = block.get("position_us", 0)
     active = _media_active(spec, at)
@@ -3748,10 +3742,9 @@ def _terminal_media_timeline_block(block: dict[str, Any], room: int) -> list[str
     out = []
     for line in lines:
         part, used = "", 0
-        for char in line.replace("\n", " ").replace("\t", " "):
-            if unicodedata.category(char) == "Cc":
-                char = "\ufffd"
-            size = _terminal_cells(char)
+        line = "".join("\ufffd" if unicodedata.category(c) == "Cc" else c for c in line.replace("\n", " ").replace("\t", " "))
+        for char in _cell_clusters(line):   # a glyph (emoji sequence, flag, marked letter) is never split
+            size = _cell_width(char)
             if part and used + size > room:
                 out.append(part)
                 part, used = "", 0
@@ -3762,12 +3755,13 @@ def _terminal_media_timeline_block(block: dict[str, Any], room: int) -> list[str
 
 
 def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
+    from pswlib.ascii_artist import _cell_width, _pad_align
     kind = block["type"]
     if kind == "heading":
         text = block["text"]
         level = block.get("level", 2)
         if level <= 2:
-            return [text, ("═" if level == 1 else "─") * min(room, _terminal_cells(text))]
+            return [text, ("═" if level == 1 else "─") * min(room, _cell_width(text))]
         return ["▸ " + text]
     if kind == "text":
         return "\n\n".join(block["text"].split("\n\n")).split("\n")
@@ -3790,8 +3784,8 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
     if kind == "image":
         return [f"🖼️ {block.get('alt') or block['src']} <{block['src']}>"]
     if kind == "kv":
-        key_w = max(_terminal_cells(k) for k, _ in block["rows"])
-        return [f"{_terminal_pad(k, key_w)}  {_terminal_show(v)}" for k, v in block["rows"]]
+        key_w = max(_cell_width(k) for k, _ in block["rows"])
+        return [f"{_pad_align(k, key_w, 'left', _cell_width)}  {_terminal_show(v)}" for k, v in block["rows"]]
     if kind == "badges":
         parts = []
         for item in block["items"]:
@@ -3800,8 +3794,8 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
             parts.append({"pass": "✅ ", "fail": "❌ "}.get(status, "") + f"[{text}]")
         return [" ".join(parts)]
     if kind == "stats":
-        label_w = max(_terminal_cells(item[0]) for item in block["items"])
-        return [f"{_terminal_pad(item[0], label_w)}  {_terminal_show(item[1])}" + (f"  ({item[2]})" if len(item) > 2 else "")
+        label_w = max(_cell_width(item[0]) for item in block["items"])
+        return [f"{_pad_align(item[0], label_w, 'left', _cell_width)}  {_terminal_show(item[1])}" + (f"  ({item[2]})" if len(item) > 2 else "")
                 for item in block["items"]]
     if kind == "progress":
         value, maximum = block.get("value"), block.get("maximum", 1)
