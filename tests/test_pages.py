@@ -8200,3 +8200,14 @@ def test_a_joined_views_header_declaration_is_read_at_build_and_not_repeated_in_
     assert screen.count('id="ui-chrome-rows"') == 1 and "📋 シェルフ" in screen        # only the nested panel's own
     assert 'id="ui-chrome-rows"' not in screen.replace(inner, "")
     assert all(f'id="{name}-main"' in screen for name in ("one", "two", "three"))
+
+
+def test_the_chats_controls_are_named_in_the_pages_language():
+    """🗣 A screen reader hears 送信, not "send", on a Japanese page: chat.js names the four controls from the nearest
+    ``lang`` when it binds; the markup's English names stay for a page with no script."""
+    source = ui.js_source("chat.js")
+    for ja, en in (("💬 メッセージ", "💬 message"), ("送信", "send"), ("リアクション", "react"), ("リンクをコピー", "copy a link")):
+        assert f'"{ja}","{en}")' in source, ja
+    assert 'closest("[lang]")?.lang==="ja"?ja:en' in source and 'setAttribute("aria-label","' not in source   # one place decides, no fixed English name
+    markup = ui.chat_html()
+    assert 'aria-label="💬 message"' in markup and 'aria-label="send"' in markup
