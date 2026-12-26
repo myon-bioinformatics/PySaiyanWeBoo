@@ -193,6 +193,40 @@ class CanonicalCI(unittest.TestCase):
             self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
 
 
+    def test_render_source_uses_canonical_short_retry_before_digest_check(self):
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch, MagicMock
+        from urllib.error import HTTPError
+        from scripts import ci_checks
+
+        provider = ci_checks._gh_identity()
+        payload = b"exact source bytes"
+        row = ("example", "a" * 40, "component.py", provider.git_blob_sha(payload))
+        url = "https://raw.githubusercontent.com/myon-bioinformatics/example/" + "a" * 40 + "/component.py"
+        def error():
+            return HTTPError(url, 503, "unavailable", {"Retry-After": "0"}, BytesIO())
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = payload
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), response]) as get, patch.object(provider.time, "sleep") as sleep:
+                ci_checks.stage_render_sources(root, provider, pins=(row,))
+            self.assertEqual(get.call_count, 2)
+            sleep.assert_called_once_with(0.25)
+            self.assertEqual((root / "example/component.py").read_bytes(), payload)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), error(), error()]) as get, patch.object(provider.time, "sleep"):
+                with self.assertRaises(provider.Error) as exc:
+                    ci_checks.stage_render_sources(root, provider, pins=(row,))
+            self.assertEqual(exc.exception.code, "server_error")
+            self.assertIn(f"GET {url} HTTP 503 attempts=3", str(exc.exception))
+            self.assertEqual(get.call_count, 3)
+            self.assertFalse((root / "example/component.py").exists())
+
     def test_render_source_definition_is_verified_and_host_is_not_fetched(self):
         import hashlib
         import json
