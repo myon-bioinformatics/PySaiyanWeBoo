@@ -583,6 +583,10 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
 | `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?` | a frame around real blocks | a box |
 | `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
+| `nav` | `items{label, icon?, href, here?}, label?` | links in one row that scrolls sideways; `here: true` (one at most, its `href` may be left out) is `aria-current="page"`; `look: sticky` keeps it at the top | `▶ 🧮 label <href>`, one per line |
+| `menu` | `items{text, href, icon?, note?}, label?, id?` | a button that opens the links beside it (`popover`: Esc, outside or the button closes it) | `▾ label`, its links indented |
+| `pager` | `prev, prev_href, next, next_href, up?, up_href?` (one of the first two pairs is enough) | 前へ / 次へ of a series (`rel="prev"`, `rel="next"`) and the page above | `次へ → title <href>` |
+| `search` | `action` (`https:`, no query)`, label?, name?` (else `q`)`, placeholder?, value?, button?, hidden{name, value}?` | a GET form to that site's search, in a new tab; it says where the words go | `🔍 label <action?hidden&name=>` |
 | `bubbles` | `items{text, who?, side?, reaction?}` (`side`: `left`, `right`) | a conversation; `right` is the reader's side | `who：「text」👍`, the right side indented |
 | `rating` | `items{label, value, note?}` (1..10)`, maximum?` (3..10, else 5) | rows of a `<meter>`, stars (decoration) and `3.5 / 5`; steps of 0.5 | `★★★☆☆ 3.5/5  label — note` |
 | `divider` | `text?` | a rule, with a word in it | `── text ──` |
@@ -592,6 +596,9 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 `gallery` takes `wide`: cards for reading (480px, at most 88% of the row) that show a picture at its own aspect.
 A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog` and `accordion` make their own id from what they
 hold; name one (`id`) only when two on a page are identical.
+A `nav` takes `sticky` as well; it keeps its ground with `clear`. A `menu` link to a place on the same page closes the menu where `sheet.js` is loaded (`views_html` pages with a menu, pages with a bottom sheet);
+elsewhere a tap outside does. A host whose Content-Security-Policy has `form-action` must allow the `search` action's origin there, and a sandboxed frame needs
+`allow-forms allow-popups`: with neither, the browser blocks the form. `page_document` sets no such policy.
 
 The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `brows` 🤨, `mustache` 🥸, `beard` 🧔, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀
