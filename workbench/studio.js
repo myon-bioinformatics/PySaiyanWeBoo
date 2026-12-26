@@ -347,7 +347,9 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     }
   });
   generate();
-  return { get grid() { return C.canonical(grid); }, png };
+  // ✏️ edited: cells painted, colours changed or a picture imported since the last preset, so 📚 asks before drawing over it
+  return { get grid() { return C.canonical(grid); }, png,
+    get edited() { return !!grid && (grid.resampling !== "procedural_mask" || grid.colors.some((c, i) => c !== baselineColors[i])); } };
 }
 
 function buildIronmateCatalog() {
@@ -405,9 +407,12 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     });
   });
   // 📚 a shape picked in the pull-down at the top of the deck: 👾 opens (bound on its first toggle) and draws it from the presets
+  let shown = "";
   $("pixel-library")?.addEventListener("change", (event) => {
     const mask = event.target.value;
     if (!mask) return;
+    if (window.IronmateWorkbench?.edited && !confirm("編集中のドット絵を、選んだ形で描き直しますか？")) { event.target.value = shown; return; }
+    shown = mask;
     const draw = () => { $("mask").value = mask; $("generate").click(); };
     if (editor.open) draw();
     else { editor.addEventListener("toggle", draw, { once: true }); editor.open = true; }
