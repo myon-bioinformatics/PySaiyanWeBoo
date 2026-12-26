@@ -1384,7 +1384,7 @@ for theme in ("modern", "github-like"):
              if node.attributes.get("stroke-width") == "9"]
     assert len(lines) == len(schedule)
     assert [line.attributes["stroke"] for line in lines] == [
-        "#c64b4b" if critical else "#617083" for _, _, _, critical in schedule]
+        "#c44747" if critical else "#617083" for _, _, _, critical in schedule]   # ascii_artist's danger and neutral tones, as pinned
 
 print(hashlib.sha256(expected.encode()).hexdigest())
 '''
