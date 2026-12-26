@@ -58,8 +58,8 @@ jobs:
         # Firefox / WebKit only on main pushes and the schedule.
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
-          github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests"}' ||
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests"},
+          github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests"}' ||
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
           github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
           {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
