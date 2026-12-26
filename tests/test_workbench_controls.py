@@ -231,3 +231,20 @@ def test_pixel_generator_says_when_a_shape_is_too_small_for_the_size():
     script = wb.workbench_static_assets()["studio.js"].decode()
     assert "if (!rows) return status(" in script
     assert ui.PIXEL_GRID_MASK_BOUNDS["cloud"][0] > min(ui.PIXEL_GRID_SIZES)
+
+
+@pytest.mark.parametrize("source", (
+    'import { pagerSet } from "./pager.js";\nexport function bind() {}\n',
+    'export function bind() {}\nexport { bind };\n',
+    'export default function bind() {}\n',
+))
+def test_workbench_classic_rejects_modules_that_still_need_module_loading(monkeypatch, source):
+    # 🧩 A leading "export function"/"export const" is dropped for the classic script; any import or export left after that needs module loading.
+    monkeypatch.setattr(wb, "js_source", lambda name: source)
+    with pytest.raises(ValueError, match="dial.js requires module loading"):
+        wb._workbench_classic("dial.js")
+
+
+def test_workbench_classic_drops_only_the_leading_export_of_declarations(monkeypatch):
+    monkeypatch.setattr(wb, "js_source", lambda name: "export async function load() {}\nexport const SIZE = 1;\n")
+    assert wb._workbench_classic("dial.js") == "async function load() {}\nconst SIZE = 1;\n"
