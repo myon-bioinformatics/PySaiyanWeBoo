@@ -300,14 +300,14 @@ def test_junit_provider_staging_uses_one_fixed_pin(tmp_path, monkeypatch):
         calls.append((repository, path, revision))
         return payload
 
-    monkeypatch.setattr(ghi, "public_github_raw_bytes", fetch)
+    monkeypatch.setattr(ghi, "remote_file_bytes", fetch)
     for root in (tmp_path / "baseline", tmp_path / "moved root"):
         ci_checks.stage_junit_importer(root)
         assert (root / ".junit-tools/xprobe/xprobe.py").read_bytes() == payload
         assert [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()] == [
             ".junit-tools/xprobe/xprobe.py"]
     assert calls == [("myon-bioinformatics/xprobe", "xprobe.py", pin[1])] * 2
-    monkeypatch.setattr(ghi, "public_github_raw_bytes", lambda *args: b"wrong")
+    monkeypatch.setattr(ghi, "remote_file_bytes", lambda *args: b"wrong")
     rejected = tmp_path / "rejected"
     with pytest.raises(ValueError, match="source blob mismatch"):
         ci_checks.stage_junit_importer(rejected)

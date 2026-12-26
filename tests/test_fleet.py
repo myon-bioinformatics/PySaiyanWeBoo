@@ -186,7 +186,7 @@ class CanonicalCI(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             provider = SimpleNamespace(
-                public_github_raw_bytes=lambda *args: b"incorrect",
+                remote_file_bytes=lambda *args: b"incorrect",
                 git_blob_sha=lambda data: "0" * 40,
             )
             with self.assertRaisesRegex(ValueError, "source blob mismatch"):
@@ -221,15 +221,28 @@ class CanonicalCI(unittest.TestCase):
             self.assertEqual(get.call_count, 2)
             sleep.assert_called_once_with(0.25)
             self.assertEqual((root / "example/component.py").read_bytes(), payload)
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), error(), error()]) as get, patch.object(provider.time, "sleep"):
-                with self.assertRaises(provider.Error) as exc:
-                    ci_checks.stage_render_sources(root, provider, pins=(row,))
-            self.assertEqual(exc.exception.code, "server_error")
-            self.assertIn(f"GET {url} HTTP 503 attempts=3", str(exc.exception))
-            self.assertEqual(get.call_count, 3)
-            self.assertFalse((root / "example/component.py").exists())
+        import base64
+        for body, expected in ((payload, None), (b"wrong bytes", ValueError), (None, provider.Error)):
+            with self.subTest(body=body), TemporaryDirectory() as directory:
+                root = Path(directory)
+                api = {"type": "file", "size": len(body or b""),
+                       "sha": provider.git_blob_sha(body or b""),
+                       "encoding": "base64", "content": base64.b64encode(body or b"").decode()}
+                with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), error(), error()]) as get, \
+                     patch.object(provider.time, "sleep"), patch.object(provider, "gh_available", return_value=False), \
+                     patch.object(provider, "_url", return_value=api,
+                                  side_effect=provider.Error("server_error") if body is None else None) as contents:
+                    if expected is None:
+                        ci_checks.stage_render_sources(root, provider, pins=(row,))
+                        self.assertEqual((root / "example/component.py").read_bytes(), payload)
+                    else:
+                        with self.assertRaises(expected):
+                            ci_checks.stage_render_sources(root, provider, pins=(row,))
+                        self.assertFalse((root / "example/component.py").exists())
+                self.assertEqual(get.call_count, 3)
+                contents.assert_called_once()
+                self.assertEqual(contents.call_args.args[1],
+                                 "repos/myon-bioinformatics/example/contents/component.py?ref=" + row[1])
 
     def test_render_source_definition_is_verified_and_host_is_not_fetched(self):
         import hashlib
@@ -259,7 +272,7 @@ class CanonicalCI(unittest.TestCase):
         def fetch(*args):
             calls.append(args)
             return data
-        provider = SimpleNamespace(public_github_raw_bytes=fetch, git_blob_sha=blob_sha)
+        provider = SimpleNamespace(remote_file_bytes=fetch, git_blob_sha=blob_sha)
         repository, revision, path, _ = ci_checks.RENDER_SOURCE_DEFINITION
         with patch.object(ci_checks, "RENDER_SOURCE_DEFINITION",
                           (repository, revision, path, blob_sha(data))):
