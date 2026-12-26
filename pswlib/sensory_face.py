@@ -163,9 +163,9 @@ def render_sensory_face_page(
         )
         for s in SENSES
     )
-    states_json = json.dumps(states, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
-    renderer_json = json.dumps(renderer, ensure_ascii=True).replace("<", "\\u003c")
-    senses_json = json.dumps(list(SENSES), ensure_ascii=True).replace("<", "\\u003c")
+    states_json = ui.script_json(states, ensure_ascii=True, allow_nan=False)
+    renderer_json = ui.script_json(renderer, ensure_ascii=True)
+    senses_json = ui.script_json(list(SENSES), ensure_ascii=True)
     face_parts = ui.round_face_parts()
 
     css = """
