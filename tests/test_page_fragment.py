@@ -427,8 +427,8 @@ console.log(JSON.stringify(actual));
                     ['工房 <">', "📄 紙 <b> — 印刷 <#pdf?a&b>", "• 絵"], (".ui-gallery{",)),
         "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "text", "text": "中"}]},
                    '<button type="button" class="ui-button" popovertarget="ui-dialog-about">詳しく &lt;?&gt;</button>'
-                   '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about-title"><div class="ui-dialog-head">'
-                   '<b id="ui-dialog-about-title">説明 &lt;b&gt;</b><button type="button" class="ui-button" autofocus popovertarget="ui-dialog-about" '
+                   '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about:title"><div class="ui-dialog-head">'
+                   '<b id="ui-dialog-about:title">説明 &lt;b&gt;</b><button type="button" class="ui-button" autofocus popovertarget="ui-dialog-about" '
                    'popovertargetaction="hide" aria-label="閉じる">✕</button></div><p>本文 &lt;i&gt;</p>'
                    '<p>中</p></div>',
                    ["┌─ 🪟 説明 <b> " + "─" * 24 + "┐", "│ 本文 <i>", "│ 中", "└" + "─" * 38 + "┘"], (".ui-dialog{",)),
@@ -526,6 +526,19 @@ console.log(JSON.stringify(actual));
                 self.assertRegex(one, name)
                 changed = json.loads(json.dumps(block).replace('"p"', '"q"').replace('"t"', '"u"').replace('"a"', '"c"'))
                 self.assertNotEqual(re.search(name, one)[1], re.search(name, ui.page_fragment([{"type": kind, **changed}]))[1])
+
+    def test_dialog_label_ids_cannot_collide_with_distinct_authored_ids(self):
+        for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):
+            with self.subTest(ids=ids):
+                blocks = [{"type": "dialog", "id": key, "title": f"説明 {n}"} for n, key in enumerate(ids)]
+                fragment = ui.page_fragment(blocks)
+                actual_ids = re.findall(r'\bid="([^"]+)"', fragment)
+                self.assertEqual(len(actual_ids), 4)
+                self.assertEqual(len(set(actual_ids)), 4)
+                for n, key in enumerate(ids):
+                    self.assertIn(f'popovertarget="ui-dialog-{key}"', fragment)
+                    self.assertIn(f'aria-labelledby="ui-dialog-{key}:title"', fragment)
+                    self.assertIn(f'<b id="ui-dialog-{key}:title">説明 {n}</b>', fragment)
 
     def test_ui_mock_parts_refuse_what_they_do_not_know(self):
         row, bad_link = {"text": "a"}, "javascript:alert(1)"
