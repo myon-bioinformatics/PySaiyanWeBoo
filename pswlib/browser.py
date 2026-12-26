@@ -12,11 +12,6 @@ from ironlib.html_structure import tag, trusted_html
 __all__ = ["mount_html"]
 
 
-def _js_string(value: str) -> str:
-    # JSON string syntax is valid JS; do not expose HTML raw-text delimiters.
-    return json.dumps(value, ensure_ascii=True).replace("<", "\\u003c")
-
-
 def mount_html(name: str, *children, id: str, module: str, entry: str,
                args=(), attrs: Mapping | None = None, nonce: str | None = None) -> str:
     """Render a root and call an existing ES-module export as entry(root, *args).
@@ -46,7 +41,7 @@ def mount_html(name: str, *children, id: str, module: str, entry: str,
         raise ValueError("id and data-pswb-args belong to mount_html")
     attributes.update({"id": key, "data-pswb-args": payload})
     root = tag(name, *children, attrs=attributes)
-    source = (f"import * as provider from {_js_string(module)};\n"
-              f"const root = document.getElementById({_js_string(key)});\n"
-              f"provider[{_js_string(entry)}](root, ...JSON.parse(root.getAttribute('data-pswb-args')));\n")
+    source = (f"import * as provider from {ui.script_json(module, ensure_ascii=True)};\n"
+              f"const root = document.getElementById({ui.script_json(key, ensure_ascii=True)});\n"
+              f"provider[{ui.script_json(entry, ensure_ascii=True)}](root, ...JSON.parse(root.getAttribute('data-pswb-args')));\n")
     return trusted_html(root + ui.module_script(source, nonce=nonce))

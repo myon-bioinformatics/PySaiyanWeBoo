@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import json
 
-from pysaiyanweboo import _attr_labels, _attr_text, _design_regions, _game_stage_css, _refuse_style_end, _script_json, _validate_part_scope, design_label_attrs
+from pysaiyanweboo import _attr_labels, _attr_text, _design_regions, _game_stage_css, _refuse_style_end, script_json, _validate_part_scope, design_label_attrs
 
 __all__ = ["tetris_board_html"]
 
@@ -120,7 +120,7 @@ def tetris_board_html(
     safe_title = _attr_text(title)
     visible_title = f'<h1 class="tb-title" data-tb-title>{safe_title}</h1>' if show_title else ""
     replay = None if trace is None else _replay(trace)
-    replay_json = _script_json(replay, ensure_ascii=True, separators=(",", ":"))
+    replay_json = script_json(replay, ensure_ascii=True, separators=(",", ":"))
     disabled = "" if replay else " disabled"
     width = 8 if replay is None else replay["width"]
     height = 16 if replay is None else replay["height"]

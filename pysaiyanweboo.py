@@ -1712,7 +1712,7 @@ def _inline_script(source: str, *, nonce: str | None, module: bool) -> str:
     return f"<script{script_type}{attribute}>{source}</script>"
 
 
-def _script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> str:
+def script_json(value: Any, *, ensure_ascii: bool = False, **kwargs: Any) -> str:
     """Serialize JSON safe for embedding inside a ``<script>`` element (escapes ``<``)."""
     return json.dumps(value, ensure_ascii=ensure_ascii, **kwargs).replace("<", "\\u003c")
 
@@ -6094,7 +6094,7 @@ def download_json(data: Any, *, id: str, filename: str, label: str = _PAGE_WORDS
     For data the page was built from (an audit snapshot, the decisions shown); what a reader types is ``records_io()``'s."""
     if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}\.json", filename):
         raise ValueError("filename is a plain name ending in .json")
-    text = _script_json(data, indent=2)
+    text = script_json(data, indent=2)
     source = _element_id(id)
     return (f'<script type="application/json" id="{source}">{text}</script>'
             f'<button class="ui-button" type="button" data-ui-download="{filename}" data-ui-download-source="#{source}">{escape(label)}</button>')
@@ -6787,7 +6787,7 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
     if routing not in ("hash", "path"):
         raise ValueError("routing must be hash or path")
     rows = route_table(registry)
-    payload = _script_json([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows])
+    payload = script_json([{k: r[k] for k in ("route", "key", "label") if r[k] is not None} for r in rows])
     links = " ".join(
         f'<a class="ui-button" href="{escape(("#" if routing == "hash" else "") + r["route"])}" '
         f'data-ui-go="{escape(r["key"])}">{escape(r["key"] + (" " + r["label"] if r["label"] else ""))}</a>'
@@ -10989,7 +10989,7 @@ def chrome_rows_of(page: str) -> dict[str, Any]:
 def chrome_rows_script(rows: dict[str, Any]) -> str:
     """🧰 A page's declaration for a host's header (``chrome_rows_of`` reads it): the rows as a JSON data block."""
     _chrome_view(rows, "ui-chrome-rows")
-    return '<script type="application/json" id="ui-chrome-rows">' + _script_json(rows, separators=(",", ":")) + "</script>"
+    return '<script type="application/json" id="ui-chrome-rows">' + script_json(rows, separators=(",", ":")) + "</script>"
 
 
 def markdown_blocks(text: str) -> list[dict[str, Any]]:
@@ -12203,7 +12203,7 @@ def pylab_html(*, sources: str, module: str, pyodide: str, renderer: str, preset
     rows = [dict(p) for p in presets]
     if not all(set(p) == {"label", "text"} and all(isinstance(v, str) for v in p.values()) and p["label"] for p in rows):
         raise ValueError("a preset is {'label': str, 'text': str}")
-    config = _script_json({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
+    config = script_json({"sources": sources, "module": module, "pyodide": pyodide, "renderer": renderer,
                            "renderer_options": dict(renderer_options or {}), "presets": rows,
                            "interval": interval_ms}, allow_nan=False)
     button = {"run": "▶️ 開始", "step": "⏭ 1 進める", "reset": "🔄 初期化", "pick": "🎲 選ぶ", "stimulate": "⚡ 刺激", "dims": "🧊 3D"}
@@ -12641,7 +12641,7 @@ def journal_html(block: Any) -> str:
             '<button class="ui-button" type="button" data-ui-journal-export>↓ JSON</button>'
             '<label class="ui-button">↑ JSON<input type="file" accept="application/json,.json" data-ui-journal-import hidden></label>'
             '<output data-ui-journal-count></output>')
-    data = _script_json(spec)
+    data = script_json(spec)
     return (f'<section class="ui-journal" data-ui-journal="{spec["id"]}">' + (f'<h2>{escape(spec["title"])}</h2>' if spec["title"] else "")
             + f'<script type="application/json" data-ui-journal-data>{data}</script>'
             + '<form class="ui-journal-form" data-ui-journal-form>' + "".join(inputs)
@@ -15871,7 +15871,7 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
     payload = [
         {**p, "targets": list(p["targets"])} for p in normalized
     ]
-    return _script_json(payload, ensure_ascii=True)
+    return script_json(payload, ensure_ascii=True)
 
 
 _JS["chrome.js"] = (shell_js() +
@@ -18078,7 +18078,7 @@ def play_document() -> str:
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
     rows = timeline_events([] if entries is None else entries)
-    data = _script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
+    data = script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
     body = ('<main class="ui-page" data-timeline><h1>Zoned timeline</h1><p>UTCの時点で並べ、各予定のタイムゾーンを明示します。予約送信・通知・保存は行いません。</p>'
             '<form data-add-event class="ui-panel" style="display:grid;gap:12px"><label style="display:grid;gap:4px">Title <input class="ui-input" name="title" required maxlength="120"></label> '
             '<label style="display:grid;gap:4px">Local date and time <input class="ui-input" name="wall" type="datetime-local" required min="2020-01-01T00:00" max="2039-12-31T23:59"></label> '
@@ -20733,7 +20733,7 @@ def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
           or not all(isinstance(order, list) for order in layout.values())):
         raise ValueError("workbench layout must name page, deck and toolbar region lists")
     def script_data(name, value):
-        payload = _script_json(value, ensure_ascii=True, separators=(",", ":"))
+        payload = script_json(value, ensure_ascii=True, separators=(",", ":"))
         return f'<script type="application/json" id="{name}">{payload}</script>'
 
     tag = '<script defer src="studio.js"></script>'       # 📽️ one page: the editor (the tools page beside it is retired)
