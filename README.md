@@ -629,7 +629,7 @@ MathML. A `toon` fence with no key can hold one formula line instead, such as
 Python can pass the same data directly to
 `ironlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `ironlib.mathml.formula_line("x_1/2")`.
-∑ `vendor/ironlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation.
+∑ `vendor/ironlib/mathml.py` is a fixed-SHA vendor copy of Ironmate's `ironlib/mathml.py`, the owner of MathML construction and validation. The names it reads after a backslash and its raised and lowered characters are TaxOntOy's table, held beside it as `vendor/ironlib/math-notation.toon` (shipped in the wheel) and read with `ironlib.json_structure`; copying `mathml.py` alone is no longer enough.
 The build-time source definition is owned by [MAKIMONO](https://github.com/myon-bioinformatics/MAKIMONO/blob/5380836123356e29ca95ab34594497c3a56e305c/makimonolib/render_sources.toon). Markdown's `toon_fence_renderer` owns the single-name record, bounds and dispatch; PSWB supplies selected HTML callbacks and embeds the completed HTML.
 
 Build headings, tables, disclosures and fences with Markdown's `section`,
