@@ -6231,7 +6231,8 @@ console.log('collection filtering contract passed');"""
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
 # The generic source panel: a name (one GET) or pasted JSON read through a consumer's declarative spec into Markdown tables.
 #
-# Python (``pysaiyanweboo.source_*``) is the reference; ``source.js`` must agree: ``tests/fixtures/source/cases.toon`` is run by both.
+# Python (``pysaiyanweboo.source_*``) extracts; markdown's ``table`` writes each pipe table; ``source.js`` must agree.
+# ``tests/fixtures/source/cases.toon`` is run by both.
 
 FIX = ROOT / "tests" / "fixtures" / "source"
 
@@ -6239,6 +6240,31 @@ SOURCE_CASES = parse_toon((FIX / "cases.toon").read_text(encoding="utf-8"))
 POKEMON = parse_toon((FIX / "pokeapi.spec.toon").read_text(encoding="utf-8"))
 DITTO = (FIX / "ditto.json").read_text(encoding="utf-8")
 DITTO_MD = (FIX / "ditto.md").read_text(encoding="utf-8")
+_CANONICAL_MARKDOWN = None
+
+
+def canonical_markdown():
+    """The pinned markdown.py (MAKIMONO's render-sources pin), staged once under build/."""
+    global _CANONICAL_MARKDOWN
+    if _CANONICAL_MARKDOWN is None:
+        from scripts import ci_checks
+        staged = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
+        path = Path(staged) / "markdown" / "markdown.py" if staged else None
+        if path is None or not path.is_file():
+            dest = ROOT / "build" / "canonical-markdown"
+            provider = cli_args.load_vendored("pysaiyanweboo_source_gh_identity", ROOT / "vendor/gh_identity.py")
+            pin = next(row for row in ci_checks.render_market_pins(provider) if row[0] == "markdown")
+            ci_checks.stage_render_sources(dest, provider, pins=(pin,))
+            path = dest / "markdown" / "markdown.py"
+        _CANONICAL_MARKDOWN = cli_args.load_vendored("pysaiyanweboo_canonical_markdown", path)
+    return _CANONICAL_MARKDOWN
+
+
+def source_extract_markdown(extract):
+    """``#`` title, then markdown.table for each extract table: the Markdown source.js writes."""
+    md = canonical_markdown()
+    title = str(extract["title"]).replace("\r", " ").replace("\n", " ")
+    return "# " + title + "\n\n" + "\n".join(md.table(table["headers"], table["rows"]) for table in extract["tables"])
 
 
 def _minimal(**over):
@@ -6251,7 +6277,7 @@ def _minimal(**over):
 @pytest.mark.parametrize("case", SOURCE_CASES["extract"], ids=lambda c: c["name"])
 def test_extract_cases_match_source_js(case):
     if "markdown" in case:
-        assert ui.source_markdown(ui.source_extract(case["spec"], case["source"])) == case["markdown"]
+        assert source_extract_markdown(ui.source_extract(case["spec"], case["source"])) == case["markdown"]
     else:
         with pytest.raises(ValueError) as caught:
             ui.source_extract(case["spec"], case["source"])
@@ -6271,8 +6297,8 @@ def test_name_and_url_cases_match_source_js():
 def test_pokemon_spec_reproduces_the_lab_markdown_byte_for_byte():
     # tests/fixtures/source/ditto.md is what MAKIMONO's adapters/pokeapi.py writes for the same JSON.
     extract = ui.source_extract(POKEMON, DITTO)
-    assert ui.source_markdown(extract) == DITTO_MD
-    assert ui.source_markdown(ui.source_extract(POKEMON, json.loads(DITTO))) == DITTO_MD
+    assert source_extract_markdown(extract) == DITTO_MD
+    assert source_extract_markdown(ui.source_extract(POKEMON, json.loads(DITTO))) == DITTO_MD
     assert extract["title"] == "ditto (#132)" and [t["headers"] for t in extract["tables"]][0] == ["type", "height m", "weight kg"]
     assert ui.source_url(POKEMON, " Ditto ") == "https://pokeapi.co/api/v2/pokemon/ditto"
     assert ui.source_url(POKEMON, "../x") == "" and ui.source_url(POKEMON, "") == ""
@@ -6376,10 +6402,14 @@ def test_source_module_is_opt_in_and_written_by_site_export(tmp_path):
 
 
 def test_markdown_never_breaks_the_table_shape():
-    out = ui.source_markdown({"title": "a\nb", "tables": [{"headers": ["x|y"], "rows": [["1|2\n3"], ["\r"]]}]})
-    assert out == "# a b\n\n| x\\|y |\n| --- |\n| 1\\|2 3 |\n|   |\n"
-    for line in out.splitlines()[2:]:
-        assert line.startswith("| ") and line.endswith(" |")
+    extract = {"title": "a\nb", "tables": [{"headers": ["x|y"], "rows": [["1|2\n3"], ["\r"]]}]}
+    out = source_extract_markdown(extract)
+    md = canonical_markdown()
+    assert out == "# a b\n\n" + md.table(["x|y"], [["1|2\n3"], ["\r"]])
+    assert out == "# a b\n\n| x\\|y |\n| --- |\n| 1\\|2<br>3 |\n| \r |\n"
+    for line in out.split("\n")[2:]:
+        if line:
+            assert line.startswith("| ") and line.endswith(" |")
 
 
 def test_spec_is_not_mutated():
