@@ -196,6 +196,79 @@ class ControlsBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_workbench_reopened_preset_requires_confirmation_before_redraw(self):
+        # Real generated editor, catalogue, grid validator, File chooser and
+        # library listener. Keep this pixel-only fixture independent of the
+        # consumer-owned slide model (the test never places art on a slide).
+        masks = ("cloud", "triangle", "diamond")
+        rendered = {mask: ui.pixel_grid_render(mask, "C01", "normal", 32) for mask in masks}
+        rows, grids = [], {}
+        for mask, grid in rendered.items():
+            grids[f"{mask}/normal/32"] = list(range(len(rows), len(rows) + grid["height"]))
+            rows.extend("".join(map(str, row)) for row in grid["pixels"])
+        catalog = {"masks": masks, "effects": ["normal"], "sizes": [32],
+                   "palettes": {"C01": rendered["cloud"]["colors"]},
+                   "labels": {"C01": "C01"}, "grids": grids}
+        generated = ui.workbench_pages({}, (rows, catalog))["index.html"].decode()
+        assets = ui.workbench_static_assets()
+        script = assets["studio.js"].decode().split("/* ⬇️ pysaiyanweboo */", 1)[0]
+        generated = generated.replace('<script defer src="model.js"></script>', '')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "index.html").write_text(generated, encoding="utf-8")
+            (root / "style.css").write_bytes(assets["style.css"])
+            (root / "studio.js").write_text("const StudioCore = {};\n" + script, encoding="utf-8")
+            with serve_static(directory) as origin, sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        with self.subTest(width=width):
+                            page = browser.new_page(viewport={"width": width, "height": 800})
+                            dialogs, errors = [], []
+                            accept = False
+
+                            def answer(dialog):
+                                dialogs.append(dialog.type)
+                                dialog.accept() if accept else dialog.dismiss()
+
+                            page.on("dialog", answer)
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.goto(origin + "/index.html")
+                            picker = page.locator("#pixel-library")
+                            picker.select_option("triangle")
+                            page.wait_for_function("window.IronmateWorkbench?.grid.mask === 'triangle'")
+                            picker.select_option("diamond")
+                            page.wait_for_function("window.IronmateWorkbench?.grid.mask === 'diamond'")
+                            self.assertEqual(dialogs, [])  # untouched generated presets stay prompt-free
+                            before = page.evaluate("window.IronmateWorkbench.grid")
+                            self.assertEqual(before["resampling"], "procedural_mask")
+                            with page.expect_download() as event:
+                                page.locator("#grid-json").click()
+                            exported = event.value.path()
+                            self.assertEqual(json.loads(exported.read_text()), before)
+                            page.locator("#grid-file").set_input_files(exported)
+                            expect(page.locator("#pixel-status")).to_have_text("グリッドJSONを読み込みました。")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+
+                            picker.select_option("triangle")
+                            self.assertEqual(dialogs, ["confirm"])
+                            expect(picker).to_have_value("diamond")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+
+                            accept = True
+                            picker.select_option("triangle")
+                            page.wait_for_function("window.IronmateWorkbench.grid.mask === 'triangle'")
+                            self.assertEqual(dialogs, ["confirm", "confirm"])
+                            self.assertFalse(page.evaluate("window.IronmateWorkbench.edited"))
+                            page.locator("#undo-grid").click()
+                            page.wait_for_function("window.IronmateWorkbench.grid.mask === 'diamond'")
+                            self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
+                            self.assertTrue(page.evaluate("window.IronmateWorkbench.edited"))
+                            self.assertEqual(errors, [])
+                            page.close()
+                finally:
+                    browser.close()
+
     def test_workbench_card_rail_keeps_native_regions_and_controls_at_two_widths_and_themes(self):
         from test_workbench_distribution import workbench_card_design_spec
 
