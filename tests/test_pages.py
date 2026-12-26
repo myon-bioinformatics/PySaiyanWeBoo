@@ -39,6 +39,8 @@ from ironlib.json_structure import parse_toon
 from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
+from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
+from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1346,7 +1348,7 @@ class PixelGridAndStudioTests(unittest.TestCase):
         grids = []
         for _ in range(count):
             width, height, colors = rng.randint(1, side), rng.randint(1, side), rng.randint(1, 6)
-            grid = {"schema": pysaiyanweboo.PIXEL_GRID_SCHEMA, "width": width, "height": height,
+            grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": width, "height": height,
                     "colors": ["#%08x" % rng.getrandbits(32) if rng.random() < .8 else "#%06X00" % rng.getrandbits(24) for _ in range(colors)],
                     "pixels": [[rng.randrange(colors) for _ in range(width)] for _ in range(height)]}
             for key, value in (("mask", "cloud"), ("palette", "C01"), ("effect", None), ("resampling", "nearest"), ("note", "free <text>"), ("palette", "bad token!")):
@@ -1358,45 +1360,45 @@ class PixelGridAndStudioTests(unittest.TestCase):
     def test_pixel_grid_checks_resizes_draws_and_describes(self):
         """🟦 pixel_grid_*: the grid of Ironmate's browser tools; base64_length: the characters a file takes."""
         ui = pysaiyanweboo
-        grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00FF0080"], "pixels": [[0, 1], [2, 1]],
+        grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00FF0080"], "pixels": [[0, 1], [2, 1]],
                 "palette": "C01", "effect": None, "mask": "has space", "note": "free text"}
-        checked = ui.pixel_grid_validate({**grid, "width": 2.0})
+        checked = pixel_grid.pixel_grid_validate({**grid, "width": 2.0})
         self.assertEqual(checked, grid); self.assertIsNot(checked["pixels"], grid["pixels"]); self.assertIs(type(checked["width"]), int)
-        self.assertEqual(ui.pixel_grid_svg(grid, 3), '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 2 2" shape-rendering="crispEdges">'
+        self.assertEqual(pixel_grid.pixel_grid_svg(grid, 3), '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 2 2" shape-rendering="crispEdges">'
                          '<rect x="1" y="0" width="1" height="1" fill="#ff0000" fill-opacity="1"/><rect x="0" y="1" width="1" height="1" fill="#00FF00" fill-opacity="0.5019607843137255"/>'
                          '<rect x="1" y="1" width="1" height="1" fill="#ff0000" fill-opacity="1"/></svg>')
-        self.assertEqual(ui.pixel_grid_header(grid), {"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": grid["colors"], "palette": "C01", "effect": None})
-        wide = ui.pixel_grid_resize(grid, 4, 2)                              # a whole-number enlargement loses nothing
+        self.assertEqual(pixel_grid.pixel_grid_header(grid), {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": grid["colors"], "palette": "C01", "effect": None})
+        wide = pixel_grid.pixel_grid_resize(grid, 4, 2)                              # a whole-number enlargement loses nothing
         self.assertEqual((wide["pixels"], wide["resampling"], list(wide)[-1]), ([[0, 0, 1, 1], [2, 2, 1, 1]], "nearest", "resampling"))
-        self.assertEqual(ui.pixel_grid_resize(wide, 2, 2)["pixels"], grid["pixels"])
-        self.assertEqual(ui.pixel_grid_resize(grid, 1, 1)["pixels"], [[1]])   # the old cell under the new cell's centre
-        png = ui.pixel_grid_png(grid, 3)
-        self.assertEqual(png, ui.pixel_grid_png(grid, 3))                     # the same grid and scale: the same bytes
-        text = b"ironmate\x00" + json.dumps(ui.pixel_grid_header(grid), separators=(",", ":")).encode("ascii")
+        self.assertEqual(pixel_grid.pixel_grid_resize(wide, 2, 2)["pixels"], grid["pixels"])
+        self.assertEqual(pixel_grid.pixel_grid_resize(grid, 1, 1)["pixels"], [[1]])   # the old cell under the new cell's centre
+        png = pixel_grid.pixel_grid_png(grid, 3)
+        self.assertEqual(png, pixel_grid.pixel_grid_png(grid, 3))                     # the same grid and scale: the same bytes
+        text = b"ironmate\x00" + json.dumps(pixel_grid.pixel_grid_header(grid), separators=(",", ":")).encode("ascii")
         self.assertEqual(png[33:45 + len(text)], struct.pack(">I", len(text)) + b"tEXt" + text + struct.pack(">I", zlib.crc32(b"tEXt" + text)))
         decoded = studio.studio_png_decode(png)
         self.assertEqual(decoded[:2], (6, 6))
         self.assertEqual(bytes(decoded[2][:12]), bytes(12)); self.assertEqual(bytes(decoded[2][12:16]), b"\xff\x00\x00\xff")
         self.assertEqual(bytes(decoded[2][6 * 4 * 3:6 * 4 * 3 + 4]), b"\x00\xff\x00\x80")
-        self.assertEqual([ui.base64_length(n) for n in (0, 1, 2, 3, 4, 300)], [0, 4, 4, 4, 8, 400])
-        self.assertEqual([ui.base64_length(n) for n in (1, 2, 3, 4, 300)], [len(base64.b64encode(bytes(n))) for n in (1, 2, 3, 4, 300)])
-        self.assertEqual(ui.base64_length(3, True), 4 + len("data:image/png;base64,"))
+        self.assertEqual([pixel_grid.base64_length(n) for n in (0, 1, 2, 3, 4, 300)], [0, 4, 4, 4, 8, 400])
+        self.assertEqual([pixel_grid.base64_length(n) for n in (1, 2, 3, 4, 300)], [len(base64.b64encode(bytes(n))) for n in (1, 2, 3, 4, 300)])
+        self.assertEqual(pixel_grid.base64_length(3, True), 4 + len("data:image/png;base64,"))
         for bad, message in (({**grid, "schema": "x"}, "グリッド"), ({**grid, "width": 257}, "グリッド"), ({**grid, "height": 0}, "グリッド"), ({**grid, "width": True}, "グリッド"),
                              (None, "グリッド"), ([grid], "グリッド"), ({**grid, "colors": []}, "色表"), ({**grid, "colors": ["#ff0000"]}, "色表"),
                              ({**grid, "colors": ["#ff0000ff\n"]}, "色表"), ({**grid, "colors": "#ff0000ff"}, "色表"), ({**grid, "pixels": [[0, 1]]}, "色番号"),
                              ({**grid, "pixels": [[0, 1], [2, 3]]}, "色番号"), ({**grid, "pixels": [[0, 1], [2, 1.5]]}, "色番号"), ({**grid, "pixels": [[0, 1], [2]]}, "色番号")):
             with self.subTest(bad=repr(bad)[:70]), self.assertRaisesRegex(studio.StudioError, message):
-                ui.pixel_grid_validate(bad)
-        for call, message in ((lambda: ui.pixel_grid_resize(grid, 0, 2), "幅・高さ"), (lambda: ui.pixel_grid_resize(grid, 2, 257), "幅・高さ"), (lambda: ui.pixel_grid_resize(grid, 2.5, 2), "幅・高さ"),
-                              (lambda: ui.pixel_grid_svg(grid, 17), "倍率は1〜16"), (lambda: ui.pixel_grid_svg(grid, 0), "倍率は1〜16"), (lambda: ui.pixel_grid_png(grid, 65), "倍率は1〜64"),
-                              (lambda: ui.base64_length(-1), "ファイルサイズ"), (lambda: ui.base64_length(1.5), "ファイルサイズ"), (lambda: ui.base64_length(2 ** 53), "ファイルサイズ")):
+                pixel_grid.pixel_grid_validate(bad)
+        for call, message in ((lambda: pixel_grid.pixel_grid_resize(grid, 0, 2), "幅・高さ"), (lambda: pixel_grid.pixel_grid_resize(grid, 2, 257), "幅・高さ"), (lambda: pixel_grid.pixel_grid_resize(grid, 2.5, 2), "幅・高さ"),
+                              (lambda: pixel_grid.pixel_grid_svg(grid, 17), "倍率は1〜16"), (lambda: pixel_grid.pixel_grid_svg(grid, 0), "倍率は1〜16"), (lambda: pixel_grid.pixel_grid_png(grid, 65), "倍率は1〜64"),
+                              (lambda: pixel_grid.base64_length(-1), "ファイルサイズ"), (lambda: pixel_grid.base64_length(1.5), "ファイルサイズ"), (lambda: pixel_grid.base64_length(2 ** 53), "ファイルサイズ")):
             with self.assertRaisesRegex(studio.StudioError, message):
                 call()
         for g in self._pixel_grids():                                         # every random grid: the header never carries pixels, free text or a bad token
-            header = ui.pixel_grid_header(g)
+            header = pixel_grid.pixel_grid_header(g)
             self.assertLessEqual(set(header), {"schema", "width", "height", "colors", "mask", "palette", "effect", "resampling"})
             self.assertNotIn("bad token!", header.values())
-            self.assertEqual(ui.pixel_grid_resize(ui.pixel_grid_resize(g, g["width"] * 3, g["height"] * 2), g["width"], g["height"])["pixels"], g["pixels"])
+            self.assertEqual(pixel_grid.pixel_grid_resize(pixel_grid.pixel_grid_resize(g, g["width"] * 3, g["height"] * 2), g["width"], g["height"])["pixels"], g["pixels"])
 
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_pixel_grid_js_gives_what_python_gives(self):
@@ -1405,12 +1407,12 @@ class PixelGridAndStudioTests(unittest.TestCase):
         ui, rng, cases = pysaiyanweboo, random.Random(7), []
         for g in self._pixel_grids(count=16, side=6):
             w, h, scale = rng.randint(1, 9), rng.randint(1, 9), rng.randint(1, 16)
-            png = ui.pixel_grid_png(g, 1)
+            png = pixel_grid.pixel_grid_png(g, 1)
             end = 41 + struct.unpack(">I", png[33:37])[0] + 4
-            cases.append({"grid": g, "valid": ui.pixel_grid_validate(g), "w": w, "h": h, "resized": ui.pixel_grid_resize(g, w, h), "scale": scale, "svg": ui.pixel_grid_svg(g, scale),
-                          "header": ui.pixel_grid_header(g), "chunk": png[33:end].hex()})
+            cases.append({"grid": g, "valid": pixel_grid.pixel_grid_validate(g), "w": w, "h": h, "resized": pixel_grid.pixel_grid_resize(g, w, h), "scale": scale, "svg": pixel_grid.pixel_grid_svg(g, scale),
+                          "header": pixel_grid.pixel_grid_header(g), "chunk": png[33:end].hex()})
         sizes = [0, 1, 2, 3, 4, 2 ** 31, (2 ** 53 - 1) // 2, *(rng.randrange(10 ** rng.randint(1, 12)) for _ in range(40))]
-        lengths = [[n, ui.base64_length(n), ui.base64_length(n, True)] for n in sizes]
+        lengths = [[n, pixel_grid.base64_length(n), pixel_grid.base64_length(n, True)] for n in sizes]
         bad = [None, [], {"schema": "x"}, {**cases[0]["grid"], "width": 300}, {**cases[0]["grid"], "colors": ["#ff0000"]}, {**cases[0]["grid"], "colors": ["#ff0000ff\n"]},
                {**cases[0]["grid"], "pixels": []}]
         script = """
@@ -1431,14 +1433,14 @@ for (const value of bad) assert.throws(() => pixelGridValidate(value), Error);
 for (const call of [() => pixelGridResize(cases[0].grid, 0, 1), () => pixelGridResize(cases[0].grid, 1, 2.5), () => pixelGridSvg(cases[0].grid, 17), () => base64Length(-1), () => base64Length(2 ** 53)]) assert.throws(call, Error);
 assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
 """
-        payload = json.dumps([cases, lengths, bad, ui.PIXEL_GRID_SCHEMA])
+        payload = json.dumps([cases, lengths, bad, pixel_grid.PIXEL_GRID_SCHEMA])
         self.assertLess(len(payload.encode("utf-8")), 96 * 1024)
         node_js(script, payload)
 
     def test_studio_ingress_validates_images_and_shelf(self):
         """📥 studio_ingress_sniff, studio_ingress_decode, studio_ingress_parse_shelf (transferred from Ironmate's studio_ingress.py)."""
         ui = pysaiyanweboo
-        png = ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 1, "height": 1, "colors": ["#ff0000ff"], "pixels": [[0]]}, 1)
+        png = pixel_grid.pixel_grid_png({"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 1, "height": 1, "colors": ["#ff0000ff"], "pixels": [[0]]}, 1)
         jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 8
         webp = b"RIFF\x10\x00\x00\x00WEBP" + b"\x00" * 8
         self.assertEqual(image_tools.studio_ingress_sniff(png), "image/png")
@@ -1473,29 +1475,29 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
     def test_procedural_pixel_grid_photo_grid_and_size_estimator(self):
         """🎨 Procedural pixel_grid_*, photo_grid_convert, and image_size_inspect / image_size_estimate (transferred from Ironmate)."""
         ui = pysaiyanweboo
-        for mask in ui.PIXEL_GRID_MASKS:
-            art = ui.pixel_grid_render(mask=mask, palette="C02", effect="shadow", size=16)
-            checked = ui.pixel_grid_validate(art)
+        for mask in pixel_grid.PIXEL_GRID_MASKS:
+            art = pixel_grid.pixel_grid_render(mask=mask, palette="C02", effect="shadow", size=16)
+            checked = pixel_grid.pixel_grid_validate(art)
             self.assertEqual(checked["mask"], mask)
-            self.assertEqual(ui.pixel_grid_filename(checked), f"{mask}_C02_shadow_16.png")
-            self.assertEqual(len(ui.pixel_grid_emoji(checked).splitlines()), 16)
+            self.assertEqual(pixel_grid.pixel_grid_filename(checked), f"{mask}_C02_shadow_16.png")
+            self.assertEqual(len(pixel_grid.pixel_grid_emoji(checked).splitlines()), 16)
         with self.assertRaises(ValueError):
-            ui.pixel_grid_render(mask="cloud", size=8)
+            pixel_grid.pixel_grid_render(mask="cloud", size=8)
         with self.assertRaises(ValueError):
-            ui.pixel_grid_render(mask="unknown", size=16)
+            pixel_grid.pixel_grid_render(mask="unknown", size=16)
 
-        cloud_png = ui.pixel_grid_png(ui.pixel_grid_render("cloud", "C01", "outline", 16), 2)
-        converted = ui.photo_grid_convert(cloud_png, size=16, fit="contain", colors=4)
-        self.assertEqual(ui.pixel_grid_validate(converted)["quantize"], "median_cut")
+        cloud_png = pixel_grid.pixel_grid_png(pixel_grid.pixel_grid_render("cloud", "C01", "outline", 16), 2)
+        converted = pixel_grid.photo_grid_convert(cloud_png, size=16, fit="contain", colors=4)
+        self.assertEqual(pixel_grid.pixel_grid_validate(converted)["quantize"], "median_cut")
         self.assertLessEqual(len(converted["colors"]), 5)
         b64_uri = "data:image/png;base64," + base64.b64encode(cloud_png).decode("ascii")
-        fixed = ui.photo_grid_convert(b64_uri, size=8, fit="crop", palette="C03")
+        fixed = pixel_grid.photo_grid_convert(b64_uri, size=8, fit="crop", palette="C03")
         self.assertEqual(fixed["quantize"], "fixed")
         self.assertEqual(fixed["palette"], "C03")
 
-        self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(100)), 102)
-        self.assertEqual(ui.base64_bytes_for_chars(135), 99)
-        self.assertEqual(ui.base64_bytes_for_chars(ui.base64_length(102, True), True), 102)
+        self.assertEqual(pixel_grid.base64_bytes_for_chars(pixel_grid.base64_length(100)), 102)
+        self.assertEqual(pixel_grid.base64_bytes_for_chars(135), 99)
+        self.assertEqual(pixel_grid.base64_bytes_for_chars(pixel_grid.base64_length(102, True), True), 102)
         signals, pixels = image_tools.image_size_inspect(cloud_png)
         self.assertEqual((signals["format"], signals["width"], signals["height"]), ("png", 32, 32))
         self.assertEqual(signals["cell_scale"], 2)
@@ -1576,7 +1578,7 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         self.assertEqual((shifted["IoU"], shifted["Aligned_IoU"], shifted["Alignment_dx"], shifted["Alignment_dy"], shifted["Alignment_L1_Pixels"]), (0.0, 1.0, -1, 0, 1))
         self.assertEqual(shifted["RGBA_L1_Similarity"], 1 - (4 * 255) / (16 * 255))
         self.assertEqual(image_tools.image_compare(a, b, radius=0)["Aligned_IoU"], 0.0)
-        decoded = studio.studio_png_decode(ui.pixel_grid_png({"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff"], "pixels": [[1, 0], [0, 0]]}))
+        decoded = studio.studio_png_decode(pixel_grid.pixel_grid_png({"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff"], "pixels": [[1, 0], [0, 0]]}))
         self.assertEqual(image_tools.image_compare(decoded, a)["RGBA_L1_Similarity"], 1.0)                             # a decoded PNG is an image
         for call, message in ((lambda: image_tools.image_error(a, (1, 1, px(red))), "same size"), (lambda: image_tools.image_error((2, 2, b"x"), a), "an image is"),
                               (lambda: image_tools.image_error((0, 2, b""), a), "an image is"), (lambda: image_tools.image_error(a, a, (0, 0, 256)), "background"),
@@ -1651,8 +1653,8 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
         import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
         from ironlib.svg_dsl import SvgDslError, rasterize
         ui = pysaiyanweboo
-        grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 3, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00ff0080"], "pixels": [[0, 1, 2], [2, 1, 0]]}
-        self.assertEqual(rasterize(ui.pixel_grid_svg(grid)), studio.studio_png_decode(ui.pixel_grid_png(grid)))
+        grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 3, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00ff0080"], "pixels": [[0, 1, 2], [2, 1, 0]]}
+        self.assertEqual(rasterize(pixel_grid.pixel_grid_svg(grid)), studio.studio_png_decode(pixel_grid.pixel_grid_png(grid)))
         with self.assertRaisesRegex(SvgDslError, "stroke"):
             rasterize('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="1" height="1" stroke="#000"/></svg>')
         self.assertFalse(hasattr(ui, "svg_rasterize") or hasattr(ui, "SvgError"))   # 🧹 one owner: no PSWB copy or alias
@@ -3328,7 +3330,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(ui.round_face_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(round_face.round_face_parts()) == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ モダン</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
@@ -3413,7 +3415,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else getattr(ui, part["html"]))   # 🖌️ #717
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4218,13 +4220,13 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
 def test_the_face_can_speak_through_any_element_by_id():
     """💬 gaze_avatar_html(speaks=, lines=) (#269 idea A): the face names the element it talks through (aria-controls) and carries its lines
     as JSON; without speaks the button is unchanged. The module finds the slot by the generic [data-ui-slot], never by a bubble class."""
-    plain = ui.gaze_avatar_html()
+    plain = round_face.gaze_avatar_html()
     assert plain.startswith('<button type="button" class="ui-gaze" aria-label="Blink"><svg')
-    talking = ui.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
+    talking = round_face.gaze_avatar_html(label="Ren", speaks="say", lines=['Hi "you" <b>', "こんにちは"])
     assert talking.startswith('<button type="button" class="ui-gaze" aria-label="Ren" aria-controls="say" data-ui-gaze-speaks="say"'
                               ' data-ui-gaze-lines="[&quot;Hi \\&quot;you\\&quot; &lt;b&gt;&quot;, &quot;こんにちは&quot;]"><svg')
     assert talking.endswith(plain[plain.index("><svg") + 1:])
-    assert ui.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
+    assert round_face.gaze_avatar_html(speaks="say").count('data-ui-gaze-lines="[]"') == 1          # page code may still make it say things
     js = ui.js_source("gaze-avatar.js")
     assert "[data-ui-slot]" in js and "ui-bubble" not in js and "ui-gaze-say" in js
 
@@ -4235,7 +4237,7 @@ def test_the_face_can_speak_through_any_element_by_id():
 ])
 def test_the_speaking_face_refuses(kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.gaze_avatar_html(**kwargs)
+        round_face.gaze_avatar_html(**kwargs)
 
 
 def test_the_chrome_hands_toon_to_a_host_and_keeps_json_without_one():
@@ -4486,6 +4488,21 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
 
 
+def test_the_same_unnamed_blocks_in_two_views_keep_their_own_ids():
+    """🆔 Blocks without an id are named after what they hold, so a view adds its name: two pages may carry the same tabs and dialog."""
+    said = [{"type": "text", "text": "x"}]
+    page = ui.page_fragment([
+        {"type": "tabs", "tabs": [{"label": "a", "blocks": said}, {"label": "b", "blocks": said}]},
+        {"type": "dialog", "title": "t", "label": "open", "blocks": said}, {"type": "progress", "label": "p", "value": 1},
+        {"type": "accordion", "one": True, "items": [{"text": "q", "note": "r"}]}])
+    html = ui.component_parts("views", [{"source": f"tools/#{name}", "document": f"<main>{page}</main>"} for name in ("a", "b")])["html"]
+    ids = re.findall(r'\bid="(ui-(?:tabs|dialog|progress)-[^"]+)"', html)
+    assert len(ids) == len(set(ids)) >= 8 and sum("-a" in key for key in ids) == sum("-b" in key for key in ids) == len(ids) // 2
+    for key in re.findall(r'\b(?:for|popovertarget|aria-labelledby)="(ui-[^"]+)"', html):
+        assert key in ids, key
+    assert len(set(re.findall(r'<details name="(ui-fold-[^"]+)"', html))) == 2
+
+
 def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     """🧰 views_html: 🏠 lists the views in order; a joined view brings its <head>'s own parts and its <body> as a template, links rebased
     to the page (a link to itself: its #name), the shared sheet left to the page; a framed app (one with its own CSP, unless told) runs
@@ -4526,7 +4543,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert '<script src="/tools/app/app.js"></script>' in framed
     with pytest.raises(ValueError, match="the b view shares ids"):
         ui.views_html([{"source": "tools/#a", "document": '<p id="x"></p>'}, {"source": "tools/#b", "document": '<p id="x"></p>'}])
-    ball = ui.round_face_html(style="solid", shape="blob", eyes="oval", mouth="none", cheeks="none",
+    ball = round_face.round_face_html(style="solid", shape="blob", eyes="oval", mouth="none", cheeks="none",
                               colors={"head": "#83deed", "eyes": "#172f40"}, label="旧い丸顔")
     assert " id=" not in ball                             # 🔮 a solid face shares no id, however many of it a page or its views draw
     joined = ui.views_html([{"source": "tools/#a", "document": ball + ball}, {"source": "tools/#b", "document": ball}])
@@ -5385,7 +5402,7 @@ class FileCapacityTests(unittest.TestCase):
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_file_capacity_binding_uses_only_metadata_and_binds_each_input_once(self):
         sizes = (0, 1, 2, 3, 4, 300, 2 ** 31, (2 ** 53 - 1) // 2)
-        cases = [[n, ui.base64_length(n), ui.base64_length(n, True)] for n in sizes]
+        cases = [[n, pixel_grid.base64_length(n), pixel_grid.base64_length(n, True)] for n in sizes]
         node_js(r"""
 import assert from "node:assert/strict";
 import {base64Length} from "./js/pixel-grid.js";

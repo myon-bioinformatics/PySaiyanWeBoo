@@ -66,6 +66,8 @@ from pysaiyanweboo import (
 from btk import serve_static
 from btklib import layout_presets
 from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME, studio_canon
+from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
+from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -6044,9 +6046,9 @@ class GazeSpeaksBrowserTests(unittest.TestCase):
     def test_the_face_speaks_through_a_slot_a_card_or_page_code_by_tap_click_and_keys(self):
         from pysaiyanweboo import component_document
         page_html = component_document('gaze-avatar', label='Ren', speaks='say', lines=['First line', 'Second line'], document_title='Speaks')
-        extra = (ui.gaze_avatar_html(label='Card face', speaks='card', lines=['Card line'])
-                 + ui.gaze_avatar_html(label='Lost face', speaks='nobody', lines=['Nobody hears'])
-                 + ui.gaze_avatar_html(label='Quiet face', speaks='quiet') + ui.gaze_avatar_html(label='Plain face')
+        extra = (round_face.gaze_avatar_html(label='Card face', speaks='card', lines=['Card line'])
+                 + round_face.gaze_avatar_html(label='Lost face', speaks='nobody', lines=['Nobody hears'])
+                 + round_face.gaze_avatar_html(label='Quiet face', speaks='quiet') + round_face.gaze_avatar_html(label='Plain face')
                  + '<p id="quiet">Quiet</p><p id="undefined">Untouched</p>'
                  + '<div id="say" class="frame" hidden><p>Ren</p><div data-ui-slot></div></div>'
                  + '<article id="card" class="ui-card" aria-live="assertive">Waiting</article>')
@@ -10866,7 +10868,7 @@ class NativeIOBrowserTests(unittest.TestCase):
         # library listener. Keep this pixel-only fixture independent of the
         # consumer-owned slide model (the test never places art on a slide).
         masks = ("cloud", "triangle", "diamond")
-        rendered = {mask: ui.pixel_grid_render(mask, "C01", "normal", 32) for mask in masks}
+        rendered = {mask: pixel_grid.pixel_grid_render(mask, "C01", "normal", 32) for mask in masks}
         rows, grids = [], {}
         for mask, grid in rendered.items():
             grids[f"{mask}/normal/32"] = list(range(len(rows), len(rows) + grid["height"]))

@@ -129,6 +129,10 @@ class CanonicalCI(unittest.TestCase):
         self.assertIn('python tests/integration/flutter_browser.py -v', studio)
         platform = (workflows / 'platform-matrix.yml').read_text(encoding='utf-8')
         self.assertIn('scripts/ci_checks.py install-playwright-deps', platform)
+        # The platform fixture fetcher uses the vendored canonical GitHub reader.
+        pull, push = platform.split("  pull_request:\n", 1)[1].split("  push:\n", 1)
+        self.assertIn("      - 'vendor/gh_identity.py'", pull)
+        self.assertIn("      - 'vendor/gh_identity.py'", push.split("  schedule:\n", 1)[0])
         for command in ('configure-webkit-apt', 'platform-tests', 'platform-probe', 'platform-report', 'follow-main-check'):
             self.assertIn('scripts/ci_checks.py ' + command, platform)
         self.assertIn('needs: [lane, report, follow-main]', platform)
@@ -192,6 +196,40 @@ class CanonicalCI(unittest.TestCase):
             ci_checks.stage_render_sources(root, provider, pins=(row,))
             self.assertEqual((root / repo / source).read_bytes(), b"incorrect")
 
+
+    def test_render_source_uses_canonical_short_retry_before_digest_check(self):
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch, MagicMock
+        from urllib.error import HTTPError
+        from scripts import ci_checks
+
+        provider = ci_checks._gh_identity()
+        payload = b"exact source bytes"
+        row = ("example", "a" * 40, "component.py", provider.git_blob_sha(payload))
+        url = "https://raw.githubusercontent.com/myon-bioinformatics/example/" + "a" * 40 + "/component.py"
+        def error():
+            return HTTPError(url, 503, "unavailable", {"Retry-After": "0"}, BytesIO())
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = payload
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), response]) as get, patch.object(provider.time, "sleep") as sleep:
+                ci_checks.stage_render_sources(root, provider, pins=(row,))
+            self.assertEqual(get.call_count, 2)
+            sleep.assert_called_once_with(0.25)
+            self.assertEqual((root / "example/component.py").read_bytes(), payload)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(provider.urllib.request, "urlopen", side_effect=[error(), error(), error()]) as get, patch.object(provider.time, "sleep"):
+                with self.assertRaises(provider.Error) as exc:
+                    ci_checks.stage_render_sources(root, provider, pins=(row,))
+            self.assertEqual(exc.exception.code, "server_error")
+            self.assertIn(f"GET {url} HTTP 503 attempts=3", str(exc.exception))
+            self.assertEqual(get.call_count, 3)
+            self.assertFalse((root / "example/component.py").exists())
 
     def test_render_source_definition_is_verified_and_host_is_not_fetched(self):
         import hashlib
