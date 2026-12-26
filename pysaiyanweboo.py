@@ -1319,8 +1319,8 @@ body[data-ui-theme="github-like"] .ui-tag{
 }
 }
 """,
-    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palette in tokens.css (# titles, [tags], dark output). */
-@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{background:#05080a;color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:0}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
+    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palettes in tokens.css (# titles, [tags], output a step darker while the page is dark). */
+@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{border-radius:0}body[data-ui-theme="terminal"] .ui-output:not([data-ui-ground]){background:light-dark(var(--ui-panel),#05080a)}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
     "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
 }
 _CSS["parts.css"] = (
@@ -4011,7 +4011,7 @@ def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only
 _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
     kind: frozenset(fields) | {"type"}
     for kind, fields in {
-        "heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text"}, "table": {"headers", "rows", "caption"},
+        "heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text", "theme"}, "table": {"headers", "rows", "caption"},
         "card": {"title", "text", "note", "action", "href", "look", "blocks"}, "links": {"items", "look"}, "image": {"src", "alt", "width", "height"},
         "kv": {"rows"}, "badges": {"items"}, "section": {"title", "look", "blocks", "_feature_source"}, "tabs": {"tabs", "id", "look"},
         "runbook": {"books", "choice", "id", "env", "notice", "layout"},
@@ -4131,7 +4131,11 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         classes = ' class="ui-muted"' if block.get("muted") is True else ""
         return "".join(f"<p{classes}>{escape(line)}</p>" for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
     if kind == "output":
-        return f'<pre class="ui-output">{escape(_spec_text(block.get("text"), "output", limit=64000))}</pre>'
+        theme = _spec_text(block.get("theme", "auto"), "output theme", limit=16)
+        if theme != "auto" and theme not in output_palettes():
+            raise ValueError(f"output theme is auto, {', '.join(output_palettes())}")
+        ground = "" if theme == "auto" else f' data-ui-ground="{theme}"'   # auto: the page's own tokens, dark or light
+        return f'<pre class="ui-output"{ground}>{escape(_spec_text(block.get("text"), "output", limit=64000))}</pre>'
     if kind == "revision":
         return revision_html(_spec_text(block.get("old"), "revision old"),
                              _spec_text(block.get("new"), "revision new"),
@@ -4502,6 +4506,8 @@ def page_fragment_css(fragment: str) -> str:
     if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
                                          "ui-screen", "ui-toggle-row", "ui-filter-chips", "ui-navbar", "ui-menu", "ui-series", "ui-search", "data-ui-look")):
         css += css_source("parts.css")
+    if "data-ui-ground" in fragment:
+        css += css_source("output.css")
     if "ui-toggle-row" in fragment:
         css += css_source("switch.css")
     if any(name in fragment for name in ("ui-stepper", "ui-toggle-row", "ui-filter-chips")):
@@ -8034,9 +8040,14 @@ def layout_switch_html(spec: Any, candidates: dict[str, Any] | None = None, *, l
     return f'<fieldset class="ui-layout-switch"><legend>{escape(legend)}</legend>' + "".join(items) + "</fieldset>"
 
 
-def auto_theme_tokens() -> dict[str, dict[str, str]]:
-    """🌗 The two palettes of ``data-ui-theme="auto"``, by scheme: ``dark`` is the :root palette (modern), ``light`` the
-    github-like token block. For something drawn once per scheme (a light and a dark SVG) that should match the pages."""
+def auto_theme_tokens(theme: str = AUTO_THEME) -> dict[str, dict[str, str]]:
+    """🌗 The two palettes of a theme that follows the browser, by scheme. ``auto``: ``dark`` is the :root palette (modern),
+    ``light`` the github-like token block. ``terminal``: its own dark palette, and a light one from ``theme_palette`` (paper,
+    the same green). For something drawn once per scheme (a light and a dark SVG) that should match the pages."""
+    if theme == "terminal":
+        return {"light": theme_palette(0.42, sat=0.15, radius="0"), "dark": theme_palettes()["terminal"]}
+    if theme != AUTO_THEME:
+        raise ValueError(f"{theme!r} has one palette; auto and terminal follow the browser")
     def tokens(block: str) -> dict[str, str]:
         return {name: value.strip() for name, value in re.findall(r"(--ui-[\w-]+):([^;]+)", block)}
     root = re.match(r":root\{([^}]*)\}", _CSS["tokens.css"]).group(1)
@@ -8044,13 +8055,17 @@ def auto_theme_tokens() -> dict[str, dict[str, str]]:
     return {"light": tokens(light), "dark": tokens(root)}
 
 
+def _light_theme_css(theme: str, scheme: str = "") -> str:
+    """The light half of a theme that follows the browser: ``auto_theme_tokens(theme)["light"]`` while it prefers light."""
+    tokens = ";".join(f"{name}:{value}" for name, value in auto_theme_tokens(theme)["light"].items())
+    return f'@media(prefers-color-scheme:light){{body[data-ui-theme="{theme}"]{{{tokens}{scheme}}}}}'
+
+
 def _auto_theme_css() -> str:
     """``data-ui-theme="auto"``: the dark :root palette (modern) unless the browser prefers light, then the
-    github-like palette (``auto_theme_tokens()["light"]``, the token block of themes/github-like.css, so the two never drift)."""
-    tokens = ";".join(f"{name}:{value}" for name, value in auto_theme_tokens()["light"].items())
+    github-like palette (the token block of themes/github-like.css, so the two never drift)."""
     return ('/* auto: dark, or the github-like palette when the browser prefers light. */\n'
-            'body[data-ui-theme="auto"]{color-scheme:dark light}'
-            f'@media(prefers-color-scheme:light){{body[data-ui-theme="auto"]{{{tokens}}}}}\n')
+            f'body[data-ui-theme="auto"]{{color-scheme:dark light}}{_light_theme_css(AUTO_THEME)}\n')
 
 
 def _token_theme_css() -> str:
@@ -8059,6 +8074,7 @@ def _token_theme_css() -> str:
         tokens = theme_palettes()[name]
         scheme = "dark" if _luminance(tokens["--ui-bg"]) < 0.18 else "light"
         blocks.append(f'body[data-ui-theme="{name}"]{{' + ";".join(f"{k}:{v}" for k, v in tokens.items()) + f";color-scheme:{scheme}}}")
+    blocks.append(_light_theme_css("terminal", ";color-scheme:light"))   # 🖥️ terminal follows the browser, as auto does
     # One @layer theme block, like themes/*.css and theme_css(): unlayered token rules would always
     # beat a consumer's layered theme, whichever source came first (#687).
     return "@layer theme{\n" + "\n".join(blocks) + "\n}\n"
@@ -8183,7 +8199,7 @@ def theme_switch_html(*, legend: str = "Theme", control: str = "radio", page_opt
         raise ValueError("control must be 'radio' or 'select'")
     themes = (*THEMES, *CANDIDATE_THEMES)
     if control == "select":
-        marks = {name: ("⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜") for name, tokens in theme_palettes().items()}
+        marks = {name: ("⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜") for name, tokens in theme_palettes().items()} | {"terminal": "🌗"}
         own = f'<option value="">{escape(page_option)}</option>' if page_option is not None else ""
         return (f'<label class="ui-layout-switch">{escape(legend)} <select data-ui-theme-switch>{own}'
                 + "".join(f'<option value="{t}"{" selected" if t == "modern" and page_option is None else ""}>'
@@ -8195,6 +8211,16 @@ def theme_switch_html(*, legend: str = "Theme", control: str = "radio", page_opt
                       for t in themes) + "</fieldset>")
 
 
+def output_palettes() -> dict[str, dict[str, str]]:
+    """🖥️ The grounds an ``output`` block's ``theme`` names, as ``--ui-*`` tokens: the two of ``auto_theme_tokens()`` and three
+    coloured dark ones from ``theme_palette`` (every text pair meets WCAG AA). ``auto`` is none of them: the page's own tokens."""
+    grounds = {name: theme_palette(hue, dark=True, sat=0.6) for name, hue in (("green", 0.33), ("amber", 0.11), ("blue", 0.6))}
+    return {**{scheme: auto_theme_tokens()[scheme] for scheme in ("dark", "light")}, **grounds}
+
+
+_CSS["output.css"] = "@media screen{@layer components{" + "".join(   # on paper the page's own colours: a print drops the grounds
+    f'.ui-output[data-ui-ground={name}]{{' + ";".join(f"{token}:{tokens[token]}" for token in ("--ui-panel", "--ui-fg", "--ui-border"))
+    + f';color-scheme:{"light" if name == "light" else "dark"}}}' for name, tokens in output_palettes().items()) + "}}"
 _CSS["dial.css"] = "@layer components{" + DIAL_CSS + "}"
 
 
@@ -12089,7 +12115,7 @@ def chrome_html(spec: Any = None) -> str:
              f'<button type="button" data-print {_chrome_said("print")}>🖨️</button>'
              f'<button type="button" data-fullscreen hidden {_chrome_said("fullscreen")}>🖥️</button>'
              f'<button type="button" data-share-native hidden {_chrome_said("share-native")}>📲</button>')
-    marks = {"modern": "⬛", "github-like": "⬜", **{name: "⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜" for name, tokens in theme_palettes().items()}}
+    marks = {"modern": "⬛", "github-like": "⬜", **{name: "⬛" if _luminance(tokens["--ui-bg"]) < 0.18 else "⬜" for name, tokens in theme_palettes().items()}, "terminal": "🌗"}
     settings = ((f'<button type="button" class="ui-world-pause" aria-pressed="false" data-pause="⏯️" data-resume="▶️" {_chrome_said("pause")}>⏯️</button>' if board else "") +
                 f'<label class="ui-world-lang">🌐 <select data-lang {_chrome_said("language")}>' +
                 "".join(f'<option value="{code}" lang="{code}"{" selected" if code == chrome["lang"] else ""}>{name}</option>' for code, name in CHROME_LANGS) +
