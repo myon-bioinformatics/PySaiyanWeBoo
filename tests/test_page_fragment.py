@@ -398,7 +398,7 @@ console.log(JSON.stringify(actual));
             "田 見積もり <件> — 10:24 <https://example.com/a?x=1&y=2>", "• 請求書"])
         for bad in ({"type": "notice"}, {"type": "notice", "text": "t", "tone": "pink"}, {"type": "notice", "text": "t", "href": "x"},
                     {"type": "stepper", "steps": ["a"]}, {"type": "stepper", "steps": ["a"] * 9},
-                    {"type": "stepper", "steps": ["a", "b"], "current": 0}, {"type": "stepper", "steps": ["a", "b"], "current": 3},
+                    {"type": "stepper", "steps": ["a", "b"], "current": 0}, {"type": "stepper", "steps": ["a", "b"], "current": 4},
                     {"type": "stepper", "steps": ["a", 2]}, {"type": "stepper", "steps": ["a", "b"], "current": True},
                     {"type": "list", "items": []}, {"type": "list", "items": ["a"]}, {"type": "list", "items": [{"icon": "a"}]},
                     {"type": "list", "items": [{"text": "a", "href": "javascript:alert(1)"}]},

@@ -570,9 +570,18 @@ not accepted inside static fragments.
 
 Three static blocks began as `ui-mock` pictures in ascii_artist and are real parts here: `notice`
 (`{text, title?, tone?}`, the `notice()` callout), `stepper` (`{steps, current?, label?}`: an ordered list whose
-current step, counted from 1, carries `aria-current="step"`; earlier steps show ✓) and `list`
-(`{items: [{text, icon?, note?, href?}]}`: rows; a row with `href` is one link at least 48px tall). No script.
-In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認` and `• text — note <href>`.
+current step, counted from 1, carries `aria-current="step"`; earlier steps show ✓; a step is text or `{label, note?}`,
+the note under it; `current` one past the last step means every step is done) and `list`
+(`{items: [{text, icon?, note?, value?, href?}]}`: rows; a row with `href` is one link at least 48px tall; `value` is a
+short text or number at the end of the row). No script.
+In a terminal they are `ℹ️ title：text`, `✓ 1 入力` / `▶ 2 確認 — note` and `• text — note  value <href>`.
+
+Two more came the same way. `breadcrumb` (`{items, label?}`: 2..8 items, each text or `{label, href?}`) is a
+`<nav aria-label="パンくずリスト"><ol>`: an item with `href` is a link, the last one is the page itself
+(`aria-current="page"`, never a link). `rating` (`{items: [{label, value, note?}], maximum?}`: 1..10 rows, `maximum`
+3..10 and 5 when left out, `value` from 0 to `maximum` in steps of 0.5) shows each row as its label, a standard
+`<meter>`, ★☆ marks (`aria-hidden`) and the value as text (`3.5 / 5`). In a terminal they are
+`ホーム <../> › 道具 › 計算` and `★★★☆☆ 3.5/5  label — note` (a ★ per whole point; a half shows in the number only).
 
 The round face is a static block too: `face` (`{wear?, colors?, size?, label?}`) draws `round_face_shapes()` as one `<svg>`.
 `wear` lists what it has on, from `round_face_wear()`: `glasses` 👓, `sunglasses` 🕶️, `brows` 🤨, `mustache` 🥸, `beard` 🧔, `hat` 🎩, `cap` 🧢, `crown` 👑, `ribbon` 🎀
