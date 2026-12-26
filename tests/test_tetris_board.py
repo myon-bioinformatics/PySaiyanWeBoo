@@ -56,6 +56,25 @@ def parts(html):
 
 
 class TetrisBoardTests(unittest.TestCase):
+    def test_shared_json_helpers_keep_legacy_and_compact_canvas_contracts(self):
+        from html import escape
+        from pysaiyanweboo import _attr_json, _script_json
+
+        value = {"name": "日本語 </script> & \"'", "number": 1}
+        for ensure_ascii in (False, True):
+            for separators in (None, (",", ":")):
+                expected = json.dumps(value, ensure_ascii=ensure_ascii, separators=separators)
+                self.assertEqual(
+                    _script_json(value, ensure_ascii=ensure_ascii, separators=separators),
+                    expected.replace("<", "\\u003c"),
+                )
+                self.assertEqual(
+                    _attr_json(value, ensure_ascii=ensure_ascii, compact=separators is not None),
+                    escape(expected, quote=True),
+                )
+        with self.assertRaises(ValueError):
+            _script_json(float("nan"), allow_nan=False)
+
     def test_opt_in_design_keeps_the_same_board_record_and_player(self):
         default = tetris_board_html(trace=TRACE)
         self.assertEqual(default, tetris_board_html(trace=TRACE, design=False))
