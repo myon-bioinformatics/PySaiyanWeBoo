@@ -3,10 +3,11 @@ import re
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import workbench as wb
 from support import blueprobe, pytest
 
 
-ASSETS = ui.workbench_pages({}, ([], {"grids": {}}))
+ASSETS = wb.workbench_pages({}, ([], {"grids": {}}))
 SCRIPT = (Path(__file__).resolve().parents[1] / "workbench/studio.js").read_text(encoding="utf-8")
 
 
@@ -37,7 +38,7 @@ def test_the_editor_carries_no_header_and_declares_its_rows():
     html = ASSETS['index.html'].decode('utf-8')
     assert '<header' not in html and 'data-ui-chrome' not in html and html.count('id="ui-chrome-rows"') == 1
     declared = ui.chrome_rows_of(html)
-    assert {k: v for k, v in declared.items() if v or k == "page_formats"} == ui.workbench_rows() and [r['key'] for r in ui.workbench_rows()['screen']] == ['labels']
+    assert {k: v for k, v in declared.items() if v or k == "page_formats"} == wb.workbench_rows() and [r['key'] for r in wb.workbench_rows()['screen']] == ['labels']
     assert all(f'id="{i[1:]}"' in html for i in declared['replaces'].split(','))   # what the host hides is there
     assert html.count('id="labels-switch" data-ui-labels-switch') == 1 and 'PySaiyanWeBoo.bindLabels()' in SCRIPT
     file_row = re.search(r'data-ui-group="file">(.*?)</div>', html, re.S)[1]
@@ -51,7 +52,7 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
     face, and the rows are make / ↩️ / change / order / pages / file / detail, at most 6 a row (a phone's 390 px). It has every layer act
     Image Studio had (ONE-EDITOR, #301)."""
     faces = {}
-    groups, _inside, _after = ui.workbench_toolbar()
+    groups, _inside, _after = wb.workbench_toolbar()
     assert [g for g, _ in groups] == ['create', 'adjust', 'update', 'order', 'pages', 'file', 'detail']
     assert all(len(row) <= 6 for _g, row in groups), [(g, len(row)) for g, row in groups]
     for _g, row in groups:
@@ -76,7 +77,7 @@ def test_toolbar_and_side_faces_draw_on_common_fonts():
         return face and all(" " <= c < "\x7f" or ord(c) >= 0x1F000 or c in "\ufe0f\u200d" or c in as_emoji or face[i + 1:i + 2] == "\ufe0f"
                             or unicodedata.name(c, "").startswith(("CJK", "HIRAGANA", "KATAKANA")) for i, c in enumerate(face))
 
-    groups, _inside, _after = ui.workbench_toolbar()
+    groups, _inside, _after = wb.workbench_toolbar()
     faces = [c['face'] for _g, row in groups for c in row] + [
         k['face'] for _g, row in groups for c in row if c['act'] not in ('emoji', 'kaomoji') for k in c['candidates']]
     assert [face for face in faces if not draws(face)] == []
@@ -100,14 +101,14 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     # 🚪 one entrance: the old addresses (Image Studio, the phone page, the PC studio, the slides/ copy) are gone (ONE-EDITOR P7b)
     assert not {'slides/index.html', 'slides/phone/index.html', 'slides/pc/index.html'} & set(assets)
     assert 'data-act="studio"' not in html and 'data-act="image-studio"' not in html
-    assert 'data-mode="slides"' not in SCRIPT and 'studio slides' not in SCRIPT + ui.workbench_slides_html(ui.workbench_parts())   # no PC slide code left
+    assert 'data-mode="slides"' not in SCRIPT and 'studio slides' not in SCRIPT + wb.workbench_slides_html(wb.workbench_parts())   # no PC slide code left
 
     tree = blueprobe.HtmlTree(html)
     controls = dict.fromkeys(node for name in ('data-act', 'data-ui-pager-go', 'data-ui-pager-to')
                              for node in tree.css(f'[{name}]'))
     items = [{'tag': node.tag, **node.attributes, 'face': node.text().strip()} for node in controls]
     acts = [i['data-act'] for i in items if 'data-act' in i]
-    groups, _inside, after = ui.workbench_toolbar()
+    groups, _inside, after = wb.workbench_toolbar()
     assert acts == [c['act'] for _group, row in groups for c in row]
     # 💻 ⇄ 📱 every control has a short word for the words view (PySaiyanWeBoo's bindLabels); rows are CRUD-like groups
     short = {i['data-act']: i.get('data-ui-word') for i in items if 'data-act' in i}
@@ -115,7 +116,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     assert all(len(word) <= 12 for word in short.values()), short                                # short: it replaces a face
     assert re.findall(r'class="ui-toolbar-row" data-ui-group="(\w+)"', html) == ['create', 'adjust', 'update', 'order', 'pages', 'file', 'detail']
     # 🧰 the toolbar is PySaiyanWeBoo's (toolbar_html from studio_toolbar()), and bindToolbar runs it
-    parts = ui.workbench_parts()['slides-toolbar']
+    parts = wb.workbench_parts()['slides-toolbar']
     assert parts in html and 'id="slides-toolbar"' in parts and 'id="slides-candidates"' in parts and set(after) == {'order', 'pages', 'detail'}
     assert 'PySaiyanWeBoo.bindToolbar($("slides-toolbar"), press)' in SCRIPT and 'function offer(' not in SCRIPT
     assert 'act: (name, value) => press(name, value)' in SCRIPT   # 🧰 the page's hook (a host, Node, 👾's ➕)
@@ -127,8 +128,8 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
         assert item['aria-label'] and item['title'] == item['aria-label'], item
     assert [(i['data-ui-pager-go'], i['face']) for i in items if 'data-ui-pager-go' in i] == [
         ('first', '⬆️'), ('first', '⏮️'), ('prev', '⬅️'), ('next', '➡️'), ('last', '⏭️'), ('last', '⬇️')]   # every shape is in the markup
-    assert ui.workbench_parts()['pager'] in html and 'data-ui-pager="arrows"' in html and 'data-ui-pager-keys' in html   # ⬅️ 1/N ➡️ first, ← → too
-    assert ui.workbench_parts()['stage'].split('{slide}')[0] + '<div id="slides-svg" class="slides-svg" data-ui-fill>' in html
+    assert wb.workbench_parts()['pager'] in html and 'data-ui-pager="arrows"' in html and 'data-ui-pager-keys' in html   # ⬅️ 1/N ➡️ first, ← → too
+    assert wb.workbench_parts()['stage'].split('{slide}')[0] + '<div id="slides-svg" class="slides-svg" data-ui-fill>' in html
     assert ' style="' not in html                                                                 # the CSP allows no inline style
     region = SCRIPT[SCRIPT.index('/* ⬇️ pysaiyanweboo'):SCRIPT.index('/* ⬆️ pysaiyanweboo */')]
     declared = re.findall(r'^(?:async )?function (\w+)\(', region, re.M)
@@ -141,7 +142,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
         if act in ('image-studio', 'slide-studio') or act in opens:
             continue  # plain links, and buttons whose candidates the toolbar opens
         assert re.search(rf'(^|[\s{{,])("{re.escape(act)}"|{re.escape(act)})(\(|:)', script, re.M), act  # acts.x / files.x
-    assert 1 in ui.WORKBENCH_TEXT['scale'] and ui.WORKBENCH_TEXT['size'] % 8 == 0
+    assert 1 in wb.WORKBENCH_TEXT['scale'] and wb.WORKBENCH_TEXT['size'] % 8 == 0
     # 🔷 💾: a candidate that is an action names it in the markup, and the script has it; 😊 (^^) candidates are only stamped
     named = dict((act, acts_) for acts_, act in re.findall(r'data-acts="([a-z0-9 -]+)" data-words="[^"]*" data-candidates="[^"]*" data-act="([a-z]+)"', html))
     assert named == {'shape': 'rect ellipse triangle arrow', 'look': 'fill stroke fade bold font', 'turn': 'cw ccw upright',
@@ -154,7 +155,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
         assert re.search(rf'(^|[\s{{,])("{act}"|{act})(\(|:)', script, re.M), act
     assert not re.search(r'data-act="(pptx|save|open|image|bold|color)"', html)                   # 📥 📤 🎨 then the choice: no button each
     assert re.findall(r'<input type="file" hidden data-ui-file="([a-z]+)"', html) == ['image', 'camera', 'markdown', 'open'] and 'data-file=' not in html   # 📥 the toolbar's choosers
-    assert f'data-text-scale="{" ".join(f"{v:g}" for v in ui.WORKBENCH_TEXT["scale"])}"' in html
+    assert f'data-text-scale="{" ".join(f"{v:g}" for v in wb.WORKBENCH_TEXT["scale"])}"' in html
     # 🎛️ with nothing selected the inspector is the page's: 幅・高さ (every page, 64–4096), 背景・透明 (this page); ONE-EDITOR P3
     assert re.findall(r'data-property="(\w+)" data-kinds="page"', html) == ['width', 'height', 'background', 'transparent']
     assert 'data-property="width" data-kinds="page" min="64" max="4096" step="1"' in html and 'function setPage(' in script
@@ -195,9 +196,9 @@ def test_studio_control_observation_rejects_missing_and_duplicate_ids(monkeypatc
 
 
 def test_studio_header_formats_are_the_toolbar_actions_not_page_snapshots():
-    groups, _, _ = ui.workbench_toolbar()
+    groups, _, _ = wb.workbench_toolbar()
     controls = {control["act"]: control for _, group in groups for control in group}
-    rows = ui.workbench_rows()
+    rows = wb.workbench_rows()
     assert rows["page_formats"] == []
     for kind, act in (("open", "import"), ("save", "export")):
         assert [row["key"] for row in rows[kind]] == [candidate["act"] for candidate in controls[act]["candidates"]]
@@ -212,7 +213,7 @@ def test_deck_original_is_toon_through_a_host_and_json_without_one():
     assert 'save("ironmate-slides.json", text, "application/json")' in script
     assert 'await toonViaHost("parse", text)' in script and '\\.(?:json|toon)$' in script
     assert 'new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })' in SCRIPT
-    groups, _, _ = ui.workbench_toolbar()
+    groups, _, _ = wb.workbench_toolbar()
     opener = next(c for _, g in groups for control in g if control["act"] == "import" for c in control["candidates"] if c.get("act") == "open")
     assert opener["accept"] == ".toon,.json,application/json"
 
@@ -227,6 +228,23 @@ def test_deck_pptx_is_written_by_ironmate_through_the_host():
 
 def test_pixel_generator_says_when_a_shape_is_too_small_for_the_size():
     # 📐 A catalog built over PIXEL_GRID_SIZES leaves out what PIXEL_GRID_MASK_BOUNDS forbids (a cloud at 8): the page says so
-    script = ui.workbench_static_assets()["studio.js"].decode()
+    script = wb.workbench_static_assets()["studio.js"].decode()
     assert "if (!rows) return status(" in script
     assert ui.PIXEL_GRID_MASK_BOUNDS["cloud"][0] > min(ui.PIXEL_GRID_SIZES)
+
+
+@pytest.mark.parametrize("source", (
+    'import { pagerSet } from "./pager.js";\nexport function bind() {}\n',
+    'export function bind() {}\nexport { bind };\n',
+    'export default function bind() {}\n',
+))
+def test_workbench_classic_rejects_modules_that_still_need_module_loading(monkeypatch, source):
+    # 🧩 A leading "export function"/"export const" is dropped for the classic script; any import or export left after that needs module loading.
+    monkeypatch.setattr(wb, "js_source", lambda name: source)
+    with pytest.raises(ValueError, match="dial.js requires module loading"):
+        wb._workbench_classic("dial.js")
+
+
+def test_workbench_classic_drops_only_the_leading_export_of_declarations(monkeypatch):
+    monkeypatch.setattr(wb, "js_source", lambda name: "export async function load() {}\nexport const SIZE = 1;\n")
+    assert wb._workbench_classic("dial.js") == "async function load() {}\nconst SIZE = 1;\n"

@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import workbench as wb
 from pswlib.element_appearance import (
     DEFAULT_APPEARANCE,
     TRACK_COLORS,
@@ -339,7 +340,7 @@ console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSiz
         self.assertIn('input[type="color"] { box-sizing: border-box; width: 48px; height: 48px;', row)
         self.assertIn("min-height: 48px;", row)
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(?:gap|height|width|margin): (\d+)px", row)), "box sizes are multiples of 8")
-        sheet = ui.workbench_css()
+        sheet = wb.workbench_css()
         self.assertIn("#pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}", sheet)
         self.assertIn("#pixel-editor input[type=color]{box-sizing:border-box;inline-size:48px;block-size:48px", sheet)
 

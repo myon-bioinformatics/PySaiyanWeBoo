@@ -1,12 +1,13 @@
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import workbench as wb
 import pytest
 
 
 def test_workbench_distribution_matches_provider():
     root = Path(__file__).resolve().parents[1] / "workbench"
-    assert {p.name: p.read_bytes() for p in root.iterdir()} == ui.workbench_static_assets()
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == wb.workbench_static_assets()
 
 
 # The 81-byte RGB PNG used by Portfolio's native chooser regression (19x13).
@@ -14,7 +15,7 @@ WORKBENCH_CHOOSER_PNG = "iVBORw0KGgoAAAANSUhEUgAAABMAAAANCAIAAADE7sJwAAAAGElEQVR
 
 
 def workbench_file_dispatch_source():
-    script = ui.workbench_static_assets()["studio.js"].decode()
+    script = wb.workbench_static_assets()["studio.js"].decode()
     start = script.index("function press(name, value)")
     return script[start:script.index("const toolbar =", start)]
 
@@ -73,7 +74,7 @@ const press = new Function("finishEdit", "files", "acts", "run", "record", "stam
 
 
 def test_workbench_pages_load_model_before_controls_and_escape_data():
-    pages = ui.workbench_pages({"test": "</script>"}, ([], {"grids": {}}))
+    pages = wb.workbench_pages({"test": "</script>"}, ([], {"grids": {}}))
     for page in pages.values():
         assert page.index(b"workbench-shell") < page.index(b'model.js"') < page.index(b'studio.js"')
         assert b'\\u003c/script>' in page
@@ -88,9 +89,9 @@ def test_workbench_layout_reorders_only_the_existing_regions():
     presets = ([], {"grids": {}})
     default = {"page": ["canvas", "deck"],
                "deck": ["library", "editor", "pager", "status", "toolbar", "paste", "pixel"],
-               "toolbar": [name for name, _ in ui.workbench_toolbar()[0]]}
-    normal = ui.workbench_pages(shell, presets)["index.html"]
-    assert ui.workbench_pages(shell, presets, layout=default)["index.html"] == normal
+               "toolbar": [name for name, _ in wb.workbench_toolbar()[0]]}
+    normal = wb.workbench_pages(shell, presets)["index.html"]
+    assert wb.workbench_pages(shell, presets, layout=default)["index.html"] == normal
     layout = {"page": ["deck", "canvas"],
               "deck": ["toolbar", "library", "status", "pager", "editor", "pixel", "paste"],
               "toolbar": list(reversed(default["toolbar"]))}
@@ -100,7 +101,7 @@ def test_workbench_layout_reorders_only_the_existing_regions():
                           "deck[7]: toolbar,library,status,pager,editor,pixel,paste\n"
                           "toolbar[7]: detail,file,pages,order,update,adjust,create\n")
     assert authored == layout
-    changed = ui.workbench_pages(shell, presets, layout=authored)["index.html"]
+    changed = wb.workbench_pages(shell, presets, layout=authored)["index.html"]
     assert changed != normal
     assert changed.index(b'class="slides-deck"') < changed.index(b'id="slides-stage"') < changed.index(b'id="slides-grid"')
     markers = {
@@ -122,14 +123,14 @@ def test_workbench_layout_reorders_only_the_existing_regions():
         order = default[group]
         for bad in (order[:-1], order + order[:1], order[:-1] + order[:1], order[:-1] + ["<script>"], None, "bad", [{}]):
             with pytest.raises(ValueError, match="workbench layout"):
-                ui.workbench_pages(shell, presets, layout={**default, group: bad})
+                wb.workbench_pages(shell, presets, layout={**default, group: bad})
     for bad in ({}, {**default, "handler": "x"}, {"page": default["page"]}):
         with pytest.raises(ValueError, match="workbench layout"):
-            ui.workbench_pages(shell, presets, layout=bad)
+            wb.workbench_pages(shell, presets, layout=bad)
 
 
 def test_workbench_pixel_editor_uses_shared_grid_projection():
-    script = ui.workbench_static_assets()["studio.js"].decode()
+    script = wb.workbench_static_assets()["studio.js"].decode()
     assert script.count("function pixelGridRGBA(") == 1
     assert "data.data.set(C.rgba(grid));" in script
     assert "const bytes = C.rgba(g, scale, true);" in script
@@ -140,8 +141,8 @@ def test_workbench_pixel_editor_uses_shared_grid_projection():
 def test_pixel_editor_slot_colors_preserve_indices():
     from pswlib.object_part_colors import apply_grid_slot_color
 
-    script = ui.workbench_static_assets()["studio.js"].decode()
-    slides = ui.workbench_slides_html(ui.workbench_parts())
+    script = wb.workbench_static_assets()["studio.js"].decode()
+    slides = wb.workbench_slides_html(wb.workbench_parts())
     for control in ("ink-color", "reset-ink-color", "reset-all-colors",
                     "region-x1", "region-y1", "region-x2", "region-y2",
                     "region-from", "region-to", "region-nearest", "region-recolor"):
@@ -378,11 +379,11 @@ def test_studio_layer_reset_is_local_and_preserves_no_fill():
 
 def test_the_shapes_to_try_are_the_pull_down_at_the_top_of_the_deck():
     """📚 👾's shapes are the 「📚 ライブラリから選択」 pull-down at the top of the deck; picking one opens 👾 and draws it."""
-    page = ui.workbench_slides_html(ui.workbench_parts())
+    page = wb.workbench_slides_html(wb.workbench_parts())
     deck = page.index('<div class="slides-deck">')
     assert page.index('<p class="library-picker"><label for="pixel-library">📚 ライブラリから選択</label>') == deck + len('<div class="slides-deck">')
     assert [value for value in __import__("re").findall(r'<option value="([a-z]*)"', page[deck:page.index("</select>", deck)])] == ["", *ui.PIXEL_GRID_MASKS]
-    script = ui.workbench_static_assets()["studio.js"].decode()
+    script = wb.workbench_static_assets()["studio.js"].decode()
     assert '$("pixel-library")?.addEventListener("change"' in script and '$("generate").click()' in script
     # ✏️ a painted or imported 👾 is kept unless the person says yes to drawing the picked shape over it
     assert 'window.IronmateWorkbench?.edited && !confirm(' in script and "get edited()" in script
@@ -423,10 +424,10 @@ def test_workbench_cards_are_opt_in_checked_and_keep_existing_runtime():
     legacy = workbench_design_spec()
     cards = workbench_card_design_spec()
     args = ({}, ([], {"grids": {}}))
-    old = ui.workbench_pages(*args, design_presets=legacy)["index.html"]
-    page = ui.workbench_pages(*args, design_presets=cards)["index.html"]
-    old_assets = ui.workbench_static_assets(design_presets=legacy)
-    assets = ui.workbench_static_assets(design_presets=cards)
+    old = wb.workbench_pages(*args, design_presets=legacy)["index.html"]
+    page = wb.workbench_pages(*args, design_presets=cards)["index.html"]
+    old_assets = wb.workbench_static_assets(design_presets=legacy)
+    assets = wb.workbench_static_assets(design_presets=cards)
     # An added design is CSS and one option, never another runtime or control.
     assert assets["studio.js"] == old_assets["studio.js"]
     for key in (b"id", b"data-act", b"data-ui-file", b"data-ui-pager-go", b"data-ui-pager-to", b"data-property"):
@@ -447,13 +448,13 @@ def test_workbench_cards_are_opt_in_checked_and_keep_existing_runtime():
         invalid = deepcopy(cards)
         invalid["presets"][2]["vars"]["--ui-workbench-rail"] = bad
         with pytest.raises(ValueError):
-            ui.workbench_pages(*args, design_presets=invalid)
+            wb.workbench_pages(*args, design_presets=invalid)
         with pytest.raises(ValueError):
-            ui.workbench_static_assets(design_presets=invalid)
+            wb.workbench_static_assets(design_presets=invalid)
     invalid = deepcopy(cards)
     del invalid["presets"][0]["vars"]["--ui-workbench-rail"]
     with pytest.raises(ValueError):
-        ui.workbench_static_assets(design_presets=invalid)
+        wb.workbench_static_assets(design_presets=invalid)
 
 
 def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
@@ -465,9 +466,9 @@ def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
     import pytest
 
     spec = workbench_design_spec()
-    normal = ui.workbench_pages({}, ([], {"grids": {}}))["index.html"]
-    page = ui.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"]
-    assets = ui.workbench_static_assets(design_presets=spec)
+    normal = wb.workbench_pages({}, ([], {"grids": {}}))["index.html"]
+    page = wb.workbench_pages({}, ([], {"grids": {}}), design_presets=spec)["index.html"]
+    assets = wb.workbench_static_assets(design_presets=spec)
     assert b' data-ui-design-scope="workbench" data-ui-design="standard" data-ui-labels="emoji"' in page
     assert b'<label for="workbench-design">' in page
     assert page.count(b'data-ui-draft="workbench-design"') == 1
@@ -507,14 +508,14 @@ def test_workbench_design_presets_keep_the_existing_live_editor_and_actions():
         for k in path[:-1]:
             item = item[k]
         item[path[-1]] = value
-        for build in (lambda: ui.workbench_pages({}, ([], {}), design_presets=bad),
-                      lambda: ui.workbench_static_assets(design_presets=bad)):
+        for build in (lambda: wb.workbench_pages({}, ([], {}), design_presets=bad),
+                      lambda: wb.workbench_static_assets(design_presets=bad)):
             with pytest.raises(ValueError):
                 build()
     layout = {"page": ["canvas", "deck"], "deck": spec["presets"][1]["regions"],
-              "toolbar": [name for name, _ in ui.workbench_toolbar()[0]]}
+              "toolbar": [name for name, _ in wb.workbench_toolbar()[0]]}
     with pytest.raises(ValueError, match="deck order"):
-        ui.workbench_pages({}, ([], {}), layout=layout, design_presets=spec)
+        wb.workbench_pages({}, ([], {}), layout=layout, design_presets=spec)
 
 
 @pytest.mark.parametrize("cards", (False, True))
@@ -530,8 +531,8 @@ def test_workbench_design_actual_classic_runtime_keeps_live_nodes(tmp_path, card
     if not node:
         pytest.skip("Node is needed to exercise the workbench classic runtime")
     spec = workbench_card_design_spec() if cards else workbench_design_spec()
-    page = ui.workbench_pages({}, ([], {}), design_presets=spec)["index.html"].decode()
-    script = ui.workbench_static_assets(design_presets=spec)["studio.js"].decode()
+    page = wb.workbench_pages({}, ([], {}), design_presets=spec)["index.html"].decode()
+    script = wb.workbench_static_assets(design_presets=spec)["studio.js"].decode()
     # Execute the emitted classic runtime and its exact design boot call. Browser model startup is
     # not mocked as a successful render; it is separate from this focused node identity regression.
     boot = next(line.split("; //")[0] + ";" for line in script.splitlines()

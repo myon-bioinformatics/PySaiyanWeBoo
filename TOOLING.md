@@ -187,10 +187,10 @@ separate PSWB checker.
 
 MAKIMONO owns verified browser-library builds and entry module generation. PSWB retains the HTML figure container, theme, CSP nonce handling, and the existing classic script link until its live consumers are migrated. DRAgoWing owns numeric figures and the existing classic CDN evidence validation. Do not copy its acquisition code into PSWB.
 
-Regenerate checked-in `workbench/` assets directly from the canonical `workbench_static_assets()` API (from the repository root):
+Regenerate checked-in `workbench/` assets directly from the canonical `pswlib.workbench.workbench_static_assets()` API (from the repository root):
 
 ```sh
-python -S -c 'from pathlib import Path; from pysaiyanweboo import workbench_static_assets; [Path("workbench", name).write_bytes(data) for name, data in workbench_static_assets().items()]'
+python -S -c 'from pathlib import Path; from pswlib.workbench import workbench_static_assets; [Path("workbench", name).write_bytes(data) for name, data in workbench_static_assets().items()]'
 ```
 
 The existing `tests/test_workbench_distribution.py` checks the exact emitted bytes; no separate generator entry point is needed.
