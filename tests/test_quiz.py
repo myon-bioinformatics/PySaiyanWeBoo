@@ -1,5 +1,6 @@
 """Regression tests for the generic quiz and simulation/explanation/quiz mode panels."""
 import copy
+import json
 from pathlib import Path
 
 import pytest
@@ -122,3 +123,48 @@ def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
     assert ui.core_css().count("--ui-font:") == 1
     assert ".ui-choice-nav{" not in ui.core_css()
     assert len(ui.core_css()) < 6150
+
+
+def test_quiz_multi_text_projection_and_round_trip():
+    spec = {"id": "four-formats", "questions": [
+        {"kind": "multi", "question": "偶数は？", "choices": ["2", "3", "4"],
+         "answer": [2, 0], "explain": "2 と 4", "model": "integer"},
+        {"kind": "text", "question": "記号は？", "answer": '<A & "B">',
+         "explain": "文字列の一致"},
+    ]}
+    original = copy.deepcopy(spec)
+    normalized = ui.quiz_validate(spec)
+    assert normalized["questions"][0]["answer"] == [0, 2]
+    assert spec == original
+    assert ui.quiz_validate(normalized) == normalized
+    html = ui.quiz_html(spec)
+    assert html.count('type="checkbox"') == 3
+    assert 'data-quiz-answer="[0,2]"' in html
+    assert 'data-quiz-text' in html
+    assert normalized["questions"][1]["answer"] == ['<A & "B">']
+    assert r'data-quiz-answer="[&quot;&lt;A &amp; \&quot;B\&quot;&gt;&quot;]"' in html
+    assert '<A & "B">' not in html
+    assert "A. 2 / C. 4" in html
+    assert ui.quiz_html(ui.quiz_load(json.dumps(spec))) == html
+
+
+@pytest.mark.parametrize("question", [
+    {"kind": "multi", "choices": ["a", "b"], "answer": answer}
+    for answer in ([], [0, 0], [True], [2], [-1], "0", [0.0], [[0]])
+] + [
+    {"kind": "text", "answer": answer}
+    for answer in (None, "", " ", "one\ntwo", 7, [], ["a", "a"], ["a", 1], "x" * 1001)
+] + [
+    {"kind": "text", "answer": "a", field: value}
+    for field, value in (("choices", ["a", "b"]), ("tolerance", 0), ("unit", "m"))
+])
+def test_quiz_multi_text_invalid(question):
+    with pytest.raises(ValueError):
+        ui.quiz_html({"id": "bad", "questions": [{
+            "question": "Q", "explain": "E", **question}]})
+
+def test_quiz_text_alternatives_preserve_order_and_exact_spelling():
+    q = {"kind": "text", "question": "Q", "answer": ["λ", "lambda"], "explain": "E"}
+    spec = {"id": "aliases", "questions": [q]}
+    assert ui.quiz_validate(spec)["questions"][0]["answer"] == ["λ", "lambda"]
+    assert "λ / lambda" in ui.quiz_html(spec)
