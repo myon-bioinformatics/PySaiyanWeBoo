@@ -3683,6 +3683,39 @@ class CountBadgeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+class DialogBrowserTests(unittest.TestCase):
+    """Native popovers must target their own dialog, even with overlapping authored names."""
+
+    def test_distinct_dialog_ids_open_and_name_the_correct_popover(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for theme in ("github-like", "modern"):
+                    for width in (320, 1280):
+                        page = browser.new_page(viewport={"width": width, "height": 800})
+                        try:
+                            for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):
+                                with self.subTest(theme=theme, width=width, ids=ids):
+                                    blocks = [{"type": "dialog", "id": key, "title": f"説明 {n}",
+                                               "label": f"開く {n}"} for n, key in enumerate(ids)]
+                                    fragment = ui.page_fragment(blocks)
+                                    page.set_content(render_document(
+                                        trusted_html='<main class="ui-page">' + fragment + '</main>',
+                                        title="Dialog blocks", theme=theme,
+                                        css=ui.core_css(theme) + ui.page_fragment_css(fragment)))
+                                    for n in range(2):
+                                        page.get_by_role("button", name=f"開く {n}", exact=True).click()
+                                        dialog = page.get_by_role("dialog", name=f"説明 {n}", exact=True)
+                                        expect(dialog).to_be_visible()
+                                        expect(page.locator("[popover]:popover-open")).to_have_count(1)
+                                        dialog.get_by_role("button", name="閉じる").click()
+                                        expect(page.locator("[popover]:popover-open")).to_have_count(0)
+                        finally:
+                            page.close()
+            finally:
+                browser.close()
+
+
 class RevisionBrowserTests(unittest.TestCase):
     """✏️ revision_html (#269 投稿 3-17) on a phone (mobile-390x844) and a PC (desktop-1440x900): the old value is struck through,
     the new value stands beside it, and the accessible name tells old from new."""
