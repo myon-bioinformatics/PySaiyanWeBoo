@@ -2985,10 +2985,14 @@ def quiz_validate(spec: Any) -> dict:
         elif kind == "text":
             if any(field in q for field in ("choices", "tolerance", "unit")):
                 raise ValueError("a text question has no choices, tolerance or unit")
-            answer = _spec_text(q.get("answer"), "text answer", limit=1000, required=True)
-            if "\n" in answer:
-                raise ValueError("quiz text answer must be a single line")
-            item["answer"] = answer
+            answer = q.get("answer")
+            answers = [answer] if isinstance(answer, str) else answer
+            if not isinstance(answers, list) or not 1 <= len(answers) <= 20:
+                raise ValueError("quiz text answer is a string or 1..20 alternatives")
+            answers = [_spec_text(a, "text answer", limit=1000, required=True) for a in answers]
+            if any("\n" in a for a in answers) or len(set(answers)) != len(answers):
+                raise ValueError("quiz text answers must be distinct single lines")
+            item["answer"] = answers
         else:
             if "choices" in q:
                 raise ValueError("a number question has no choices")
@@ -3054,10 +3058,10 @@ def quiz_html(spec: Any) -> str:
                            f'<span>{chr(65+j)}. {escape(c)}</span></label>' for j, c in enumerate(q["choices"]))
             shown = " / ".join(f'{chr(65+j)}. {escape(q["choices"][j])}' for j in q["answer"])
         elif q["kind"] == "text":
-            answer_attr = q["answer"]
+            answer_attr = json.dumps(q["answer"], ensure_ascii=False, separators=(",", ":"))
             body = ('<label class="ui-quiz-number">文字回答 '
                     '<input class="ui-input" type="text" maxlength="2000" data-quiz-text></label>')
-            shown = escape(answer_attr)
+            shown = " / ".join(escape(a) for a in q["answer"])
         else:
             answer_attr = str(int(q["answer"])) if float(q["answer"]).is_integer() else str(q["answer"])
             unit = f' {escape(q["unit"])}' if "unit" in q else ""
@@ -3150,8 +3154,9 @@ export function bindQuiz(root=document){
         ok=given.length===expected.length&&given.every((value,i)=>value===expected[i]);
         shown=expected.map(i=>item.querySelectorAll(".ui-quiz-choice span")[i].textContent).join(" / ");
       }else if(kind==="text"){
-        given=item.querySelector("[data-quiz-text]").value;if(!given.trim())return;
-        ok=given===item.dataset.quizAnswer;
+        given=item.querySelector("[data-quiz-text]").value;if(given==="")return;
+        const expected=JSON.parse(item.dataset.quizAnswer);
+        ok=expected.includes(given);shown=expected.join(" / ");
       }else{
         const field=item.querySelector("[data-quiz-number]"),value=field.value.trim();
         if(value===""||!Number.isFinite(Number(value)))return;

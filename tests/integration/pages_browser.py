@@ -2707,7 +2707,7 @@ class QuizBrowserTests(unittest.TestCase):
                      "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8"},
                     {"kind": "multi", "question": "偶数？", "choices": ["2", "3", "4"],
                      "answer": [2, 0], "explain": "2 と 4"},
-                    {"kind": "text", "question": "記号？", "answer": "A&B",
+                    {"kind": "text", "question": "記号？", "answer": ["A&B", "AとB"],
                      "explain": "文字列一致"},
                 ]}]},
             ]}]}
@@ -2759,7 +2759,7 @@ class QuizBrowserTests(unittest.TestCase):
                             expect(card.locator("[data-quiz-feedback]")).to_be_hidden()
                             card.locator("[data-quiz-text]").fill("a&b")
                             card.locator("[data-quiz-submit]").click()
-                            expect(card.locator("[data-quiz-feedback]")).to_have_text("不正解。正解: A&B")
+                            expect(card.locator("[data-quiz-feedback]")).to_have_text("不正解。正解: A&B / AとB")
                             card.locator("[data-quiz-submit]").click()
                             expect(root.locator("[data-quiz-score]")).to_have_text("2 / 4 正解")
                             self.assertEqual(page.evaluate("window.quizResult.correct"), 2)
@@ -2773,7 +2773,7 @@ class QuizBrowserTests(unittest.TestCase):
                             expect(multi.locator("[data-quiz-feedback]")).to_have_text("正解")
                             multi.locator("[data-quiz-submit]").click()
                             expect(card.locator("[data-quiz-text]")).to_have_value("")
-                            card.locator("[data-quiz-text]").fill("A&B")
+                            card.locator("[data-quiz-text]").fill("AとB")
                             card.locator("[data-quiz-submit]").click()
                             expect(card.locator("[data-quiz-feedback]")).to_have_text("正解")
                             card.locator("[data-quiz-submit]").click()

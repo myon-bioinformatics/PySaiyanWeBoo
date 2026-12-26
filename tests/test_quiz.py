@@ -141,7 +141,8 @@ def test_quiz_multi_text_projection_and_round_trip():
     assert html.count('type="checkbox"') == 3
     assert 'data-quiz-answer="[0,2]"' in html
     assert 'data-quiz-text' in html
-    assert 'data-quiz-answer="&lt;A &amp; &quot;B&quot;&gt;"' in html
+    assert normalized["questions"][1]["answer"] == ['<A & "B">']
+    assert r'data-quiz-answer="[&quot;&lt;A &amp; \&quot;B\&quot;&gt;&quot;]"' in html
     assert '<A & "B">' not in html
     assert "A. 2 / C. 4" in html
     assert ui.quiz_html(ui.quiz_load(json.dumps(spec))) == html
@@ -152,7 +153,7 @@ def test_quiz_multi_text_projection_and_round_trip():
     for answer in ([], [0, 0], [True], [2], [-1], "0", [0.0], [[0]])
 ] + [
     {"kind": "text", "answer": answer}
-    for answer in (None, "", " ", "one\ntwo", 7, ["a"], "x" * 1001)
+    for answer in (None, "", " ", "one\ntwo", 7, [], ["a", "a"], ["a", 1], "x" * 1001)
 ] + [
     {"kind": "text", "answer": "a", field: value}
     for field, value in (("choices", ["a", "b"]), ("tolerance", 0), ("unit", "m"))
@@ -161,3 +162,9 @@ def test_quiz_multi_text_invalid(question):
     with pytest.raises(ValueError):
         ui.quiz_html({"id": "bad", "questions": [{
             "question": "Q", "explain": "E", **question}]})
+
+def test_quiz_text_alternatives_preserve_order_and_exact_spelling():
+    q = {"kind": "text", "question": "Q", "answer": ["λ", "lambda"], "explain": "E"}
+    spec = {"id": "aliases", "questions": [q]}
+    assert ui.quiz_validate(spec)["questions"][0]["answer"] == ["λ", "lambda"]
+    assert "λ / lambda" in ui.quiz_html(spec)
