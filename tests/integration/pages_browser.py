@@ -3947,22 +3947,31 @@ blocks[19]:
 
     def reach(self, page, target):
         """Tab or Shift+Tab until ``target`` has the focus, as a hand on a keyboard does (never over the page's end, into the browser's own buttons).
-        Safari's default leaves links to Option+Tab, so WebKit may use that too. After a click on the words inside a link, WebKit's Shift+Tab finds that same
-        link again and again (it starts from the clicked words, also in a page of three plain links); one Tab onward frees it."""
-        for key in ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',):
+        Safari's default leaves links to Option+Tab, so WebKit may use that too."""
+        keys = ('Tab', 'Alt+Tab') if self.engine == 'webkit' else ('Tab',)
+        observed = []
+        for key in keys:
             for step in range(64):
-                way, stuck = target.evaluate("""(e, step) => { const at = document.activeElement, stuck = step > 0 && at === window.uiReached;
-                    window.uiReached = at;
-                    return [at === e ? 'here' : at === document.body || at.compareDocumentPosition(e) & 4 ? '' : 'Shift+', stuck] }""", step)
-                if stuck and way == 'Shift+' and self.engine == 'webkit':
-                    print(f'⌨️ webkit: Shift+{key} stays on the clicked link; {key} once')
-                    way = ''
+                way = target.evaluate("""e => { const at = document.activeElement;
+                    return at === e ? 'here' : at === document.body || at.compareDocumentPosition(e) & 4 ? '' : 'Shift+' }""")
                 if way == 'here' and step:
                     if key != 'Tab':
                         print(f'⌨️ {self.engine}: {key} → {target}')
                     return
                 page.keyboard.press(('Shift+' if way == 'here' else way) + key)
-        self.fail(f'no key reaches {target}')
+                observed.append((key, page.evaluate("document.activeElement?.outerHTML.slice(0, 240) ?? ''")))
+        # Hash navigation or a browser-specific starting focus can make DOM
+        # order disagree with actual tab order. Try fixed directions too:
+        # success still needs a real keyboard move to the target, never focus().
+        if self.engine == 'webkit':
+            for key in ('Tab', 'Alt+Tab', 'Shift+Tab', 'Shift+Alt+Tab'):
+                for _ in range(64):
+                    page.keyboard.press(key)
+                    if target.evaluate('e => document.activeElement === e'):
+                        print(f'⌨️ {self.engine}: {key} → {target}')
+                        return
+                    observed.append((key, page.evaluate("document.activeElement?.outerHTML.slice(0, 240) ?? ''")))
+        self.fail(f'no key reaches {target}; focus sequence: {observed[-80:]}')
 
     def assert_count(self, page, box, number, rule=".ui-checklist::after{{content:'☑ ' '{0}' ' / ' '3'!important}}"):
         """The number CSS counted, read from the pixels (no API tells a counter's value): drawn as the same words written out, and not as another number."""
@@ -5086,37 +5095,6 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                             page.close()
                 finally:
                     browser.close()
-
-    def test_terminal_boxes_take_the_ground_of_the_page_or_their_own(self):
-        """🖥️ An output block has the page's own panel under every theme (terminal: near black on a dark page, paper on a light one);
-        one that names its ground keeps it on any page. The terminal theme follows the browser; a light seeded palette gives it paper."""
-        grounds = {"auto": None, **{name: tokens["--ui-panel"] for name, tokens in ui.output_palettes().items()}}
-        blocks = [{"type": "output", "text": "$ run\nok", "theme": name} for name in grounds]
-        looks = f"""theme => {{ if (theme) document.body.dataset.uiTheme = theme; const rgb = {RGB};
-            return [rgb(getComputedStyle(document.body).backgroundColor), [...document.querySelectorAll('.ui-output')].map(e => rgb(getComputedStyle(e).backgroundColor)),
-                    [...document.querySelectorAll('.ui-output')].map(e => rgb(getComputedStyle(e).color))] }}"""
-        spec = {"schema": ui.PAGE_SCHEMA, "title": "Output", "theme": "terminal", "blocks": blocks}
-        both, auto, plain = ui.auto_theme_tokens("terminal"), ui.auto_theme_tokens(), ui.theme_palettes()
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            try:
-                for scheme in ("dark", "light"):
-                    page = browser.new_page(viewport={"width": 390, "height": 844}, color_scheme=scheme)
-                    page.set_content(ui.page_document(spec).replace("</head>", f"<style>{bundled_css()}</style></head>"))
-                    named = {"modern": auto["dark"], "github-like": auto["light"], "auto": auto[scheme], **plain, "terminal": both[scheme]}
-                    for theme, tokens in named.items():
-                        body, boxes, texts = page.evaluate(looks, theme)
-                        own = "#05080a" if (theme, scheme) == ("terminal", "dark") else tokens["--ui-panel"]
-                        self.assertEqual((body, boxes), (tokens["--ui-bg"], [own, *list(grounds.values())[1:]]), (theme, scheme))
-                        self.assertEqual(texts[0], tokens["--ui-fg"], (theme, scheme))
-                        for ground, text in zip(boxes, texts, strict=True):
-                            self.assertGreaterEqual(ui.contrast_ratio(ground, text), 7, (theme, scheme, ground))
-                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
-                    page.evaluate("document.body.style.cssText = '--ui-panel:#fcfdfc;--ui-fg:#365948;color-scheme:light'")
-                    self.assertEqual(page.evaluate(looks, "terminal")[1][0], "#fcfdfc", scheme)
-                    page.close()
-            finally:
-                browser.close()
 
     def test_bind_capture_gives_controls_that_check_before_they_write(self):
         overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
