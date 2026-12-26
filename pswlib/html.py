@@ -5,10 +5,9 @@ Tag names, attribute names, URLs and explicit trusted fragments are author input
 """
 from collections.abc import Mapping
 from html import escape
-import json
 import re
 
-__all__ = ["attr_labels", "attr_text", "json_attr", "script_json", "tag", "trusted_html"]
+__all__ = ["tag", "trusted_html"]
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
 _ATTR = re.compile(r"[A-Za-z_:][A-Za-z0-9_.:-]*")
@@ -16,25 +15,6 @@ _VOID = frozenset("area base br col embed hr img input link meta param source tr
 _RAW = frozenset("script style xmp iframe noembed noframes noscript".split())
 _RCDATA = frozenset(("title", "textarea"))
 
-
-def attr_text(value: object) -> str:
-    """Escape a value for a double-quoted HTML attribute (and safe text reuse)."""
-    return escape(str(value), quote=True)
-
-
-def attr_labels(words: Mapping) -> dict:
-    """Escape every label in a widget's words mapping for attribute/text reuse."""
-    return {key: attr_text(value) for key, value in words.items()}
-
-
-def json_attr(value: object) -> str:
-    """Compact JSON escaped for a double-quoted data-* attribute."""
-    return escape(json.dumps(value, separators=(",", ":")), quote=True)
-
-
-def script_json(value: object) -> str:
-    """Compact JSON for a <script type="application/json"> block; "<" cannot close it."""
-    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
 
 class _Fragment(str):
     """An already serialized HTML fragment, distinct from ordinary text."""
