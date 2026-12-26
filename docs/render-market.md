@@ -28,13 +28,19 @@ RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
 selected providers. `fence_renderers(..., blocks=False)` omits page blocks and
 does not import `pysaiyanweboo`; a lightweight editor needs only the existing
 `pswlib/render_market.py`, Ironmate's `ironlib/html_structure.py` and `ironlib/mathml.py` (held in `vendor/ironlib/`, installed beside `pswlib`) plus its selected providers.
+A formula inside a sentence is written `$...$` (one line; `\\(...\\)` too): Markdown finds it and hands it to Ironmate through its
+`inline_math` option, `ironlib.mathml.formula_inline` for HTML (inline MathML) and `inline_math_text` for a terminal (one line of text,
+`kg/m³`). The text is Ironmate's handwritten formula line (`v_sep = gT/2`, `T = 2π√(m/k)`), and the TeX spellings people type by habit
+(`\\frac{1}{2}`, `\\sqrt{x}`, `x_{ab}`, `\\pi`) are read as that line. Prices (`$5 and $10`), code spans and anything Ironmate refuses
+stay as written.
+
 Markdown builds the document's headings, tables, disclosures
 and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
 embeds the completed HTML. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/148a59fcf4d0b8470571595684de0ff7c8ba549d/makimonolib/render_sources.toon),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/5380836123356e29ca95ab34594497c3a56e305c/makimonolib/render_sources.toon),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.

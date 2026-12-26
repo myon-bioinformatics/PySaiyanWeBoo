@@ -10,8 +10,19 @@ import re
 from itertools import count
 
 from ironlib.html_structure import tag, trusted_html
-from ironlib.mathml import formula, formula_line, mathml_fence_html, mathml_text
+from ironlib.mathml import formula, formula_inline, formula_line, mathml_fence_html, mathml_text
 from .interactive_preview import preview_css, preview_html, preview_text
+
+def inline_math_text(source):
+    """∑ A formula written inside a sentence (``$...$``), as the one line a terminal reads.
+
+    The HTML counterpart is Ironmate's ``formula_inline`` itself (inline MathML).
+    Both are handed to Markdown's ``inline_math`` option, so every prose run
+    RenderMarket draws (document, cards, document blocks, frames) reads formulas
+    the same way; what Ironmate refuses stays as written.
+    """
+    return mathml_text(formula_inline(source))
+
 
 def document_block(value):
     """Validate a named prose block; return the source and one appearance set."""
@@ -52,7 +63,7 @@ def document_block_html(value, *, markdown):
     if "italic" in app:
         style.append("font-style:" + ("italic" if app["italic"] else "normal"))
     # Nested fences remain ordinary Markdown rather than recursively dispatching TOON.
-    prose = markdown.markdown_to_html(block["text"], raw_html=False)
+    prose = markdown.markdown_to_html(block["text"], raw_html=False, inline_math=formula_inline)
     return tag("div", trusted_html(prose), attrs={
         "data-document-block": block["id"], "style": ";".join(style),
         "aria-label": block.get("label"),
@@ -61,7 +72,7 @@ def document_block_html(value, *, markdown):
 
 def document_block_text(value, *, markdown, color=True, width=80):
     """Keep prose and inline Markdown semantics in a font-independent terminal."""
-    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width)
+    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width, inline_math=inline_math_text)
 
 
 def _formula_markup(value):
@@ -676,7 +687,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             math_draw=mathml_block_html,
             # Registering a named fence does not require a Markdown prose
             # renderer until the selected frame actually contains prose.
-            frame_prose=lambda text: markdown.markdown_to_html(text), frame_terminal=False,
+            frame_prose=lambda text: markdown.markdown_to_html(text, inline_math=formula_inline), frame_terminal=False,
             caption_draw=lambda value: caption_html(value, markdown=markdown),
             doc_block_draw=lambda value: document_block_html(value, markdown=markdown),
             montage_draw=montage_html,
@@ -723,7 +734,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             ascii_draw=(lambda record: ascii_artist.figure_render(record, target, width=width)) if ascii_artist is not None else None,
             dragowing=dragowing, chart_draw=charts,
             math_draw=mathml_text,
-            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width),
+            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width, inline_math=inline_math_text),
             frame_terminal=True,
             caption_draw=lambda value: caption_text(value, markdown=markdown, color=color, width=width),
             doc_block_draw=lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
@@ -741,7 +752,7 @@ def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
         toon=toon, kinds=kinds, color=color, width=width, moods=moods,
     )
-    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers)
+    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers, inline_math=inline_math_text)
 
 
 def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
@@ -794,7 +805,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods,
     )
     def fragment(text):
-        return markdown.markdown_to_html(text, fence_renderers=renderers)
+        return markdown.markdown_to_html(text, fence_renderers=renderers, inline_math=formula_inline)
 
     body = ""
     if cards:
