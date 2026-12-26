@@ -1414,6 +1414,7 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-list-row{display:flex;align-items:center;gap:8px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none}"
                        ".ui-list-row>b{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border:thin solid var(--ui-border);border-radius:50%;font-weight:400}"
                        ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;max-inline-size:50%;overflow-wrap:anywhere;color:var(--ui-muted)}"
+                       ".ui-list-row:has(>small):has(>.ui-list-value){flex-wrap:wrap}.ui-list-row:has(>small):has(>.ui-list-value)>span:not(.ui-list-value){flex-basis:50%}"   # 📱 three texts: a narrow row takes a second line
                        "a.ui-list-row::after{content:'›'}a.ui-list-row:hover,a.ui-list-row:focus-visible{background:var(--ui-panel)}"
                        ".ui-list-row>.ui-list-value{flex:none;max-inline-size:50%;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
                        # 🧭 breadcrumb: the way down to this page, a nav with an ordered list; › between the steps, the page itself bold (aria-current) and never a link.
@@ -3771,7 +3772,7 @@ def _page_gallery_block(block: Mapping[str, Any], inside: Any) -> str:
         art = _row_text(row, "art", "span", limit=8, attrs=' class="ui-gallery-art" aria-hidden="true"')
         if "src" in row:
             art = f'<img src="{escape(_spec_href(row["src"]), quote=True)}" alt="" loading="lazy" decoding="async">'
-        title, note, held = _row_text(row, "title", "b"), _row_text(row, "note", "small"), inside({"blocks": row.get("blocks", [])})
+        title, note, held = _row_text(row, "title", "b"), _row_text(row, "note", "small"), inside({"blocks": row["blocks"]}) if "blocks" in row else ""
         href = f' href="{escape(_spec_href(row["href"]), quote=True)}"' if "href" in row else ""
         if href and not held:
             cards.append(f'<li><a class="ui-gallery-card"{href}>{art}{title}{note}</a></li>')
@@ -3813,7 +3814,7 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
 
     def inside(holder: Mapping[str, Any]) -> str:
         text = "".join(f"<p>{escape(line)}</p>" for line in _spec_text(holder.get("note", ""), f"{kind} note").split("\n\n") if line.strip())
-        return text + "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(holder.get("blocks", []), depth))
+        return text + "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in (_blocks(holder["blocks"], depth) if "blocks" in holder else ()))
     if kind == "gallery":
         return _page_gallery_block(block, inside)
     if kind == "accordion":

@@ -992,6 +992,17 @@ class PageTextTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui.page_fence_text("[]", width=8)
 
+    def test_a_gallery_without_blocks_stands_where_no_more_blocks_may_nest(self):
+        """🖼 The depth limit counts blocks inside a card, not the card: a plain gallery sits four deep, one holding blocks does not."""
+        def deep(item):
+            block = {"type": "gallery", "items": [item]}
+            for _ in range(3):
+                block = {"type": "card", "blocks": [block]}
+            return ui.page_fragment([block])
+        self.assertIn('class="ui-gallery"', deep({"title": "a"}))
+        with self.assertRaisesRegex(ValueError, "4 deep"):
+            deep({"title": "a", "blocks": [{"type": "text", "text": "x"}]})
+
 
 if __name__ == "__main__":
     unittest.main()
