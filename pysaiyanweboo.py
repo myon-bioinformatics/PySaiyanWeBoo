@@ -1314,35 +1314,38 @@ body[data-ui-theme="github-like"] .ui-tag{
 _CSS["parts.css"] = (
     # 🧱 the page blocks that began as ui-mock pictures: HTML's own details, popover, checkbox and scroll-snap, no script
     "@layer components{.ui-accordion{margin:16px 0;border:thin solid var(--ui-border);border-radius:8px}.ui-accordion>details+details{border-top:thin solid var(--ui-border)}"
-    ".ui-accordion summary{padding:16px;min-block-size:24px;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.ui-accordion>details>div{padding:0 16px 8px}.ui-accordion>details>div>:first-child{margin-top:0}"
+    ".ui-accordion summary{padding:16px;min-block-size:24px;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.ui-accordion>details>div{padding:0 16px 8px;overflow-x:auto}.ui-accordion>details>div>:first-child{margin-top:0}"
     # ☑️ counted by CSS after the rows (✓ ones of all), so a tick updates it with no script
     ".ui-checklist{display:flex;flex-direction:column;margin:16px 0;counter-reset:ui-all ui-done}.ui-checklist>.ui-list{margin:0;order:1}"
-    ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
+    ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all);content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
     ".ui-checklist li{counter-increment:ui-all}.ui-checklist li:has(:checked){counter-increment:ui-all ui-done}"
-    ".ui-checklist label{cursor:pointer}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
-    ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}"
+    ".ui-checklist label{cursor:pointer}.ui-checklist small{max-inline-size:50%;overflow-wrap:anywhere}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
+    ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
     ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery li{display:flex;flex:0 0 min(208px,80%);scroll-snap-align:center}"
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
     ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}"
-    "a.ui-gallery-card:hover,a.ui-gallery-card:focus-visible{border-color:var(--ui-accent)}a.ui-gallery-card>b::after{content:' ›'}"
-    ".ui-crumbs>ol{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;padding:0;list-style:none}.ui-crumbs li+li::before{content:'›';margin-inline-end:8px;color:var(--ui-muted)}.ui-crumbs [aria-current]{font-weight:700}"
+    "a.ui-gallery-card:hover,a.ui-gallery-card:focus-visible{border-color:var(--ui-accent)}a.ui-gallery-card>b::after{content:' ›';content:' ›'/''}"
+    ".ui-crumbs>ol{display:flex;flex-wrap:wrap;column-gap:8px;margin:8px 0;padding:0;list-style:none}.ui-crumbs li{display:flex;align-items:center;gap:8px;min-width:0;min-block-size:48px;overflow-wrap:anywhere}.ui-crumbs a{min-width:0;padding:16px 0}.ui-crumbs li+li::before{content:'›';content:'›'/'';color:var(--ui-muted)}.ui-crumbs [aria-current]{font-weight:700}"
     ".ui-bubbles{display:flex;flex-direction:column;gap:16px;margin:16px 0;padding:0;list-style:none}.ui-bubbles>li{position:relative;max-inline-size:80%;align-self:flex-start;overflow-wrap:anywhere}"
     ".ui-bubbles>li>p{margin:0;padding:8px 16px;border:thin solid var(--ui-border);border-radius:16px 16px 16px 0;background:var(--ui-panel);white-space:pre-line}.ui-bubbles small{color:var(--ui-muted)}"
-    ".ui-bubbles>[data-ui-mine]{align-self:flex-end}.ui-bubbles>[data-ui-mine]>p{border-color:var(--ui-accent);border-radius:16px 16px 0}"
-    ".ui-bubbles>li>span{position:absolute;inset:auto -8px -16px auto;padding:0 8px;border:thin solid var(--ui-border);border-radius:16px;background:var(--ui-bg)}"
-    ".ui-rating>span{color:var(--ui-accent);letter-spacing:.125em}.ui-rule{margin:24px 0}p.ui-rule{display:flex;align-items:center;gap:16px;color:var(--ui-muted)}"
+    ".ui-bubbles>[data-ui-mine]{align-self:flex-end}.ui-bubbles>[data-ui-mine]>small{display:block;text-align:end}.ui-bubbles>[data-ui-mine]>p{border-color:var(--ui-accent);border-radius:16px 16px 0}"
+    ".ui-bubbles>li>span{position:absolute;inset:auto -8px -16px auto;padding:0 8px;border:thin solid var(--ui-border);border-radius:16px;background:var(--ui-bg)}.ui-bubbles>[data-ui-mine]>span{inset:auto auto -16px -8px}"
+    ".ui-rating>span{color:var(--ui-accent);letter-spacing:.125em}.ui-rule{margin:24px 0}p.ui-rule{display:flex;align-items:center;gap:16px;color:var(--ui-muted)}.ui-rating,.ui-rule>span{min-width:0;overflow-wrap:anywhere}"
     "p.ui-rule::before,p.ui-rule::after{content:'';flex:1;border-top:thin solid var(--ui-border)}hr.ui-rule{border:0;border-top:thin solid var(--ui-border)}"
-    ".ui-dialog{box-sizing:border-box;inline-size:min(560px,100% - 32px);max-block-size:80dvh;overflow:auto;padding:16px;color:var(--ui-fg);background:var(--ui-bg);border:thin solid var(--ui-border);border-radius:16px}"
-    ".ui-dialog::backdrop{background:rgb(0 0 0/.4)}.ui-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;overflow-wrap:anywhere}"
+    ".ui-dialog{box-sizing:border-box;inline-size:min(560px,100% - 32px);max-block-size:80dvh;overflow:auto;overscroll-behavior:contain;padding:0 16px 16px;color:var(--ui-fg);background:var(--ui-bg);border:thin solid var(--ui-border);border-radius:16px}"
+    ".ui-dialog::backdrop{background:rgb(0 0 0/.4)}.ui-dialog-head{position:sticky;inset-block-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 -16px;padding:16px 16px 8px;background:var(--ui-bg);overflow-wrap:anywhere}"
+    ".ui-button[popovertarget^=ui-dialog-]{min-inline-size:48px;min-block-size:48px}.ui-button:has(+.ui-dialog){margin:8px 8px 8px 0}"
     ".ui-screen{box-sizing:border-box;max-inline-size:100%;margin:16px 0;overflow:clip;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-bg)}"
     ".ui-screen[data-ui-chrome=phone]{inline-size:384px;margin-inline:auto;border-width:8px;border-radius:32px}.ui-screen-bar{display:flex;align-items:center;gap:8px;margin:0;padding:8px 16px;border-bottom:thin solid var(--ui-border);background:var(--ui-panel);overflow-wrap:anywhere}"
     ".ui-screen-bar>span{color:var(--ui-muted)}.ui-screen[data-ui-chrome=phone]>.ui-screen-bar{justify-content:center}.ui-screen[data-ui-chrome=browser]>.ui-screen-bar>b{flex:1;padding:0 16px;border:thin solid var(--ui-border);border-radius:16px;font-weight:400}"
-    ".ui-screen-body{padding:0 16px}"
-    ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;min-block-size:32px;padding:8px 16px;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
+    ".ui-screen-body{padding:0 16px;overflow-x:auto}"
+    ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;overflow-wrap:anywhere;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
     ".ui-links[data-ui-look~=buttons]>a:hover,.ui-links[data-ui-look~=buttons]>a:focus-visible{background:var(--ui-panel);text-decoration:underline}"
-    ".ui-tabs[data-ui-look~=segments]>.ui-tab{margin:0 0 8px;border-radius:0}.ui-tabs[data-ui-look~=segments]>.ui-tab-input:checked+.ui-tab{font-weight:700}"
+    # tabs_css() is in no layer, so what differs from it is !important too
+    ".ui-tabs[data-ui-look~=segments]>.ui-tab{min-block-size:48px;margin:0 -1px 8px 0!important;padding:8px 16px!important;border-radius:0!important;line-height:32px}.ui-tabs[data-ui-look~=segments]>.ui-tab-input:checked+.ui-tab{font-weight:700}"
     # 🎨 look wins over the block's own ground and edge and over a theme's (a later layer), so it is !important
-    "[data-ui-look~=clear],.ui-gallery[data-ui-look~=clear] .ui-gallery-card,.ui-screen[data-ui-look~=clear]>.ui-screen-bar{background:transparent!important}"
+    ":is(.ui-tabs,.ui-links):is([data-ui-look~=strong],[data-ui-look~=shadow]){padding:16px}"
+    "[data-ui-look~=clear]:not(.ui-dialog),.ui-gallery[data-ui-look~=clear] .ui-gallery-card,.ui-screen[data-ui-look~=clear]>.ui-screen-bar{background:transparent!important}"
     "[data-ui-look~=strong]:not(.ui-gallery),.ui-gallery[data-ui-look~=strong] .ui-gallery-card{border:.25rem solid var(--ui-accent)!important}"
     "[data-ui-look~=shadow]:not(.ui-gallery),.ui-gallery[data-ui-look~=shadow] .ui-gallery-card{box-shadow:0 8px 24px color-mix(in srgb,var(--ui-fg) 32%,transparent)!important}"
     ".ui-gallery[data-ui-look~=shadow]>ul{padding:16px 24px 40px}"
@@ -3538,6 +3541,11 @@ def _block_look(block: Mapping[str, Any], *own: str) -> str:
     return f' data-ui-look="{" ".join(words)}"' if words else ""
 
 
+def _filled(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields that say something: an empty (or blank) cell is a field left out."""
+    return {key: value for key, value in row.items() if not isinstance(value, str) or value.strip()}
+
+
 def _block_rows(block: Mapping[str, Any], fields: Sequence[str], *, limit: int = 100) -> list[dict[str, Any]]:
     """The ``items`` of a block as mappings: the first field is required, the others optional. An empty cell is a field left
     out, so rows that differ still fit one TOON table (``items[3]{text,icon,href}``)."""
@@ -3548,7 +3556,7 @@ def _block_rows(block: Mapping[str, Any], fields: Sequence[str], *, limit: int =
     for item in items:
         if not isinstance(item, dict) or item.keys() - set(fields):
             raise ValueError(f"a {kind} item has {fields[0]} and optional {', '.join(fields[1:])}")
-        row = {key: value for key, value in item.items() if value != ""}
+        row = _filled(item)
         _spec_text(row.get(fields[0]), f"{kind} {fields[0]}", limit=1000, required=True)
         rows.append(row)
     return rows
@@ -3566,7 +3574,10 @@ def _row_flag(row: Mapping[str, Any], key: str) -> bool:
 
 def _block_id(block: Mapping[str, Any]) -> str:
     """The ``id`` a block names, else one made from what it holds (the same block, the same id)."""
-    key = block.get("id", hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8])
+    try:
+        key = block["id"] if "id" in block else hashlib.sha1(json.dumps(block, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8]
+    except (TypeError, RecursionError):
+        raise ValueError(f"{block['type']} holds plain JSON values") from None
     if not isinstance(key, str) or not _SLUG40.fullmatch(key):
         raise ValueError(f"{block['type']} id is 1..40 of a-z, 0-9 and -")
     return key
@@ -3597,8 +3608,9 @@ def _page_gallery_block(block: Mapping[str, Any]) -> str:
     label = _spec_text(block.get("label", "一覧"), "gallery label", limit=100, required=True)
     cards = []
     for row in _block_rows(block, ("title", "note", "art", "src", "href")):
-        art = (f'<img src="{escape(_spec_href(row["src"]), quote=True)}" alt="" loading="lazy" decoding="async">' if "src" in row
-               else _row_text(row, "art", "span", limit=8, attrs=' class="ui-gallery-art" aria-hidden="true"'))
+        art = _row_text(row, "art", "span", limit=8, attrs=' class="ui-gallery-art" aria-hidden="true"')
+        if "src" in row:
+            art = f'<img src="{escape(_spec_href(row["src"]), quote=True)}" alt="" loading="lazy" decoding="async">'
         inner = art + _row_text(row, "title", "b") + _row_text(row, "note", "small")
         cards.append(f'<li><a class="ui-gallery-card" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
                      if "href" in row else f'<li><div class="ui-gallery-card">{inner}</div></li>')
@@ -3617,12 +3629,14 @@ def _page_breadcrumb_block(block: Mapping[str, Any]) -> str:
 
 
 def _page_bubbles_block(block: Mapping[str, Any]) -> str:
-    """💬 A conversation in reading order; ``side: right`` is the reader's own side."""
+    """💬 A conversation in reading order; ``side: right`` is the reader's own side (🙋 when it names no ``who``, so the side is not told by place alone)."""
     rows = []
     for row in _block_rows(block, ("text", "who", "side", "reaction")):
         if row.get("side", "left") not in ("left", "right"):
             raise ValueError("a bubbles side is left or right")
-        rows.append(f'<li{" data-ui-mine" if row.get("side") == "right" else ""}>{_row_text(row, "who", "small", limit=100)}'
+        mine = row.get("side") == "right"
+        who = _row_text(row, "who", "small", limit=100) or ('<small role="img" aria-label="自分">🙋</small>' if mine else "")
+        rows.append(f'<li{" data-ui-mine" if mine else ""}>{who}'
                     f'{_row_text(row, "text", "p", limit=1000)}{_row_text(row, "reaction", "span", limit=8)}</li>')
     return f'<ol class="ui-bubbles">{"".join(rows)}</ol>'
 
@@ -3645,11 +3659,12 @@ SCREEN_CHROMES = ("window", "phone", "browser")
 
 def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
     """🪟 The three blocks that hold blocks: ``accordion`` (native ``<details>``; ``one: true`` keeps one open through its
-    shared ``name``), ``dialog`` (a button and the ``popover`` it opens: Esc, outside and ✕ close it) and ``screen`` (a frame)."""
+    shared ``name``), ``dialog`` (a button and the ``popover`` it opens: Esc, outside and ✕ close it) and ``screen`` (a frame).
+    Two equal ones on a page share the id made from what they hold; an ``id`` of their own keeps them apart."""
     kind = block["type"]
 
     def inside(holder: Mapping[str, Any]) -> str:
-        text = "".join(f"<p>{escape(line)}</p>" for line in _spec_text(holder["note"], f"{kind} note").split("\n\n")) if "note" in holder else ""
+        text = "".join(f"<p>{escape(line)}</p>" for line in _spec_text(holder.get("note", ""), f"{kind} note").split("\n\n") if line.strip())
         return text + "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(holder.get("blocks", []), depth))
     if kind == "accordion":
         name = f' name="ui-fold-{_block_id(block)}"' if _row_flag(block, "one") else ""
@@ -3662,7 +3677,7 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
         label = escape(_spec_text(block.get("label", block["title"]), "dialog label", limit=100, required=True))
         return (f'<button type="button" class="ui-button" popovertarget="{key}">{label}</button>'
                 f'<div class="ui-dialog" id="{key}" popover role="dialog" aria-labelledby="{key}-title"{_block_look(block)}>'
-                f'<div class="ui-dialog-head"><b id="{key}-title">{title}</b><button type="button" class="ui-button" popovertarget="{key}" '
+                f'<div class="ui-dialog-head"><b id="{key}-title">{title}</b><button type="button" class="ui-button" autofocus popovertarget="{key}" '
                 f'popovertargetaction="hide" aria-label="閉じる">✕</button></div>{inside(block)}</div>')
     chrome = block.get("chrome", "window")
     if chrome not in SCREEN_CHROMES:
@@ -3845,7 +3860,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         title = f"<h3>{escape(_spec_text(block['title'], 'card title', limit=300, required=True))}</h3>" if "title" in block else ""
         if ("action" in block) != ("href" in block):
             raise ValueError("a card's action and href go together")
-        foot = _row_text(block, "note", "small", attrs=' class="ui-muted"')
+        foot = _row_text(_filled(block), "note", "small", attrs=' class="ui-muted"')
         if "action" in block:
             foot += " " + _page_links_block({"type": "links", "look": "buttons", "items": [{"label": block["action"], "href": block["href"]}]})
         return f'<section class="ui-card"{_block_look(block)}>{title}{body}{inner}{foot}</section>'
@@ -4018,7 +4033,7 @@ def _terminal_row(row: Mapping[str, Any], text: str, lead: str = "") -> str:
 
 
 def _terminal_bubbles_block(block: dict[str, Any]) -> list[str]:
-    return [("        " if row.get("side") == "right" else "") + (row["who"] + "：" if row.get("who") else "") + "「" + row["text"] + "」" + row.get("reaction", "")
+    return [("        " if row.get("side") == "right" else "") + (row["who"] + "：" if "who" in row else "🙋：" if row.get("side") == "right" else "") + "「" + row["text"] + "」" + row.get("reaction", "")
             for row in block["items"]]
 
 
@@ -4037,10 +4052,10 @@ _TERMINAL_PARTS = {
 
 def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
     def inside(holder: Mapping[str, Any]) -> list[str]:
-        return (holder["note"].split("\n") if holder.get("note") else []) + _terminal_nested(holder.get("blocks") or [], room - 2)
+        return (holder["note"].split("\n") if holder.get("note", "").strip() else []) + _terminal_nested(holder.get("blocks") or [], room - 2)
     if block["type"] == "accordion":
-        return [line for row in block["items"] for line in ["▾ " + row["text"], *("  " + inner for inner in inside(row))]]
-    return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + block["title"], inside(block), room)
+        return [line for row in map(_filled, block["items"]) for line in [*("▾ " + row["text"]).split("\n"), *("  " + inner for inner in inside(row))]]
+    return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
 
 
 def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
@@ -4060,7 +4075,7 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
         return _terminal_table_block(block)
     if kind in ("card", "section"):
         inner = ([block["text"]] if "text" in block else []) + _terminal_nested(block.get("blocks", []), room - 2)
-        inner += ([block["note"]] if "note" in block else []) + ([f"[{block['action']}] <{block['href']}>"] if "action" in block else [])
+        inner += (block["note"].split("\n") if block.get("note", "").strip() else []) + ([f"[{block['action']}] <{block['href']}>"] if "action" in block else [])
         return _terminal_box(block.get("title", ""), inner, room)
     if kind == "details":
         return ["▾ " + block["summary"]] + ["  " + line for line in _terminal_nested(block.get("blocks", []), room - 2)]
@@ -4106,7 +4121,8 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
         current = block.get("current", 1)
         return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" for n, step in enumerate(block["steps"], 1)]
     if kind in _TERMINAL_PARTS:
-        return _TERMINAL_PARTS[kind](block)
+        items = [_filled(row) if isinstance(row, dict) else row for row in block.get("items", ())]
+        return "\n".join(_TERMINAL_PARTS[kind]({**block, "items": items})).split("\n")
     if kind in ("accordion", "dialog", "screen"):
         return _terminal_box_block(block, room)
     if kind == "media-timeline":
