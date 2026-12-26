@@ -9,8 +9,8 @@ import json
 import re
 from itertools import count
 
-from .html import tag, trusted_html
-from .mathml import formula, formula_line, mathml_fence_html, mathml_text
+from ironlib.html_structure import tag, trusted_html
+from ironlib.mathml import formula, formula_line, mathml_fence_html, mathml_text
 from .interactive_preview import preview_css, preview_html, preview_text
 
 def document_block(value):

@@ -18,7 +18,7 @@ an illustration of roles, not a measured dependency graph.
 For `pswb-blocks`, both HTML and terminal rendering accept up to 256 KiB of
 UTF-8 text. Each call decodes the input once with Ironmate's `parse_json` and
 checks the blocks with PSWB's `page_fragment`. The wheel and sdist include the
-pinned parser. If copying files by hand, include `pswlib/json_structure.py`
+pinned parser. If copying files by hand, include `vendor/ironlib/json_structure.py`
 for these fences. Rendering a page directly from Python blocks still works
 with `pysaiyanweboo.py` alone.
 
@@ -27,7 +27,7 @@ canonical provider modules explicitly; no provider is imported or discovered by
 RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
 selected providers. `fence_renderers(..., blocks=False)` omits page blocks and
 does not import `pysaiyanweboo`; a lightweight editor needs only the existing
-`pswlib/render_market.py`, `html.py` and `mathml.py` plus its selected providers.
+`pswlib/render_market.py`, Ironmate's `ironlib/html_structure.py` and `ironlib/mathml.py` (held in `vendor/ironlib/`, installed beside `pswlib`) plus its selected providers.
 Markdown builds the document's headings, tables, disclosures
 and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
 embeds the completed HTML. The existing CI workflow runs the isolated integration
@@ -476,7 +476,7 @@ A `toon` fence with no key draws one formula line, for example `x_1/2` or
 The same values are directly usable from Python:
 
 ```python
-from pswlib import mathml as m
+from ironlib import mathml as m
 
 expression = {"frac": [{"sub": ["x", 1]}, 2]}
 mathml = m.formula(expression)

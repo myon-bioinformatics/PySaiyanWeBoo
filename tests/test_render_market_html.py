@@ -3,7 +3,8 @@ import os
 from pathlib import Path
 import unittest
 
-from pswlib import html as h
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import html_structure as h
 
 
 class HtmlAuthoringTests(unittest.TestCase):
@@ -41,9 +42,11 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "BlueProbe")]
 import blueprobe as bp
-from pswlib import browser, html as h
+import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+from ironlib import html_structure as h
+from pswlib import browser
 assert Path(bp.__file__).resolve() == staged / "BlueProbe/blueprobe.py"
-assert Path(h.__file__).resolve() == root / "pswlib/html.py"
+assert Path(h.__file__).resolve() == root / "vendor/ironlib/html_structure.py"
 text = '日本語 < & " </custom-widget><script>bad()</script>'
 for name in ("custom-widget", "another-widget", "article"):
     fragment = h.tag(name, h.tag("h2", text), h.tag("input", attrs={"disabled": True}),

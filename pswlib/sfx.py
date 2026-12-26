@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import pysaiyanweboo as ui
-from .html import tag, trusted_html
+from ironlib.html_structure import tag, trusted_html
 
 __all__ = ["effect_html", "EFFECTS"]
 

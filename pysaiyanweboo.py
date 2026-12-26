@@ -11,6 +11,7 @@ from collections.abc import Mapping
 import argparse, ast, base64, binascii, colorsys, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
 from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlsplit, urlunsplit
 
+
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
 CANDIDATE_THEMES = ("green", "red", "blue", "purple", "terminal")
@@ -3349,7 +3350,8 @@ def page_fragment(blocks: list) -> str:
 
 def _page_fence_blocks(source: str) -> list:
     """Apply the page fence's text budget before Ironmate decodes the JSON or TOON 📜 body."""
-    from pswlib.json_structure import parse_json_or_toon
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_json_or_toon
 
     if not isinstance(source, str):
         raise ValueError("page fence must be JSON or TOON text")
@@ -4162,7 +4164,8 @@ def _spec_file(path: Any) -> Any:
     text = Path(path).read_text(encoding="utf-8")
     if Path(path).suffix != ".toon":
         return json.loads(text)
-    from pswlib.json_structure import parse_toon
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_toon
     return parse_toon(text)
 
 
@@ -14877,14 +14880,16 @@ def slide_deck_edit(deck: Any, action: str, active: int = 0) -> tuple[dict[str, 
 def slide_layer_native(layer: dict[str, Any]) -> bool:
     """Whether the layer is a plain shape or text box, which a slide file can keep editable, and not something only a picture can
     carry: rectangles, ellipses, triangles, text that is not a stamp, arrows with a triangular head (Ironmate's ``deck_layer_native``)."""
-    from pswlib.page_ooxml import deck_layer_native   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.page_ooxml import deck_layer_native   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     return deck_layer_native(layer)
 
 
 def zip_stored(files: dict[str, Any]) -> bytes:
     """A ZIP of ``files`` (name to text or bytes) in their order, stored without compression, UTF-8 names, one fixed date
     (2000-01-01), so the same files give the same bytes; at most 32 MiB (Ironmate's ``zip_stored``)."""
-    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     try:
         return page_ooxml.zip_stored(files)
     except ValueError as error:
@@ -14897,7 +14902,8 @@ def slide_deck_pptx(deck: Any, shell: dict[str, str], image_for_layer: Any = Non
     here and its text laid out by ``studio_text_layout`` (a browser that measures real glyphs may break lines elsewhere); 🐍 Ironmate's
     ``deck_pptx`` writes the Office XML. Text boxes, rectangles, ellipses, triangles and arrows stay editable and are counted in
     ``native``; for any other layer ``image_for_layer(layer, scene)`` gives PNG bytes, and equal pictures are stored once."""
-    from pswlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib import page_ooxml   # 🏷 Ironmate's deck writer (fixed-SHA vendor)
     deck = slide_deck_validate(deck)
     picture = (lambda layer, scene: image_for_layer(studio_clone(layer), scene)) if callable(image_for_layer) else None
     try:
@@ -19618,7 +19624,8 @@ def _page_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int
         if args.home_screen:
             spec, files = home_screen(spec, args.home_screen)
             if args.page.suffix == ".toon":                         # 📜 the spec is written back in the language it was read in
-                from pswlib.json_structure import dump_toon
+                import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+                from ironlib.json_structure import dump_toon
                 written = dump_toon(spec)
             else:
                 written = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
