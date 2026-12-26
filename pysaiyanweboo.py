@@ -65,6 +65,8 @@ export function pageTheme(name){const body=document.body;body.dataset.uiThemePag
 export function observeLit(targets,{threshold=0.4,root=null}={}){const nodes=typeof targets==="string"?[...document.querySelectorAll(targets)]:[...targets];if(typeof IntersectionObserver==="undefined"){for(const n of nodes)n.dataset.lit="";return()=>{}}const io=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting)e.target.dataset.lit="";else delete e.target.dataset.lit}},{threshold,root});for(const n of nodes)io.observe(n);return()=>io.disconnect()}
 /** Click-to-enlarge for <a href="full.png"><img alt="..."></a> items inside [data-ui-lightbox]: one <dialog>; Esc, the backdrop and the close button shut it, arrows, buttons and a 48px swipe step through. Returns {open, close, dialog}, or null without items or <dialog>. */
 export function bindLightbox(root=document){const items=[...root.querySelectorAll("[data-ui-lightbox] a[href]")];if(!items.length||typeof HTMLDialogElement==="undefined")return null;const dialog=document.createElement("dialog");dialog.className="ui-lightbox";dialog.setAttribute("aria-label","Image viewer");dialog.innerHTML='<img alt=""><p class="ui-muted"></p><div class="ui-lightbox-bar"><button class="ui-button" type="button" data-step="-1" aria-label="Previous">\u2190</button><button class="ui-button" type="button" data-step="1" aria-label="Next">\u2192</button><button class="ui-button" type="button" data-step="0" aria-label="Close">\u00d7</button></div>';const img=dialog.querySelector("img"),note=dialog.querySelector("p");let at=0,x=null;const show=i=>{at=(i+items.length)%items.length;const a=items[at],t=a.querySelector("img");img.src=a.href;img.alt=note.textContent=t?t.alt:""};const open=i=>{show(i);if(!dialog.open)dialog.showModal()};items.forEach((a,i)=>a.addEventListener("click",e=>{e.preventDefault();open(i)}));dialog.addEventListener("click",e=>{const b=e.target.closest("[data-step]");if(b){const s=Number(b.dataset.step);if(s)show(at+s);else dialog.close()}else if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});dialog.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")show(at-1);if(e.key==="ArrowRight")show(at+1)});dialog.addEventListener("pointerdown",e=>{x=e.clientX});dialog.addEventListener("pointerup",e=>{if(x!==null&&Math.abs(e.clientX-x)>=48)show(at+(e.clientX<x?1:-1));x=null});document.body.append(dialog);return{open,close:()=>dialog.close(),dialog}}
+/** One output slot per workshop (studio_html's [data-ui-studio-output]). mount(node) replaces whatever was shown; unmount() empties it. */
+export function bindStudioOutput(root=document){const slot=typeof root==="string"?document.querySelector(root):root.querySelector?.("[data-ui-studio-output]")??(root.matches?.("[data-ui-studio-output]")?root:null);if(!slot)return null;return{slot,mount(node){slot.replaceChildren(node);slot.hidden=false;return slot},unmount(){slot.replaceChildren();return slot}}}
 """,
     "records.js": r"""/** Record boards: a text and a status filter over table rows or cards, per-field drafts kept in this browser (keeper, best effort), each step's state on its card, and JSON export/import of those drafts (tied to a source version when the board names one). No fetch; values are text, never HTML. */
 const KEY=/^[A-Za-z0-9_.:/#@-]{1,200}$/;
@@ -9029,6 +9031,29 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
     return f'<div class="ui-toolbar"{ident} role="toolbar" aria-label="{escape(label, quote=True)}">' + "".join(parts) + "</div>"
 
 
+def studio_html(*, title: str, intro: str, picker: str = "", toolbar: str = "", banner: str = "",
+                output: str = "", details: str = "", details_summary: str = "技術詳細", id: str | None = None) -> str:
+    """🧰 One workshop shell: the title and what works first, then the shared pull-down / control row, an error or fallback banner,
+    one output slot (``data-ui-studio-output``, mounted by ``bindStudioOutput``), and technical notes folded under ``details``.
+    ``title``, ``intro`` and ``details_summary`` are escaped text; ``picker``, ``toolbar``, ``banner``, ``output`` and ``details``
+    are trusted markup from the existing builders (``select``, ``toolbar_html``, ``notice_html``, …)."""
+    heading = _spec_text(title, "studio title", limit=200, required=True)
+    lead = _spec_text(intro, "studio intro", limit=2000, required=True)
+    summary = _spec_text(details_summary, "studio details summary", limit=200, required=True)
+    ident = f' id="{_element_id(id)}"' if id else ""
+    parts = [f"<h1>{escape(heading)}</h1>", f'<p class="ui-studio-lead">{escape(lead)}</p>']
+    if picker:
+        parts.append(picker)
+    if toolbar:
+        parts.append(toolbar if 'class="ui-studio-row"' in toolbar or "ui-studio-row" in toolbar else f'<div class="ui-studio-row">{toolbar}</div>')
+    if banner:
+        parts.append(banner)
+    parts.append(f'<div class="ui-studio-output" data-ui-studio-output>{output}</div>')
+    if details:
+        parts.append(f'<details class="ui-studio-details"><summary>{escape(summary)}</summary>{details}</details>')
+    return f'<section class="ui-studio"{ident}>' + "".join(parts) + "</section>"
+
+
 _CSS["toolbar.css"] = (
     "@layer components{.ui-toolbar{display:flex;flex-direction:column;gap:8px}"
     ".ui-toolbar-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ui-toolbar-row[hidden]{display:none}"
@@ -10188,6 +10213,9 @@ _CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:w
                       ".ui-studio-row .ui-input:not([type=color]){flex:1 1 192px;min-width:0}"   # 🎨 a swatch never stretches into a bar
                       ".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px;box-sizing:border-box}"   # 📏 one 48px row
                       ".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px;padding:0}"
+                      ".ui-studio{display:grid;gap:8px;min-width:0}.ui-studio-lead{margin:0}"
+                      ".ui-studio-output{min-width:0}.ui-studio-output:empty{display:none}"
+                      ".ui-studio-details{margin:0}"
                       # 📚 wrapping category buttons keep one row height; ⏩ a parameter label keeps a gap before its input (#674)
                       ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px;min-width:0}"
                       ".ui-choice-nav{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}"
@@ -11664,7 +11692,11 @@ export function createLocalModel(runtime, {
  // Only an explicitly supplied lite model may be attempted in that case.
  const plan=()=>{const observed=memory(),gb=Number.isFinite(observed)&&observed>0?observed:undefined;
   const level=gb===undefined||gb<refuseGb?"none":gb<leanGb?"lean":"full";
-  return {level,gb,n_ctx:level==="full"?nCtx:Math.floor(nCtx/2),model:level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null)}};
+  const model=level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null);
+  // Half the context only when the same full weights stay loaded on a lean device. A lighter GGUF already saves memory, so it keeps nCtx
+  // (halving 2048 to 1024 would drop /ask's ~1349-token prompt). Tools still need a full plan.
+  const n_ctx=level==="full"||model===runtime.lite?nCtx:Math.floor(nCtx/2);
+  return {level,gb,n_ctx,model}};
  // A selective close during a pending load must not be undone by its deferred wake.
  const wake=epoch=>{Promise.resolve().then(()=>{if(epoch===judgeEpoch)return judge?.warm?.()}).catch(()=>{})};
  // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
