@@ -15632,7 +15632,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  clipMenu?.querySelector('[data-clip-clear]').addEventListener('click',e=>{e.stopPropagation();held=[];drawHeld();clipSaid('🧹 ✅')});
  const hide=(root,sel)=>{if(sel)for(const n of root.querySelectorAll(sel)){n.hidden=true;n.style.setProperty('display','none','important')}};   // CSSOM: a frame's CSP allows it
  const hostFormats=(el.dataset.pageFormats??'markdown,html,json').split(',').filter(Boolean);
- let view=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
+ let view=null,shownName=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
@@ -15662,7 +15662,10 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    }
    for(const kind of Object.values(helpMenus)){const menu=el.querySelector('[data-menu="'+kind+'"]');
     if(menu){menu.hidden=!menu.querySelector('[data-chrome-help-row]');if(menu.hidden)menu.open=false}}},
-  host=(name,root,loading=false)=>{spellEpoch++;el.toggleAttribute('data-ui-view-loading',loading);if(view&&view!==(root||document))closeHelp(view);listen(root?.ownerDocument||root);
+  // 🧭 Another view (a route change, its loading included) closes the side's open menus, 💬 aside, and clears what 💾 📂 said, so no
+  // menu stays over the next view with the last one's rows or words (myon-bioinformatics.github.io#808).
+  host=(name,root,loading=false)=>{spellEpoch++;el.toggleAttribute('data-ui-view-loading',loading);
+  if((name??null)!==shownName){shownName=name??null;shut(el.querySelector('[data-menu=chat]'));for(const o of el.querySelectorAll('[data-save-said],[data-open-said]'))o.textContent=''}if(view&&view!==(root||document))closeHelp(view);listen(root?.ownerDocument||root);
   for(const n of el.querySelectorAll('[data-chrome-hosted]'))n.remove();view=root||document;
   const own=loading?[]:[...el.querySelectorAll('template[data-chrome-view]')].filter(t=>t.dataset.chromeView===name),
    auto=loading?[]:[...el.querySelectorAll('template[data-chrome-auto]')].filter(t=>view.querySelector(t.dataset.chromeAuto));
@@ -15739,7 +15742,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
- document.addEventListener('ui-view-loading',e=>{shut(el.querySelector('[data-menu=chat]'));host(e.detail?.name,e.detail?.root,true)});
+ document.addEventListener('ui-view-loading',e=>host(e.detail?.name,e.detail?.root,true));
  for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="clip"],[data-menu="more"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});
  for(const m of el.querySelectorAll('[data-menu="help"],[data-menu="hint"]'))m.querySelector('summary').addEventListener('click',e=>{
   const one=m.querySelectorAll('[data-chrome-help-row] button');if(one.length===1&&!m.open){e.preventDefault();one[0].click()}});   // ❓ 💡 one: open it   // as the page is now: a save that has just become possible
@@ -16113,7 +16116,8 @@ export function bindViews(){
   const first=[...about.map(text=>Object.assign(document.createElement('span'),{className:'ui-board-item',textContent:text})),...own].slice(0,12);   // a board holds 12 at most
   run.replaceChildren(...first,...first.map(n=>{const c=n.cloneNode(true);c.setAttribute('aria-hidden','true');return c}))};
  const host=view=>{const frame=view.querySelector(framed),say=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:view.id,root:frame?frame.contentDocument:view}}));
-  if(frame&&!frame.dataset.ready)frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true});else say()};   // ⚙️ ⋯ the view's own rows
+  if(frame&&!frame.dataset.ready){document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:view.id,root:view}}));   // 🖼 until its frame loads, the last view's rows leave (myon-bioinformatics.github.io#808)
+   frame.addEventListener('load',()=>{if(current===view.id)say()},{once:true})}else say()};   // ⚙️ ⋯ the view's own rows
  document.addEventListener('ui-chrome-ready',()=>{if(asked){document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:asked.view.id,root:asked.view}}));return}const view=current&&document.getElementById(current);if(view)host(view)});   // a chrome bound after the first view showed
  const rest=v=>{if(parked.has(v)){v.replaceChildren(parked.get(v));parked.delete(v);return}   // 💤 a view not shown: a frame unloads, the rest stays but does nothing
   for(const n of v.querySelectorAll('[popover]'))try{n.hidePopover()}catch{}for(const d of v.querySelectorAll('dialog[open]'))d.close();for(const m of v.querySelectorAll('audio,video'))m.pause();
@@ -16122,6 +16126,7 @@ export function bindViews(){
  const fetched=new WeakMap();let asked=null;   // 🪶 a deferred view's markup on its way; only the latest request (even to the same view) wins
  const activate=view=>{for(const v of views){const off=v!==view;if(off&&(!v.hidden||!current))rest(v);v.hidden=v.inert=off;
    for(const s of v.querySelectorAll('style,link[rel~=stylesheet]'))s.disabled=off}   // 🎨 its styles only while it shows
+  for(const n of document.querySelectorAll('[popover]'))if(!view.contains(n))try{n.hidePopover()}catch{}   // 🧭 a popover outside the view shown (a header's, a foot's card) closes on a route change too
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
   for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]')};
