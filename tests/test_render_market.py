@@ -112,7 +112,7 @@ class RenderMarketTests(unittest.TestCase):
         self.assertTrue(css.startswith(ui.page_fragment_css(chart)))
         self.assertIn("figure.dragowing-figure{box-sizing:border-box;max-width:100%", css)
         self.assertIn("overflow-x:auto", css)
-        self.assertIn("figure.dragowing-figure img{display:block;max-width:none!important}", css)
+        self.assertIn("figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}", css)
         self.assertNotIn("/* flow fixture */", css)
         self.assertNotIn("dragowing-figure", market.fragment_css(plain))
 
@@ -130,7 +130,7 @@ class RenderMarketTests(unittest.TestCase):
         page = market.render_document("chart", markdown=markdown)
         markdown.markdown_to_html.assert_called_once()
         self.assertIn(chart, page)
-        self.assertIn("figure.dragowing-figure img{display:block;max-width:none!important}", page)
+        self.assertIn("figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}", page)
 
     def test_shared_figure_styles_once_per_page_and_hypothesis_outline(self):
         import re

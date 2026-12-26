@@ -33,7 +33,7 @@ def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: 
     talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
                                       f' data-ui-gaze-lines="{_attr_json(list(lines), compact=False)}"')
     return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
-            f'<svg viewBox="36 36 188 188" aria-hidden="true" focusable="false">{round_face_shapes()}</svg></button>')
+            f'<svg viewBox="36 36 188 188" aria-hidden="true" focusable="false">{round_face_shapes(_gaze=True)}</svg></button>')
 
 
 def round_face_parts() -> tuple[dict[str, Any], ...]:
@@ -286,7 +286,7 @@ def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None
 
 def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = (),
                       expression: str | None = None, eyes: str | None = None, mouth: str | None = None, cheeks: str | None = None,
-                      style: str = "flat", shape: str = "round") -> str:
+                      style: str = "flat", shape: str = "round", _gaze: bool = False) -> str:
     """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
     🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
     shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
@@ -339,6 +339,9 @@ def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = N
     gloss = ""
     if style == "solid":                                # 🔮 a ball: light from the upper left, a darker rim, a shine and a shadow on the ground
         head, gloss = _round_face_solid_head(drawn, outline, color["head"])
+    elif _gaze:   # The same solid head overlay; keep one set of animated eyes and mouth.
+        solid, shine = _round_face_solid_head(drawn, outline, color["head"])
+        gloss = '<g class="ui-gaze-solid">' + solid + shine + "</g>"
     return (head + gloss
             + cheeks + f'<g class="ui-face-eyes">{eye_shapes}</g>' + mouth_shapes
             + "".join(f'<g class="ui-face-wear" data-wear="{item}"'
@@ -431,6 +434,17 @@ button.ui-gaze,.ui-front-bar button.ui-gaze {
 }
 .ui-gaze:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
 .ui-gaze svg {display:block;width:40px;height:40px}
+:root[data-ui-face-style="solid"] .ui-gaze svg {overflow:visible}
+.ui-gaze .ui-gaze-solid {display:none}
+:root[data-ui-face-style="solid"] .ui-gaze .ui-gaze-solid {display:inline}
+:root[data-ui-face-style="solid"] .ui-gaze svg > .ui-face-head {visibility:hidden}
+:root[data-ui-face-style="solid"] .ui-gaze .ui-gaze-solid .ui-face-head {
+  fill:color-mix(in srgb,var(--ui-gaze-head,#fde68a) 76%,black);
+}
+.ui-gaze .ui-gaze-solid .ui-face-light > :first-child {fill:var(--ui-gaze-head,#fde68a)}
+.ui-gaze .ui-gaze-solid .ui-face-light > :last-child {
+  fill:color-mix(in srgb,var(--ui-gaze-head,#fde68a) 76%,white);
+}
 .ui-gaze .ui-face-pupils {animation:ui-gaze-wander 7s ease-in-out infinite}
 .ui-gaze .ui-face-eyes {transform-box:fill-box;transform-origin:center;animation:ui-gaze-blink 4.6s linear infinite}
 .ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:translate(var(--gaze-x),var(--gaze-y));transition:transform 110ms ease-out}

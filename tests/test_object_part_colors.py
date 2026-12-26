@@ -159,7 +159,10 @@ class GazeFacePartsTests(unittest.TestCase):
         for part in round_face.round_face_parts():                                     # one drawing: 🫧 paints the same parts as the sensory face
             self.assertIn(f"{part['paint']}:var(--ui-gaze-{part['id']},{part['default']})", css)
         avatar = round_face.gaze_avatar_html()
-        self.assertIn(round_face.round_face_shapes(), avatar)
+        self.assertIn(round_face.round_face_shapes(_gaze=True), avatar)
+        self.assertIn('data-chrome-face-style', html)
+        self.assertIn('class="ui-gaze-solid"', avatar)
+        self.assertEqual(avatar.count('class="ui-face-eyes"'), 1)
         self.assertNotIn(' id="', avatar)                                        # many 🫧 on a page: classes, no ids
         self.assertNotIn("ui-gaze-face", css + round_face.GAZE_AVATAR_JS)              # the CSS-drawn face is gone
         self.assertIn("function bindObjectPartColors", ui._JS["chrome.js"])
