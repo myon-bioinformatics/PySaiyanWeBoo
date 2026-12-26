@@ -385,7 +385,8 @@ Markdown source and providers, drawn by Markdown's `markdown_to_terminal`.
 its figures as ANSI, or plain text with `color=False`, through `figure_render`
 (the `ascii-figure` fence and the TOON figure names alike). DRAgoWing draws its
 charts with `figure_fence_text` (█ bars, ▁▂▃ series, shaded grids, edge lists),
-PSWB draws page blocks with `ui.page_fence_text` (boxes, ruled tables, ▕██░░▏
+PSWB draws page blocks with `ui.page_fence_text` (boxes, ruled tables through
+ascii_artist's `render_table` — emoji-aware widths, centred headers — ▕██░░▏
 progress) and captions with `caption_text` (tone colors only with `color=True`),
 and math reads as one line through Ironmate's `mathml_text` (`x₁/2`, `E = mc²`),
 for the `mathml` fence and TOON `math` alike. Each text form is checked by the

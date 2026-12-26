@@ -983,6 +983,7 @@ def test_vendor_lock_lists_expected_sources():
         ("myon-bioinformatics/MAKIMONO", "tests/fixtures/curl_request_cases.toon", "tests/fixtures/curl_request_cases.toon"),   # 📋 its 47 golden cases
         ("myon-bioinformatics/CaChereCyCle", "cccc.py", "pswlib/cacherecycle.py"),
         ("myon-bioinformatics/BrowserTestKit", "btklib/rgba.py", "pswlib/rgba.py"),
+        ("myon-bioinformatics/ascii_artist", "ascii_artist.py", "pswlib/ascii_artist.py"),   # 🖥️ terminal tables are ascii_artist's (shipped in the wheel; same LICENSE text as ours)
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/alpine-code-dom.json", "docs/evidence/alpine-code-dom.json"),
         ("myon-bioinformatics/BrowserTestKit", "fixtures/page_text/deno-doc-dom.json", "docs/evidence/deno-doc-dom.json"),
         ("myon-bioinformatics/BlueProbe", "blueprobe.py", "vendor/blueprobe.py"),  # test-only static DOM observation
