@@ -884,9 +884,11 @@ def image_digest(spec: Any, images: dict[str, Any], *, max_bytes: int = 1_000_00
 # ⬇️ The shared helpers, imported after the definitions above: importing this module first then finishes it before
 # pysaiyanweboo (which imports it back for imagestudio.js) asks for its names.
 from pysaiyanweboo import (
-    PIXEL_GRID_SCHEMA,
     UI_FONT,
     _finite_number,
+)
+from pswlib.pixel_grid import (   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
+    PIXEL_GRID_SCHEMA,
     _pg_decode_image_rows,
     base64_bytes_for_chars,
     base64_length,

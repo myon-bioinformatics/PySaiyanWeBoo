@@ -935,6 +935,20 @@ def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     assert done.returncode == 0, done.stderr
 
 
+def test_copied_artifact_chrome_needs_no_pswlib(tmp_path):
+    """🙂 #711 Phase 3: chrome_html() of a lone pysaiyanweboo.py copy still draws ⚙️'s 🫧 row, byte for byte as in the checkout."""
+    shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
+    code = ('import pysaiyanweboo as u, sys\n'
+            'assert "pswlib" not in sys.modules\n'
+            'sys.stdout.write(u.chrome_html() + u.chrome_html({"lang": "en"}))')
+    done = subprocess.run([sys.executable, '-I', '-S', '-c',
+                           'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=20)
+    assert done.returncode == 0, done.stderr
+    assert 'data-chrome-face' in done.stdout
+    assert done.stdout == pysaiyanweboo.chrome_html() + pysaiyanweboo.chrome_html({"lang": "en"})
+
+
 def test_one_module_and_no_old_name():
     """pysaiyanweboo.py is the only module: the forwarding file web_ui.py is gone and is not installed."""
     import tomllib

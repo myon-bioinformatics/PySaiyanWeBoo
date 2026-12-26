@@ -14,6 +14,7 @@ from support import cli_args
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
 from pswlib import render_market as market
+from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -321,9 +322,9 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
                            {"type": "face", "expression": "happy"}], ensure_ascii=False)
         html = market.fence_renderers(moods=moods)["pswb-blocks"](body)
         self.assertEqual(asked, ["号泣", "お祝い"])
-        self.assertIn(ui.round_face_html(expression="cry", wear=["hat"]), html)
-        self.assertIn(ui.round_face_html(emoji="🥳"), html)
-        self.assertIn(ui.round_face_html(expression="happy"), html)
+        self.assertIn(round_face.round_face_html(expression="cry", wear=["hat"]), html)
+        self.assertIn(round_face.round_face_html(emoji="🥳"), html)
+        self.assertIn(round_face.round_face_html(expression="happy"), html)
         text = market.terminal_fence_renderers(moods=moods, color=False)["pswb-blocks"](body)
         self.assertIn("😭🎩", text)
         self.assertIn("🥳", text)
@@ -343,40 +344,40 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         drawn = market._round_faces('<svg>' + slot + '<circle vector-effect="non-scaling-stroke" r="1"/></g>'
                                     '<circle vector-effect="non-scaling-stroke" cx="1" cy="1" r="1"/></svg>')
         self.assertEqual(drawn, '<svg>' + slot + '<g transform="scale(0.011364) translate(-130 -130)" stroke="none">'
-                         + ui.round_face_shapes() + '</g></g><circle vector-effect="non-scaling-stroke" cx="1" cy="1" r="1"/></svg>')
+                         + round_face.round_face_shapes() + '</g></g><circle vector-effect="non-scaling-stroke" cx="1" cy="1" r="1"/></svg>')
         self.assertEqual(drawn.count('class="ui-face-eye"'), 2)
         plain = '<svg><circle r="1"/></svg>'
         self.assertIs(market._round_faces(plain), plain)
         painted = market._round_faces('<svg><g class="aa-mock-face" transform="scale(2)" style="--face-head:#93c5fd;--face-mouth:#B91C1C">'
                                       '<circle r="1"/></g></svg>')
-        self.assertIn(ui.round_face_shapes(colors={"head": "#93c5fd", "mouth": "#B91C1C"}), painted)
+        self.assertIn(round_face.round_face_shapes(colors={"head": "#93c5fd", "mouth": "#B91C1C"}), painted)
         self.assertIn('class="ui-face-head" cx="130" cy="130" r="88" fill="#93c5fd"', painted)
         self.assertIn('stroke="#B91C1C"', painted)
         self.assertIn('class="ui-face-eye" cx="98" cy="112" r="16" fill="#ffffff"', painted)   # an unnamed part keeps its default
-        self.assertEqual(ui.round_face_shapes(colors={}), ui.round_face_shapes())
+        self.assertEqual(round_face.round_face_shapes(colors={}), round_face.round_face_shapes())
         for bad in ({"hair": "#000000"}, {"head": "red"}, {"head": "#fff"}, {"head": '#000000" onload="x'}):
             with self.subTest(colors=bad):
                 with self.assertRaises(ValueError):
-                    ui.round_face_shapes(colors=bad)
+                    round_face.round_face_shapes(colors=bad)
         with self.assertRaises(ValueError):
             market._round_faces('<g class="aa-mock-face" transform="scale(1)" style="--face-hair:#000000"><circle r="1"/></g>')
         dressed = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="glasses hat-left" '
                                       'style="--face-hat:#065f46"><circle r="1"/></g>')
-        self.assertIn(ui.round_face_shapes(wear=["glasses", "hat-left"], colors={"hat": "#065f46"}), dressed)
+        self.assertIn(round_face.round_face_shapes(wear=["glasses", "hat-left"], colors={"hat": "#065f46"}), dressed)
         with self.assertRaises(ValueError):
             market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="scarf"><circle r="1"/></g>')
         looking = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="look-sleepy mouth-open mask hat-left">'
                                       '<circle r="1"/></g>')
-        self.assertIn(ui.round_face_shapes(expression="sleepy", mouth="open", wear=["mask", "hat-left"]), looking)
+        self.assertIn(round_face.round_face_shapes(expression="sleepy", mouth="open", wear=["mask", "hat-left"]), looking)
         plain = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="eyes-oval mouth-none cheeks-none" '
                                     'style="--face-head:#83deed;--face-eyes:#172f40"><circle r="1"/></g>')
-        self.assertIn(ui.round_face_shapes(eyes="oval", mouth="none", cheeks="none",
+        self.assertIn(round_face.round_face_shapes(eyes="oval", mouth="none", cheeks="none",
                                            colors={"head": "#83deed", "eyes": "#172f40"}), plain)
         shaped = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="shape-heart monocle"><circle r="1"/></g>')
         self.assertIn('<path class="ui-face-head" d="M 130 218', shaped)
         self.assertIn('data-wear="monocle"', shaped)
         ball = market._round_faces('<g class="aa-mock-face" transform="scale(1)" data-wear="style-solid look-happy"><circle r="1"/></g>')
-        self.assertIn(ui.round_face_shapes(expression="happy", style="solid"), ball)
+        self.assertIn(round_face.round_face_shapes(expression="happy", style="solid"), ball)
         for names in ("look-angry", "eyes-laser", "look-happy look-sad", "style-kaomoji"):
             with self.subTest(names=names):
                 with self.assertRaises(ValueError):
