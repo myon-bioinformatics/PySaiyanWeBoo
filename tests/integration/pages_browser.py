@@ -7515,8 +7515,17 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         self.assertEqual(tabs.get_attribute("data-ui-view-group"), "document")
                         self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["docx"])
                         page.locator("#draft").fill("変更中")
+                        # 🧭 #808: 💾 left open, its words and a popover outside the views do not outlive a route change
+                        menu = page.locator('.ui-chrome [data-menu="save"]')
+                        menu.locator("> summary").click()
+                        page.evaluate("""() => {document.querySelector('.ui-chrome [data-save-said]').textContent = '⏳ 🐍';
+                            const card = Object.assign(document.createElement('div'), {id: 'stray', popover: 'manual', textContent: '🃏'});
+                            document.body.append(card); card.showPopover()}""")
+                        self.assertTrue(menu.evaluate("d => d.open") and page.evaluate("document.getElementById('stray').matches(':popover-open')"))
                         page.locator('[data-ui-nav="convert"]').click()
                         page.wait_for_function("uiViews.current === 'convert'")
+                        self.assertEqual(page.evaluate("""[document.querySelector('.ui-chrome [data-menu=save]').open,
+                            document.querySelector('.ui-chrome [data-save-said]').textContent, document.getElementById('stray').matches(':popover-open')]"""), [False, "", False])
                         self.assertTrue(page.locator("#converted").is_visible())
                         self.assertFalse(page.locator("#draft").is_visible())
                         self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["html"])
@@ -7528,8 +7537,13 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.wait_for_function("uiViews.current === 'image'")
                         self.assertEqual(tabs.get_attribute("data-ui-view-group"), "image")
                         self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["png"])
+                        menu.locator("> summary").click()                                  # 💾 open on #image, then the framed #gif
                         page.locator('[data-ui-nav="gif"]').click()
+                        page.wait_for_function("uiViews.current === 'gif'")
+                        self.assertFalse(menu.evaluate("d => d.open"))
+                        self.assertNotIn("png", save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"))   # while its frame loads too
                         page.wait_for_function("uiViews.current === 'gif' && document.querySelector('.ui-chrome [data-chrome-action=gif]')")
+                        self.assertEqual(save.evaluate_all("rows => rows.map(a=>a.dataset.chromeAction)"), ["gif"])   # its own entries only
                         self.assertTrue(page.frame_locator("#gif iframe").locator("#animation").is_visible())
                         self.assertEqual(page.input_value("#door-select"), "./index.html#image")
                         page.select_option("#door-select", "./index.html#map")
