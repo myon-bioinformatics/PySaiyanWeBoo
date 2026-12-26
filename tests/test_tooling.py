@@ -712,7 +712,8 @@ def test_core_css_is_the_small_bundle():
     assert ".ui-table,.ui-elements table{" in core and ".ui-pass{" in core and "/* css/shell.css */" not in core
     # 6150 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground) and the 28-byte
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
-    assert len(core) < 6150 < len(pysaiyanweboo.bundled_css())
+    # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
+    assert len(core) < 6380 < len(pysaiyanweboo.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in pysaiyanweboo.core_css("terminal") and 'body[data-ui-theme="green"]' in pysaiyanweboo.core_css("green")
     with pytest.raises(ValueError):
         pysaiyanweboo.core_css("nope")

@@ -122,7 +122,7 @@ def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
     assert "--ui-font:Meiryo" in ui.core_css() and "--ui-font:Meiryo" in ui.bundled_css()
     assert ui.core_css().count("--ui-font:") == 1
     assert ".ui-choice-nav{" not in ui.core_css()
-    assert len(ui.core_css()) < 6150
+    assert len(ui.core_css()) < 6380   # with the terminal theme's light palette (tests/test_tooling.py)
 
 
 def test_quiz_multi_text_projection_and_round_trip():

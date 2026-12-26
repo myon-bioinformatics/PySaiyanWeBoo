@@ -5087,6 +5087,37 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_terminal_boxes_take_the_ground_of_the_page_or_their_own(self):
+        """🖥️ An output block has the page's own panel under every theme (terminal: near black on a dark page, paper on a light one);
+        one that names its ground keeps it on any page. The terminal theme follows the browser; a light seeded palette gives it paper."""
+        grounds = {"auto": None, **{name: tokens["--ui-panel"] for name, tokens in ui.output_palettes().items()}}
+        blocks = [{"type": "output", "text": "$ run\nok", "theme": name} for name in grounds]
+        looks = f"""theme => {{ if (theme) document.body.dataset.uiTheme = theme; const rgb = {RGB};
+            return [rgb(getComputedStyle(document.body).backgroundColor), [...document.querySelectorAll('.ui-output')].map(e => rgb(getComputedStyle(e).backgroundColor)),
+                    [...document.querySelectorAll('.ui-output')].map(e => rgb(getComputedStyle(e).color))] }}"""
+        spec = {"schema": ui.PAGE_SCHEMA, "title": "Output", "theme": "terminal", "blocks": blocks}
+        both, auto, plain = ui.auto_theme_tokens("terminal"), ui.auto_theme_tokens(), ui.theme_palettes()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for scheme in ("dark", "light"):
+                    page = browser.new_page(viewport={"width": 390, "height": 844}, color_scheme=scheme)
+                    page.set_content(ui.page_document(spec).replace("</head>", f"<style>{bundled_css()}</style></head>"))
+                    named = {"modern": auto["dark"], "github-like": auto["light"], "auto": auto[scheme], **plain, "terminal": both[scheme]}
+                    for theme, tokens in named.items():
+                        body, boxes, texts = page.evaluate(looks, theme)
+                        own = "#05080a" if (theme, scheme) == ("terminal", "dark") else tokens["--ui-panel"]
+                        self.assertEqual((body, boxes), (tokens["--ui-bg"], [own, *list(grounds.values())[1:]]), (theme, scheme))
+                        self.assertEqual(texts[0], tokens["--ui-fg"], (theme, scheme))
+                        for ground, text in zip(boxes, texts, strict=True):
+                            self.assertGreaterEqual(ui.contrast_ratio(ground, text), 7, (theme, scheme, ground))
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+                    page.evaluate("document.body.style.cssText = '--ui-panel:#fcfdfc;--ui-fg:#365948;color-scheme:light'")
+                    self.assertEqual(page.evaluate(looks, "terminal")[1][0], "#fcfdfc", scheme)
+                    page.close()
+            finally:
+                browser.close()
+
     def test_bind_capture_gives_controls_that_check_before_they_write(self):
         overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
         bare = ui.capture_overlay_html(id="bare", seed=False)

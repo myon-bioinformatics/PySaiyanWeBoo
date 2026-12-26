@@ -220,7 +220,7 @@ def caption_text(value, *, markdown=None, color=True, width=80):
     from pswlib.ascii_artist import _cell_width
     caption_html(value, markdown=markdown)
     runs = [{"text": value["text"]}] if "text" in value else value["runs"]
-    tones = {"yellow": "33", "red": "31", "blue": "34"}
+    tones = {"yellow": "38;5;130", "red": "31", "blue": "38;5;63"}   # as Markdown's terminal: each reads on black and on white
     lines, current = [], []
     for run in runs:
         style = ";".join(code for code in (

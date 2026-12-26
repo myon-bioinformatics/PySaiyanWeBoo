@@ -2706,8 +2706,53 @@ def test_output_surface_follows_the_theme_with_high_contrast():
         theme = source.removeprefix("themes/").removesuffix(".css")
         foreground = palettes[theme]["--ui-fg"]
         for rule in re.findall(r"\.ui-output\{([^}]+)\}", pysaiyanweboo.css_source(source)):
-            if background := re.search(r"background:(#[0-9a-f]{6})", rule):
+            if background := re.search(r"background:(?:light-dark\(var\(--ui-panel\),)?(#[0-9a-f]{6})", rule):
                 assert pysaiyanweboo.contrast_ratio(foreground, background.group(1)) >= 7, theme
+    # 🖥️ terminal's darker box is for a dark page only: on paper (and under a light seeded palette) it is the panel like any other.
+    assert ".ui-output:not([data-ui-ground]){background:light-dark(var(--ui-panel),#05080a)}" in pysaiyanweboo.css_source("themes/terminal.css")
+
+
+def test_the_terminal_theme_follows_the_browser_as_auto_does():
+    both, tokens = pysaiyanweboo.auto_theme_tokens("terminal"), pysaiyanweboo.css_source("tokens.css")
+    assert both["dark"] == pysaiyanweboo.theme_palettes()["terminal"] and list(both["light"]) == list(both["dark"])
+    for scheme, palette in both.items():
+        assert pysaiyanweboo.check_theme(palette) == [], scheme          # AA 4.5:1 for each text token on both grounds
+        assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, scheme
+    light = ";".join(f"{name}:{value}" for name, value in both["light"].items())
+    paper = f'@media(prefers-color-scheme:light){{body[data-ui-theme="terminal"]{{{light};color-scheme:light}}}}'
+    assert tokens.count(paper) == 1 and tokens.index('body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;') < tokens.index(paper)
+    with pytest.raises(ValueError, match="one palette"):
+        pysaiyanweboo.auto_theme_tokens("green")
+
+
+def test_an_output_block_names_its_ground():
+    import pswlib.render_market as market
+    block, sheet = {"type": "output", "text": "$ ls\n<a>"}, pysaiyanweboo.css_source("output.css")
+    plain = pysaiyanweboo.page_fragment([block])
+    assert plain == pysaiyanweboo.page_fragment([{**block, "theme": "auto"}]) and '<pre class="ui-output">$ ls' in plain
+    assert "output.css" not in pysaiyanweboo.page_fragment_css(plain) and sheet not in pysaiyanweboo.page_fragment_css(plain)
+    assert sheet.startswith("@media screen{") and sheet.count("{") == sheet.count("}")   # 🖨️ paper has no dark ground under light text
+    palettes = pysaiyanweboo.output_palettes()
+    assert list(palettes) == ["dark", "light", "green", "amber", "blue"]
+    for name, palette in palettes.items():
+        html = pysaiyanweboo.page_fragment([{**block, "theme": name}])
+        assert f'<pre class="ui-output" data-ui-ground="{name}">$ ls\n&lt;a&gt;</pre>' in html
+        assert sheet in pysaiyanweboo.page_fragment_css(html)
+        rule = re.search(rf"\.ui-output\[data-ui-ground={name}\]\{{([^}}]+)\}}", sheet).group(1)
+        ground, text = (re.search(rf"{token}:(#[0-9a-f]{{6}})", rule).group(1) for token in ("--ui-panel", "--ui-fg"))
+        assert (ground, text) == (palette["--ui-panel"], palette["--ui-fg"])
+        assert pysaiyanweboo.contrast_ratio(text, ground) >= 7, name
+        assert f"color-scheme:{'light' if name == 'light' else 'dark'}" in rule
+    fence = json.dumps([{**block, "theme": "amber"}])
+    assert pysaiyanweboo.page_fence_text(fence) == pysaiyanweboo.page_fence_text(json.dumps([block]))   # a terminal has its own ground
+    for bad in ("black", "Amber", "", 1, "green blue"):
+        with pytest.raises(ValueError):
+            pysaiyanweboo.page_fragment([{**block, "theme": bad}])
+    # 🎬 a caption's tones in a real terminal: one fixed shade each, readable on black and on white
+    said = market.caption_text({"runs": [{"text": "a", "tone": "yellow"}, {"text": "b", "tone": "blue"}, {"text": "c", "tone": "red"}]})
+    assert "\x1b[38;5;130ma\x1b[0m" in said and "\x1b[38;5;63mb\x1b[0m" in said and "\x1b[31mc\x1b[0m" in said
+    for shade in ("#af5f00", "#5f5fff"):                                  # 130 and 63 of the fixed 6x6x6 cube
+        assert min(pysaiyanweboo.contrast_ratio(shade, ground) for ground in ("#000000", "#ffffff")) >= 4.4
 
 
 # --- Definition audit: CSS classes and custom properties may not pile up unnoticed. ---
@@ -6840,7 +6885,8 @@ def test_the_curl_panel_and_theme_switch_are_builders_with_the_hooks_their_modul
     select = ui.theme_switch_html(control="select", legend="Color <b>")
     assert select.startswith('<label class="ui-layout-switch">Color &lt;b&gt; <select data-ui-theme-switch>') and select.endswith("</select></label>")
     assert select.count("<option") == 2 + len(ui.CANDIDATE_THEMES) and select.count(" selected>") == 1 and '<option value="modern" selected>' in select
-    assert '<option value="terminal">⬛ terminal</option>' in select and '<option value="purple">⬜ purple</option>' in select   # dark / light grounds
+    assert '<option value="terminal">🌗 terminal</option>' in select and '<option value="purple">⬜ purple</option>' in select   # follows the browser / light ground
+    assert "⬛" not in select
     own = ui.theme_switch_html(control="select", page_option="Mode & more")
     assert '<select data-ui-theme-switch><option value="">Mode &amp; more</option><option value="modern">' in own and " selected" not in own
     for bad in ({"control": "tabs"}, {"page_option": "Mode"}):
