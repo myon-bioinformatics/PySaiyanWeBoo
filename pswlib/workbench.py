@@ -13,7 +13,6 @@ from typing import Any
 
 from pysaiyanweboo import (
     COMPONENTS,
-    PIXEL_GRID_MASKS,
     THEMES,
     bundle_css,
     chrome_rows_script,
@@ -28,6 +27,7 @@ from pysaiyanweboo import (
     toolbar_html,
     validate_design_presets,
 )
+from pswlib.pixel_grid import PIXEL_GRID_MASKS   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
 _WORKBENCH_CSS = """.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}

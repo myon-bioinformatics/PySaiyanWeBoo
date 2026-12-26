@@ -18,7 +18,8 @@ CANDIDATE_THEMES = ("green", "red", "blue", "purple", "terminal")
 # The browser modules, as data: Python is the only source (there are no js/ files). write_js()/--site writes them under DIR/js/.
 class _JSModules(dict):
     """The browser modules by file name. 🖌️ #717: ``heatmap-color.js`` and ``imagestudio.js`` carry the studio's constants as
-    placeholders until they are read, then ``pswlib.studio`` writes them in, so importing this file alone does not need ``pswlib``."""
+    placeholders until they are read, then ``pswlib.studio`` writes them in, so importing this file alone does not need ``pswlib``.
+    🟦 #711 Phase 3: ``pixel-grid.js`` carries ``PIXEL_GRID_SCHEMA`` the same way, written in from ``pswlib.pixel_grid``."""
 
     _ready = False
 
@@ -34,12 +35,23 @@ class _JSModules(dict):
             "__STUDIO_PALETTE__", json.dumps(list(STUDIO_PALETTE)), 1))
         self._filled = True
 
+    def _fill_pixel_grid(self) -> None:
+        if not self._ready or getattr(self, "_pixel_filled", False) or "__PIXEL_GRID_SCHEMA__" not in dict.get(self, "pixel-grid.js", ""):
+            return
+        from pswlib.pixel_grid import PIXEL_GRID_SCHEMA   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
+
+        dict.__setitem__(self, "pixel-grid.js", dict.__getitem__(self, "pixel-grid.js").replace(
+            "__PIXEL_GRID_SCHEMA__", json.dumps(PIXEL_GRID_SCHEMA), 1))
+        self._pixel_filled = True
+
     def __getitem__(self, key):
         self._fill_studio()
+        self._fill_pixel_grid()
         return dict.__getitem__(self, key)
 
     def items(self):
         self._fill_studio()
+        self._fill_pixel_grid()
         return dict.items(self)
 
 
@@ -3469,6 +3481,8 @@ def _page_face_block(block: Mapping[str, Any]) -> str:
     wear, colors = block.get("wear", []), block.get("colors", {})
     if not isinstance(wear, list) or not isinstance(colors, dict):
         raise ValueError("face wear is a list and colors a mapping")
+    from pswlib.round_face import round_face_html   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
+
     return round_face_html(wear=wear, colors=colors, size=block.get("size", 96), label=block.get("label", ""),
                            expression=block.get("expression"), eyes=block.get("eyes"), mouth=block.get("mouth"),
                            cheeks=block.get("cheeks"), emoji=block.get("emoji", ""), style=block.get("style", "flat"),
@@ -3791,6 +3805,9 @@ def _terminal_table_block(block: dict[str, Any]) -> list[str]:
 
 
 def _terminal_face_block(block: dict[str, Any]) -> list[str]:
+    from pswlib.round_face import (   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
+        _round_face_look, _round_face_wear_by_id, _round_face_worn, round_face_emoji, round_face_kaomoji)
+
     worn_by_id = _round_face_wear_by_id()
     named = block.get("badge", "") + (" " + block["label"] if block.get("label") else "")
     if block.get("style") == "kaomoji":           # the same text as the page shows
@@ -9281,9 +9298,15 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "tour": {"html": "tour_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
     "compare-slider": {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)},
 }
+def _gaze_avatar_css(*_: Any, **__: Any) -> str:
+    from pswlib.round_face import GAZE_AVATAR_CSS   # 🙂 #711 Phase 3: the gaze avatar lives in pswlib/round_face.py
+
+    return GAZE_AVATAR_CSS
+
+
 # Stylesheets that are built rather than stored: the spec (the first argument) decides them.
 _COMPONENT_CSS = {"showcase_css": lambda *a: showcase_css(showcase_validate(a[0])),
-                  "front_css": lambda *a: front_css(), "gaze_avatar_css": lambda: GAZE_AVATAR_CSS, "tabs_css": lambda *a, **k: tabs_css(),
+                  "front_css": lambda *a: front_css(), "gaze_avatar_css": _gaze_avatar_css, "tabs_css": lambda *a, **k: tabs_css(),
                   "mode_panels_css": lambda *a, **k: mode_panels_css(), "study_css": lambda *a, **k: study_css(),
                   "quiz_css": lambda *a, **k: quiz_css(),
                   "views_css": lambda *a, **k: ".ui-view-index{display:grid;gap:8px;padding:0;list-style:none}"
@@ -9339,6 +9362,10 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         from pswlib.studio import imagestudio_html
 
         html = imagestudio_html(*args, **kwargs)
+    elif part["html"] == "gaze_avatar_html":                                # 🙂 #711 Phase 3: the gaze avatar lives in pswlib/round_face.py
+        from pswlib.round_face import gaze_avatar_html
+
+        html = gaze_avatar_html(*args, **kwargs)
     else:
         html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args, **({"shared_css": kwargs.get("shared_css", ())} if n == "views_css" else {}))
@@ -11432,6 +11459,7 @@ def _chrome_artifact_spell(spec: dict[str, Any], mode: str, *, root: bool = Fals
 
 def _chrome_face_parts_html(chrome_id: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
+    from pswlib.round_face import round_face_parts   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(round_face_parts()), quote=True)}">'
             '<span aria-hidden="true">🫧</span>' +
             object_part_color_controls_html(scope=f"{chrome_id}-face", parts=round_face_parts(), object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
@@ -12813,568 +12841,6 @@ _CSS["imagestudio.css"] = ("@layer components{.ui-imagestudio label{display:bloc
                            ".ui-is-file{max-width:100%;min-width:0}.ui-imagestudio details{margin:8px 0}.ui-imagestudio details summary{cursor:pointer}}")
 
 
-# 🟦 Pixel grid (dot art): what Ironmate's browser tools do with a grid (its IronmateTools: check, resize, SVG, the PNG's header,
-# Base64 length), with Python first. A grid is ``{"schema": "ironmate-pixel-grid/1", "width", "height", "colors": ["#RRGGBBAA", ...],
-# "pixels": [[colour number, ...], ...]}`` plus whatever else it carries (``mask``, ``palette``, ``effect``, ``resampling``, and
-# ``parts``: a name for each colour slot, the parts 🎨 recolors, ``pswlib.object_part_colors.pixel_grid_parts``); a side is
-# 1 to 256 cells. The refusals are the page's text (Japanese), as ``StudioError``. ``js/pixel-grid.js`` is the same functions for a
-# page (pixelGridValidate, pixelGridResize, pixelGridSvg, pixelGridHeader, base64Length, crc32, pngChunk) and gives the same values.
-PIXEL_GRID_SCHEMA = "ironmate-pixel-grid/1"
-
-
-def pixel_grid_validate(grid: Any) -> dict[str, Any]:
-    """A checked deep copy of a pixel grid (other keys kept; ``4.0`` cells become ``4``)."""
-    from pswlib.studio import _js_int, _stu_need, studio_clone   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = studio_clone(grid) if isinstance(grid, dict) else None
-    _stu_need(g is not None and g.get("schema") == PIXEL_GRID_SCHEMA and all(_js_int(g.get(k)) and 1 <= g[k] <= 256 for k in ("width", "height")),
-              "グリッドは1〜256セル／辺です。")
-    colors, pixels = g.get("colors"), g.get("pixels")
-    _stu_need(isinstance(colors, list) and 1 <= len(colors) <= 65536 and all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{8}", c) for c in colors),
-              "色表は#RRGGBBAAで指定してください。")
-    _stu_need(isinstance(pixels, list) and len(pixels) == g["height"] and all(
-        isinstance(row, list) and len(row) == g["width"] and all(_js_int(i) and 0 <= i < len(colors) for i in row) for row in pixels),
-        "色番号または行列の寸法が不正です。")
-    _stu_need("parts" not in g or (isinstance(g["parts"], list) and len(g["parts"]) == len(colors)
-                                   and all(n is None or isinstance(n, str) and len(n) <= 64 for n in g["parts"])),
-              "部位の名前（parts）は色表と同じ数だけ並べてください。")
-    return g
-
-
-def pixel_grid_resize(grid: Any, width: Any, height: Any) -> dict[str, Any]:
-    """The grid at ``width`` x ``height`` cells by nearest neighbour (each new cell takes the old cell under its centre), marked
-    ``resampling: "nearest"``. A whole-number enlargement loses nothing; a reduction does."""
-    from pswlib.studio import _js_int, _stu_need   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = pixel_grid_validate(grid)
-    _stu_need(all(_js_int(n) and 1 <= n <= 256 for n in (width, height)), "幅・高さは1〜256の整数です。")
-    width, height = int(width), int(height)
-    rows = [g["pixels"][min(g["height"] - 1, math.floor((y + 0.5) * g["height"] / height))] for y in range(height)]
-    columns = [min(g["width"] - 1, math.floor((x + 0.5) * g["width"] / width)) for x in range(width)]
-    g.update(width=width, height=height, pixels=[[row[x] for x in columns] for row in rows], resampling="nearest")
-    return g
-
-
-def pixel_grid_svg(grid: Any, scale: Any = 1) -> str:
-    """The grid as SVG: one 1 x 1 ``<rect>`` a cell (fully transparent cells left out), ``viewBox`` in cells, drawn ``scale`` (1 to 16)
-    times as large with crisp edges."""
-    from pswlib.studio import _js_int, _stu_need, js_number   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = pixel_grid_validate(grid)
-    _stu_need(_js_int(scale) and 1 <= scale <= 16, "倍率は1〜16です。")
-    cells = "".join(f'<rect x="{x}" y="{y}" width="1" height="1" fill="{g["colors"][i][:7]}" fill-opacity="{js_number(int(g["colors"][i][7:], 16) / 255)}"/>'
-                    for y, row in enumerate(g["pixels"]) for x, i in enumerate(row) if int(g["colors"][i][7:], 16))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["width"] * int(scale)}" height="{g["height"] * int(scale)}" '
-            f'viewBox="0 0 {g["width"]} {g["height"]}" shape-rendering="crispEdges">{cells}</svg>')
-
-
-def pixel_grid_header(grid: Any) -> dict[str, Any]:
-    """What a PNG of the grid says about it (its ``tEXt`` chunk ``ironmate``): the schema, size and colour table, and of ``mask``,
-    ``palette``, ``effect`` and ``resampling`` those that are ``None`` or a short token (letters, digits, ``_ . / -``; 1 to 64). Never
-    the pixels, free text or a key that is not listed."""
-    g = pixel_grid_validate(grid)
-    return {k: g[k] for k in ("schema", "width", "height", "colors", "mask", "palette", "effect", "resampling")
-            if k in g and (k in ("schema", "width", "height", "colors") or g[k] is None or (isinstance(g[k], str) and re.fullmatch(r"[A-Za-z0-9_./-]{1,64}", g[k])))}
-
-
-def _pixel_grid_rgba(g, scale, scanlines):
-    table = [bytes.fromhex(c[1:]) for c in g["colors"]]
-    prefix = b"\x00" if scanlines else b""
-    return b"".join((prefix + b"".join(table[i] * scale for i in row)) * scale
-                    for row in g["pixels"])
-
-
-def pixel_grid_rgba(grid: Any, scale: Any = 1, *, scanlines: bool = False) -> bytes:
-    """Expand palette indices to exact RGBA bytes; optionally prefix each row with PNG filter 0.
-
-    Preserve hidden RGB under alpha zero. This is a data transform, not a PNG
-    encoder or a renderer. The browser API has the existing UI's 1..16 scale bound.
-    """
-    from pswlib.studio import _js_int, _stu_need   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = pixel_grid_validate(grid)
-    _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
-    if type(scanlines) is not bool:
-        raise ValueError("scanlines must be boolean")
-    return _pixel_grid_rgba(g, int(scale), scanlines)
-
-
-def pixel_grid_png(grid: Any, scale: Any = 1) -> bytes:
-    """The grid as a PNG, each cell ``scale`` (1 to 64) pixels a side: 8-bit RGBA, no filter, the header (``pixel_grid_header``) as a
-    ``tEXt`` chunk after IHDR, the way the page writes it. The same grid and scale always give the same bytes."""
-    from pswlib.studio import _js_int, _stu_need, js_json, studio_png_encode   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = pixel_grid_validate(grid)
-    _stu_need(_js_int(scale) and 1 <= scale <= 64, "倍率は1〜64です。")
-    scale = int(scale)
-    rgba = _pixel_grid_rgba(g, scale, False)
-    png = studio_png_encode(g["width"] * scale, g["height"] * scale, rgba)
-    text = b"tEXt" + b"ironmate\x00" + js_json(pixel_grid_header(g)).encode("ascii")
-    return png[:33] + struct.pack(">I", len(text) - 4) + text + struct.pack(">I", zlib.crc32(text)) + png[33:]
-
-
-def base64_length(size: Any, data_uri: bool = False) -> int:
-    """The characters ``size`` bytes take as standard Base64 with padding; with ``data_uri``, the 22 of ``data:image/png;base64,`` too."""
-    from pswlib.studio import _js_int, _stu_need   # 🖌️ #717: the studio lives in pswlib/studio.py
-    _stu_need(_js_int(size) and 0 <= size <= (2 ** 53 - 1) / 2, "ファイルサイズが大きすぎます。")
-    return 4 * ((int(size) + 2) // 3) + (22 if data_uri else 0)
-
-
-def base64_bytes_for_chars(chars: int, data_uri: bool = False) -> int:
-    """Largest byte count whose standard padded Base64 fits in ``chars`` characters (transferred from Ironmate's size_estimate.py)."""
-    if type(chars) is not int or chars < 0:
-        raise ValueError("chars must be a nonnegative integer")
-    return max(0, (chars - (22 if data_uri else 0)) // 4 * 3)
-
-
-# 🎨 Procedural pixel-grid generator (transferred from Ironmate's pixel_grid.py): 5 masks x 10 palettes x 4 effects.
-PIXEL_GRID_SIZES = (8, 16, 32, 64, 128)
-PIXEL_GRID_EFFECTS = ("normal", "shadow", "highlight", "outline")
-PIXEL_GRID_MASKS = ("triangle", "diamond", "cloud", "circle", "rock")
-PIXEL_GRID_MASK_BOUNDS = {
-    "triangle": (5, 256), "diamond": (9, 256), "cloud": (16, 256), "circle": (6, 256), "rock": (7, 256),
-}
-PIXEL_GRID_PALETTE_BASE = {
-    "C01": ("#5BBD3E", "#418A2D"), "C02": ("#63B3FF", "#3F75CC"), "C03": ("#FF6A00", "#CC3D00"),
-    "C04": ("#A84DFF", "#7520B8"), "C05": ("#FFFFFF", "#CFD8E6"), "C06": ("#E0C072", "#B08D45"),
-    "C07": ("#9EA4AB", "#6D737B"), "C08": ("#A8693A", "#744423"), "C09": ("#FFD23F", "#C99A17"),
-    "C10": ("#FF86C0", "#C9568F"),
-}
-PIXEL_GRID_PALETTE_LABELS = {
-    "C01": "grass", "C02": "water", "C03": "lava", "C04": "poison", "C05": "snow",
-    "C06": "sand", "C07": "stone", "C08": "wood", "C09": "gold", "C10": "blossom",
-}
-_PIXEL_GRID_EMOJI_RGB = {
-    "🟥": (221, 46, 68), "🟧": (244, 144, 12), "🟨": (253, 203, 88), "🟩": (120, 177, 89),
-    "🟦": (85, 172, 238), "🟪": (170, 142, 214), "🟫": (193, 105, 79), "⬛": (49, 55, 61), "⬜": (230, 231, 232),
-}
-
-
-def _pg_rgb(value: str) -> tuple[int, int, int]:
-    return (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
-
-
-def _pg_hex(rgb: tuple[int, int, int]) -> str:
-    return "#%02X%02X%02XFF" % rgb
-
-
-def pixel_grid_derive_palette(main: str, shadow: str) -> tuple[str, str, str, str, str]:
-    """Index palette ``(transparent, main, shadow, highlight, outline)`` from ``#RRGGBB`` main/shadow."""
-    m, s = _pg_rgb(main), _pg_rgb(shadow)
-    highlight = tuple((2 * (3 * c + 510) + 5) // 10 for c in m)
-    outline = tuple((c + 1) // 2 for c in s)
-    return ("#00000000", _pg_hex(m), _pg_hex(s), _pg_hex(highlight), _pg_hex(outline))
-
-
-PIXEL_GRID_PALETTES = {pid: pixel_grid_derive_palette(*pair) for pid, pair in PIXEL_GRID_PALETTE_BASE.items()}
-
-
-def _pg_fill(size: int, inside: Any) -> list[list[int]]:
-    return [[1 if inside(x + 0.5, y + 0.5) else 0 for x in range(size)] for y in range(size)]
-
-
-def _pg_center(grid: list[list[int]]) -> list[list[int]]:
-    size = len(grid)
-    rows = [y for y in range(size) if any(grid[y])]
-    if not rows:
-        return grid
-    shift = (size - (rows[-1] - rows[0] + 1)) // 2 - rows[0]
-    out = [[0] * size for _ in range(size)]
-    for y in rows:
-        out[y + shift] = grid[y]
-    return out
-
-
-def _pg_triangle(size: int, variant: int) -> list[list[int]] | None:
-    if variant:
-        return None
-    span = size - 2
-    grid = [[0] * size for _ in range(size)]
-    for y in range((span + 1) // 2):
-        width = (1 if span % 2 else 2) + 2 * y
-        left = (size - width) // 2
-        grid[y][left:left + width] = [1] * width
-    return _pg_center(grid)
-
-
-def _pg_diamond(size: int, variant: int) -> list[list[int]] | None:
-    if variant >= 10:
-        return None
-    c, r = size / 2, (size - 2) / 2 - 0.05 * variant
-    return _pg_fill(size, lambda x, y: abs(x - c) + abs(y - c) <= r + 1e-9)
-
-
-def _pg_circle(size: int, variant: int) -> list[list[int]] | None:
-    if variant >= 10:
-        return None
-    c, r = size / 2, (size - 2) / 2 - 0.05 * variant
-    return _pg_fill(size, lambda x, y: (x - c) ** 2 + (y - c) ** 2 <= r * r)
-
-
-def _pg_rock(size: int, variant: int) -> list[list[int]] | None:
-    if variant >= 10:
-        return None
-    c, a = size / 2, (size - 2) / 2 - 0.05 * variant
-    b = 0.7 * a
-    return _pg_center(_pg_fill(size, lambda x, y: abs(y - c) <= 0.75 * b
-                               and (abs(x - c) / a) ** 2.6 + (abs(y - c) / b) ** 2.6 <= 1))
-
-
-def _pg_cloud(size: int, variant: int) -> list[list[int]] | None:
-    a, b, d = variant % 5, variant // 5 % 4, variant // 20
-    width, c, bottom = size - 2 - 0.1 * a, size / 2, size - 1.0
-    side_y, center_y = bottom - 0.16 * width - 0.15 * b, bottom - 0.27 * width
-    r, big, off = 0.16 * width, 0.2 * width - 0.15 * d, 0.34 * width
-
-    def inside(x: float, y: float) -> bool:
-        if y > bottom:
-            return False
-        if any((x - cx) ** 2 + (y - side_y) ** 2 <= r * r for cx in (c - off, c + off)):
-            return True
-        return (x - c) ** 2 + (y - center_y) ** 2 <= big * big or (abs(x - c) <= off and y >= side_y)
-
-    grid = _pg_fill(size, inside)
-    for x in range(size):
-        ys = [y for y in range(size) if grid[y][x]]
-        for y in range(ys[0], ys[-1] + 1) if ys else ():
-            grid[y][x] = 1
-    return _pg_center(grid)
-
-
-_PG_BUILDERS = {"triangle": _pg_triangle, "diamond": _pg_diamond, "cloud": _pg_cloud, "circle": _pg_circle, "rock": _pg_rock}
-
-
-def _pg_runs(cells: Any) -> list[tuple[int, int]]:
-    out, start = [], None
-    for i, v in enumerate(list(cells) + [0]):
-        if v and start is None:
-            start = i
-        elif not v and start is not None:
-            out.append((start, i - 1))
-            start = None
-    return out
-
-
-def _pg_pieces(values: list[int]) -> list[list[int]]:
-    out, start, direction = [], 0, 0
-    for i in range(1, len(values)):
-        step = (values[i] > values[i - 1]) - (values[i] < values[i - 1])
-        if step and direction and step != direction:
-            j = i - 1
-            while j > start and values[j - 1] == values[j]:
-                j -= 1
-            out.append(values[start:i])
-            start = j
-        if step:
-            direction = step
-    out.append(values[start:])
-    return out
-
-
-def _pg_clean_piece(values: list[int]) -> bool:
-    steps = [abs(b - a) for a, b in zip(values, values[1:])]
-    for i, s in enumerate(steps):
-        if s >= 2 and ((i and not steps[i - 1]) or (i + 1 < len(steps) and not steps[i + 1])):
-            return False
-    tokens, i = [], 0
-    while i < len(steps):
-        if steps[i]:
-            tokens.append(("jump", steps[i]))
-            i += 1
-            continue
-        j = i
-        while j < len(steps) and not steps[j]:
-            j += 1
-        tokens.append(("flat", j - i + 1))
-        i = j
-    inner = tokens[1:-1]
-    for kind in ("jump", "flat"):
-        seq = [n for k, n in inner if k == kind]
-        if any(a > 2 * b or b > 2 * a for a, b in zip(seq, seq[1:])):
-            return False
-    return True
-
-
-def _pg_profile_ok(values: list[int]) -> bool:
-    return all(len(p) < 2 or _pg_clean_piece(p) for p in _pg_pieces(values))
-
-
-def _pg_mask_shape_problem(
-    name: str, grid: list[list[int]], cells: set[tuple[int, int]],
-    rows: list[int], cols: list[int], tops: list[int], widths: list[int],
-) -> str | None:
-    w, h = len(cols), len(rows)
-    corners = (grid[rows[0]][cols[0]], grid[rows[0]][cols[-1]], grid[rows[-1]][cols[0]], grid[rows[-1]][cols[-1]])
-    ratio = len(cells) / (w * h)
-    if name == "triangle" and not (widths[0] <= 2 and widths[-1] == w and h >= 2):
-        return "not a triangle"
-    if name == "diamond" and not (widths[0] <= 2 and max(widths) == w and ratio <= 0.65 and h >= 3):
-        return "not a diamond"
-    if name == "circle" and not (w == h and not any(corners) and 0.68 <= ratio <= 0.9):
-        return "not round"
-    if name == "rock" and not (w > h and not any(corners) and widths[-1] * 2 >= w and widths[0] * 5 >= w * 2):
-        return "not a rock"
-    if name == "cloud":
-        valleys = sum(1 for i in range(1, len(tops) - 1) if tops[i] > tops[i - 1] and tops[i] >= tops[i + 1]
-                      and min(tops[:i]) < tops[i] and min(tops[i + 1:]) < tops[i])
-        peaks = [x for x in range(1, len(tops) - 1) if tops[x] < tops[x - 1] and tops[x] <= tops[x + 1]]
-        narrow = any(tops[x + 1] > tops[x] for x in peaks) or (tops and tops[0] == min(tops))
-        if valleys < 2 or widths[-1] * 2 < w or narrow:
-            return "not a cloud"
-    return None
-
-
-def pixel_grid_mask_problem(name: str, grid: list[list[int]]) -> str | None:
-    """Return None if ``grid`` passes the geometric quality rule for procedural mask ``name``."""
-    size = len(grid)
-    cells = {(y, x) for y in range(size) for x in range(size) if grid[y][x]}
-    if not cells:
-        return "empty"
-    if any(grid[0]) or any(grid[-1]) or any(row[0] or row[-1] for row in grid):
-        return "no transparent margin"
-    first = min(cells)
-    seen, stack = {first}, [first]
-    while stack:
-        y, x = stack.pop()
-        for n in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-            if n in cells and n not in seen:
-                seen.add(n)
-                stack.append(n)
-    if len(seen) != len(cells):
-        return "not 4-connected"
-    if any(row != row[::-1] for row in grid):
-        return "not left-right symmetric"
-    if name in ("circle", "diamond") and grid != grid[::-1]:
-        return "not top-bottom symmetric"
-    cols = [x for x in range(size) if any(grid[y][x] for y in range(size))]
-    rows = [y for y in range(size) if any(grid[y])]
-    tops, bottoms, lefts, widths = [], [], [], []
-    for x in cols:
-        runs = _pg_runs(grid[y][x] for y in range(size))
-        if len(runs) != 1:
-            return "column has a gap"
-        tops.append(runs[0][0])
-        bottoms.append(runs[0][1])
-    for y in rows:
-        runs = _pg_runs(grid[y])
-        if name != "cloud" and len(runs) != 1:
-            return "row has a gap"
-        lefts.append(runs[0][0])
-        widths.append(sum(b - a + 1 for a, b in runs))
-    if name == "cloud" and len(lefts) > 1:
-        drops = [a - b for a, b in zip(lefts, lefts[1:])]
-        lefts = lefts[drops.index(max(drops)) + 1:]
-    if not all(_pg_profile_ok(p) for p in (tops, bottoms, lefts)):
-        return "jagged edge"
-    return _pg_mask_shape_problem(name, grid, cells, rows, cols, tops, widths)
-
-
-def pixel_grid_silhouette(name: str, size: int) -> list[list[int]]:
-    """0/1 grid for procedural mask ``name`` at ``size``; raises ValueError outside clean bounds."""
-    if name not in _PG_BUILDERS:
-        raise ValueError("unknown mask")
-    low, high = PIXEL_GRID_MASK_BOUNDS[name]
-    if type(size) is not int or not low <= size <= high:
-        raise ValueError(f"{name} needs an integer size from {low} to {high}")
-    reason = "no variant"
-    for variant in range(60):
-        grid = _PG_BUILDERS[name](size, variant)
-        if grid is None:
-            break
-        reason = pixel_grid_mask_problem(name, grid)
-        if reason is None:
-            return grid
-    raise ValueError(f"{name} cannot be drawn cleanly at size {size}: {reason}")
-
-
-def pixel_grid_render(mask: str = "cloud", palette: str = "C01", effect: str = "normal", size: int = 16) -> dict[str, Any]:
-    """Square indexed ``ironmate-pixel-grid/1`` artifact from a procedural mask (index 0 = transparent)."""
-    if palette not in PIXEL_GRID_PALETTES or effect not in PIXEL_GRID_EFFECTS:
-        raise ValueError("unknown palette or effect")
-    grid = [row[:] for row in pixel_grid_silhouette(mask, size)]
-    occupied = [(y, x) for y in range(size) for x in range(size) if grid[y][x]]
-    y0, y1 = min(y for y, _ in occupied), max(y for y, _ in occupied)
-    band = max(1, (y1 - y0 + 1) // 3)
-    for y, x in occupied:
-        if effect == "shadow" and y > y1 - band:
-            grid[y][x] = 2
-        elif effect == "highlight" and y < y0 + band:
-            grid[y][x] = 3
-        elif effect == "outline" and any(not grid[yy][xx]
-                                         for yy, xx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))):
-            grid[y][x] = 4
-    return {"schema": PIXEL_GRID_SCHEMA, "mask": mask, "palette": palette,
-            "effect": effect, "width": size, "height": size,
-            "colors": list(PIXEL_GRID_PALETTES[palette]), "pixels": grid,
-            "resampling": "procedural_mask"}
-
-
-def pixel_grid_filename(artifact: dict[str, Any], ext: str = "png") -> str:
-    """``{mask}_{palette}_{effect}_{width}.{ext}`` naming convention for procedural grids."""
-    return f"{artifact['mask']}_{artifact['palette']}_{artifact['effect']}_{artifact['width']}.{ext}"
-
-
-def pixel_grid_emoji(artifact: dict[str, Any]) -> str:
-    """Approximate emoji preview of a pixel grid; JSON grid/RGBA remain authoritative."""
-    def cell(value: str) -> str:
-        if value[7:] == "00":
-            return "⬜"
-        rgb = _pg_rgb(value)
-        return min(_PIXEL_GRID_EMOJI_RGB, key=lambda e: (sum((a - b) ** 2 for a, b in zip(rgb, _PIXEL_GRID_EMOJI_RGB[e])), e))
-    cells = [cell(value) for value in artifact["colors"]]
-    return "\n".join("".join(cells[index] for index in row) for row in artifact["pixels"])
-
-
-# 📷 Photo / PNG -> indexed pixel grid (transferred from Ironmate's photo_grid.py).
-PHOTO_GRID_FITS = ("crop", "contain")
-
-
-def _pg_box_weights(start: float, length: float, cells: int, limit: int) -> list[list[tuple[int, float]]]:
-    step = length / cells
-    table = []
-    for c in range(cells):
-        a, b = start + c * step, start + (c + 1) * step
-        items, i = [], int(a)
-        while i < b and i < limit:
-            w = min(b, i + 1) - max(a, i)
-            if w > 1e-12:
-                items.append((i, w))
-            i += 1
-        table.append(items)
-    return table
-
-
-def _pg_downscale(width: int, height: int, rows: list[bytes], size: int, fit: str) -> list[list[tuple[int, int, int, int] | None]]:
-    if fit == "crop":
-        side = min(width, height)
-        xs = _pg_box_weights((width - side) / 2, side, size, width)
-        ys = _pg_box_weights((height - side) / 2, side, size, height)
-        left = top = 0
-    else:
-        scale = min(size / width, size / height)
-        cw, ch = max(1, round(width * scale)), max(1, round(height * scale))
-        left, top = (size - cw) // 2, (size - ch) // 2
-        xs, ys = _pg_box_weights(0, width, cw, width), _pg_box_weights(0, height, ch, height)
-    canvas: list[list[tuple[int, int, int, int] | None]] = [[None] * size for _ in range(size)]
-    for cy, yitems in enumerate(ys):
-        for cx, xitems in enumerate(xs):
-            total = r = g = b = a = 0.0
-            for sy, wy in yitems:
-                row = rows[sy]
-                for sx, wx in xitems:
-                    w = wy * wx
-                    o = sx * 4
-                    alpha = row[o + 3] * w
-                    r += row[o] * alpha
-                    g += row[o + 1] * alpha
-                    b += row[o + 2] * alpha
-                    a += alpha
-                    total += w
-            rgb = (round(r / a), round(g / a), round(b / a)) if a else (0, 0, 0)
-            canvas[top + cy][left + cx] = rgb + (round(a / total),)
-    return canvas
-
-
-def _pg_median_cut(colors: list[tuple[tuple[int, int, int], int]], count: int) -> list[tuple[int, int, int]]:
-    boxes = [sorted(colors)]
-    while len(boxes) < count:
-        best = None
-        for index, box in enumerate(boxes):
-            if len(box) < 2:
-                continue
-            spans = [max(c[0][k] for c in box) - min(c[0][k] for c in box) for k in range(3)]
-            span = max(spans)
-            if span and (best is None or span > best[0]):
-                best = (span, index, spans.index(span))
-        if best is None:
-            break
-        _, index, channel = best
-        box = sorted(boxes[index], key=lambda c: (c[0][channel], c[0]))
-        half, acc, cut = sum(w for _, w in box) / 2, 0, 1
-        for i, (_, w) in enumerate(box[:-1]):
-            acc += w
-            cut = i + 1
-            if acc >= half:
-                break
-        boxes[index:index + 1] = [box[:cut], box[cut:]]
-    result = []
-    for box in boxes:
-        weight = sum(w for _, w in box)
-        result.append(tuple(round(sum(c[k] * w for c, w in box) / weight) for k in range(3)))
-    return sorted(set(result))
-
-
-def _pg_decode_image_rows(data: bytes, max_pixels: int) -> tuple[int, int, list[bytes]]:
-    from pswlib.studio import studio_png_decode   # 🖌️ #717: the studio lives in pswlib/studio.py
-    from pswlib.image_tools import studio_ingress_sniff   # 🖼️ #717: the image tools live in pswlib/image_tools.py
-    mime = studio_ingress_sniff(data)
-    if mime == "image/png":
-        try:
-            width, height, rgba = studio_png_decode(data)
-            if width * height > max_pixels:
-                raise ValueError(f"image has {width * height} pixels; limit is {max_pixels}")
-            stride = width * 4
-            return width, height, [rgba[y * stride:(y + 1) * stride] for y in range(height)]
-        except ValueError:
-            pass
-    if mime in ("image/png", "image/jpeg", "image/webp"):
-        try:
-            from PIL import Image, ImageOps
-        except ImportError as exc:
-            raise ValueError("needs the optional Pillow package for JPEG/WebP or non-8-bit/interlaced PNG") from exc
-        with Image.open(io.BytesIO(data)) as img:
-            img = ImageOps.exif_transpose(img).convert("RGBA")
-            width, height = img.size
-            if width * height > max_pixels:
-                raise ValueError(f"image has {width * height} pixels; limit is {max_pixels}")
-            rgba = img.tobytes()
-            stride = width * 4
-            return width, height, [rgba[y * stride:(y + 1) * stride] for y in range(height)]
-    raise ValueError("unrecognized or unsupported image format (PNG with stdlib; JPEG/WebP with Pillow)")
-
-
-def photo_grid_convert(
-    source: bytes | str,
-    size: int = 16,
-    fit: str = "crop",
-    colors: int = 8,
-    palette: str | None = None,
-    *,
-    max_bytes: int = 32 * 1024 * 1024,
-    max_pixels: int = 4_194_304,
-) -> dict[str, Any]:
-    """Image bytes, Base64, or data URI -> canonical ``ironmate-pixel-grid/1`` artifact (index 0 transparent)."""
-    from pswlib.image_tools import studio_ingress_decode, studio_ingress_sniff   # 🖼️ #717: the image tools live in pswlib/image_tools.py
-    if type(size) is not int or size not in PIXEL_GRID_SIZES:
-        raise ValueError("size must be 8, 16, 32, 64 or 128")
-    if fit not in PHOTO_GRID_FITS:
-        raise ValueError("fit must be crop or contain")
-    if palette is not None and palette not in PIXEL_GRID_PALETTES:
-        raise ValueError("unknown palette")
-    if palette is None and (type(colors) is not int or not 1 <= colors <= 16):
-        raise ValueError("colors must be an integer from 1 to 16")
-    if isinstance(source, bytes) and studio_ingress_sniff(source) is not None:
-        if len(source) > max_bytes:
-            raise ValueError(f"input exceeds {max_bytes} bytes")
-        data = source
-    else:
-        text = source.decode("ascii") if isinstance(source, bytes) else source
-        _, data = studio_ingress_decode(text, max_bytes=max_bytes)
-    width, height, rows = _pg_decode_image_rows(data, max_pixels)
-    canvas = _pg_downscale(width, height, rows, size, fit)
-    opaque = [cell[:3] for row in canvas for cell in row if cell and cell[3] >= 128]
-    if palette:
-        rgb = [_pg_rgb(value) for value in PIXEL_GRID_PALETTES[palette][1:]]
-    else:
-        counts = Counter(opaque)
-        rgb = _pg_median_cut(list(counts.items()), colors) if counts else []
-    nearest = lambda c: min(range(len(rgb)), key=lambda i: (sum((c[k] - rgb[i][k]) ** 2 for k in range(3)), i))
-    pixels = [[0 if not cell or cell[3] < 128 else 1 + nearest(cell[:3]) for cell in row] for row in canvas]
-    if not palette:
-        used = sorted({v for row in pixels for v in row} - {0})
-        remap = {old: new for new, old in enumerate(used, 1)}
-        pixels = [[remap.get(v, 0) for v in row] for row in pixels]
-        rgb = [rgb[old - 1] for old in used]
-    table = ["#00000000"] + [_pg_hex(value) for value in rgb]
-    return {"schema": PIXEL_GRID_SCHEMA, "source": {"width": width, "height": height},
-            "fit": fit, "palette": palette, "quantize": "fixed" if palette else "median_cut",
-            "width": size, "height": size, "colors": table, "pixels": pixels,
-            "resampling": "area_average"}
 
 
 
@@ -15119,7 +14585,7 @@ _JS["heatmap-color.js"] = "const heatmapDefaultPalette=__STUDIO_PALETTE__;\n" + 
 
 
 # 🟦 The pixel grid for a page (Ironmate's browser tools): the functions of pixel_grid_* and base64_length, the same values.
-_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + f"export const PIXEL_GRID_SCHEMA={json.dumps(PIXEL_GRID_SCHEMA)};\n" + r"""export function pixelGridValidate(value){
+_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + "export const PIXEL_GRID_SCHEMA=__PIXEL_GRID_SCHEMA__;\n" + r"""export function pixelGridValidate(value){
  const g=JSON.parse(JSON.stringify(value));
  if(!g||typeof g!=="object"||Array.isArray(g)||g.schema!==PIXEL_GRID_SCHEMA||![g.width,g.height].every(n=>Number.isInteger(n)&&n>=1&&n<=256))throw new Error("グリッドは1〜256セル／辺です。");
  if(!Array.isArray(g.colors)||!g.colors.length||g.colors.length>65536||g.colors.some(c=>typeof c!=="string"||!/^#[0-9a-f]{8}$/i.test(c)))throw new Error("色表は#RRGGBBAAで指定してください。");
@@ -17067,485 +16533,6 @@ _INDEX_LAYOUT_CANDIDATES = {"schema": "pswb-layout-candidates/1", "presets": {
 FRONT_RESERVED = "rooms"
 
 
-def gaze_avatar_html(*, label: str = "Blink", speaks: str | None = None, lines: Sequence[str] = ()) -> str:
-    """Button markup for the gaze-avatar component. The label names the blink action.
-
-    💬 ``speaks`` (#269 idea A) is the id of any element the face talks through — a bubble, a card, a text frame, a plain ``<p>``: no
-    particular component. Each press of the face (a tap, a click, Enter or Space) writes the next of ``lines`` (plain text, in turn) into
-    the element's ``[data-ui-slot]`` if it has one, or else into the element itself, shows the element if it was ``hidden`` and makes that
-    slot ``aria-live="polite"``. Page code can make it say anything else, text or a DOM node, with
-    ``face.dispatchEvent(new CustomEvent("ui-gaze-say", {detail}))``. The words appear at once, with no motion."""
-    if not isinstance(label, str) or not label.strip():
-        raise ValueError("the avatar label must be nonempty text")
-    if not isinstance(lines, (list, tuple)) or not all(isinstance(line, str) and line.strip() for line in lines):
-        raise ValueError("the avatar lines are a list of nonempty strings")
-    if lines and speaks is None:
-        raise ValueError("lines need speaks=, the id of the element the face talks through")
-    talk = "" if speaks is None else (f' aria-controls="{_element_id(speaks)}" data-ui-gaze-speaks="{speaks}"'
-                                      f' data-ui-gaze-lines="{_attr_json(list(lines), compact=False)}"')
-    return (f'<button type="button" class="ui-gaze" aria-label="{escape(label, quote=True)}"{talk}>'
-            f'<svg viewBox="36 36 188 188" aria-hidden="true" focusable="false">{round_face_shapes()}</svg></button>')
-
-
-def round_face_parts() -> tuple[dict[str, Any], ...]:
-    """🎨 The parts of the round face (``round_face_shapes``), each with its default color: 頭, 頬, 目 and 口. 🫧 (``gaze_avatar_html``)
-    reads them as ``--ui-gaze-<id>`` (⚙️'s 🫧 row paints those, for every 🫧 of the page); a face drawn with ``ids=True`` is
-    painted on the ``targets`` (as the sensory face is). One drawing, one set of parts, wherever the face is shown."""
-    return ({"id": "head", "label": _CHROME_WORDS["head"][0], "targets": ("face-head",), "paint": "fill", "default": "#fde68a"},
-            {"id": "cheeks", "label": _CHROME_WORDS["cheeks"][0], "targets": ("cheek-left", "cheek-right"), "paint": "fill", "default": "#f87171"},
-            {"id": "eyes", "label": _CHROME_WORDS["eyes"][0], "targets": ("eye-left", "eye-right"), "paint": "fill", "default": "#ffffff"},
-            {"id": "mouth", "label": _CHROME_WORDS["mouth"][0], "targets": ("face-mouth",), "paint": "stroke", "default": "#1f2937"})
-
-
-def round_face_wear() -> tuple[dict[str, Any], ...]:
-    """👓 What the round face can wear, each with its emoji, its default color and its drawing (``{c}`` is the color). Lenses sit on
-    the eyes (98,112 and 162,112), brows above them, a mustache over the mouth and a beard along the chin. Headwear (an item with ``right``) is drawn full size on the top of the head, where it rises above
-    the 260×260 box (``top`` is how far), and is then placed (``round_face_shapes``): by default small on the upper right
-    (``right``, a transform), mirrored for the upper left, or pulled down over the eyes (``eyes``)."""
-    ring = '<circle cx="98" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/><circle cx="162" cy="112" r="23" {lens} stroke="{c}" stroke-width="5"/>' \
-           '<path d="M 121 112 H 139 M 75 112 L 46 102 M 185 112 L 214 102" fill="none" stroke="{c}" stroke-width="5" stroke-linecap="round"/>'
-    return ({"id": "glasses", "label": "👓", "default": "#1f2937", "top": 36, "shapes": ring.replace("{lens}", 'fill="none"')},
-            {"id": "sunglasses", "label": "🕶️", "default": "#111827", "top": 36, "shapes": ring.replace("{lens}", 'fill="{c}"')},
-            {"id": "brows", "label": "🤨", "default": "#1f2937", "top": 36,
-             "shapes": '<path d="M 80 82 Q 98 68 116 82 M 144 82 Q 162 68 180 82" fill="none" stroke="{c}" stroke-width="7" stroke-linecap="round"/>'},
-            {"id": "mustache", "label": "🥸", "default": "#44403c", "top": 36,
-             "shapes": '<path d="M 130 148 Q 110 134 88 150 Q 110 164 130 152 Q 150 164 172 150 Q 150 134 130 148 Z" fill="{c}"/>'},
-            {"id": "beard", "label": "🧔", "default": "#44403c", "top": 36,
-             "shapes": '<path d="M 58 150 Q 62 216 130 218 Q 198 216 202 150 Q 180 198 130 198 Q 80 198 58 150 Z" fill="{c}"/>'},
-            {"id": "tear", "label": "💧", "default": "#38bdf8", "top": 36,
-             "shapes": '<path d="M 90 134 Q 78 154 90 160 Q 102 154 90 134 Z" fill="{c}" stroke="#1f2937" stroke-width="2"/>'},
-            {"id": "sweat", "label": "💦", "default": "#38bdf8", "top": 36,
-             "shapes": '<path d="M 192 70 Q 178 94 192 100 Q 206 94 192 70 Z" fill="{c}" stroke="#1f2937" stroke-width="2"/>'},
-            {"id": "mask", "label": "😷", "default": "#f8fafc", "top": 36,
-             "shapes": '<path d="M 46 138 L 84 146 M 214 138 L 176 146" fill="none" stroke="#1f2937" stroke-width="3"/>'
-                       '<rect x="84" y="136" width="92" height="56" rx="14" fill="{c}" stroke="#1f2937" stroke-width="3"/>'
-                       '<path d="M 96 156 H 164 M 96 172 H 164" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>'},
-            {"id": "heart", "label": "💕", "default": "#e11d48", "top": 36,
-             "shapes": '<path d="M 186 176 C 168 162 178 146 186 157 C 194 146 204 162 186 176 Z" fill="{c}" stroke="#1f2937" stroke-width="2"/>'},
-            {"id": "monocle", "label": "🧐", "default": "#1f2937", "top": 36,
-             "shapes": '<circle cx="162" cy="112" r="25" fill="none" stroke="{c}" stroke-width="5"/>'
-                       '<path d="M 182 128 Q 206 150 196 196" fill="none" stroke="{c}" stroke-width="3" stroke-linecap="round"/>'},
-            {"id": "bowtie", "label": "🤵", "default": "#1f2937", "top": 36, "bottom": 244,
-             "shapes": '<path d="M 130 222 L 96 204 V 240 Z M 130 222 L 164 204 V 240 Z" fill="{c}" stroke="#6b7280" stroke-width="3" stroke-linejoin="round"/>'
-                       '<circle cx="130" cy="222" r="8" fill="{c}" stroke="#6b7280" stroke-width="3"/>'},
-            {"id": "headphones", "label": "🎧", "default": "#1f2937", "top": 20,
-             "shapes": '<path d="M 44 126 C 40 12 220 12 216 126" fill="none" stroke="{c}" stroke-width="8" stroke-linecap="round"/>'
-                       '<rect x="24" y="108" width="28" height="56" rx="12" fill="{c}" stroke="#6b7280" stroke-width="3"/>'
-                       '<rect x="208" y="108" width="28" height="56" rx="12" fill="{c}" stroke="#6b7280" stroke-width="3"/>'},
-            {"id": "beret", "label": "🧑‍🎨", "default": "#1f2937", "top": 12,
-             "right": "translate(170 52) rotate(20) scale(.62) translate(-130 -58)", "eyes": "translate(0 50)",
-             "shapes": '<path d="M 58 62 C 40 20 110 4 150 14 C 206 22 224 52 198 64 C 160 74 96 76 58 62 Z" fill="{c}" stroke="#6b7280" stroke-width="3" '
-                       'stroke-linejoin="round"/><path d="M 138 14 L 142 2" fill="none" stroke="{c}" stroke-width="5" stroke-linecap="round"/>'},
-            {"id": "hat", "label": "🎩", "default": "#1f2937", "top": -16,
-             "right": "translate(182 60) rotate(24) scale(.5) translate(-130 -58)", "eyes": "translate(0 68)",
-             "shapes": '<rect x="82" y="-10" width="96" height="66" rx="6" fill="{c}" stroke="#6b7280" stroke-width="3"/>'
-                       '<rect x="82" y="34" width="96" height="14" fill="#b91c1c"/>'
-                       '<rect x="48" y="48" width="164" height="14" rx="7" fill="{c}" stroke="#6b7280" stroke-width="3"/>'},
-            {"id": "cap", "label": "🧢", "default": "#2563eb", "top": 8,
-             "right": "translate(180 62) rotate(24) scale(.5) translate(-130 -76)", "eyes": "translate(-14 52)",
-             "shapes": '<path d="M 56 76 Q 130 -24 204 76 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
-                       '<path d="M 150 62 Q 226 56 246 84 L 150 78 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
-            {"id": "crown", "label": "👑", "default": "#facc15", "top": 0,
-             "right": "translate(182 60) rotate(24) scale(.5) translate(-130 -64)", "eyes": "translate(0 62)",
-             "shapes": '<path d="M 72 64 V 14 L 101 40 L 130 6 L 159 40 L 188 14 V 64 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'},
-            {"id": "ribbon", "label": "🎀", "default": "#ec4899", "top": 24, "right": "", "eyes": "translate(-56 58)",
-             "shapes": '<path d="M 186 54 L 156 34 V 74 Z M 186 54 L 216 34 V 74 Z" fill="{c}" stroke="#1f2937" stroke-width="4" stroke-linejoin="round"/>'
-                       '<circle cx="186" cy="54" r="9" fill="{c}" stroke="#1f2937" stroke-width="4"/>'})
-
-
-def round_face_looks() -> dict[str, dict[str, str]]:
-    """👀 The eyes, mouths and cheeks the round face can have, by name; ``open``, ``smile`` and ``round`` cheeks are its own. An eye
-    is drawn once per side (``{x}`` is the eye's centre, 98 or 162, with ``{x-14}``-style offsets; ``{e}`` is the eye color), a mouth
-    once (``{m}`` is the mouth color). ``wink`` is an open left eye and a ``happy`` right one. ``oval`` is a tall eye filled with the
-    eye color; ``none`` leaves the cheeks off."""
-    dark, ring = "#1f2937", '<circle cx="{x}" cy="112" r="16" fill="{e}" stroke="#1f2937" stroke-width="3"/>'
-    star = " ".join(f"{{x{round((17 if turn % 2 == 0 else 7) * math.sin(turn * math.pi / 5)):+d}}},"
-                    f"{112 - round((17 if turn % 2 == 0 else 7) * math.cos(turn * math.pi / 5))}" for turn in range(10))
-    line = f'fill="none" stroke="{dark}" stroke-width="5" stroke-linecap="round"'
-    mouth = 'fill="none" stroke="{m}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"'
-    return {"eyes": {
-        "open": "", "wink": "",
-        "happy": f'<path d="M {{x-14}} 118 Q {{x}} 98 {{x+14}} 118" {line}/>',
-        "closed": f'<path d="M {{x-14}} 110 Q {{x}} 124 {{x+14}} 110" {line}/>',
-        "wide": '<circle cx="{x}" cy="112" r="21" fill="{e}" stroke="#1f2937" stroke-width="3"/><circle cx="{x}" cy="112" r="6" fill="#111827"/>',
-        "dots": '<circle cx="{x}" cy="112" r="8" fill="#111827"/>',
-        "oval": '<ellipse cx="{x}" cy="112" rx="8" ry="16" fill="{e}"/>',
-        "x": f'<path d="M {{x-11}} 101 L {{x+11}} 123 M {{x+11}} 101 L {{x-11}} 123" {line}/>',
-        "up": ring + '<circle cx="{x+3}" cy="104" r="7" fill="#111827"/>',
-        "side": ring + '<circle cx="{x-7}" cy="113" r="7" fill="#111827"/>',
-        "hearts": '<path d="M {x} 126 C {x-24} 110 {x-11} 92 {x} 105 C {x+11} 92 {x+24} 110 {x} 126 Z" fill="#e11d48"/>',
-        "stars": f'<polygon points="{star}" fill="#facc15" stroke="{dark}" stroke-width="2" stroke-linejoin="round"/>',
-        "crying": '<path d="M {x-7} 116 V 198 Q {x} 206 {x+7} 198 V 116 Z" fill="#38bdf8" opacity="0.85"/>'
-                  f'<path d="M {{x-14}} 108 Q {{x}} 122 {{x+14}} 108" {line}/>',
-    }, "mouth": {
-        "smile": "", "none": "",
-        "grin": '<path d="M 94 160 Q 130 204 166 160 Z" fill="{m}" stroke="{m}" stroke-width="4" stroke-linejoin="round"/>'
-                '<path d="M 104 164 H 156" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>',
-        "flat": f'<path d="M 104 170 H 156" {mouth}/>',
-        "frown": f'<path d="M 98 178 Q 130 156 162 178" {mouth}/>',
-        "open": '<ellipse cx="130" cy="174" rx="12" ry="16" fill="{m}"/>',
-        "small": '<circle cx="130" cy="172" r="6" fill="{m}"/>',
-        "wavy": f'<path d="M 98 172 q 8 -10 16 0 t 16 0 t 16 0 t 16 0" {mouth}/>',
-        "smirk": f'<path d="M 104 172 Q 138 178 160 158" {mouth}/>',
-        "tongue": f'<path d="M 98 164 Q 130 184 162 164" {mouth}/><path d="M 118 175 Q 130 206 142 175 Z" fill="#fb7185" stroke="{{m}}" stroke-width="3"/>',
-        "teeth": '<rect x="100" y="158" width="60" height="22" rx="9" fill="#ffffff" stroke="{m}" stroke-width="4"/>'
-                 '<path d="M 100 169 H 160 M 120 158 V 180 M 140 158 V 180" fill="none" stroke="{m}" stroke-width="2"/>',
-        "zip": f'<path d="M 100 170 H 160 M 110 163 V 177 M 122 163 V 177 M 134 163 V 177 M 146 163 V 177" {mouth}/>',
-        "wail": '<path d="M 104 190 Q 130 146 156 190 Z" fill="{m}" stroke="{m}" stroke-width="4" stroke-linejoin="round"/>',
-        "kiss": f'<path d="M 126 160 q 13 5 0 11 q 13 5 0 11" {mouth}/>',
-    }, "cheeks": {"round": "", "none": ""}}
-
-
-def round_face_expressions() -> dict[str, tuple[str, str, str]]:
-    """😄 Named expressions of the round face: its eyes, its mouth (``round_face_looks``) and the emoji a terminal shows for it."""
-    return {"smile": ("open", "smile", "😃"), "happy": ("happy", "grin", "😄"), "calm": ("closed", "smile", "😌"),
-            "wink": ("wink", "smile", "😉"), "love": ("hearts", "smile", "😍"), "star": ("stars", "grin", "🤩"),
-            "sleepy": ("closed", "small", "😴"), "surprised": ("wide", "open", "😲"), "neutral": ("dots", "flat", "😐"),
-            "sad": ("open", "frown", "🙁"), "worried": ("wide", "frown", "😟"), "dizzy": ("x", "wavy", "😵"),
-            "eyeroll": ("up", "flat", "🙄"), "smirk": ("side", "smirk", "😏"), "tongue": ("wink", "tongue", "😜"),
-            "grimace": ("open", "teeth", "😬"), "silent": ("dots", "none", "😶"), "zipped": ("dots", "zip", "🤐"),
-            "cry": ("crying", "wail", "😭"), "kiss": ("wink", "kiss", "😘")}
-
-
-def round_face_emoji() -> dict[str, tuple[str, tuple[str, ...]]]:
-    """🎭 The emoji the round face can draw: its expression and what it wears for each. Which feelings and scenes an emoji suits is
-    TaxOntOy's vocabulary (``taxolib.emoji_moods``), not kept here; an emoji missing from this table is shown as text."""
-    return {"😃": ("smile", ()),
-            "😄": ("happy", ()),
-            "😌": ("calm", ()),
-            "😉": ("wink", ()),
-            "😍": ("love", ()),
-            "🤩": ("star", ()),
-            "😘": ("kiss", ("heart",)),
-            "😴": ("sleepy", ()),
-            "😲": ("surprised", ()),
-            "😐": ("neutral", ()),
-            "🙁": ("sad", ()),
-            "😢": ("sad", ("tear",)),
-            "😭": ("cry", ()),
-            "😟": ("worried", ()),
-            "😵": ("dizzy", ()),
-            "🙄": ("eyeroll", ()),
-            "😏": ("smirk", ()),
-            "😜": ("tongue", ()),
-            "😬": ("grimace", ()),
-            "😶": ("silent", ()),
-            "🤐": ("zipped", ()),
-            "😅": ("happy", ("sweat",)),
-            "😷": ("neutral", ("mask",)),
-            "🤓": ("smile", ("glasses",)),
-            "😎": ("smile", ("sunglasses",)),
-            "🥸": ("smile", ("glasses", "brows", "mustache")),
-            "🤠": ("happy", ("hat-full",)),
-            "🤴": ("smile", ("crown-full",))}
-
-
-def _round_face_look(expression: str | None, eyes: str | None, mouth: str | None) -> tuple[str, str, str]:
-    """The (eyes, mouth, emoji) of a face: a named expression, with either part named on its own in its place."""
-    known, looks = round_face_expressions(), round_face_looks()
-    if expression is not None and (not isinstance(expression, str) or expression not in known):
-        raise ValueError(f"a round face expression is one of {', '.join(known)}: {expression!r}")
-    look = [*known[expression or "smile"]]
-    for at, (part, value) in enumerate((("eyes", eyes), ("mouth", mouth))):
-        if value is not None:
-            if not isinstance(value, str) or value not in looks[part]:
-                raise ValueError(f"round face {part} are one of {', '.join(looks[part])}: {value!r}")
-            look[at] = value
-    return look[0], look[1], next((emoji for a, b, emoji in known.values() if (a, b) == (look[0], look[1])), "😃")
-
-
-def _round_face_cheeks(cheeks: str | None) -> str:
-    """The cheek look: ``round`` (the face's own) or ``none``."""
-    looks = round_face_looks()["cheeks"]
-    if cheeks is None:
-        return "round"
-    if not isinstance(cheeks, str) or cheeks not in looks:
-        raise ValueError(f"round face cheeks are one of {', '.join(looks)}: {cheeks!r}")
-    return cheeks
-
-
-def round_face_heads() -> dict[str, dict[str, Any]]:
-    """🫧 The outlines a face can have, each a path around the same features (eyes at 98,112 and 162,112, the mouth below them) and
-    how far it rises (``top``): ``round`` is the round face's own circle, drawn as a circle."""
-    return {"round": {"top": 36, "path": ""},
-            "blob": {"top": 30, "path": "M 130 42 C 176 34 222 66 218 118 C 232 160 196 214 142 214 C 92 226 40 190 44 138 C 30 92 78 44 130 42 Z"},
-            "cloud": {"top": 20, "path": "M 78 212 H 182 A 46 46 0 0 0 208 134 A 50 50 0 0 0 150 62 A 44 44 0 0 0 78 70 A 42 42 0 0 0 52 134 "
-                                         "A 46 46 0 0 0 78 212 Z"},
-            "flower": {"top": 36, "path": "M 99.2 55.6 A 34 34 0 0 1 160.8 55.6 A 34 34 0 0 1 204.4 99.2 A 34 34 0 0 1 204.4 160.8 A 34 34 0 0 1 160.8 204.4 A 34 34 0 0 1 99.2 204.4 A 34 34 0 0 1 55.6 160.8 A 34 34 0 0 1 55.6 99.2 A 34 34 0 0 1 99.2 55.6 Z"},
-            "square": {"top": 36, "path": "M 82 46 H 178 Q 214 46 214 82 V 178 Q 214 214 178 214 H 82 Q 46 214 46 178 V 82 Q 46 46 82 46 Z"},
-            "triangle": {"top": 30, "path": "M 130 40 Q 146 40 156 58 L 224 178 Q 238 208 204 212 L 56 212 Q 22 208 36 178 L 104 58 Q 114 40 130 40 Z"},
-            "diamond": {"top": 28, "path": "M 130 36 Q 142 36 152 48 L 216 118 Q 226 130 216 142 L 152 212 Q 142 224 130 224 Q 118 224 108 212 "
-                                           "L 44 142 Q 34 130 44 118 L 108 48 Q 118 36 130 36 Z"},
-            "heart": {"top": 36, "path": "M 130 218 C 56 172 28 120 44 84 C 58 44 112 44 130 80 C 148 44 202 44 216 84 C 232 120 204 172 130 218 Z"},
-            "drop": {"top": 20, "path": "M 130 28 C 148 66 212 98 212 138 A 82 82 0 0 1 48 138 C 48 98 112 66 130 28 Z"}}
-
-
-def _round_face_wear_by_id() -> dict[str, dict[str, Any]]:
-    return {item["id"]: item for item in round_face_wear()}
-
-
-def _is_single_emoji(text: Any) -> bool:
-    return (isinstance(text, str) and len(text) <= 16
-            and sum(unicodedata.category(mark) == "So" and text[max(at - 1, 0)] != "\u200d" for at, mark in enumerate(text)) == 1
-            and all(unicodedata.category(mark) in ("So", "Sk", "Mn", "Me", "Cf") for mark in text))
-
-
-def _round_face_solid_head(drawn: str, outline: str, head_color: str) -> tuple[str, str]:
-    red, green, blue = (int(head_color[at:at + 2], 16) / 255 for at in (1, 3, 5))
-    hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
-    def tone(level: float) -> str:
-        return "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))
-    # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
-    head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
-            f'<{drawn} class="ui-face-head" {outline} fill="{tone(light - .16)}" stroke="#1f2937" stroke-width="4"/>'
-            '<g class="ui-face-light">'
-            + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
-                      for scale, x, y, paint in ((".9", 108, 100, head_color), (".6", 100, 88, tone(light + .1)))) + "</g>")
-    gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
-    return head, gloss
-
-
-def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, eyes: str | None, mouth: str | None,
-                             wear: Sequence[str], colors: Mapping[str, str] | None, shape: str, badge: str) -> str:
-    if shape != "round":
-        raise ValueError("a kaomoji face takes no shape")
-    paint = dict(colors or {})
-    if any(part not in ("head", "eyes", "mouth") or not isinstance(value, str) or not _PART_HEX6.fullmatch(value)
-           for part, value in paint.items()):
-        raise ValueError("a kaomoji face colors head (its ground), eyes and mouth, each #RRGGBB")
-    text = round_face_kaomoji(expression=expression, eyes=eyes, mouth=mouth, wear=wear)   # "(" eye mouth eye … ")" …
-    def glyph(at: int, part: str) -> str:
-        return f'<span style="color:{paint[part]}">{escape(text[at])}</span>' if part in paint else escape(text[at])
-    ground = f";background:{paint['head']};padding:.25em .5em;border-radius:1em" if "head" in paint else ""
-    return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size // 4}px;line-height:1;white-space:nowrap{ground}">'
-            + "(" + glyph(1, "eyes") + glyph(2, "mouth") + glyph(3, "eyes") + escape(text[4:])
-            + (f'<sup class="ui-face-badge" style="font-size:.75em">{escape(badge)}</sup>' if badge else "") + "</span>")
-
-
-def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None, wear: Sequence[str] = ()) -> str:
-    """(・ω・) The round face as a kaomoji: one glyph per eye and for the mouth (the same looks as ``round_face_looks``), in
-    brackets. Sweat and a tear go inside the right bracket, a heart after it; other things it wears follow as their emoji."""
-    eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
-    eye = {"open": "・", "happy": "＾", "closed": "－", "wide": "°", "dots": "･", "oval": "｜", "x": "×", "up": "￣", "side": "￢",
-           "hearts": "♡", "stars": "☆", "crying": "T"}
-    mouths = {"smile": "ω", "none": " ", "grin": "▽", "flat": "_", "frown": "へ", "open": "o", "small": "。", "wavy": "～", "smirk": "ー",
-              "tongue": "ｐ", "teeth": "皿", "zip": "×", "wail": "Д", "kiss": "3"}
-    left, right = ("・", "＜") if eye_look == "wink" else (eye[eye_look], eye[eye_look])
-    worn = [item for item, _ in _round_face_worn(wear)]
-    worn_by_id = _round_face_wear_by_id()
-    return ("(" + left + mouths[mouth_look] + right + ("｡" if "tear" in worn else "") + (";" if "sweat" in worn else "") + ")"
-            + ("♡" if "heart" in worn else "") + "".join(worn_by_id[item]["label"] for item in worn if item not in ("tear", "sweat", "heart")))
-
-
-def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = (),
-                      expression: str | None = None, eyes: str | None = None, mouth: str | None = None, cheeks: str | None = None,
-                      style: str = "flat", shape: str = "round") -> str:
-    """🙂 The round face, the one drawing (SVG shapes in a 260×260 box, centred at 130,130): head, cheeks, eyes with pupils, mouth.
-    🫧 wraps it in a small ``<svg>``; the sensory face (``pswlib.sensory_face``) draws it large with ``ids=True``, which gives each
-    shape the id its script and its 🎨 targets use. The classes (``ui-face-*``) are the same either way. ``colors`` paints parts
-    (``round_face_parts`` ids, each ``#RRGGBB``) in place of their defaults, for a face drawn where no stylesheet reaches it.
-    ``wear`` puts ``round_face_wear`` items on it, drawn last in the order given; ``colors`` paints a worn item by its id too.
-    Headwear sits small on the upper right; ``hat-left`` puts it on the upper left, ``hat-eyes`` pulls it down over the eyes and
-    ``hat-full`` wears it full size on the top of the head (the same for ``cap``, ``crown`` and ``ribbon``).
-    ``expression`` (``round_face_expressions``) or ``eyes`` and ``mouth`` (``round_face_looks``) change its look; ``cheeks`` is
-    ``round`` or ``none``. Its own look (open eyes, a smile, round cheeks) is the drawing the 🫧 animates and the only one that takes ``ids``."""
-    eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
-    cheek_look = _round_face_cheeks(cheeks)
-    if style not in ("flat", "solid"):
-        raise ValueError(f"a drawn round face is flat or solid: {style!r}")
-    heads = round_face_heads()
-    if not isinstance(shape, str) or shape not in heads:
-        raise ValueError(f"a face shape is one of {', '.join(heads)}: {shape!r}")
-    if ids and ((eye_look, mouth_look, cheek_look) != ("open", "smile", "round") or style != "flat" or shape != "round"):
-        raise ValueError("only the round face's own look takes ids")
-    worn = _round_face_wear_by_id()
-    placed = _round_face_worn(wear)
-    color = {p["id"]: p["default"] for p in round_face_parts()} | {item: worn[item]["default"] for item, _ in placed}
-    for part, value in (colors or {}).items():
-        if part not in color or not isinstance(value, str) or _PART_HEX6.fullmatch(value) is None:
-            raise ValueError(f"a round face part is one of {', '.join(color)} with a #RRGGBB color: {part!r}")
-        color[part] = value
-    def at(name: str) -> str:
-        return f' id="{name}"' if ids else ""
-    eyes_open = "".join(f'<circle{at("eye-" + side)} class="ui-face-eye" cx="{x}" cy="112" r="16" fill="{color["eyes"]}" stroke="#1f2937" stroke-width="3"/>'
-                   for side, x in (("left", 98), ("right", 162)))
-    pupils = "".join(f'<circle{at("pupil-" + side)} class="ui-face-pupil" cx="{x}" cy="112" r="7" fill="#111827"/>'
-                     for side, x in (("left", 98), ("right", 162)))
-    cheeks = "" if cheek_look == "none" else "".join(
-        f'<circle{at("cheek-" + side)} class="ui-face-cheek" cx="{x}" cy="148" r="12" fill="{color["cheeks"]}" opacity="0.25"/>'
-        for side, x in (("left", 84), ("right", 176)))
-    looks = round_face_looks()
-
-    def eye(look: str, x: int) -> str:
-        if look == "open":
-            return (f'<circle class="ui-face-eye" cx="{x}" cy="112" r="16" fill="{color["eyes"]}" stroke="#1f2937" stroke-width="3"/>'
-                    f'<circle class="ui-face-pupil" cx="{x}" cy="112" r="7" fill="#111827"/>')
-        return re.sub(r"\{x([+-]\d+)?\}", lambda offset: str(x + int(offset.group(1) or 0)), looks["eyes"][look]).replace("{e}", color["eyes"])
-    eye_shapes = (f'{eyes_open}<g class="ui-face-pupils">{pupils}</g>' if eye_look == "open" else
-                  eye("open", 98) + eye("happy", 162) if eye_look == "wink" else eye(eye_look, 98) + eye(eye_look, 162))
-    mouth_shapes = (f'<path{at("face-mouth")} class="ui-face-mouth" d="M 98 164 Q 130 184 162 164" fill="none" stroke="{color["mouth"]}" '
-                    'stroke-width="4" stroke-linecap="round"/>' if mouth_look == "smile" else
-                    "" if mouth_look == "none" else f'<g class="ui-face-mouth">{looks["mouth"][mouth_look].replace("{m}", color["mouth"])}</g>')
-    outline = 'cx="130" cy="130" r="88"' if shape == "round" else f'd="{heads[shape]["path"]}" stroke-linejoin="round"'
-    drawn = "circle" if shape == "round" else "path"
-    head = f'<{drawn}{at("face-head")} class="ui-face-head" {outline} fill="{color["head"]}" stroke="#1f2937" stroke-width="4"/>'
-    gloss = ""
-    if style == "solid":                                # 🔮 a ball: light from the upper left, a darker rim, a shine and a shadow on the ground
-        head, gloss = _round_face_solid_head(drawn, outline, color["head"])
-    return (head + gloss
-            + cheeks + f'<g class="ui-face-eyes">{eye_shapes}</g>' + mouth_shapes
-            + "".join(f'<g class="ui-face-wear" data-wear="{item}"'
-                      + {"right": f' transform="{worn[item].get("right", "")}"', "eyes": f' transform="{worn[item].get("eyes", "")}"',
-                         "left": f' transform="translate(260 0) scale(-1 1) {worn[item].get("right", "")}"'.replace(' "', '"')}.get(place, "")
-                      .replace(' transform=""', "")
-                      + ">" + worn[item]["shapes"].replace("{c}", color[item]) + "</g>" for item, place in placed))
-
-
-def _round_face_worn(wear: Sequence[str]) -> list[tuple[str, str]]:
-    """What a ``wear`` list names, as (item id, place): the place is ``""`` for a lens, else ``right`` (the default), ``left``,
-    ``eyes`` or ``full``. An unknown name, a place on a lens and an item named twice are refused."""
-    worn = _round_face_wear_by_id()
-    placed = []
-    for name in ([] if isinstance(wear, str) else wear):
-        item, dash, place = name.partition("-") if isinstance(name, str) else ("", "", "")
-        if item not in worn or bool(dash) != bool(place) or (place not in ("", "left", "right", "eyes", "full") if "right" in worn[item] else place):
-            break
-        placed.append((item, (place or "right") if "right" in worn[item] else ""))
-    if isinstance(wear, str) or len(placed) != len(wear) or len({item for item, _ in placed}) != len(placed):
-        raise ValueError(f"a round face wears each of {', '.join(worn)} at most once (headwear may end in -left, -right, -eyes or "
-                         f"-full): {wear!r}")
-    return placed
-
-
-def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None, size: int = 96, label: str = "",
-                    expression: str | None = None, eyes: str | None = None, mouth: str | None = None, cheeks: str | None = None,
-                    emoji: str = "", style: str = "flat", shape: str = "round", badge: str = "") -> str:
-    """🙂 The round face as one static picture: ``size`` px wide (32..256), taller when it wears something on its head. With a
-    ``label`` it is an image with that name; without one it is decoration. ``emoji`` asks for the face of one emoji: an emoji the
-    round face can draw (``round_face_emoji``) is drawn, wearing what its entry lists and then ``wear``; any other is shown as
-    text in the face's place (every face the platform's font has, but not drawn here: no wear, colors or look goes with it).
-    ``style`` is ``flat`` (the drawing), ``solid`` (the same face as a shaded ball with a shine and a ground shadow) or
-    ``kaomoji`` (``round_face_kaomoji`` as text; its ``colors`` are ``head`` for a tinted ground behind it and ``eyes`` and ``mouth``
-    for those glyphs). ``shape`` gives a drawn face another outline (``round_face_heads``). ``badge`` is one small emoji at the
-    lower right of any of them (💤, 💬, 🔔): a sign beside the face, not part of it. ``cheeks`` is ``round`` or ``none``
-    (``round_face_looks``)."""
-    _round_face_cheeks(cheeks)
-    if type(size) is not int or not 32 <= size <= 256:
-        raise ValueError("a round face is 32..256 px wide")
-    if style not in ("flat", "solid", "kaomoji"):
-        raise ValueError(f"a round face style is flat, solid or kaomoji: {style!r}")
-    name = _spec_text(label, "face label", limit=100) if label else ""
-    named = f'role="img" aria-label="{escape(name, quote=True)}"' if name else 'aria-hidden="true"'
-    if badge and not _is_single_emoji(badge):
-        raise ValueError("a face badge is one emoji")
-    if emoji:
-        if expression:
-            raise ValueError("a face takes one of emoji and expression")
-        drawn = round_face_emoji().get(emoji) if isinstance(emoji, str) else None
-        if drawn:
-            expression, wear = drawn[0], [*drawn[1], *wear]
-        elif wear or colors or eyes or mouth or cheeks or not _is_single_emoji(emoji):
-            raise ValueError("a face emoji is one emoji; one the round face cannot draw takes no wear, colors or look")
-        else:
-            return (f'<span class="ui-face" {named} style="display:inline-block;font-size:{size * 7 // 8}px;line-height:1">{escape(emoji)}'
-                    + (f'<span class="ui-face-badge" style="font-size:.375em;margin-left:-.5em;vertical-align:bottom">{escape(badge)}</span>'
-                       if badge else "") + "</span>")
-    if style == "kaomoji":
-        return _round_face_kaomoji_html(named, size, expression=expression, eyes=eyes, mouth=mouth,
-                                        wear=wear, colors=colors, shape=shape, badge=badge)
-    shapes = round_face_shapes(colors=colors, wear=wear, expression=expression, eyes=eyes, mouth=mouth, cheeks=cheeks,
-                               style=style, shape=shape)
-    worn, placed = _round_face_wear_by_id(), _round_face_worn(wear)
-    top = min([round_face_heads()[shape]["top"]] + [worn[item]["top"] if place in ("full", "") else 8 for item, place in placed
-                                                     if place in ("full", "left", "right", "")])
-    bottom = max([240 if style == "solid" else 224] + [worn[item].get("bottom", 0) for item, _ in placed])   # the ball's shadow, a bow tie
-    return (f'<svg class="ui-face" viewBox="16 {top} 228 {bottom - top}" width="{size}" height="{round(size * (bottom - top) / 228)}" '
-            f'{named} focusable="false">{shapes}'
-            + (f'<text class="ui-face-badge" x="204" y="{bottom - 12}" font-size="72" text-anchor="middle">{escape(badge)}</text>'
-               if badge else "") + "</svg>")
-
-
-GAZE_AVATAR_CSS = """
-button.ui-gaze,.ui-front-bar button.ui-gaze {
-  display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;
-  background:transparent;border-radius:50%;vertical-align:middle;cursor:pointer;
-}
-.ui-gaze:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
-.ui-gaze svg {display:block;width:40px;height:40px}
-.ui-gaze .ui-face-pupils {animation:ui-gaze-wander 7s ease-in-out infinite}
-.ui-gaze .ui-face-eyes {transform-box:fill-box;transform-origin:center;animation:ui-gaze-blink 4.6s linear infinite}
-.ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:translate(var(--gaze-x),var(--gaze-y));transition:transform 110ms ease-out}
-@keyframes ui-gaze-wander {
-  0%,20%,95%,100% {transform:translate(0,0)} 32%,48% {transform:translate(6px,-2px)} 65%,80% {transform:translate(-6px,2px)}
-}
-@keyframes ui-gaze-blink {0%,90%,96%,100% {transform:scaleY(1)} 93% {transform:scaleY(.14)}}
-@media (prefers-reduced-motion:reduce) {
-  .ui-gaze .ui-face-eyes,.ui-gaze .ui-face-pupils,.ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:none;transition:none}
-}
-""" + "".join(f".ui-gaze .{cls} {{{p['paint']}:var(--ui-gaze-{p['id']},{p['default']})}}\n"
-              for p, cls in zip(round_face_parts(), ("ui-face-head", "ui-face-cheek", "ui-face-eye", "ui-face-mouth")))
-
-
-GAZE_AVATAR_JS = """
-for (const face of (typeof document === 'undefined' ? [] : document.querySelectorAll('.ui-gaze'))) {
-  if (face.hasAttribute('data-gaze-bound')) continue;
-  face.setAttribute('data-gaze-bound', '');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const eyes = face.querySelector('.ui-face-eyes');
-  let idleTimer, frame, x, y;
-  function rest() {
-    cancelAnimationFrame(frame);
-    clearTimeout(idleTimer);
-    frame = 0;
-    delete face.dataset.looking;
-  }
-  function look() {
-    frame = 0;
-    const rect = face.getBoundingClientRect();
-    const dx = x - rect.left - rect.width / 2;
-    const dy = y - rect.top - rect.height / 2;
-    const distance = Math.max(22, Math.hypot(dx, dy));
-    face.style.setProperty('--gaze-x', (8 * dx / distance).toFixed(2) + 'px');
-    face.style.setProperty('--gaze-y', (6 * dy / distance).toFixed(2) + 'px');
-    face.dataset.looking = '';
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(rest, 1500);
-  }
-  function point(event) {
-    if (reduced.matches || !event.isPrimary) return;
-    x = event.clientX;
-    y = event.clientY;
-    if (!frame) frame = requestAnimationFrame(look);
-  }
-  document.addEventListener('pointermove', point, {passive:true});
-  document.addEventListener('pointerdown', point, {passive:true});
-  // A short tap leaves the viewport before its queued gaze frame can run.
-  document.documentElement.addEventListener('pointerleave', e => {if (e.pointerType !== 'touch') rest()});
-  window.addEventListener('blur', rest);
-  reduced.addEventListener('change', rest);
-  const target = face.dataset.uiGazeSpeaks ? document.getElementById(face.dataset.uiGazeSpeaks) : null;
-  if (target) {
-    const slot = target.querySelector('[data-ui-slot]') || target;
-    const lines = JSON.parse(face.dataset.uiGazeLines);
-    let line = -1;
-    if (!slot.hasAttribute('aria-live')) slot.setAttribute('aria-live', 'polite');
-    const say = content => {
-      slot.replaceChildren(content);
-      target.hidden = false;
-      face.dataset.speaking = '';
-    };
-    face.addEventListener('ui-gaze-say', event => say(event.detail));
-    face.addEventListener('click', () => {
-      if (lines.length) say(lines[line = (line + 1) % lines.length]);
-    });
-  }
-  face.addEventListener('click', () => {
-    if (!reduced.matches) eyes.animate([
-      {transform:'scaleY(1)'}, {transform:'scaleY(.12)',offset:.4}, {transform:'scaleY(1)'}
-    ], 260);
-  });
-}
-"""
 
 
 _FRONT_CSS = (
@@ -18023,9 +17010,11 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
 
 
 def js_modules() -> dict[str, str]:
+    from pswlib import round_face   # 🙂 #711 Phase 3: the gaze avatar lives in pswlib/round_face.py
+
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     return {**dict(_JS.items()), "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
-            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": GAZE_AVATAR_JS}
+            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": round_face.GAZE_AVATAR_JS}   # 🙂 #711 Phase 3
 
 
 def js_source(name: str) -> str:

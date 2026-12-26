@@ -5,6 +5,7 @@ from pathlib import Path
 import pysaiyanweboo as ui
 from pswlib import workbench as wb
 from support import blueprobe, pytest
+from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 
 ASSETS = wb.workbench_pages({}, ([], {"grids": {}}))
@@ -230,7 +231,7 @@ def test_pixel_generator_says_when_a_shape_is_too_small_for_the_size():
     # 📐 A catalog built over PIXEL_GRID_SIZES leaves out what PIXEL_GRID_MASK_BOUNDS forbids (a cloud at 8): the page says so
     script = wb.workbench_static_assets()["studio.js"].decode()
     assert "if (!rows) return status(" in script
-    assert ui.PIXEL_GRID_MASK_BOUNDS["cloud"][0] > min(ui.PIXEL_GRID_SIZES)
+    assert pixel_grid.PIXEL_GRID_MASK_BOUNDS["cloud"][0] > min(pixel_grid.PIXEL_GRID_SIZES)
 
 
 @pytest.mark.parametrize("source", (

@@ -22,6 +22,7 @@ from pysaiyanweboo import classic_script, render_document
 from support import node26, node_js
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
+from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -582,22 +583,22 @@ def test_home_label_names_the_shortcut_and_replaces_icons_once():
 
 
 def test_pixel_grid_rgba_reuses_exact_palette_bytes_for_preview_and_png():
-    grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 2, "height": 2,
+    grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2,
             "colors": ["#AABBCC00", "#12345680", "#010203FF"], "pixels": [[0, 1], [2, 0]]}
     pixels = bytes.fromhex("AABBCC0012345680010203FFAABBCC00")
-    assert ui.pixel_grid_rgba(grid) == pixels
+    assert pixel_grid.pixel_grid_rgba(grid) == pixels
     expected = b"".join((b"".join(bytes.fromhex(grid["colors"][i][1:]) * 2 for i in row)) * 2
                         for row in grid["pixels"])
-    assert ui.pixel_grid_rgba(grid, 2) == expected
-    assert ui.pixel_grid_rgba(grid, 2, scanlines=True) == b"".join(
+    assert pixel_grid.pixel_grid_rgba(grid, 2) == expected
+    assert pixel_grid.pixel_grid_rgba(grid, 2, scanlines=True) == b"".join(
         b"\x00" + expected[i:i+16] for i in range(0, len(expected), 16))
-    assert studio.studio_png_decode(ui.pixel_grid_png(grid, 2)) == (4, 4, expected)
+    assert studio.studio_png_decode(pixel_grid.pixel_grid_png(grid, 2)) == (4, 4, expected)
     assert grid["pixels"] == [[0, 1], [2, 0]]
     for scale in (0, 65, True, 1.5):
         with pytest.raises(ValueError):
-            ui.pixel_grid_rgba(grid, scale)
+            pixel_grid.pixel_grid_rgba(grid, scale)
     with pytest.raises(ValueError):
-        ui.pixel_grid_rgba(grid, scanlines=1)
+        pixel_grid.pixel_grid_rgba(grid, scanlines=1)
     node26() or pytest.skip("run_node requires Node 26+")
     script = r"""const P=require('./js/pixel-grid.js'),g=JSON.parse(process.argv[2]);
 const error=f=>{try{f();return false}catch(e){return true}};
@@ -606,7 +607,7 @@ console.log(JSON.stringify({plain:Array.from(P.pixelGridRGBA(g)),scaled:Array.fr
     out = json.loads(node_js(script, json.dumps(grid)).stdout)
     assert bytes(out["plain"]) == pixels
     assert bytes(out["scaled"]) == expected
-    assert bytes(out["scan"]) == ui.pixel_grid_rgba(grid, 2, scanlines=True)
+    assert bytes(out["scan"]) == pixel_grid.pixel_grid_rgba(grid, 2, scanlines=True)
     assert out["bad"] == [True, True]
 
 

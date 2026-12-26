@@ -302,7 +302,7 @@ def _round_faces(fragment):
     ``style-solid`` its shading."""
     if 'class="aa-mock-face"' not in fragment:
         return fragment
-    import pysaiyanweboo as ui
+    from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 
     def face(slot):
         colors = dict(pair.removeprefix("--face-").split(":", 1) for pair in (slot.group(3) or "").split(";") if pair)
@@ -314,7 +314,7 @@ def _round_faces(fragment):
             else:
                 wear.append(name)
         return (f'{slot.group(1)}<g transform="scale({1 / 88:.6f}) translate(-130 -130)" stroke="none">'
-                + ui.round_face_shapes(colors=colors, wear=wear, expression=look.get("look"), eyes=look.get("eyes"),
+                + round_face.round_face_shapes(colors=colors, wear=wear, expression=look.get("look"), eyes=look.get("eyes"),
                                        mouth=look.get("mouth"), cheeks=look.get("cheeks"), style=look.get("style", "flat"),
                                        shape=look.get("shape", "round")) + "</g>")
     return _FACE_SLOT.sub(face, fragment)
