@@ -5329,10 +5329,11 @@ _OVERLAY_READ = r"""() => {
       const foot = document.querySelector(".ui-door-foot");
       add("foot", foot, said(foot?.querySelector("select option:checked")));
       // 💥 every box that sits beside others: the children of one parent in the flow (block, flex and grid items; not inline text, not
-      // what a page places over the rest itself: position absolute, fixed or sticky — a bar that floats over the page is #321's hit test)
+      // what a page places over the rest itself: position absolute, fixed or sticky — a bar that floats over the page is #321's hit test —
+      // nor the inside of a drawing: SVG places every mark by its own coordinates, and the <svg> itself is the box in the flow)
       const name = e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList[0] ? "." + e.classList[0] : "")
         + (said(e) ? " 「" + said(e).slice(0, 24) + "」" : "");
-      const flow = e => { const c = getComputedStyle(e); return shown(e) && !["absolute", "fixed", "sticky"].includes(c.position)
+      const flow = e => { const c = getComputedStyle(e); return shown(e) && !e.ownerSVGElement && !["absolute", "fixed", "sticky"].includes(c.position)
         && !["inline", "contents", "none"].includes(c.display) && !["SCRIPT", "STYLE", "TEMPLATE"].includes(e.tagName); };
       const groups = [];
       for (const parent of [document.body, ...document.body.querySelectorAll("*")]) {
