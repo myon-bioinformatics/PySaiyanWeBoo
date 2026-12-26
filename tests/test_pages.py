@@ -34,7 +34,8 @@ from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
 )
-from pswlib.json_structure import parse_toon
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib.json_structure import parse_toon
 from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1643,9 +1644,10 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
                 call()
 
     def test_pixel_grid_svg_comes_back_as_its_pixels_through_ironmates_raster_profile(self):
-        """🖨️ What pixel_grid_svg writes is inside Ironmate's SVG raster profile (svg_dsl.rasterize, the fixed-SHA pswlib/svg_dsl.py)
+        """🖨️ What pixel_grid_svg writes is inside Ironmate's SVG raster profile (svg_dsl.rasterize, the fixed-SHA vendor/ironlib/svg_dsl.py)
         and comes back as the grid's own pixels; the profile's own drawing and refusal tests live in Ironmate's tests/test_svg_dsl.py."""
-        from pswlib.svg_dsl import SvgDslError, rasterize
+        import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+        from ironlib.svg_dsl import SvgDslError, rasterize
         ui = pysaiyanweboo
         grid = {"schema": ui.PIXEL_GRID_SCHEMA, "width": 3, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00ff0080"], "pixels": [[0, 1, 2], [2, 1, 0]]}
         self.assertEqual(rasterize(ui.pixel_grid_svg(grid)), ui.studio_png_decode(ui.pixel_grid_png(grid)))
@@ -7652,7 +7654,8 @@ class FeatureListTests(unittest.TestCase):
         self.assertEqual([h for h in heads if h.startswith("⌨️")], ["⌨️ demo.py · 全 2 コマンド"])
         self.assertIn("📄 ほか", heads)
         # 📜 The same page and config written in TOON build the same guide; JSON files read exactly as before.
-        from pswlib.json_structure import dump_toon
+        import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
+        from ironlib.json_structure import dump_toon
         toon_page, toon_config = self.dir / "guide.page.toon", self.dir / "guide.features.toon"
         toon_page.write_text(dump_toon(spec), encoding="utf-8")
         toon_config.write_text(dump_toon([{"source": module.name, "cli": [[]]}]), encoding="utf-8")

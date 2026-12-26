@@ -19,7 +19,7 @@ import math
 from collections.abc import Callable
 
 import pysaiyanweboo as ui
-from pswlib.html import tag, trusted_html
+from ironlib.html_structure import tag, trusted_html
 from pswlib.object_part_colors import (
     object_part_color_controls_css,
     object_part_color_controls_html,

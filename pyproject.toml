@@ -28,10 +28,13 @@ dev = [
 [tool.setuptools]
 py-modules = ["pysaiyanweboo"]
 # 📜 The pinned TOON codec ships beside pswlib, so an installed renderer reads .toon pages (json_structure._toon).
-packages = ["pswlib", "toon_format"]
+# 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json), under Ironmate's own names, and called as ironlib.*:
+# pswlib holds no copy of its own. They install as the ironlib namespace beside pswlib.
+packages = ["pswlib", "toon_format", "ironlib"]
 
 [tool.setuptools.package-dir]
 toon_format = "vendor/toon_format"
+ironlib = "vendor/ironlib"
 
 [tool.setuptools.package-data]
 toon_format = ["LICENSE"]

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from pswlib.html import tag
+from ironlib.html_structure import tag
 
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 

@@ -430,7 +430,8 @@ for heading, nodes, edges, positions, expect_cycle in fixtures:
     contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color,
                      "margin": spec["layout"]["margin"]})
 
-from pswlib import mathml as m
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import mathml as m
 footer = "\n\n".join((
     "## 独立閉路数",
     md.code_block(m.math(m.msub("β", 1), m.mo("="), "E", m.mo("−"), "V", m.mo("+"), "C"), "mathml"),
@@ -1323,7 +1324,7 @@ schedule_figure = aa.make_figure("axis", schema="ascii-artist-axis/1",
           for name, start, end, critical in schedule],
     legend=[{"label": "クリティカルパス（指定）", "tone": "danger"},
             {"label": "並列工程（指定）", "tone": "neutral"}])
-from pswlib import mathml as m
+from ironlib import mathml as m
 formulas = [
     m.math("Ready", m.mo("("), "v", m.mo(")"), m.mo("="),
            m.munder(m.mo("⋀"), m.mrow("u", m.mo("∈"), "Pred", m.mo("("), "v", m.mo(")"))),

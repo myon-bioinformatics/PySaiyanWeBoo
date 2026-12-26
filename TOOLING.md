@@ -163,7 +163,7 @@ The importer is test-only. Both the ordinary tooling lane and follow-main
 use the same immutable `JUNIT_IMPORTER_PIN` in `scripts/ci_checks.py`, and the
 existing gh_identity-backed source staging verifies the Git blob before writing.
 The test checks the blob again before importing it. Ironmate's existing
-`pswlib.xml_structure.parse_xml_element` supplies the parsed root to xprobe.
+`ironlib.xml_structure.parse_xml_element` supplies the parsed root to xprobe.
 The controlled report retains the former one-million-byte limit.
 For local integration, run `python -S scripts/ci_checks.py stage-junit-importer`
 before `uv run pytest`. Without the importer the optional local integration

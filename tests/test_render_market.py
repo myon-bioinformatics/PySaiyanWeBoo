@@ -7,8 +7,9 @@ from unittest.mock import Mock
 
 import pysaiyanweboo as ui
 from pswlib import render_market as market
-from pswlib import mathml as m
-from pswlib.mathml import mathml_fence_html
+import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from ironlib import mathml as m
+from ironlib.mathml import mathml_fence_html
 
 
 class RenderMarketTests(unittest.TestCase):
@@ -41,8 +42,10 @@ class RenderMarketTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')
         config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
-        self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib', 'toon_format'])
-        self.assertEqual(config['tool']['setuptools']['package-dir'], {'toon_format': 'vendor/toon_format'})   # 📜 pinned TOON codec
+        self.assertEqual(config['tool']['setuptools']['packages'], ['pswlib', 'toon_format', 'ironlib'])
+        self.assertEqual(config['tool']['setuptools']['package-dir'],   # 📜 pinned TOON codec, 🏷 Ironmate's modules held in vendor/ironlib
+                         {'toon_format': 'vendor/toon_format', 'ironlib': 'vendor/ironlib'})
+        self.assertEqual(sorted(path.name for path in (root / 'pswlib').glob('*.py') if (root / 'vendor/ironlib' / path.name).exists()), [])
         self.assertEqual(config['tool']['setuptools']['py-modules'], ['pysaiyanweboo'])
         self.assertEqual(config['project']['dependencies'], [])
         for retired in ('render_market.py', 'rich_markdown.py', 'examples'):
