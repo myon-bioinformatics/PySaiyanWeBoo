@@ -19,7 +19,8 @@ on:
       - 'scripts/ci_checks.py'
       - 'tests/fixtures/studio_golden.json'
       - '.github/workflows/platform-matrix.yml'
-  # ⏱ Firefox / WebKit run here (main) and on the schedule; pull requests run the Chromium lanes (main keeps one)
+  # ⏱ Firefox / WebKit run their full list here (main) and on the schedule; pull requests run the Chromium lanes (main keeps one)
+  # and, on Firefox and WebKit, only the 🧱 page parts
   push:
     branches: [main]
     paths:
@@ -55,15 +56,19 @@ jobs:
       matrix:
         # ⏱ Chromium: both lanes on pull requests and the schedule. A main push already ran them in its pull request,
         # so it keeps one desktop lane with only the classes no other engine runs (direct pushes still get Chromium).
-        # Firefox / WebKit only on main pushes and the schedule.
+        # Firefox / WebKit: their full list only on main pushes and the schedule. A pull request gives each one lane with
+        # PartsBrowserTests alone (HTML and CSS parts, so the engine is what can break them); about 80 s each, beside Chromium's.
+        # In WebKit that class does its phone half in the iPhone 13 profile, so the iPhone lane stays the probe only.
         include: >-
           ${{ fromJSON(format('[{0}{1}]',
           github.event_name == 'push' && '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests"}' ||
-          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests"},
+          '{"name": "chromium / desktop", "browser": "chromium", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests StudyBrowserTests QuizBrowserTests RunbookBrowserTests RenderMarketMathBrowserTests NativeIOBrowserTests DialogBrowserTests PartsBrowserTests"},
           {"name": "chromium / Pixel 7 (emulation)", "browser": "chromium", "profile": "pixel", "tests": ""}',
-          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests"},
-          {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "tests": ""}' || '')) }}
+          github.event_name != 'pull_request' && ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests PartsBrowserTests"},
+          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "ImageStudioBrowserTests GifBrowserTests PartsBrowserTests"},
+          {"name": "webkit / iPhone 13 (emulation)", "browser": "webkit", "profile": "iphone", "tests": ""}' ||
+          ', {"name": "firefox / desktop", "browser": "firefox", "profile": "desktop", "tests": "PartsBrowserTests"},
+          {"name": "webkit / desktop", "browser": "webkit", "profile": "desktop", "tests": "PartsBrowserTests"}')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

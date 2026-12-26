@@ -426,6 +426,21 @@ console.log(JSON.stringify(actual));
                     '<span class="ui-gallery-art" aria-hidden="true">📄</span><b>紙 &lt;b&gt;</b><small>印刷</small></a></li><li><div class="ui-gallery-card">'
                     '<img src="./a.png?x&amp;y" alt="" loading="lazy" decoding="async"><b>絵</b></div></li></ul></section>',
                     ['工房 <">', "📄 紙 <b> — 印刷 <#pdf?a&b>", "• 絵"], (".ui-gallery{",)),
+        "switch": ({"id": "deep", "label": "詳しく <b>", "note": "数式 <i>", "on": True, "blocks": [{"type": "text", "text": "v = d / t"}], "off": [{"type": "divider"}]},
+                   '<div class="ui-toggle"><div class="ui-toggle-row"><label class="ui-switch" for="ui-switch-deep"><input class="ui-switch-input" type="checkbox" role="switch" '
+                   'id="ui-switch-deep" name="ui-switch-deep" checked><span>詳しく &lt;b&gt;</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'
+                   '<small>数式 &lt;i&gt;</small></div><div class="ui-toggle-panel" data-ui-state="on"><p class="ui-toggle-state"><b>オン</b></p><p>v = d / t</p></div>'
+                   '<div class="ui-toggle-panel" data-ui-state="off"><p class="ui-toggle-state"><b>オフ</b></p><hr class="ui-rule"></div></div>',
+                   ["🔘 詳しく <b>：オン — 数式 <i>", "▸ オン", "  v = d / t", "▸ オフ", "  " + "─" * 24], (".ui-toggle-row{", ".ui-switch-input{", ":focus-visible")),
+        "filter": ({"label": "工房 <\">", "tags": ["作る <b>", "音", "未公開"], "items": [{"text": "紙 <b>", "icon": "📄", "note": "印刷", "href": "#pdf?a&b", "tags": "作る <b>"},
+                                                                              {"text": "作曲", "icon": "", "note": "", "value": 3, "href": "", "tags": "音|作る <b>"}, {"text": "他", "tags": ""}]},
+                   '<div class="ui-filter"><p class="ui-filter-head"><b>工房 &lt;&quot;&gt;</b></p><div class="ui-filter-chips" role="group" aria-label="工房 &lt;&quot;&gt;">'
+                   '<label><input type="checkbox" value="1">作る &lt;b&gt;</label><label><input type="checkbox" value="2">音</label><label><input type="checkbox" value="3" data-ui-none>未公開</label></div>'
+                   '<ul class="ui-list" aria-label="工房 &lt;&quot;&gt;"><li data-ui-tags="1"><a class="ui-list-row" href="#pdf?a&amp;b"><b aria-hidden="true">📄</b><span>紙 &lt;b&gt;</span>'
+                   '<small>印刷</small></a></li><li data-ui-tags="2 1"><div class="ui-list-row"><span>作曲</span><span class="ui-list-value">3</span></div></li>'
+                   '<li data-ui-tags=""><div class="ui-list-row"><span>他</span></div></li></ul><p class="ui-filter-none"><span aria-hidden="true">🈳</span> 該当なし</p>'
+                   '<p class="ui-filter-count"> / 3</p></div>',
+                   ['🏷️ 工房 <">  [作る <b>] [音] [未公開]', "📄 紙 <b> — 印刷 <#pdf?a&b>  [作る <b>]", "• 作曲  3  [音]  [作る <b>]", "• 他"], (".ui-filter-chips{", ".ui-list-row{")),
         "dialog": ({"id": "about", "label": "詳しく <?>", "title": "説明 <b>", "note": "本文 <i>", "blocks": [{"type": "text", "text": "中"}]},
                    '<button type="button" class="ui-button" popovertarget="ui-dialog-about">詳しく &lt;?&gt;</button>'
                    '<div class="ui-dialog" id="ui-dialog-about" popover role="dialog" aria-labelledby="ui-dialog-about:title"><div class="ui-dialog-head">'
@@ -442,6 +457,27 @@ console.log(JSON.stringify(actual));
                    '<section class="ui-screen" data-ui-frame="phone" aria-label="受信 &lt;箱&gt;"><p class="ui-screen-bar"><span aria-hidden="true"></span>'
                    '<b>受信 &lt;箱&gt;</b></p><div class="ui-screen-body"><p>1 &lt;件&gt;</p><hr class="ui-rule"></div></section>',
                    ["┌─ 受信 <箱> " + "─" * 26 + "┐", "│ 1 <件>", "│ " + "─" * 24, "└" + "─" * 38 + "┘"], (".ui-screen{", ".ui-rule{")),
+        "nav": ({"label": "道具 <\">", "look": "sticky", "items": [{"icon": "🏠", "label": "表紙 <b>", "href": "../?a&b", "here": ""},
+                                                                  {"icon": "", "label": "紙", "href": "#paper", "here": True}, {"label": "絵", "href": "https://example.com/"}]},
+                '<nav class="ui-navbar" aria-label="道具 &lt;&quot;&gt;" data-ui-look="sticky"><ul><li><a href="../?a&amp;b"><span aria-hidden="true">🏠</span><span>表紙 &lt;b&gt;</span></a></li>'
+                '<li><a href="#paper" aria-current="page"><span>紙</span></a></li><li><a href="https://example.com/"><span>絵</span></a></li></ul></nav>',
+                ['道具 <">', "  🏠 表紙 <b> <../?a&b>", "▶ 紙 <#paper>", "  絵 <https://example.com/>"], (".ui-navbar{", "[data-ui-look~=sticky]{position:sticky")),
+        "menu": ({"id": "more", "label": "ほか <?>", "items": [{"icon": "📄", "text": "紙 <b>", "note": "印刷", "href": "#pdf?a&b"}, {"icon": "", "text": "絵", "note": "", "href": "./a"}]},
+                 '<button type="button" class="ui-button" popovertarget="ui-menu-more">ほか &lt;?&gt;</button><nav class="ui-menu" id="ui-menu-more" popover aria-label="ほか &lt;?&gt;">'
+                 '<ul class="ui-list"><li><a class="ui-list-row" href="#pdf?a&amp;b"><b aria-hidden="true">📄</b><span>紙 &lt;b&gt;</span><small>印刷</small></a></li>'
+                 '<li><a class="ui-list-row" href="./a"><span>絵</span></a></li></ul></nav>',
+                 ["▾ ほか <?>", "  📄 紙 <b> — 印刷 <#pdf?a&b>", "  • 絵 <./a>"], (".ui-menu{", ".ui-list-row{")),
+        "pager": ({"prev": "1 <章>", "prev_href": "./1?a&b", "next": "3 章", "next_href": "#c3", "up": "目次", "up_href": "../"},
+                  '<nav class="ui-series" aria-label="前後のページ"><a rel="prev" href="./1?a&amp;b"><small>← 前へ</small><b>1 &lt;章&gt;</b></a>'
+                  '<a rel="next" href="#c3"><small>次へ →</small><b>3 章</b></a><a href="../"><small>↑ 上へ</small><b>目次</b></a></nav>',
+                  ["← 前へ 1 <章> <./1?a&b>", "次へ → 3 章 <#c3>", "↑ 上へ 目次 <../>"], (".ui-series{",)),
+        "search": ({"label": "論文 <件>", "action": "https://example.com/find", "name": "term", "placeholder": "例 \"x\"", "value": "a&b", "button": "探す <›>",
+                    "hidden": [{"name": "lang", "value": "ja <\">"}, {"name": "all", "value": ""}]},
+                   '<form class="ui-search" role="search" method="get" action="https://example.com/find" target="_blank" rel="noopener noreferrer">'
+                   '<label><span>論文 &lt;件&gt;</span><input class="ui-input" type="search" name="term" value="a&amp;b" placeholder="例 &quot;x&quot;" required></label>'
+                   '<small>↗ 入力した言葉を example.com へ送り、新しいタブで開きます</small><button class="ui-button">探す &lt;›&gt;</button>'
+                   '<input type="hidden" name="lang" value="ja &lt;&quot;&gt;"><input type="hidden" name="all" value=""></form>',
+                   ["🔍 論文 <件> <https://example.com/find?lang=ja+%3C%22%3E&all=&term=a%26b>"], (".ui-search{",)),
     }
 
     def test_ui_mock_parts_are_static_blocks_on_the_page_and_in_a_terminal(self):
@@ -466,7 +502,7 @@ console.log(JSON.stringify(actual));
             self.assertNotIn(ui.css_source("parts.css"), ui.page_fragment_css(plain))                                      # only for the parts
 
     def test_ui_mock_parts_in_toon_read_as_the_same_json(self):
-        source = """[4]:
+        source = """[8]:
   - type: checklist
     items[2]{text,checked,note}:
       鍵,true,.env
@@ -484,20 +520,91 @@ console.log(JSON.stringify(actual));
     items[2]{text,side}:
       はい,right
       いいえ,""
+  - type: nav
+    items[2]{icon,label,href,here}:
+      🏠,表紙,"./",""
+      "",ここ,"",true
+  - type: menu
+    id: m
+    items[1]{icon,text,note,href}:
+      📄,紙,"","#pdf"
+  - type: pager
+    prev: ""
+    prev_href: ""
+    next: 紙
+    next_href: "#pdf"
+  - type: search
+    action: "https://example.com/"
+    placeholder: ""
+    hidden[1]{name,value}:
+      hl,ja
 """
         blocks = [{"type": "checklist", "items": [{"text": "鍵", "checked": True, "note": ".env"}, {"text": "ログ"}]},
                   {"type": "gallery", "look": "clear shadow", "items": [{"art": "📄", "title": "紙", "href": "#pdf"}, {"title": "絵", "note": "色"}]},
-                  {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]}]
+                  {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]},
+                  {"type": "nav", "items": [{"icon": "🏠", "label": "表紙", "href": "./"}, {"label": "ここ", "here": True}]}, {"type": "menu", "id": "m", "items": [{"icon": "📄", "text": "紙", "href": "#pdf"}]},
+                  {"type": "pager", "next": "紙", "next_href": "#pdf"}, {"type": "search", "action": "https://example.com/", "hidden": [{"name": "hl", "value": "ja"}]}]
         self.assertEqual(ui.page_fence_html(source), ui.page_fragment(blocks))                                             # an empty cell = a field left out
         self.assertEqual(ui.page_fence_text(source), ui.page_fence_text(json.dumps(blocks)))
+        self.assertIn('<li><a aria-current="page"><span>ここ</span></a></li>', ui.page_fragment(blocks))                      # the one that is here needs no link
+        self.assertIn('name="q" required', ui.page_fragment(blocks))
+        self.assertIn('<button class="ui-button" aria-label="検索">🔍</button>', ui.page_fragment(blocks))
+
+    def test_a_gallery_card_may_hold_blocks(self):
+        held = [{"type": "accordion", "items": [{"text": "Q", "note": "A"}]}]
+        cards = {"type": "gallery", "look": "wide", "items": [
+            {"title": "道具 <b>", "note": "印", "art": "🧰", "href": "#a?b&c", "blocks": held}, {"title": "表", "blocks": held}, {"title": "空", "href": "#d", "blocks": ""}]}
+        fragment, inner = ui.page_fragment([cards]), ui.page_fragment(held)
+        self.assertEqual(fragment, '<section class="ui-gallery" tabindex="0" aria-label="一覧" data-ui-look="wide"><ul>'
+                         '<li><div class="ui-gallery-card"><span class="ui-gallery-art" aria-hidden="true">🧰</span><b><a href="#a?b&amp;c">道具 &lt;b&gt;</a></b>'
+                         f'<small>印</small><div>{inner}</div></div></li><li><div class="ui-gallery-card"><b>表</b><div>{inner}</div></div></li>'
+                         '<li><a class="ui-gallery-card" href="#d"><b>空</b></a></li></ul></section>')                       # never a link round the parts
+        self.assertEqual(ui.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
+                         ["一覧", "🧰 道具 <b> — 印 <#a?b&c>", "  ▾ Q", "    A", "• 表", "  ▾ Q", "    A", "• 空 <#d>"])
+        self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", ui.page_fragment_css(fragment))
+        for bad in ("x", [{"type": "journal", "id": "j"}], [{"type": "nope"}]):
+            with self.subTest(blocks=bad), self.assertRaises(ValueError):
+                ui.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
+
+    def test_a_filter_that_picks_one_has_an_all_chip_and_no_empty_state_it_cannot_reach(self):
+        block = {"type": "filter", "one": True, "tags": ["春", "夏"], "items": [{"text": "桜", "tags": "春"}, {"text": "海", "tags": "夏"}]}
+        fragment = ui.page_fragment([block])
+        self.assertRegex(fragment, r'<div class="ui-filter-chips" role="radiogroup" aria-label="絞り込み"><label><input type="radio" name="(ui-filter-[0-9a-f]{8})" value="0" checked>すべて</label>'
+                                   r'<label><input type="radio" name="\1" value="1">春</label><label><input type="radio" name="\1" value="2">夏</label></div>')
+        self.assertNotIn("🈳", fragment)                                                                                   # every tag has a row
+        self.assertIn('name="ui-filter-sea"', ui.page_fragment([{**block, "id": "sea"}]))
+        self.assertIn("🈳", ui.page_fragment([{**block, "tags": ["春", "夏", "秋"]}]))
+        css = ui.page_fragment_css(fragment)
+        eight = {"type": "filter", "tags": list("abcdefgh"), "items": [{"text": t, "tags": t} for t in "abcdefgh"]}
+        self.assertEqual(ui.page_fragment_css(ui.page_fragment([eight])), css)                                             # one fixed sheet: a host's CSP lists one hash
+        for n in range(1, 9):
+            self.assertIn(f"[data-ui-tags~='{n}']{{visibility:visible;block-size:auto;overflow:visible;counter-increment:ui-shown}}", css)
+        self.assertNotIn("style=", ui.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
+
+    def test_tabs_as_a_pull_down(self):
+        tabs = {"type": "tabs", "id": "t", "tabs": [{"label": "紙 <\">", "blocks": [{"type": "text", "text": "中"}]}, {"label": "絵"}]}
+        fragment, css = ui.page_fragment([{**tabs, "look": "select clear"}]), ui.tabs_css()
+        self.assertEqual(fragment, '<div class="ui-tabs" data-ui-tabs data-ui-look="select clear"><label class="ui-tab-row"><span aria-hidden="true">🗂️</span>'
+                         '<select id="ui-tabs-t" aria-label="表示の切り替え" autocomplete="off"><option>紙 &lt;&quot;&gt;</option><option>絵</option></select></label>'
+                         '<div class="ui-tab-panel" data-ui-tab="紙 &lt;&quot;&gt;"><p>中</p></div><div class="ui-tab-panel" data-ui-tab="絵"></div></div>')
+        self.assertIn(css, ui.page_fragment_css(fragment))
+        self.assertIn("@supports selector(:has(*)){.ui-tab-panel{display:none}", css)                                      # no :has(): every panel is read
+        self.assertRegex(css, r"@media print\{.*\.ui-tab-panel\[data-ui-tab\]\{display:block\}")                           # and on paper
+        self.assertEqual(ui.page_fence_text(json.dumps([{**tabs, "look": "select"}])), ui.page_fence_text(json.dumps([tabs])))
+        for count in (1, 9):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                ui.page_fragment([{"type": "tabs", "look": "select", "tabs": [{"label": "a"}] * count}])
+        self.assertIn(".ui-accordion summary{padding:16px!important;list-style-position:inside;", ui.css_source("parts.css"))   # ▶ keeps off the border in any host
 
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
         boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "details", "summary": "s"}, {"type": "accordion", "items": rows},
                  {"type": "list", "items": rows}, {"type": "checklist", "items": rows}, {"type": "gallery", "items": [{"title": "t"}]},
-                 {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs}]
+                 {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs},
+                 {"type": "switch", "id": "s", "label": "s", "off": [{"type": "divider"}]}, {"type": "filter", "tags": ["x"], "items": rows}]
         for block, look in [(b, "clear strong shadow") for b in boxes] + [
-                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons")]:
+                ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons"),
+                ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky shadow")]:
             with self.subTest(block=block["type"], look=look):
                 dressed = ui.page_fragment([{**block, "look": look}])
                 self.assertEqual(dressed.count(f' data-ui-look="{look}"'), 1)
@@ -508,7 +615,8 @@ console.log(JSON.stringify(actual));
                     with self.assertRaises(ValueError):
                         ui.page_fragment([{**block, "look": bad}])
         for block in ({"type": "card", "look": "segments"}, {"type": "list", "items": rows, "look": "buttons"}, {"type": "rating", "items": [{"label": "a", "value": 1}], "look": "clear"},
-                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"}):
+                      {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"},
+                      {"type": "list", "items": rows, "look": "sticky"}, {"type": "menu", "items": [{"text": "a", "href": "#a"}], "look": "clear"}):
             with self.subTest(refused=block), self.assertRaises(ValueError):
                 ui.page_fragment([block])
 
@@ -519,14 +627,30 @@ console.log(JSON.stringify(actual));
         self.assertIn('<p class="ui-links" data-ui-look="buttons"><a href="#pdf">開く &lt;›&gt;</a></p>', fragment)
         self.assertEqual(ui.page_fence_text(json.dumps([card]), width=24).split("\n")[1:4], ["│ 印刷", "│ 無料 <b>", "│ [開く <›>] <#pdf>"])
         for kind, block, name in (("progress", {"label": "p", "value": 1}, r'id="(ui-progress-[0-9a-f]{8})"'), ("dialog", {"title": "t"}, r'id="(ui-dialog-[0-9a-f]{8})"'),
+                                  ("menu", {"items": [{"text": "a", "href": "#x"}]}, r'id="(ui-menu-[0-9a-f]{8})"'),
                                   ("tabs", {"tabs": [{"label": "a"}, {"label": "b"}]}, r'name="(ui-tabs-[0-9a-f]{8})"'),
-                                  ("accordion", {"one": True, "items": [{"text": "a"}]}, r'name="(ui-fold-[0-9a-f]{8})"')):
+                                  ("accordion", {"one": True, "items": [{"text": "a"}]}, r'name="(ui-fold-[0-9a-f]{8})"'),
+                                  ("switch", {"label": "a", "off": [{"type": "divider"}]}, r'id="(ui-switch-[0-9a-f]{8})"'),
+                                  ("filter", {"one": True, "tags": ["x"], "items": [{"text": "a"}]}, r'name="(ui-filter-[0-9a-f]{8})"')):
             with self.subTest(kind=kind):                                                                                  # the same block, the same id
                 one, two = (ui.page_fragment([{"type": kind, **block}]) for _ in range(2))
                 self.assertEqual(one, two)
                 self.assertRegex(one, name)
                 changed = json.loads(json.dumps(block).replace('"p"', '"q"').replace('"t"', '"u"').replace('"a"', '"c"'))
                 self.assertNotEqual(re.search(name, one)[1], re.search(name, ui.page_fragment([{"type": kind, **changed}]))[1])
+
+    def test_a_menu_in_two_views_has_two_ids_and_closes_on_a_link_to_the_same_page(self):
+        menu = {"type": "menu", "items": [{"text": "a", "href": "#x"}]}
+        page = ui.page_document({"schema": "pswb-page/1", "title": "t", "blocks": [menu]})
+        views = [{"source": f"tools/#{name}", "document": page} for name in ("a", "b")]
+        parts = ui.component_parts("views", views)
+        ids = re.findall(r'id="(ui-menu-[^"]+)"', parts["html"])
+        self.assertEqual([key[-2:] for key in ids], ["-a", "-b"])
+        self.assertEqual(re.findall(r'popovertarget="([^"]+)"', parts["html"]), ids)
+        self.assertIn(ui.js_source("sheet.js"), parts["js"])
+        self.assertIn("""closest('[popover] a[href^="#"]')""", ui.js_source("sheet.js"))
+        plain = [{**view, "document": page.replace("ui-menu-", "other-")} for view in views[:1]]
+        self.assertNotIn(ui.js_source("sheet.js"), ui.component_parts("views", plain)["js"])
 
     def test_dialog_label_ids_cannot_collide_with_distinct_authored_ids(self):
         for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):
@@ -556,17 +680,34 @@ console.log(JSON.stringify(actual));
                   {"type": "bubbles", "items": [{**row, "side": "up"}]}, {"type": "bubbles", "items": [{**row, "reaction": "x" * 9}]},
                   {"type": "checklist", "items": [{**row, "checked": 1}]}, {"type": "checklist", "items": [{**row, "checked": "true"}]}, {"type": "checklist", "title": "", "items": [row]},
                   {"type": "accordion", "items": [{**row, "open": "yes"}]}, {"type": "accordion", "one": 1, "items": [row]}, {"type": "accordion", "id": "A b", "one": True, "items": [row]},
+                  *({"type": "switch", "label": "s", **bad} for bad in ({}, {"on": True}, {"blocks": [], "off": []}, {"off": "x"}, {"label": "", "off": [{"type": "divider"}]},
+                                                                      {"on": 1, "off": [{"type": "divider"}]}, {"id": "A b", "off": [{"type": "divider"}]})),
+                  *({"type": "filter", "tags": ["x", "y"], "items": [row], **bad} for bad in (
+                      {"tags": []}, {"tags": None}, {"tags": list("abcdefghi")}, {"tags": ["x", "x"]}, {"tags": ["x|y"]}, {"tags": [" "]}, {"tags": [3]}, {"items": []}, {"items": ["a"]}, {"one": 1},
+                      {"label": ""}, {"items": [{**row, "tags": "z"}]}, {"items": [{**row, "tags": "x|x"}]}, {"items": [{**row, "tags": "x|"}]}, {"items": [{**row, "tags": ["x"]}]},
+                      {"items": [{**row, "href": bad_link}]}, {"one": True, "id": "A b"})),
                   {"type": "dialog"}, {"type": "dialog", "label": "l"}, {"type": "dialog", "title": " "}, {"type": "dialog", "title": "t", "id": "a_b"}, {"type": "dialog", "title": "t", "blocks": "x"},
                   {"type": "screen"}, {"type": "screen", "title": "t", "chrome": "tablet"}, {"type": "divider", "text": 3},
                   {"type": "card", "action": "go"}, {"type": "card", "href": "#a"}, {"type": "card", "action": "go", "href": bad_link}, {"type": "card", "action": "", "href": "#a"}]
+        link, find = {"href": "#a"}, {"type": "search", "action": "https://example.com/"}
+        cases += [{"type": "nav", "items": items} for items in (None, [], ["a"], [{"label": "a"}], [link], [{**link, "label": "a", "here": 1}], [{**link, "label": "a", "here": True}] * 2,
+                                                                [{**link, "label": "a", "icon": "x" * 9}], [{"label": "a", "href": bad_link}], [{**link, "label": "a", "onclick": "x"}])]
+        cases += [{"type": "menu", "items": items} for items in (None, [], [row], [link], [{**row, "href": bad_link}], [{**row, **link, "value": 1}])]
+        cases += [{"type": "menu", "id": "a_b", "items": [{**row, **link}]}, {"type": "menu", "label": "", "items": [{**row, **link}]},
+                  {"type": "pager"}, {"type": "pager", "prev": "a"}, {"type": "pager", "next_href": "#a"}, {"type": "pager", "up": "a", "up_href": "#a"},
+                  {"type": "pager", "next": "a", "next_href": bad_link}, {"type": "pager", "next": "a", "next_href": "#a", "up": "b"},
+                  {"type": "search"}, {**find, "action": "./find"}, {**find, "action": "http://example.com/"}, {**find, "action": "https://u:p@example.com/"}, {**find, "action": bad_link},
+                  {**find, "action": "https://example.com/?a=1"}, {**find, "action": "https://example.com/#a"}, {**find, "name": 3}, {**find, "value": 3},
+                  {**find, "hidden": "a"}, {**find, "hidden": [{"value": "a"}]}, {**find, "hidden": [{"name": "a", "value": 1}]}, {**find, "hidden": [{"name": "a"}] * 21}]
         for block in cases:
             with self.subTest(block=str(block)[:120]):
                 with self.assertRaises(ValueError):
                     ui.page_fragment([block])
                 with self.assertRaises(ValueError):
                     ui.page_fence_text(json.dumps([block]))
-        for wrap in (lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
-                     lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]}):
+        for wrap in (lambda b: {"type": "gallery", "items": [{"title": "t", "blocks": b}]}, lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
+                     lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]},
+                     lambda b: {"type": "switch", "label": "t", "blocks": b}, lambda b: {"type": "switch", "label": "t", "off": b}):
             deep = [{"type": "rating", "items": [{"label": "a", "value": 1}]}]
             for _ in range(3):
                 deep = [wrap(deep)]
@@ -850,6 +991,17 @@ class PageTextTests(unittest.TestCase):
                 ui.page_fence_text(bad)
         with self.assertRaises(ValueError):
             ui.page_fence_text("[]", width=8)
+
+    def test_a_gallery_without_blocks_stands_where_no_more_blocks_may_nest(self):
+        """🖼 The depth limit counts blocks inside a card, not the card: a plain gallery sits four deep, one holding blocks does not."""
+        def deep(item):
+            block = {"type": "gallery", "items": [item]}
+            for _ in range(3):
+                block = {"type": "card", "blocks": [block]}
+            return ui.page_fragment([block])
+        self.assertIn('class="ui-gallery"', deep({"title": "a"}))
+        with self.assertRaisesRegex(ValueError, "4 deep"):
+            deep({"title": "a", "blocks": [{"type": "text", "text": "x"}]})
 
 
 if __name__ == "__main__":

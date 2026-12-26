@@ -822,7 +822,7 @@ def test_page_document_tabs_switch_without_a_script():
     name = re.search(r'name="(ui-tabs-[0-9a-f]{8})"', page).group(1)
     assert page.count(f'name="{name}"') == 2 and f'id="{name}-0" checked>' in page and f'id="{name}-1">' in page
     assert f'<label class="ui-tab" for="{name}-0">🎞 &lt;GIF&gt;</label>' in page and page.count('<div class="ui-tab-panel">') == 2
-    assert "<script" not in page and ".ui-tabs>.ui-tab-input:nth-of-type(2):checked~.ui-tab-panel:nth-of-type(2){display:block}" in page
+    assert "<script" not in page and ">.ui-tab-row>span:nth-child(2)>.ui-tab-input:checked," in page and ">.ui-tab-panel:nth-child(3){display:block}" in page
     assert f'name="{name}"' in pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
     named = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
     assert 'name="ui-tabs-demo"' in named
