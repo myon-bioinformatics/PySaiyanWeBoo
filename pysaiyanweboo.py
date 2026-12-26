@@ -3870,7 +3870,7 @@ def _pager_links(block: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     return out
 
 
-_PAGER_WAYS = {"prev": ("← 前へ", ' rel="prev"'), "next": ("次へ →", ' rel="next"'), "up": ("↑ もくじ", "")}
+_PAGER_WAYS = {"prev": ("← 前へ", ' rel="prev"'), "next": ("次へ →", ' rel="next"'), "up": ("↑ 上へ", "")}
 
 
 def _page_pager_block(block: Mapping[str, Any]) -> str:
@@ -9893,7 +9893,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
     if name == "views":                                               # 🪟 🔦 the joined views' sheets and coachmarks: sheet.js and coachmark.js once for all (_view_once)
-        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", "data-ui-sheet>"), ("coachmark.js", "data-ui-coach")) if mark in html), js])
+        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", r"data-ui-sheet>|\bui-menu-"), ("coachmark.js", "data-ui-coach")) if re.search(mark, html)), js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
@@ -10169,7 +10169,7 @@ if(typeof document!=="undefined"){
   // so one copy of this module serves the whole page.
   document.addEventListener("click",event=>{
     const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
-    if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
+    if(button)return openSheet(document.getElementById(button.dataset.uiSheetOpen));
     const place=event.target instanceof Element&&event.target.closest('[popover] a[href^="#"]');if(place)place.closest("[popover]").hidePopover();   // 🔗 a menu's link to a place on this page: the popover would cover it
   });
   bindSheets();

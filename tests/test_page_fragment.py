@@ -469,8 +469,8 @@ console.log(JSON.stringify(actual));
                  ["▾ ほか <?>", "  📄 紙 <b> — 印刷 <#pdf?a&b>", "  • 絵 <./a>"], (".ui-menu{", ".ui-list-row{")),
         "pager": ({"prev": "1 <章>", "prev_href": "./1?a&b", "next": "3 章", "next_href": "#c3", "up": "目次", "up_href": "../"},
                   '<nav class="ui-series" aria-label="前後のページ"><a rel="prev" href="./1?a&amp;b"><small>← 前へ</small><b>1 &lt;章&gt;</b></a>'
-                  '<a rel="next" href="#c3"><small>次へ →</small><b>3 章</b></a><a href="../"><small>↑ もくじ</small><b>目次</b></a></nav>',
-                  ["← 前へ 1 <章> <./1?a&b>", "次へ → 3 章 <#c3>", "↑ もくじ 目次 <../>"], (".ui-series{",)),
+                  '<a rel="next" href="#c3"><small>次へ →</small><b>3 章</b></a><a href="../"><small>↑ 上へ</small><b>目次</b></a></nav>',
+                  ["← 前へ 1 <章> <./1?a&b>", "次へ → 3 章 <#c3>", "↑ 上へ 目次 <../>"], (".ui-series{",)),
         "search": ({"label": "論文 <件>", "action": "https://example.com/find", "name": "term", "placeholder": "例 \"x\"", "value": "a&b", "button": "探す <›>",
                     "hidden": [{"name": "lang", "value": "ja <\">"}, {"name": "all", "value": ""}]},
                    '<form class="ui-search" role="search" method="get" action="https://example.com/find" target="_blank" rel="noopener noreferrer">'
@@ -623,6 +623,19 @@ console.log(JSON.stringify(actual));
                 self.assertRegex(one, name)
                 changed = json.loads(json.dumps(block).replace('"p"', '"q"').replace('"t"', '"u"').replace('"a"', '"c"'))
                 self.assertNotEqual(re.search(name, one)[1], re.search(name, ui.page_fragment([{"type": kind, **changed}]))[1])
+
+    def test_a_menu_in_two_views_has_two_ids_and_closes_on_a_link_to_the_same_page(self):
+        menu = {"type": "menu", "items": [{"text": "a", "href": "#x"}]}
+        page = ui.page_document({"schema": "pswb-page/1", "title": "t", "blocks": [menu]})
+        views = [{"source": f"tools/#{name}", "document": page} for name in ("a", "b")]
+        parts = ui.component_parts("views", views)
+        ids = re.findall(r'id="(ui-menu-[^"]+)"', parts["html"])
+        self.assertEqual([key[-2:] for key in ids], ["-a", "-b"])
+        self.assertEqual(re.findall(r'popovertarget="([^"]+)"', parts["html"]), ids)
+        self.assertIn(ui.js_source("sheet.js"), parts["js"])
+        self.assertIn("""closest('[popover] a[href^="#"]')""", ui.js_source("sheet.js"))
+        plain = [{**view, "document": page.replace("ui-menu-", "other-")} for view in views[:1]]
+        self.assertNotIn(ui.js_source("sheet.js"), ui.component_parts("views", plain)["js"])
 
     def test_dialog_label_ids_cannot_collide_with_distinct_authored_ids(self):
         for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):
