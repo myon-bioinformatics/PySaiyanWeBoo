@@ -3006,7 +3006,8 @@ def quiz_load(source: Any) -> dict:
         raise ValueError("quiz source is a mapping, JSON or TOON text")
     if text[0] in "{[":
         return quiz_validate(json.loads(text))
-    from pswlib.json_structure import parse_toon
+    import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+    from ironlib.json_structure import parse_toon
     return quiz_validate(parse_toon(text))
 
 
@@ -9301,7 +9302,8 @@ def _component_main(args: Any) -> str:
             try:
                 positional = (json.loads(text),)
             except json.JSONDecodeError:
-                from pswlib.json_structure import parse_toon
+                import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+                from ironlib.json_structure import parse_toon
                 positional = (parse_toon(text),)
     kwargs: dict[str, Any] = {}
     for item in args.set:
