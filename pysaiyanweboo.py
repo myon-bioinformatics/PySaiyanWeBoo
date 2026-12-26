@@ -1352,6 +1352,23 @@ _CSS["parts.css"] = (
     ".ui-screen[data-ui-frame=phone]{inline-size:384px;margin-inline:auto;border-width:8px;border-radius:32px}.ui-screen-bar{display:flex;align-items:center;gap:8px;margin:0;padding:8px 16px;border-bottom:thin solid var(--ui-border);background:var(--ui-panel);overflow-wrap:anywhere}"
     ".ui-screen-bar>span{color:var(--ui-muted)}.ui-screen[data-ui-frame=phone]>.ui-screen-bar{justify-content:center}.ui-screen[data-ui-frame=browser]>.ui-screen-bar>b{flex:1;padding:0 16px;border:thin solid var(--ui-border);border-radius:16px;font-weight:400}"
     ".ui-screen-body{padding:0 16px;overflow-x:auto}"
+    # 🔘 both panels say their state; :has() (else, and in print, both stay) keeps the one that holds and drops the word the switch already shows
+    ".ui-toggle{margin:16px 0;border:thin solid var(--ui-border);border-radius:8px}.ui-toggle-row{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;padding:0 16px}"
+    ".ui-toggle-row>.ui-switch{min-height:48px;max-inline-size:100%;overflow-wrap:anywhere}.ui-toggle-row>.ui-switch>span{min-inline-size:0}.ui-toggle-row .ui-switch-state{flex:none}.ui-toggle-row>small{min-width:0;padding:8px 0;overflow-wrap:anywhere;color:var(--ui-muted)}"
+    ".ui-toggle-panel{padding:0 16px 8px;border-top:thin solid var(--ui-border);overflow-x:auto}.ui-toggle-state{margin:8px 0 0}"
+    "@media screen{.ui-toggle:has(>.ui-toggle-row>.ui-switch>:checked)>[data-ui-state=off],.ui-toggle:not(:has(>.ui-toggle-row>.ui-switch>:checked))>[data-ui-state=on],"
+    ".ui-toggle:has(>.ui-toggle-row)>.ui-toggle-panel>.ui-toggle-state{display:none}}"
+    # 🏷️ the chips show only where :has() can act on them; display:none rows are not counted, so the count (last in the page, drawn beside the name) is of what is shown
+    ".ui-filter{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;margin:16px 0;counter-reset:ui-shown}.ui-filter>*{grid-column:1/-1;margin:0}.ui-filter-head{overflow-wrap:anywhere}.ui-filter>.ui-filter-head{grid-column:1}.ui-filter li{counter-increment:ui-shown}"
+    ".ui-filter-chips{display:none;gap:8px;padding:8px 2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.ui-filter:has(>.ui-list)>.ui-filter-chips{display:flex}"
+    ".ui-filter-chips>label{display:flex;flex:none;align-items:center;gap:8px;box-sizing:border-box;min-block-size:48px;padding:0 16px;border:thin solid var(--ui-border);border-radius:24px;cursor:pointer}"
+    ".ui-filter-chips input{inline-size:16px;block-size:16px;margin:0;accent-color:var(--ui-accent)}.ui-filter-chips>label:has(:checked){border-color:var(--ui-accent);background:var(--ui-panel);font-weight:600}"
+    ".ui-filter>.ui-filter-count{grid-area:1/2}.ui-filter-count{color:var(--ui-muted);font-variant-numeric:tabular-nums}.ui-filter-count::before{content:counter(ui-shown)}"
+    ".ui-filter-none{display:none;padding:16px;border:thin dashed var(--ui-border);border-radius:8px;text-align:center}"
+    ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-filter-none{display:block}"
+    ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-list{display:none}"
+    ".ui-filter:has(input:not([value='0']):checked)>.ui-list>li{display:none}"
+    + "".join(f".ui-filter:has([value='{k}']:checked)>.ui-list>[data-ui-tags~='{k}']{{display:block}}" for k in range(1, 9)) +
     ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;overflow-wrap:anywhere;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
     ".ui-links[data-ui-look~=buttons]>a:hover,.ui-links[data-ui-look~=buttons]>a:focus-visible{background:var(--ui-panel);text-decoration:underline}"
     # tabs_css() is in no layer, so what differs from it is !important too
@@ -3463,10 +3480,10 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 
 PAGE_SCHEMA = "pswb-page/1"
 PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
-               "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "gallery", "rating", "screen")
+               "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
                                  "badges", "section", "tabs", "mode-panels", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
-                                 "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "gallery", "rating", "screen"})
+                                 "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
@@ -3637,15 +3654,56 @@ def _block_id(block: Mapping[str, Any]) -> str:
     return key
 
 
+def _list_row(row: Mapping[str, Any], attrs: str = "") -> str:
+    inner = (_row_text(row, "icon", "b", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "text", "span")
+             + _row_text(row, "note", "small", limit=100)
+             + (f'<span class="ui-list-value">{escape(_list_value(row["value"]))}</span>' if "value" in row else ""))
+    return (f'<li{attrs}><a class="ui-list-row" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
+            if "href" in row else f'<li{attrs}><div class="ui-list-row">{inner}</div></li>')
+
+
 def _page_list_block(block: Mapping[str, Any]) -> str:
+    rows = "".join(map(_list_row, _block_rows(block, ("text", "icon", "note", "value", "href"))))
+    return f'<ul class="ui-list"{_block_look(block)}>{rows}</ul>'
+
+
+def _filter_rows(block: Mapping[str, Any]) -> tuple[list[str], list[tuple[dict[str, Any], list[str]]]]:
+    """(the tags, rows of (row, its own tags)); a row's ``tags`` are words of the block's ``tags`` with ``|`` between."""
+    tags = block.get("tags")
+    if not isinstance(tags, list) or not 1 <= len(tags) <= _TABS_MAX:
+        raise ValueError(f"filter has 1..{_TABS_MAX} tags")
+    for tag in tags:
+        if "|" in _spec_text(tag, "filter tag", limit=40, required=True):
+            raise ValueError("a filter tag is text without |")
+    if len(set(tags)) != len(tags):
+        raise ValueError("filter names each tag once")
     rows = []
-    for row in _block_rows(block, ("text", "icon", "note", "value", "href")):
-        inner = (_row_text(row, "icon", "b", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "text", "span")
-                 + _row_text(row, "note", "small", limit=100)
-                 + (f'<span class="ui-list-value">{escape(_list_value(row["value"]))}</span>' if "value" in row else ""))
-        rows.append(f'<li><a class="ui-list-row" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
-                    if "href" in row else f'<li><div class="ui-list-row">{inner}</div></li>')
-    return f'<ul class="ui-list"{_block_look(block)}>{"".join(rows)}</ul>'
+    for row in _block_rows(block, ("text", "icon", "note", "value", "href", "tags")):
+        own = [tag.strip() for tag in _spec_text(row.get("tags", ""), "filter item tags", limit=400).split("|")] if "tags" in row else []
+        if set(own) - set(tags) or len(set(own)) != len(own):
+            raise ValueError("a filter item's tags are some of the filter's tags, each once, with | between")
+        rows.append((row, own))
+    return tags, rows
+
+
+def _page_filter_block(block: Mapping[str, Any]) -> str:
+    """🏷️ Chips that narrow the rows below by tag, by CSS alone: nothing chosen shows all, several show any of them, and ``one: true``
+    makes them radios after すべて. CSS counts the rows still shown (out of all) and shows 🳈 when the chosen tags have no row; when
+    every tag has a row that can't happen, so there is no 🳈 then. For the tags of one short list written in a page or a fence. Rows
+    filtered by typed words, by a status, by several keys at once or built by a script are ``data-ui-filter``'s (``facet_filter``, ``tool-screen``)."""
+    label = _spec_text(block.get("label", "絞り込み"), "filter label", limit=100, required=True)
+    tags, rows = _filter_rows(block)
+    one, used = _row_flag(block, "one"), {tag for _, own in rows for tag in own}
+    kind = f'type="radio" name="ui-filter-{_block_id(block)}"' if one else 'type="checkbox"'
+    chips = "".join(f'<label><input {kind} value="{n}"{" checked" if n == 0 else "" if tag in used else " data-ui-none"}>{escape(tag)}</label>'
+                    for n, tag in enumerate(["すべて", *tags] if one else tags, 0 if one else 1))
+    items = "".join(_list_row(row, f' data-ui-tags="{" ".join(str(tags.index(tag) + 1) for tag in own)}"') for row, own in rows)
+    name = escape(label, quote=True)
+    return (f'<div class="ui-filter"><p class="ui-filter-head"><b>{escape(label)}</b></p>'
+            f'<div class="ui-filter-chips" role="{"radiogroup" if one else "group"}" aria-label="{name}">{chips}</div>'
+            f'<ul class="ui-list" aria-label="{name}"{_block_look(block)}>{items}</ul>'
+            + ("" if used.issuperset(tags) else '<p class="ui-filter-none"><span aria-hidden="true">🈳</span> 該当なし</p>')
+            + f'<p class="ui-filter-count"> / {len(rows)}</p></div>')
 
 
 def _page_checklist_block(block: Mapping[str, Any]) -> str:
@@ -3703,7 +3761,8 @@ SCREEN_CHROMES = ("window", "phone", "browser")
 
 def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
     """🪟 The blocks that hold blocks: ``gallery`` (its cards), ``accordion`` (native ``<details>``; ``one: true`` keeps one open through its
-    shared ``name``), ``dialog`` (a button and the ``popover`` it opens: Esc, outside and ✕ close it) and ``screen`` (a frame).
+    shared ``name``), ``dialog`` (a button and the ``popover`` it opens: Esc, outside and ✕ close it), ``screen`` (a frame)
+    and ``switch`` (``switch_html``: ``blocks`` show while it is on, ``off`` while it is off; both, each under its word, in print and without ``:has()``).
     Two equal ones on a page share the id made from what they hold; an ``id`` of their own keeps them apart."""
     kind = block["type"]
 
@@ -3717,6 +3776,15 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
         return f'<div class="ui-accordion"{_block_look(block)}>' + "".join(
             f'<details{name}{" open" if _row_flag(row, "open") else ""}>{_row_text(row, "text", "summary")}<div>{inside(row)}</div></details>'
             for row in _block_rows(block, ("text", "note", "open", "blocks"))) + "</div>"
+    if kind == "switch":
+        label, note = _spec_text(block.get("label"), "switch label", limit=300, required=True), _row_text(_filled(block), "note", "small")
+        panels = [(word, state, inside({"blocks": block.get(key, [])})) for word, state, key in (("オン", "on", "blocks"), ("オフ", "off", "off"))]
+        if not any(html for *_, html in panels):
+            raise ValueError("a switch has blocks to show while on, or off to show while off")   # else it would act on nothing
+        return (f'<div class="ui-toggle"{_block_look(block)}><div class="ui-toggle-row">'
+                f'{switch_html(label, id="ui-switch-" + _block_id(block), checked=_row_flag(block, "on"))}{note}</div>'
+                + "".join(f'<div class="ui-toggle-panel" data-ui-state="{state}"><p class="ui-toggle-state"><b>{word}</b></p>{html}</div>'
+                          for word, state, html in panels if html) + "</div>")
     title = escape(_spec_text(block.get("title"), f"{kind} title", limit=300, required=True))
     if kind == "dialog":
         key = "ui-dialog-" + _block_id(block)
@@ -3838,7 +3906,8 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "file-capacity": {"id", "label"},
         "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items", "look"},
         "accordion": {"items", "one", "id", "look"}, "bubbles": {"items"}, "checklist": {"items", "title", "look"},
-        "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"}, "gallery": {"items", "label", "look"},
+        "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"},
+        "filter": {"items", "tags", "label", "one", "id", "look"}, "switch": {"label", "on", "note", "blocks", "off", "id", "look"}, "gallery": {"items", "label", "look"},
         "breadcrumb": {"items", "label"}, "rating": {"items", "maximum"}, "screen": {"title", "chrome", "note", "look", "blocks"},
         "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
         "revision": {"old", "new", "old_label", "new_label", "id"},
@@ -3920,7 +3989,8 @@ def _page_badges_block(block: dict[str, Any]) -> str:
 
 
 _PART_BLOCKS = {"list": _page_list_block, "checklist": _page_checklist_block, "breadcrumb": _page_breadcrumb_block,
-                "bubbles": _page_bubbles_block, "rating": _page_rating_block, "divider": _page_divider_block}
+                "bubbles": _page_bubbles_block, "rating": _page_rating_block, "divider": _page_divider_block,
+                "filter": _page_filter_block}
 
 
 def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
@@ -3992,7 +4062,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return _page_stepper_block(block)
     if kind in _PART_BLOCKS:
         return _PART_BLOCKS[kind](block)
-    if kind in ("accordion", "dialog", "gallery", "screen"):
+    if kind in ("accordion", "dialog", "gallery", "screen", "switch"):
         return _page_box_block(block, depth=depth, static_only=static_only)
     if kind == "media-timeline":
         return media_timeline_html(block.get("tracks"), duration_us=block.get("duration_us"),
@@ -4148,6 +4218,8 @@ _TERMINAL_PARTS = {
     "list": lambda b: [_terminal_row(r, "text", (r.get("icon") or "•") + " ") for r in b["items"]],
     "checklist": lambda b: [f"{b.get('title', 'チェックリスト')} {sum(r.get('checked') is True for r in b['items'])} / {len(b['items'])}"]
     + [_terminal_row(r, "text", "☑ " if r.get("checked") else "☐ ") for r in b["items"]],
+    "filter": lambda b: [f"🏷️ {b.get('label', '絞り込み')}  " + " ".join(f"[{tag}]" for tag in b["tags"])]
+    + [_terminal_row(r, "text", (r.get("icon") or "•") + " ") + "".join(f"  [{tag}]" for tag in own) for r, own in _filter_rows(b)[1]],
     "bubbles": _terminal_bubbles_block,
     "divider": lambda b: [f"── {b['text']} ──" if b.get("text", "").strip() else "─" * 24],
 }
@@ -4161,6 +4233,10 @@ def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
             *_terminal_row(row, "title", (row.get("art") or "•") + " ").split("\n"), *("  " + inner for inner in _terminal_nested(row.get("blocks") or [], room - 2))]]
     if block["type"] == "accordion":
         return [line for row in map(_filled, block["items"]) for line in [*("▾ " + row["text"]).split("\n"), *("  " + inner for inner in inside(row))]]
+    if block["type"] == "switch":   # both states, as tabs are, the one it starts in named after the label
+        return [_terminal_row({**block, "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
+            line for word, key in (("オン", "blocks"), ("オフ", "off")) if block.get(key)
+            for line in ("▸ " + word, *("  " + inner for inner in _terminal_nested(block[key], room - 2)))]
     return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
 
 
@@ -4238,7 +4314,7 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
     if kind in _TERMINAL_PARTS:
         items = [_filled(row) if isinstance(row, dict) else row for row in block.get("items", ())]
         return "\n".join(_TERMINAL_PARTS[kind]({**block, "items": items})).split("\n")
-    if kind in ("accordion", "dialog", "gallery", "screen"):
+    if kind in ("accordion", "dialog", "gallery", "screen", "switch"):
         return _terminal_box_block(block, room)
     if kind == "media-timeline":
         return _terminal_media_timeline_block(block, room)
@@ -4297,8 +4373,10 @@ def page_fragment_css(fragment: str) -> str:
     if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list", "ui-breadcrumb", "ui-rating")):
         css += css_source("records.css")
     if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
-                                         "ui-screen", "data-ui-look")):
+                                         "ui-screen", "ui-toggle-row", "ui-filter-chips", "data-ui-look")):
         css += css_source("parts.css")
+    if "ui-toggle-row" in fragment:
+        css += css_source("switch.css")
     if "ui-stepper" in fragment:
         css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step
     if "data-ui-progress" in fragment:
@@ -4622,7 +4700,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``rating`` (1..10 items ``{label, value, note?}`` and an optional maximum 3..10, default 5; values in steps of 0.5 on a ``<meter>``),
     ``checklist`` (rows of text, checked and note a reader can tick; counted, not stored), ``accordion`` (items of text, note, open and blocks; ``one: true``
     keeps one open), ``dialog`` (a button ``label`` that opens title, note and blocks: HTML's popover), ``gallery`` (cards of title, note, art or src, and href in one row
-    that scrolls sideways), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
+    that scrolls sideways), ``switch`` (label, on, note; ``blocks`` show while on, ``off`` while off), ``filter`` (chips from ``tags`` that narrow items of a ``list`` row and
+    its ``tags`` "a|b"; ``one: true`` picks one), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
     ``tabs`` also take ``segments`` and ``links`` ``buttons``. In ``items``, an empty cell is a field left out,
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
@@ -11556,7 +11635,7 @@ def _view_join(page: str, source: str, name: str, at: str, shared_css: Sequence[
     metadata = re.compile("(" + _VIEW_SCRIPT.pattern + r')|<meta\b[^>]*>|<title>.*?</title>|<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>', re.S)
     head, body = (metadata.sub(lambda match: match[1] or "", part) for part in (head, body))
     # 🆔 a block without an id is named after what it holds (_block_id), so the same tabs or dialog in two views take their view's name
-    markup = re.sub(r"\bui-(?:tabs|dialog|progress|fold)-[0-9a-f]{8}\b", rf"\g<0>-{name}", _view_once(head + body, shared_css))
+    markup = re.sub(r"\bui-(?:tabs|dialog|progress|fold|filter|switch)-[0-9a-f]{8}\b", rf"\g<0>-{name}", _view_once(head + body, shared_css))
     return title, _view_rebase(markup, source, name, at), classes[1] if classes else ""
 
 
