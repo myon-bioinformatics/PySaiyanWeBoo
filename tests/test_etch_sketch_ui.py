@@ -74,6 +74,34 @@ class EtchSketchTests(unittest.TestCase):
         for english in ("Shake<", "Sensor<", ">X<", ">Y<", "Horizontal dial", "Vertical dial", "<b>"):
             self.assertNotIn(english, page)
 
+    def test_host_heading_and_sensor_hint_do_not_rewrite_provider_markup(self):
+        title = '工房 <title> & "名前"'
+        hint = '端末を振る <sensor> & "許可"'
+        for design in (False, True):
+            with self.subTest(design=design):
+                baseline = etch_sketch_html(title=title, design=design)
+                self.assertEqual(baseline, etch_sketch_html(title=title, design=design, show_title=True))
+                for show_title in (True, False):
+                    page = etch_sketch_html(title=title, design=design, show_title=show_title,
+                                            words={"sensor_hint": hint})
+                    fragment = Fragment()
+                    fragment.feed(page)
+                    section, = (attrs for tag, attrs in fragment.elements if tag == "section")
+                    sensor, = (attrs for tag, attrs in fragment.elements
+                               if tag == "button" and "es-motion" in attrs.get("class", "").split())
+                    self.assertEqual(sensor["title"], hint)
+                    self.assertEqual("aria-label" in section, not show_title)
+                    if not show_title:
+                        self.assertEqual(section["aria-label"], title)
+                    self.assertEqual("<strong>" in page, show_title)
+                    self.assertIn(".es-head{display:flex;justify-content:"
+                                  + ("space-between" if show_title else "flex-end"), page)
+                    self.assertEqual(baseline.split("<script>", 1)[1], page.split("<script>", 1)[1])
+        for options in ({"show_title": "false"}, {"show_title": 0}, {"words": {"sensor_hint": ""}},
+                        {"words": {"sensor_hint": 1}}, {"words": {"unexpected": "text"}}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                etch_sketch_html(**options)
+
     def test_invalid_input_is_rejected(self):
         for options in ({"element_id": ""}, {"element_id": "dial\n"}, {"width": 0}, {"px_per_rad": float("nan")},
                         {"font": ""}, {"font": "x}</style><script>"}, {"font": "a;color:red"},
