@@ -163,3 +163,11 @@ const sample = x => window.emit('devicemotion', {accelerationIncludingGravity:{x
   assert.equal(paints, baseline + 3);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """.replace("CONFIG", json.dumps(config)).replace("SCRIPT", json.dumps(script)))
+
+    def test_style_braces_balance_so_button_rule_survives(self):
+        import re
+        for design in (False, True):
+            css = re.search(r"<style>(.*?)</style>", etch_sketch_html(design=design), re.S).group(1)
+            self.assertEqual(css.count("{"), css.count("}"))
+            self.assertIn(".es-btn{", css)
+

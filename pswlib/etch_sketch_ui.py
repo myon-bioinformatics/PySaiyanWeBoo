@@ -111,7 +111,7 @@ def etch_sketch_html(
         "display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700}"
         f"#{eid} .es-dial::after{{content:'';position:absolute;top:6px;left:50%;width:4px;height:14px;"
         "margin-left:-2px;border-radius:2px;background:#0f172a;transform-origin:2px 26px;"
-        "transform:rotate(var(--angle,0rad))}}"
+        "transform:rotate(var(--angle,0rad))}"
         f"#{eid} .es-btn{{padding:.45rem .8rem;border-radius:8px;border:1px solid #fecaca;"
         "background:#7f1d1d;color:#fef2f2;cursor:pointer;font-size:.8rem;font-weight:600}"
     )
