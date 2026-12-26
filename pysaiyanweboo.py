@@ -1326,7 +1326,7 @@ body[data-ui-theme="github-like"] .ui-tag{
 _CSS["parts.css"] = (
     # 🧱 the page blocks that began as ui-mock pictures: HTML's own details, popover, checkbox and scroll-snap, no script
     "@layer components{.ui-accordion{margin:16px 0;border:thin solid var(--ui-border);border-radius:8px}.ui-accordion>details+details{border-top:thin solid var(--ui-border)}"
-    ".ui-accordion summary{padding:16px;min-block-size:24px;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.ui-accordion>details>div{padding:0 16px 8px;overflow-x:auto}.ui-accordion>details>div>:first-child{margin-top:0}"
+    ".ui-accordion summary{padding:16px!important;list-style-position:inside;min-block-size:24px;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.ui-accordion>details>div{padding:0 16px 8px;overflow-x:auto}.ui-accordion>details>div>:first-child{margin-top:0}"
     # ☑️ counted by CSS after the rows (✓ ones of all), so a tick updates it with no script
     ".ui-checklist{display:flex;flex-direction:column;margin:16px 0;counter-reset:ui-all ui-done}.ui-checklist>.ui-list{margin:0;order:1}"
     ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all);content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
@@ -1360,6 +1360,8 @@ _CSS["parts.css"] = (
     ".ui-toggle:has(>.ui-toggle-row)>.ui-toggle-panel>.ui-toggle-state{display:none}}"
     # 🏷️ the chips show only where :has() can act on them; display:none rows are not counted, so the count (last in the page, drawn beside the name) is of what is shown
     ".ui-filter{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;margin:16px 0;counter-reset:ui-shown}.ui-filter>*{grid-column:1/-1;margin:0}.ui-filter-head{overflow-wrap:anywhere}.ui-filter>.ui-filter-head{grid-column:1}.ui-filter li{counter-increment:ui-shown}"
+    # the first row shown need not be the first row: every row has its line, and the first one's is clipped away
+    ".ui-filter>.ui-list{overflow:clip}.ui-filter>.ui-list>li{margin-top:-1px;border-top:thin solid var(--ui-border)}.ui-filter .ui-list-row:focus-visible{outline-offset:-2px}"
     ".ui-filter-chips{display:none;gap:8px;padding:8px 2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.ui-filter:has(>.ui-list)>.ui-filter-chips{display:flex}"
     ".ui-filter-chips>label{display:flex;flex:none;align-items:center;gap:8px;box-sizing:border-box;min-block-size:48px;padding:0 16px;border:thin solid var(--ui-border);border-radius:24px;cursor:pointer}"
     ".ui-filter-chips input{inline-size:16px;block-size:16px;margin:0;accent-color:var(--ui-accent)}.ui-filter-chips>label:has(:checked){border-color:var(--ui-accent);background:var(--ui-panel);font-weight:600}"
@@ -1387,7 +1389,7 @@ _CSS["parts.css"] = (
     ".ui-links[data-ui-look~=buttons]{display:flex;flex-wrap:wrap;gap:8px}.ui-links[data-ui-look~=buttons]>a{display:inline-flex;align-items:center;box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;overflow-wrap:anywhere;border:thin solid var(--ui-accent);border-radius:8px;color:inherit;text-decoration:none;font-weight:600}"
     ".ui-links[data-ui-look~=buttons]>a:hover,.ui-links[data-ui-look~=buttons]>a:focus-visible{background:var(--ui-panel);text-decoration:underline}"
     # tabs_css() is in no layer, so what differs from it is !important too
-    ".ui-tabs[data-ui-look~=segments]>.ui-tab{min-block-size:48px;margin:0 -1px 8px 0!important;padding:8px 16px!important;border-radius:0!important;line-height:32px}.ui-tabs[data-ui-look~=segments]>.ui-tab-input:checked+.ui-tab{font-weight:700}"
+    ".ui-tabs[data-ui-look~=segments]>.ui-tab-row .ui-tab{margin:0 -1px 8px 0!important;border-radius:0!important}.ui-tabs[data-ui-look~=segments]>.ui-tab-row .ui-tab-input:checked+.ui-tab{font-weight:700}"
     # 🎨 look wins over the block's own ground and edge and over a theme's (a later layer), so it is !important
     ":is(.ui-tabs,.ui-links):is([data-ui-look~=strong],[data-ui-look~=shadow]){padding:16px}"
     "[data-ui-look~=clear]:not(.ui-dialog,[data-ui-look~=sticky]),.ui-gallery[data-ui-look~=clear] .ui-gallery-card,.ui-screen[data-ui-look~=clear]>.ui-screen-bar{background:transparent!important}"
@@ -3046,9 +3048,8 @@ def mode_panels_html(panels: Any, *, id: str, labels: Mapping[str, str] | None =
 
 
 def mode_panels_css() -> str:
-    """The tab rules plus a wrapping mode strip; not part of bundled_css()."""
-    return (tabs_css() + ".ui-mode-panels{display:flex;flex-wrap:wrap;align-items:stretch}"
-            ".ui-mode-panels>.ui-tab{display:inline-flex;align-items:center;min-height:44px}")
+    """The tab rules, which the mode strip shares; not part of bundled_css()."""
+    return tabs_css()
 
 
 def _quiz_number(value: Any, label: str) -> float:
@@ -3503,13 +3504,30 @@ _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "
                                  "nav", "menu", "pager", "search"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
-_TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}.ui-tab-input{position:absolute;inline-size:1px;block-size:1px;"
-             "margin:0;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}"
-             ".ui-tab{display:inline-block;padding:.4rem .8rem;margin:0 .25rem .5rem 0;border:1px solid var(--ui-border);"
+_TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}"
+             # ↔️ the heads: one row that scrolls sideways; contain: its width never widens the page round it. A picked label is the
+             # row's only snap point for a moment, so the row brings it to the middle and then scrolls freely again
+             ".ui-tab-row{box-sizing:border-box;flex:0 0 100%;contain:inline-size;overflow-x:auto;overflow-y:hidden;"
+             "overscroll-behavior-x:contain;scrollbar-width:thin;scroll-snap-type:x mandatory;white-space:nowrap}"
+             ".ui-tab-row>span:has(:checked){animation:ui-tab-pick .1s}@keyframes ui-tab-pick{from,to{scroll-snap-align:center}}"
+             # its far edge fades while more follow (a row that fits has no scroll timeline, so no fade)
+             "@supports(animation-timeline:scroll()){@media not print{.ui-tab-row{animation:ui-tab-more linear both;animation-timeline:scroll(self inline);"
+             "mask-image:linear-gradient(90deg,#000 calc(100% - var(--ui-tab-more,0px)),transparent)}}}@keyframes ui-tab-more{0%,96%{--ui-tab-more:48px}to{--ui-tab-more:0px}}"
+             ".ui-tab-row>span{display:inline-block;position:relative;max-inline-size:88%;vertical-align:bottom}"
+             ".ui-tab-input{position:absolute;inset:0;box-sizing:border-box;inline-size:100%;block-size:100%;margin:0;opacity:0;pointer-events:none}"
+             ".ui-tab{display:flex;align-items:center;box-sizing:border-box;min-block-size:48px;padding:8px 16px;margin:0 8px 8px 0;"
+             "white-space:normal;overflow-wrap:anywhere;border:1px solid var(--ui-border);"
              "border-radius:var(--ui-radius);cursor:pointer;color:var(--ui-muted)}.ui-tab-input:checked+.ui-tab{color:var(--ui-fg);"
              "border-color:var(--ui-accent);background:var(--ui-panel)}.ui-tab-input:focus-visible+.ui-tab{outline:2px solid var(--ui-accent);"
-             "outline-offset:2px}.ui-tab-panel{display:none}.ui-tab-panel img{max-width:100%;height:auto}"
-             + "".join(f".ui-tabs>.ui-tab-input:nth-of-type({k}):checked~.ui-tab-panel:nth-of-type({k}){{display:block}}" for k in range(1, _TABS_MAX + 1)))
+             "outline-offset:-2px}.ui-tab-panel img{max-width:100%;height:auto}"
+             # 🔽 look: select. Its panels carry their names, read where they are all shown: on paper, or without :has()
+             ".ui-tab-row>select{box-sizing:border-box;max-inline-size:100%;min-block-size:48px;padding:8px 16px;font:inherit;color:var(--ui-fg);"
+             "background:var(--ui-panel);border:1px solid var(--ui-accent);border-radius:var(--ui-radius);cursor:pointer}.ui-tab-row>select:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
+             ".ui-tabs>label.ui-tab-row{display:none}.ui-tab-panel[data-ui-tab]::before{content:attr(data-ui-tab);display:block;margin-block:16px 8px;font-weight:700}"
+             "@supports selector(:has(*)){.ui-tab-panel{display:none}"
+             "@media not print{.ui-tabs>label.ui-tab-row{display:flex;align-items:center;gap:8px;margin-block-end:8px}.ui-tab-panel[data-ui-tab]::before{content:none}}}"
+             + "".join(f".ui-tabs:has(>.ui-tab-row>span:nth-child({k})>.ui-tab-input:checked,>.ui-tab-row>select>option:nth-child({k}):checked)>.ui-tab-panel:nth-child({k + 1}){{display:block}}" for k in range(1, _TABS_MAX + 1))
+             + "@media print{.ui-tab-row{overflow:visible;white-space:normal}.ui-tab-panel[data-ui-tab]{display:block}}")
 
 
 def tabs_css() -> str:
@@ -3519,6 +3537,7 @@ def tabs_css() -> str:
 
 def tabs_html(tabs: Any, *, id: str) -> str:
     """🗂️ Tabs with no script: ``tabs`` lists 2..8 ``(label, trusted_html)``, the first shown; ``id`` (1..40 of a-z, 0-9, -) names the group.
+    The labels stay on one row, which scrolls sideways when they are wider than the page; the picked or focused one comes into view.
     Radio inputs and labels, so the keyboard and a page without JavaScript both work; the rules are ``tabs_css()`` (or ``component_parts("tabs", …)``).
     A panel's animations start each time it is shown (``display`` turns it on), so a bar can grow on its own when its tab opens."""
     if not isinstance(tabs, (list, tuple)) or not 2 <= len(tabs) <= _TABS_MAX or any(not isinstance(t, (list, tuple)) or len(t) != 2 for t in tabs):
@@ -3529,14 +3548,23 @@ def tabs_html(tabs: Any, *, id: str) -> str:
 
 
 def _tabs_markup(tabs: Any, *, id: str, container_class: str = "ui-tabs",
-                 container_attrs: str = "", panel_attrs: tuple[str, ...] | None = None) -> str:
-    """Shared radio-tab markup. Extra attributes are written on the container and each direct panel."""
+                 container_attrs: str = "", panel_attrs: tuple[str, ...] | None = None, select: str = "") -> str:
+    """Shared radio-tab markup. Extra attributes are written on the container and each direct panel.
+    ``select`` (its accessible name) puts a native pull-down in place of the row of labels."""
     name = f"ui-tabs-{id}"
     extras = panel_attrs if panel_attrs is not None else ("",) * len(tabs)
     if len(extras) != len(tabs):
         raise ValueError("tabs panel attributes match the tab list")
-    heads = "".join(f'<input type="radio" class="ui-tab-input" name="{name}" id="{name}-{i}"{" checked" if i == 0 else ""}>'
-                    f'<label class="ui-tab" for="{name}-{i}">{escape(_spec_text(label, "tab label", limit=100, required=True))}</label>' for i, (label, _) in enumerate(tabs))
+    labels = [escape(_spec_text(label, "tab label", limit=100, required=True)) for label, _ in tabs]
+    if select:
+        # autocomplete=off: a reload opens the first panel again, as the pull-down says
+        heads = (f'<label class="ui-tab-row"><span aria-hidden="true">🗂️</span><select id="{name}" aria-label="{escape(select, quote=True)}" autocomplete="off">'
+                 + "".join(f"<option>{label}</option>" for label in labels) + "</select></label>")
+        extras = [f'{extra} data-ui-tab="{label}"' for extra, label in zip(extras, labels)]
+    else:
+        heads = '<div class="ui-tab-row">' + "".join(
+            f'<span><input type="radio" class="ui-tab-input" name="{name}" id="{name}-{i}"{" checked" if i == 0 else ""}>'
+            f'<label class="ui-tab" for="{name}-{i}">{label}</label></span>' for i, label in enumerate(labels)) + "</div>"
     panels = "".join(f'<div class="ui-tab-panel"{extra}>{body}</div>' for extra, (_, body) in zip(extras, tabs))
     return f'<div class="{container_class}" data-ui-tabs{container_attrs}>{heads}{panels}</div>'
 
@@ -3868,7 +3896,7 @@ def _pager_links(block: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     return out
 
 
-_PAGER_WAYS = {"prev": ("← 前へ", ' rel="prev"'), "next": ("次へ →", ' rel="next"'), "up": ("↑ もくじ", "")}
+_PAGER_WAYS = {"prev": ("← 前へ", ' rel="prev"'), "next": ("次へ →", ' rel="next"'), "up": ("↑ 上へ", "")}
 
 
 def _page_pager_block(block: Mapping[str, Any]) -> str:
@@ -3943,15 +3971,17 @@ def _page_rating_block(block: Mapping[str, Any]) -> str:
 
 
 def _page_tabs_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
+    """🗂️ 2..8 panels, one shown: a row of labels (``look: segments`` joins them) or, with ``look: select``, a native pull-down."""
     tabs = block.get("tabs")
     if not isinstance(tabs, list) or not 2 <= len(tabs) <= _TABS_MAX:
         raise ValueError(f"tabs has 2..{_TABS_MAX} tabs")
     key = _block_id(block)
     if any(not isinstance(tab, dict) or tab.keys() - {"label", "blocks"} for tab in tabs):
         raise ValueError("a tab has label and blocks")
+    look = _block_look(block, "segments", "select")
     return _tabs_markup([(_spec_text(tab.get("label"), "tab label", limit=100, required=True),
                           "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(tab.get("blocks", []), depth))) for tab in tabs],
-                        id=key, container_attrs=_block_look(block, "segments"))
+                        id=key, container_attrs=look, select="表示の切り替え" if "select" in block.get("look", "").split() else "")
 
 
 def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only: bool) -> str:
@@ -4330,7 +4360,7 @@ def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
     if block["type"] == "accordion":
         return [line for row in map(_filled, block["items"]) for line in [*("▾ " + row["text"]).split("\n"), *("  " + inner for inner in inside(row))]]
     if block["type"] == "switch":   # both states, as tabs are, the one it starts in named after the label
-        return [_terminal_row({**block, "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
+        return [_terminal_row({**_filled(block), "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
             line for word, key in (("オン", "blocks"), ("オフ", "off")) if block.get(key)
             for line in ("▸ " + word, *("  " + inner for inner in _terminal_nested(block[key], room - 2)))]
     return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
@@ -4473,8 +4503,8 @@ def page_fragment_css(fragment: str) -> str:
         css += css_source("parts.css")
     if "ui-toggle-row" in fragment:
         css += css_source("switch.css")
-    if "ui-stepper" in fragment:
-        css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step
+    if any(name in fragment for name in ("ui-stepper", "ui-toggle-row", "ui-filter-chips")):
+        css += css_source("shared.css")                # .ui-visually-hidden for the words read after a done step; the focus ring
     if "data-ui-progress" in fragment:
         css += css_source("busy.css")
     if "ui-params" in fragment:
@@ -5504,7 +5534,7 @@ _OVERLAY_READ = r"""() => {
         const tag = e.tagName.toLowerCase();
         if (["script", "style", "template", "input"].includes(tag) || !shown(e)) continue;
         if (e.matches(".ui-tabs")) {
-          for (const label of e.querySelectorAll(":scope > .ui-tab")) add("tab", label, said(label));
+          for (const label of e.querySelectorAll(":scope > .ui-tab-row > span > .ui-tab")) add("tab", label, said(label));
           const open = [...e.querySelectorAll(":scope > .ui-tab-panel")].find(shown);
           if (open && panel === null) {
             panel = open.getBoundingClientRect().top + scrollY;
@@ -9891,7 +9921,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
     if name == "views":                                               # 🪟 🔦 the joined views' sheets and coachmarks: sheet.js and coachmark.js once for all (_view_once)
-        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", "data-ui-sheet>"), ("coachmark.js", "data-ui-coach")) if mark in html), js])
+        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", r"data-ui-sheet>|\bui-menu-"), ("coachmark.js", "data-ui-coach")) if re.search(mark, html)), js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
@@ -10167,7 +10197,7 @@ if(typeof document!=="undefined"){
   // so one copy of this module serves the whole page.
   document.addEventListener("click",event=>{
     const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
-    if(button)openSheet(document.getElementById(button.dataset.uiSheetOpen));
+    if(button)return openSheet(document.getElementById(button.dataset.uiSheetOpen));
     const place=event.target instanceof Element&&event.target.closest('[popover] a[href^="#"]');if(place)place.closest("[popover]").hidePopover();   // 🔗 a menu's link to a place on this page: the popover would cover it
   });
   bindSheets();

@@ -3684,7 +3684,7 @@ class CountBadgeBrowserTests(unittest.TestCase):
                     browser.close()
 
 class DialogBrowserTests(unittest.TestCase):
-    """Native popovers must target their own dialog, even with overlapping authored names."""
+    """Page blocks that act on HTML and CSS alone: popovers target their own dialog, even with overlapping authored names; switch and filter."""
 
     def test_distinct_dialog_ids_open_and_name_the_correct_popover(self):
         with sync_playwright() as playwright:
@@ -3711,6 +3711,84 @@ class DialogBrowserTests(unittest.TestCase):
                                         dialog.get_by_role("button", name="閉じる").click()
                                         expect(page.locator("[popover]:popover-open")).to_have_count(0)
                         finally:
+                            page.close()
+            finally:
+                browser.close()
+
+    def test_switch_and_filter_blocks_act_with_no_script(self):
+        """🔘🏷️ By tap and keys, with scripts off and a CSP that lists only the sheet's own hash."""
+        rows = [{"text": text, "tags": tags} for text, tags in (("紙", "作る"), ("分子", "調べる|科学"), ("計算", "科学"), ("曲", "作る"), ("他", ""))]
+        said = lambda text: [{"type": "text", "text": text}]
+        fragment = ui.page_fence_html(json.dumps([
+            {"type": "switch", "label": "詳しく", "on": True, "blocks": [*said("くわしい"), {"type": "switch", "label": "中", "blocks": said("中オン"), "off": said("中オフ")}], "off": said("みじかい")},
+            {"type": "filter", "label": "工房", "tags": ["作る", "調べる", "科学", "未公開", "とても長い名前の札その一", "とても長い名前の札その二"], "items": rows},
+            {"type": "filter", "label": "ひとつ", "one": True, "tags": ["作る", "調べる", "科学"], "items": rows}], ensure_ascii=False))
+        css = ui.core_css("auto") + ui.page_fragment_css(fragment)
+        digest = base64.b64encode(hashlib.sha256(css.encode()).digest()).decode()
+        document = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+                    f'style-src \'sha256-{digest}\'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>t</title><style>{css}</style></head>'
+                    f'<body data-ui-theme="auto"><main class="ui-page">{fragment}</main></body></html>')
+        with serve_pages({"parts.html": document}) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (320, 390, 1280):
+                    for scheme in ("light", "dark"):
+                        with self.subTest(width=width, scheme=scheme):
+                            page = browser.new_page(viewport={"width": width, "height": 844}, color_scheme=scheme, java_script_enabled=False)
+                            page.goto(origin + "/parts.html")
+                            fits = lambda: self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                            seen = lambda box: [row.inner_text() for row in box.locator("li").all() if row.is_visible()]
+                            outer, inner = page.get_by_role("switch", name="詳しく"), page.get_by_role("switch", name="中")
+                            for on, gone in ((True, "みじかい"), (False, "くわしい")):
+                                expect(outer).to_be_checked(checked=on)
+                                expect(page.get_by_text(gone, exact=True)).to_be_hidden()
+                                expect(page.get_by_text("くわしい" if on else "みじかい", exact=True)).to_be_visible()
+                                expect(page.locator(".ui-toggle-state >> visible=true")).to_have_count(0)
+                                fits()
+                                outer.focus()
+                                page.keyboard.press("Space")
+                            expect(page.get_by_text("中オフ", exact=True)).to_be_visible()                 # the inner one follows its own state
+                            page.locator(".ui-toggle .ui-toggle .ui-switch").click()
+                            expect(inner).to_be_checked()
+                            expect(page.get_by_text("中オン", exact=True)).to_be_visible()
+                            expect(page.get_by_text("中オフ", exact=True)).to_be_hidden()
+                            page.emulate_media(media="print")                                             # paper: both, each under its word
+                            for text in ("くわしい", "みじかい", "中オン", "中オフ"):
+                                expect(page.get_by_text(text, exact=True)).to_be_visible()
+                            expect(page.locator(".ui-toggle-state >> visible=true")).to_have_count(4)
+                            page.emulate_media(media="screen")
+
+                            many, one = page.locator(".ui-filter").first, page.locator(".ui-filter").last
+                            chip = lambda name: many.get_by_role("checkbox", name=name)
+                            none = many.locator(".ui-filter-none")
+                            self.assertEqual(seen(many), ["紙", "分子", "計算", "曲", "他"])
+                            chip("作る").focus()
+                            page.keyboard.press("Space")
+                            self.assertEqual(seen(many), ["紙", "曲"])
+                            page.keyboard.press("Tab")
+                            page.keyboard.press("Space")
+                            self.assertEqual(seen(many), ["紙", "分子", "曲"])                              # any of the chosen ones
+                            chip("作る").click()
+                            chip("調べる").click()
+                            many.locator("label", has_text="未公開").click()
+                            self.assertEqual(seen(many), [])
+                            expect(none).to_be_visible()
+                            fits()
+                            chip("科学").click()
+                            self.assertEqual(seen(many), ["分子", "計算"])
+                            expect(none).to_be_hidden()
+                            one.get_by_role("radio", name="すべて").focus()
+                            page.keyboard.press("ArrowRight")
+                            self.assertEqual(seen(one), ["紙", "曲"])
+                            self.assertEqual(seen(many), ["分子", "計算"])                                  # each filter its own rows
+                            page.keyboard.press("ArrowLeft")
+                            self.assertEqual(len(seen(one)), 5)
+                            for target in page.locator(".ui-switch, .ui-filter-chips > label").all():
+                                if target.is_visible():
+                                    self.assertGreaterEqual(target.bounding_box()["height"], 48)
+                            chips = many.locator(".ui-filter-chips")
+                            self.assertEqual(len({label.bounding_box()["y"] for label in chips.locator("label").all()}), 1)   # one row, scrolled sideways
+                            fits()
                             page.close()
             finally:
                 browser.close()
