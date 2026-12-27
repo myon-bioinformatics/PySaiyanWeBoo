@@ -134,7 +134,7 @@ two never meet or miss at a pixel; a script asks `matchMedia` the same words (a 
 
 🎬 `capture_overlay_html(id="capture", step=0, steps=1, elapsed_ms=0, detection="waiting", live=True, seed=True, maximum=99, images=(), label="Capture")` is what a recorder shows over the page while it shoots GIF demos and screenshots (#269): ● LIVE, a status line "Step n/m · m:ss.t" (`capture_elapsed`), the detection state (`CAPTURE_DETECTION`: waiting, found, missing; a coloured mark beside the text), 🙈 Hide, a progress bar n/m (`progress_html`), the 🎲 seed dial (`seed_dial_html`) and a 2x2 grid of up to four supplied `(src, caption)` images (a relative path, an http(s) address or a base64 `data:image/…`). It sits along the bottom on a phone and at the top right on a PC; nothing moves. 🙈 (a tap or a click), Alt+H and page code hide it; Alt+H or page code shows it again. Alt+H means the physical H key (`event.code === "KeyH"`), because on a Mac Option+H types ˙ and `event.key` never says "h": on a Dvorak layout it is the key labelled D. It does nothing while the focus is in an input, a textarea, a select or editable text (`contenteditable` on it or an ancestor, but not a `contenteditable="false"` island; inside open shadow roots too), so Option+H still types ˙ there, and a held key (`event.repeat`) is ignored. `capture.js` (`bindCapture()`, bound on load) answers a `ui-capture` event on the overlay — `detail` is `{action: "hide" | "show" | "toggle" | "remove"}` or any of `{step, steps, elapsed, detection, live, seed}`, checked before anything is written — and `bindCapture()` returns the same controls (`hide`, `show`, `toggle`, `remove`, `set`). `capture_overlay_document(page_html, **options)` puts it over a page in one file; `component_parts("capture-overlay", ...)` gives the HTML, `busy.css` + `capture.css` and the module.
 
-App shell: `showcase_document(spec)` (`pswb-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
+App shell: `pswlib.showcase.showcase_document(spec)` (`pswb-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
 rail (256 px at 1200 px+, 80 px from 960 px) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)
 and the theme list uses `bindTheme`. It replaces the pinned CSS copy in flutter_navigation_basic's `experiments/ui-showcase-html`.
@@ -1139,7 +1139,7 @@ copied by ui.js's `bindCopy`), what to expect, what it needs and what to check w
 state (`status_filter`) and saves or loads the records as JSON (`records_io`); the board's `source` (a commit) goes into the file, and a file
 from another version comes back with its states reset. States are tokens (`todo`, `pass`, `hold`, `block`) with your labels, coloured by the
 theme. A showcase section takes `steps`, `notice` (`notice(text, tone=)`) and `stats` (`stat_tiles`), so a whole operations page, one view per
-method or tab, is one `showcase_document(spec)`.
+method or tab, is one `pswlib.showcase.showcase_document(spec)`.
 
 🧾 A `journal` block (`journal_html`, also `component_parts("journal", block)`) is a log a person keeps in the page: a form of typed fields
 (`text`, `note`, `choice`, 📍 `state`, `datetime`, `count`, `link`; `required`, `wide`, one `facet`, and `when` to allow a value only for one choice),

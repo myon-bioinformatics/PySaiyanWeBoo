@@ -60,7 +60,7 @@ from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
-    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, showcase_document, source_panel_html,
+    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, source_panel_html,
     theme_wall_document, write_js,
 )
 from btk import serve_static
@@ -69,6 +69,7 @@ from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUN
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
+from pswlib import showcase   # 🏛️ #711 Phase 4: the showcase lives in pswlib/showcase.py
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1116,12 +1117,11 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
 
 def runbook_showcase():
     """olnm's guide as PSWB data: one section per way to run it, a runbook in each (the shape Component Ops' steps take too)."""
-    from pysaiyanweboo import SHOWCASE_SCHEMA
     fetch = {'id': 'file', 'title': 'olnm.py を用意する', 'command': 'mkdir -p "$HOME/.local/share/olnm"\ncurl -fL https://example.invalid/olnm.py -o "$HOME/.local/share/olnm/olnm.py"',
              'expect': 'ダウンロードが成功する。', 'needs': 'Python 3.12 以降、curl。', 'trouble': {'seen': 'curl: command not found', 'fix': 'curl を入れて再実行。'}}
     run = {'id': 'run', 'title': 'uv で実行する', 'command': 'uv run --no-project "$OLNM_PY" calc 6 mul 7', 'expect': '42（終了コード 0）'}
     call = {'id': 'call', 'title': 'Python から関数を呼ぶ', 'command': "python3 -c 'import olnm, sys; sys.exit(olnm.calculate(\"6\", \"mul\", \"7\"))'", 'expect': '42'}
-    return {'schema': SHOWCASE_SCHEMA, 'id': 'guide', 'title': '利用・検証ガイド', 'themes': True, 'sections': [
+    return {'schema': showcase.SHOWCASE_SCHEMA, 'id': 'guide', 'title': '利用・検証ガイド', 'themes': True, 'sections': [
         {'id': 'uvfile', 'label': 'uv run', 'icon': 'info', 'heading': 'uv でファイル実行', 'lead': 'ツール登録せず、保存したファイルを実行します。',
          'notice': {'text': '記録はこのブラウザ内に保存されます。JSON で控えを保存できます。', 'tone': 'warn', 'title': '記録'},
          'stats': [['手順', 2], ['方法', 2]], 'steps': {'key': 'guide/uvfile', 'source': 'abc1234', 'steps': [fetch, run]}},
@@ -1135,8 +1135,7 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_copy_record_filter_and_reload_on_a_phone(self):
         sys.path.insert(0, str(ROOT / 'tools'))
         import json
-        from pysaiyanweboo import showcase_document
-        with serve_pages({'guide.html': showcase_document(runbook_showcase())}) as origin:
+        with serve_pages({'guide.html': showcase.showcase_document(runbook_showcase())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -3505,7 +3504,7 @@ class ShowcaseBrowserTests(unittest.TestCase):
 
     def pages(self):
         from pysaiyanweboo import example_data
-        return serve_pages({'showcase.html': showcase_document(example_data('showcase'))})
+        return serve_pages({'showcase.html': showcase.showcase_document(example_data('showcase'))})
 
     def test_sections_switch_by_rail_bottom_bar_and_keyboard_without_a_reload(self):
         with self.pages() as origin:

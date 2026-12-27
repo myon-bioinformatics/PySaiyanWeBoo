@@ -44,6 +44,7 @@ from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in psw
 from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/journal.py
 from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 from pswlib import quiz as quizlib   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
+from pswlib import showcase   # 🏛️ #711 Phase 4: the showcase lives in pswlib/showcase.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1143,8 +1144,8 @@ class ShowcaseTests(unittest.TestCase):
     """The app shell: data in, page out; sections switch with radios, so the rules are CSS the generator writes."""
 
     def test_example_is_valid_and_validation_is_idempotent(self):
-        show = pysaiyanweboo.showcase_validate(SHOWCASE)
-        self.assertEqual(pysaiyanweboo.showcase_validate(show), show)
+        show = showcase.showcase_validate(SHOWCASE)
+        self.assertEqual(showcase.showcase_validate(show), show)
         self.assertEqual([s["id"] for s in show["sections"]], ["overview", "components", "data", "media"])
 
     def test_bad_specs_are_refused(self):
@@ -1162,14 +1163,14 @@ class ShowcaseTests(unittest.TestCase):
                     {**SHOWCASE, "sections": [section, {**section, "id": "b", "controls": "yes"}]},
                     {**SHOWCASE, "favorite": "yes"}, {**SHOWCASE, "themes": 1}, "not a dict", None):
             with self.subTest(bad=str(bad)[:60]), self.assertRaises(ValueError):
-                pysaiyanweboo.showcase_validate(bad)
+                showcase.showcase_validate(bad)
 
     def test_everything_is_escaped_and_every_icon_and_radio_resolves(self):
         hostile = {**SHOWCASE, "title": "<i>t</i>", "emoji": "<b>", "sections": [
             {"id": "a", "label": "<b>A</b>", "icon": "star", "heading": "<script>1</script>", "lead": "<img src=x>", "tags": ["<u>"],
              "cards": [{"icon": "info", "title": "<s>", "body": "<em>b</em>"}], "table": {"columns": ["<x-col>"], "rows": [["<x-cell>"]]}},
             {"id": "b", "label": "B", "icon": "data", "heading": "H"}]}
-        html = pysaiyanweboo.showcase_html(hostile)
+        html = showcase.showcase_html(hostile)
         for raw in ("<script>", "<i>t</i>", "<b>A</b>", "<img src=x>", "<u>", "<s>", "<em>", "<x-cell>", "<x-col>", "<b>"):
             self.assertNotIn(raw, html)
         for use in re.findall(r'<use href="#([^"]+)"', html):
@@ -1181,16 +1182,16 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(html.count('class="ui-rail-item"'), html.count('class="ui-bottom-item"'))   # the rail and the bottom bar list the same sections
 
     def test_rules_name_every_section_and_the_page_is_one_file(self):
-        css = pysaiyanweboo.showcase_css(SHOWCASE)
+        css = showcase.showcase_css(SHOWCASE)
         for sec in SHOWCASE["sections"]:
             self.assertIn(f'#showcase:has(#showcase-sec-{sec["id"]}:checked) .ui-shell-section:not([data-section="{sec["id"]}"]){{display:none}}', css)
             self.assertIn(f'label[for="showcase-sec-{sec["id"]}"]', css)
-        page = pysaiyanweboo.showcase_document(SHOWCASE)
+        page = showcase.showcase_document(SHOWCASE)
         self.assertEqual(page.count("<script"), 1)                                             # one inline module: ui.js and the two calls
         self.assertIn("bindTheme();bindToggles();", page)
         self.assertNotIn("<link", page)
         for flags, expect in (({"favorite": False, "themes": False}, False), ({}, True)):
-            html = pysaiyanweboo.showcase_html({**SHOWCASE, **flags})
+            html = showcase.showcase_html({**SHOWCASE, **flags})
             self.assertEqual(("data-ui-toggle" in html, "data-ui-theme-switch" in html), (expect, expect))
 
 
@@ -3548,7 +3549,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓ #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcase.showcase_html if part["html"] == "showcase_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🏛️ #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -5574,7 +5575,7 @@ def test_the_showcase_section_tables_are_the_same_table():
     """The showcase's section tables are table_html() too: one table builder (table()), one stylesheet (.ui-table)."""
     sections = [{"id": "t", "label": "T", "icon": "info", "heading": "H", "table": {"columns": ["a", "b"], "rows": [["1 < 2", "&"]]}},
                 {"id": "u", "label": "U", "icon": "info", "heading": "U"}]
-    html = ui.showcase_html({"schema": ui.SHOWCASE_SCHEMA, "id": "demo", "title": "Demo", "sections": sections})
+    html = showcase.showcase_html({"schema": showcase.SHOWCASE_SCHEMA, "id": "demo", "title": "Demo", "sections": sections})
     assert ('<div class="ui-shell-scroll"><table class="ui-table"><thead><tr><th scope="col">a</th><th scope="col">b</th></tr></thead>'
             "<tbody><tr><td>1 &lt; 2</td><td>&amp;</td></tr></tbody></table></div>") in html
     # main's table() renders every existing call as before; the report options are keyword-only additions
@@ -7558,20 +7559,20 @@ class RunbookTests(unittest.TestCase):
             ui.records_board("x", source="<bad>")
 
     def test_a_showcase_section_holds_a_notice_stats_and_steps(self):
-        spec = {"schema": ui.SHOWCASE_SCHEMA, "id": "guide", "title": "Guide", "sections": [
+        spec = {"schema": showcase.SHOWCASE_SCHEMA, "id": "guide", "title": "Guide", "sections": [
             {"id": "a", "label": "A", "icon": "info", "heading": "A", "notice": {"text": "注意", "tone": "warn"}, "stats": [["手順", 2]],
              "steps": {"key": "guide/a", "steps": [{"id": "s", "title": "S", "command": "true"}]}},
             {"id": "b", "label": "B", "icon": "info", "heading": "B", "steps": {"key": "guide/b", "steps": [{"id": "s", "title": "S", "command": "true"}]}}]}
-        page = ui.showcase_document(spec)
+        page = showcase.showcase_document(spec)
         self.assertIn('<p class="ui-callout" data-tone="warn">注意</p>', page)
         self.assertIn('class="ui-card ui-stat"', page)
         self.assertEqual(page.count('class="ui-card ui-step"'), 2)
         self.assertIn("bindCopy();", page)
         self.assertIn("export function bindStatus", page)                               # records.js comes with the steps
-        plain = ui.showcase_document({**spec, "sections": [{k: v for k, v in s.items() if k != "steps"} for s in spec["sections"]]})
+        plain = showcase.showcase_document({**spec, "sections": [{k: v for k, v in s.items() if k != "steps"} for s in spec["sections"]]})
         self.assertNotIn("export function bindStatus", plain)
         with self.assertRaises(ValueError):
-            ui.showcase_validate({**spec, "sections": [spec["sections"][0], {**spec["sections"][1], "steps": spec["sections"][0]["steps"]}]})
+            showcase.showcase_validate({**spec, "sections": [spec["sections"][0], {**spec["sections"][1], "steps": spec["sections"][0]["steps"]}]})
 
 
 class RunbookBlockTests(unittest.TestCase):
@@ -7800,14 +7801,14 @@ class OperationsPageTests(unittest.TestCase):
         self.assertIn('data-ui-filter-status="#audit"', state)
 
     def test_a_showcase_section_has_an_eyebrow_links_and_a_stamp(self):
-        spec = {"schema": ui.SHOWCASE_SCHEMA, "id": "ops", "title": "Ops", "sections": [
+        spec = {"schema": showcase.SHOWCASE_SCHEMA, "id": "ops", "title": "Ops", "sections": [
             {"id": "a", "label": "A", "icon": "info", "heading": "判断へ", "eyebrow": "GUIDE", "links": [["← 親", "../"]], "stamp": {"value": "2026.11.11"}},
             {"id": "b", "label": "B", "icon": "info", "heading": "B", "lead": "plain"}]}
-        html = ui.showcase_html(spec)
+        html = showcase.showcase_html(spec)
         self.assertIn('<header class="ui-heading"><div><p class="ui-eyebrow">GUIDE</p><h2 id="ops-h-a">判断へ</h2>', html)
         self.assertIn('<h2 id="ops-h-b">B</h2><p class="ui-muted">plain</p>', html)        # a section without them renders as before
         with self.assertRaises(ValueError):
-            ui.showcase_validate({**spec, "sections": [{**spec["sections"][0], "links": [["x", "javascript:x"]]}, spec["sections"][1]]})
+            showcase.showcase_validate({**spec, "sections": [{**spec["sections"][0], "links": [["x", "javascript:x"]]}, spec["sections"][1]]})
 
 
 class FeatureListTests(unittest.TestCase):
