@@ -96,6 +96,20 @@ class RenderMarketTests(unittest.TestCase):
         market.document_block_text(block, markdown=markdown, color=False)
         self.assertIs(markdown.markdown_to_terminal.call_args.kwargs["inline_math"], market.inline_math_text)
 
+    def test_unit_si_is_passed_on_only_with_units_and_reaches_the_document_and_the_terminal(self):
+        """🧭 What a unit is in SI base units is the caller's words (Aoi's si_base): one more prose option, never sent without units."""
+        said = lambda unit, number: None   # noqa: E731
+        known = {"km/h"}.__contains__
+        self.assertIs(market.prose_options(known, unit_si=said)["unit_si"], said)
+        self.assertIs(market.prose_options(known, terminal=True, unit_si=said)["unit_si"], said)
+        for options in (market.prose_options(known), market.prose_options(unit_si=said), market.prose_options()):
+            self.assertNotIn("unit_si", options)
+        md = SimpleNamespace(markdown_to_html=Mock(return_value="<p>x</p>"), markdown_to_terminal=Mock(return_value="shown"))
+        self.assertEqual(market.render_terminal("60 km/h", markdown=md, units=known, unit_si=said), "shown")
+        self.assertIs(md.markdown_to_terminal.call_args.kwargs["unit_si"], said)
+        market.document_block_html({"id": "a", "text": "60 km/h"}, markdown=md, units=known, unit_si=said)
+        self.assertIs(md.markdown_to_html.call_args.kwargs["unit_si"], said)
+
     def test_one_set_of_prose_options_reaches_every_run_of_prose_and_the_sentences_of_blocks(self):
         is_unit = {"kg", "mL"}.__contains__
         calls = []
