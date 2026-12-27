@@ -96,7 +96,7 @@ context/synthesis dependencies remain: this is a measured subset, not a proof of
 an absolute smallest possible synthesizer.
 
 `studio-audio.js`'s `createAudioPlayer(load, prepare, startTimeout, watch, options)` is the one player: it loads that
-subset on the first play, bounds the start, and stops cleanly. `watch = {position, end}` says where playback is
+subset on the first play, bounds the start (`startTimeout`, in milliseconds), and stops cleanly. `watch = {position, end}` says where playback is
 (seconds since the scheduled timeline origin, including leading and internal silence, each frame; `null` when it stops)
 and calls `end()` once at the maximum unscaled `start_us + duration_us`, so a
 page that lights the current part needs no player of its own.

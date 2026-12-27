@@ -74,7 +74,7 @@ def explicit_appearance(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         out["font"] = raw["font"].strip()
     if "size" in raw:
         if type(raw["size"]) is not int or not 8 <= raw["size"] <= 96:
-            raise ValueError("appearance.size must be an integer from 8 to 96")
+            raise ValueError("appearance.size must be an integer from 8 to 96 px")
         out["size"] = raw["size"]
     for switch in ("bold", "italic"):   # 𝐁 𝐼 true or false, kept only when set (false undoes a parent's true)
         if switch in raw:
@@ -267,7 +267,7 @@ def element_appearance_controls_html(
         ),
         tag(
             "label",
-            "サイズ",
+            "サイズ px",
             tag("input", attrs={"type": "number", "id": f"{sc}-appearance-size", "min": "1", "max": "512", "step": "1",
                                 "value": str(int(DEFAULT_APPEARANCE["size"]))}),
             attrs={"data-appearance-size-row": "true"},

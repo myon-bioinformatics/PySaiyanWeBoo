@@ -41,7 +41,7 @@ python -m btklib.layout_presets sweep viewer.html --presets layout-presets.json 
   --items ".ui-matrix-tiles li" --widths 320 384 768 1280 --out candidates.json
 ```
 
-For each width the sweep clicks each preset's radio like a person would, then checks the
+For each width (px) the sweep clicks each preset's radio like a person would, then checks the
 layout: no horizontal overflow, and the `--items` boxes neither overlap nor leave the
 viewport. The result (`pswb-layout-candidates/1`) lists, per preset, the widths where it
 held or needs a look, and per width every preset that held. Several passing presets are

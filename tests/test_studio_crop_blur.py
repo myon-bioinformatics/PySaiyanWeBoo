@@ -191,7 +191,7 @@ class CropBlurPageTests(unittest.TestCase):
         groups, _, after = wb.workbench_toolbar()
         fields = dict(re.findall(r'data-property="(\w+)" data-kinds="([a-z ]*)"', after["detail"]))
         self.assertEqual({key: fields[key] for key in ("blur", "cropx", "cropy", "cropw", "croph", "crop")}, dict.fromkeys(("blur", "cropx", "cropy", "cropw", "croph", "crop"), "image"))
-        self.assertIn('<label>🌫️ ぼかし<input type="number" data-property="blur" data-kinds="image" min="0" max="64" step="any"></label>', after["detail"])
+        self.assertIn('<label>🌫️ ぼかし px<input type="number" data-property="blur" data-kinds="image" min="0" max="64" step="any"></label>', after["detail"])
         self.assertIn('<button type="button" data-property="crop" data-kinds="image">↩️ 切り抜きを戻す</button>', after["detail"])
         self.assertLess(after["detail"].index('data-property="cell"'), after["detail"].index('data-property="blur"'))
 

@@ -1773,7 +1773,7 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
             '<div class="ui-grid" data-ui-gif-workspace><section aria-label="画像と生成条件" data-ui-gif-controls style="min-width:0">'
             f'<div class="ui-studio-row"><label style="min-width:0;max-width:100%">{label("📂", "画像")} <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple style="max-width:{"100%" if text_labels else "calc(100% - 2em)"}"></label></div>'
-            f'<div class="ui-studio-row"><label>{label("📐", "サイズ")} <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×"), s == size) for s in sizes)
+            f'<div class="ui-studio-row"><label>{label("📐", "サイズ")} <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×") + " px", s == size) for s in sizes)
             + f'</select></label> <label>{label("⏱", "間隔")} <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label>'
             f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></div>'
@@ -3909,7 +3909,7 @@ def _page_image_block(block: dict[str, Any]) -> str:
     for key in ("width", "height"):
         if key in block:
             if type(block[key]) is not int or not 1 <= block[key] <= 8192:
-                raise ValueError(f"image {key} is 1..8192")
+                raise ValueError(f"image {key} is 1..8192 px")
             size += f' {key}="{block[key]}"'
     return f'<img src="{escape(src, quote=True)}" alt="{escape(alt, quote=True)}"{size} loading="lazy" decoding="async">'
 
@@ -10524,7 +10524,7 @@ def zoom_for_radius(radius_m: float, latitude: float = 0.0) -> int:
 
 
 def xyz_tile(lat: float, lon: float, zoom: int) -> dict[str, Any]:
-    """The Web Mercator (slippy map) tile holding a point at ``zoom`` 0..22; latitudes are held to ±85.05112878."""
+    """The Web Mercator (slippy map) tile holding a point at ``zoom`` 0..22; latitudes are held to ±85.05112878°."""
     if type(zoom) is not int or not 0 <= zoom <= 22:
         raise ValueError("XYZ tile zoom must be between 0 and 22.")
     lat = min(max(lat, -85.05112878), 85.05112878)
@@ -10620,7 +10620,7 @@ def coordinates_validate(spec: Any = None) -> dict[str, Any]:
     if not isinstance(out["words"], dict) or len(out["words"]) > 80 or any(not isinstance(k, str) or not isinstance(v, str) or not 1 <= len(v) <= 120 for k, v in out["words"].items()):
         raise ValueError("coordinates words are up to 80 texts of 1..120 characters")
     if isinstance(out["radius"], bool) or out["radius"] not in (0, 25, 100, 350, 1000, 3000):
-        raise ValueError("coordinates radius is 0, 25, 100, 350, 1000 or 3000")
+        raise ValueError("coordinates radius is 0, 25, 100, 350, 1000 or 3000 metres")
     if not isinstance(out["share"], bool):
         raise ValueError("coordinates share is true or false")
     start = spec.get("point", {"lat": 35.681236, "lon": 139.767125})
@@ -14541,7 +14541,7 @@ def source_spec(spec: Any) -> dict[str, Any]:
         raise ValueError("url is an https address with one {name} and no credentials")
     limit = spec.get("limit", SOURCE_LIMIT)
     if type(limit) is not int or not 1 <= limit <= SOURCE_LIMIT:
-        raise ValueError("limit is 1 to 2 MiB")
+        raise ValueError("limit is 1 byte to 2 MiB")
     tables = spec["tables"]
     if not (isinstance(tables, list) and 1 <= len(tables) <= 8):
         raise ValueError("tables are one to eight")
@@ -15575,7 +15575,7 @@ function mount(root){
   el.labels.disabled=kind!=="heatmap";el.labels.checked=l?.labels??true;el.continuous.disabled=kind!=="heatmap";
   for(const n of["delete","duplicate","front","back","custom","apply"])el[n].disabled=!l;
   el.undo.disabled=history.index===0;el.redo.disabled=history.index===history.items.length-1;
-  el.size.textContent=`${scene.width} × ${scene.height}`;el.width.value=scene.width;el.height.value=scene.height;el.transparent.checked=scene.background==="none";
+  el.size.textContent=`${scene.width} × ${scene.height} px`;el.width.value=scene.width;el.height.value=scene.height;el.transparent.checked=scene.background==="none";
   if(scene.background!=="none")el.background.value=scene.background;
   el.history.replaceChildren(...history.items.map((state,index)=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.className="ui-button";
    b.textContent=(index===history.index?"● ":"○ ")+"State "+(index+1)+" · "+state.layers.length+" layers";b.setAttribute("aria-current",index===history.index?"step":"false");
@@ -16753,7 +16753,7 @@ EXAMPLES.update({
             {"title": "担当", "html": "<p>担当者と予算を入れます。</p>"},
             {"title": "確認", "html": "<p>内容を確認して登録します。</p>"},
         ]},
-        "dashboard": {"stats": [["進行中", 2], ["今月売上", "178万"], ["締切間近", 1]]},
+        "dashboard": {"stats": [["進行中", 2], ["今月売上", "178万円"], ["締切間近", 1]]},
         "bulk": {"id": "bulkDemo", "headers": ["案件", "担当"], "rows": [
             {"id": "b1", "cells": ["A社LP", "田中"]}, {"id": "b2", "cells": ["B社動画", "佐藤"]},
             {"id": "b3", "cells": ["C社バナー", "鈴木"]},

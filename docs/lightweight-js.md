@@ -180,7 +180,7 @@ from pysaiyanweboo import UI_FONT, render_document
 
 figure = {
     "data": [{"type": "scatter", "x": [1, 2], "y": [3, 4]}],
-    "layout": {"height": 400, "font": {"family": UI_FONT}},
+    "layout": {"height": 400, "font": {"family": UI_FONT}},   # height in px
     "config": {"responsive": True},
 }
 body = mount_html("div", id="chart", module="./assets/plotly.js",
