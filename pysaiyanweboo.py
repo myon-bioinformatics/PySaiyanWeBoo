@@ -4518,7 +4518,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
     ``door_html``'s), ``doors`` (more rows for the side's 🚪 after the page's own outside links, each ``{label, href}``: 📜 the OSS
     its modules are built from, as MAKIMONO's ``oss()`` lists them), ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``) and ``settings`` (⚙️ rows every page of
-    the site has, before the page's own: a 🔘 switch such as ``{"label": "🧭 SI base units", "key": "si", "on": True}``)."""
+    the site has, before the page's own; a row with ``on`` is listed under 🔘: a switch such as ``{"label": "🧭 SI base units", "key": "si", "on": True}``)."""
     if '<footer class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
@@ -11092,6 +11092,7 @@ _CHROME_WORDS = {
     "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
+    "switches": ("オン・オフ", "On / off", "Activer / désactiver", "Activar / desactivar", "Ligar / desligar", "تشغيل / إيقاف", "开关", "Вкл / выкл", "Hidup / mati", "Ein / aus", "Washa / zima"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
     "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
@@ -11234,7 +11235,8 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     """The rows of a panel, each ``{label, href}`` (a link), ``{label, key}`` (an action: pressing it sends ``ui-chrome-action`` with
     ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
     choice, as 🌐 and 🎨 are: a pull-down of 2..24 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
-    page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``) or ``{label, key, on}`` (🔘 a switch:
+    page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``) or ``{label, key, on}`` (🔘 a switch,
+    listed under the header's own 🔘 button beside ⭐ and ⚙️, which shows while there is one:
     ``on`` is ``True`` or ``False``, where it starts. The header keeps what the visitor set, with 🌐 and ⭐, says it on ``<html>`` as
     ``data-ui-off`` / ``data-ui-on`` (the keys, space-separated, so CSS alone can follow: ``:root[data-ui-off~="si"] .note{display:none}``)
     and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. What is only on or off belongs here, not in a pull-down)."""
@@ -11276,19 +11278,31 @@ def _chrome_choice_html(r: dict[str, Any]) -> str:
 
 
 def _chrome_switch_html(r: dict[str, Any]) -> str:
-    """🔘 A switch row beside 🌐 and 🎨: its emoji, then a native checkbox with ``role="switch"`` (chrome.css draws the track, as switch.css does), which says
-    the words. ``data-default`` is where it starts; chrome.js sets what the visitor kept."""
+    """🔘 A switch of the header's 🔘 panel: its emoji (its words when it has none), then a native checkbox with ``role="switch"``
+    (chrome.css draws the track, as switch.css does), which says the words. ``data-default`` is where it starts; chrome.js sets
+    what the visitor kept."""
     mark, _, words = r["label"].partition(" ")
     if not words or any(c.isalnum() for c in mark):
-        mark, words = "", r["label"]
+        mark, words = r["label"], r["label"]
     said = escape(words, quote=True)
     return (f'<label class="ui-world-lang ui-world-switch">{escape(mark)} <input type="checkbox" role="switch" data-chrome-switch="{r["key"]}" '
             f'data-default="{"on" if r["on"] else "off"}"{" checked" if r["on"] else ""} aria-label="{said}" title="{said}"></label>')
 
 
+def _chrome_switches_html(rows: list[dict[str, Any]]) -> str:
+    """🔘 The switches among ⚙️'s rows (those with ``on``), as the 🔘 panel lists them."""
+    return "".join(_chrome_switch_html(r) for r in rows if "on" in r)
+
+
+def _chrome_switches_slot(rows: list[dict[str, Any]]) -> str:
+    """A view's switches, as its template brings them to 🔘 while it shows: nothing when it has none."""
+    drawn = _chrome_switches_html(rows)
+    return f'<div data-chrome-slot="switches">{drawn}</div>' if drawn else ""
+
+
 def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
-    choices = "".join(_chrome_switch_html(r) if "on" in r else _chrome_choice_html(r) for r in rows if "options" in r or "on" in r)   # with 🌐 and 🎨, before the rows
-    rows = [r for r in rows if "options" not in r and "on" not in r]
+    choices = "".join(_chrome_choice_html(r) for r in rows if "options" in r)         # with 🌐 and 🎨, before the rows
+    rows = [r for r in rows if "options" not in r and "on" not in r]                  # a switch is 🔘's (_chrome_switches_html)
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
         else f'<li><button type="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</button></li>' for r in rows) + '</ul>') if rows else "")
@@ -12091,6 +12105,8 @@ def chrome_html(spec: Any = None) -> str:
     head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            (_chrome_menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True)   # what is only on or off:
+             if any("on" in r for rows in (chrome["settings"], *(view["settings"] for view in chrome["views"].values())) for r in rows) else "") +   # there when the page or a view has one
             _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
     side = (_chrome_menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
@@ -12107,7 +12123,7 @@ def chrome_html(spec: Any = None) -> str:
     # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
     auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
             f'{_chrome_rows_html([{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}])}</div></template>')
-    views = "".join(f'<template data-chrome-view="{name}"{_chrome_replaces_attr(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>'
+    views = "".join(f'<template data-chrome-view="{name}"{_chrome_replaces_attr(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>{_chrome_switches_slot(view["settings"])}'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
                     f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
@@ -13933,12 +13949,13 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    },   // 📂 💾 show while they have rows; 📋 and ⋯ are on every page
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
- // 🔘 The switches of ⚙️ (a row with "on"): what the visitor set is kept with 🌐 and ⭐, said on <html> as data-ui-off / data-ui-on
+ // 🔘 The switches (a settings row with "on", listed under 🔘, which shows while it has one): what the visitor set is kept with 🌐 and ⭐, said on <html> as data-ui-off / data-ui-on
  // (the keys, so CSS alone can follow) and told to the page (ui-chrome-action: key, value "on" | "off").
  const switches=Object.fromEntries(Object.entries(kept.switches&&typeof kept.switches==='object'?kept.switches:{}).filter(([k,v])=>/^[a-z0-9][a-z0-9-]*$/.test(k)&&(v==='on'||v==='off'))),
   showSwitches=()=>{const framed=typeof view==='object'&&view&&(view.ownerDocument||view),roots=[document,...(framed&&framed!==document?[framed]:[])].map(d=>d.documentElement).filter(root=>root?.dataset);   // a framed view hears it too, as it follows 🎨
    for(const[v,name]of[['on','uiOn'],['off','uiOff']]){const keys=Object.keys(switches).filter(k=>switches[k]===v);for(const root of roots){if(keys.length)root.dataset[name]=keys.join(' ');else delete root.dataset[name]}}
-   for(const c of el.querySelectorAll('[data-chrome-switch]'))c.checked=(switches[c.dataset.chromeSwitch]??c.dataset.default)==='on'};
+   for(const c of el.querySelectorAll('[data-chrome-switch]'))c.checked=(switches[c.dataset.chromeSwitch]??c.dataset.default)==='on';
+   const menu=el.querySelector('[data-menu="switches"]');if(menu){menu.hidden=!menu.querySelector('[data-chrome-switch]');if(menu.hidden)menu.open=false}};
  showSwitches();
  el.addEventListener('change',e=>{const c=e.target.closest('[data-chrome-switch]');if(!c)return;const value=c.checked?'on':'off';switches[c.dataset.chromeSwitch]=value;save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})});
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));

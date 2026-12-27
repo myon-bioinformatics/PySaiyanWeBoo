@@ -4531,17 +4531,22 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
 
 
 def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_root():
-    """🔘 a row with ``on`` is a switch in ⚙️ beside 🌐 and 🎨: what is only on or off needs no pull-down. The header keeps it, says it
-    on <html> (data-ui-off / data-ui-on) so CSS alone can follow, and tells the page."""
+    """🔘 a row with ``on`` is a switch under the header's own 🔘 button, beside ⭐ and ⚙️: what is only on or off needs no pull-down.
+    The header keeps it, says it on <html> (data-ui-off / data-ui-on) so CSS alone can follow, and tells the page."""
     si = {"label": "🧭 SI base units", "key": "si", "on": True}
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, si, {"label": "途中式", "key": "steps", "on": False}]}
     assert ui.chrome_validate(spec)["settings"][1] == si
-    settings = ui.chrome_html(spec)
-    settings = settings[settings.index("⚙️"):settings.index("🗒️")]
+    html = ui.chrome_html(spec)
+    settings, panel = html[html.index("⚙️"):html.index("🗒️")], html[html.index('data-menu="switches"'):html.index("⚙️")]
+    assert html.index("⭐") < html.index('data-menu="switches"') < html.index('data-menu="settings"') and 'aria-label="オン・オフ"' in panel and "🔘" in panel
+    assert "data-chrome-switch" not in settings and '<a href="./phone/">' in settings and '<a href="./phone/">' not in panel   # ⚙️ keeps the rest
     drawn = ('<label class="ui-world-lang ui-world-switch">🧭 <input type="checkbox" role="switch" data-chrome-switch="si" '
              'data-default="on" checked aria-label="SI base units" title="SI base units"></label>')
-    assert drawn in settings and settings.index("data-ui-theme-switch") < settings.index(drawn) < settings.index('<a href="./phone/">')
-    assert 'data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in settings   # off: not checked; no emoji: the words show
+    assert drawn in panel
+    assert '>途中式 <input type="checkbox" role="switch" data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in panel   # off: not checked; no emoji: the words show
+    assert 'data-menu="switches"' not in ui.chrome_html({}) and 'data-menu="switches"' not in ui.chrome_html({"settings": spec["settings"][:1]})   # no switch: no button
+    hosted = ui.chrome_html(ui.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))}))
+    assert 'data-menu="switches" hidden' in hosted and '<div data-chrome-slot="switches">' + drawn + "</div>" in hosted                                                        # a view brings its own while it shows
     for bad in ("on", 1, None):
         with pytest.raises(ValueError, match="a switch's on is true or false"):
             ui.chrome_validate({"settings": [{**si, "on": bad}]})
@@ -4551,6 +4556,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     assert ui.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
     module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
     assert "save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})" in module
+    assert "menu.hidden=!menu.querySelector('[data-chrome-switch]')" in module
     assert "root.dataset[name]=keys.join(' ')" in module and "roots=[document,...(framed&&framed!==document?[framed]:[])]" in module and "say(el);showSwitches()}" in module   # a view's rows too
     assert ":where(.ui-chrome) .ui-world-switch input:checked{" in css
 
