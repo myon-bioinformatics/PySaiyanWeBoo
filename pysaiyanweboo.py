@@ -15215,7 +15215,8 @@ export function validate(scene){
   if(l.kind==="text"){
    if(l.wrap!==undefined&&typeof l.wrap!=="boolean")fail("折り返しの指定が不正です");
    if(l.bold!==undefined&&typeof l.bold!=="boolean")fail("太字の指定が不正です");
-   if(l.font!==undefined&&!["sans","mono"].includes(l.font))fail("フォント設定が不正です");
+   if(l.italic!==undefined&&typeof l.italic!=="boolean")fail("斜体の指定が不正です");
+   if(l.font!==undefined&&!(typeof l.font==="string"&&Object.hasOwn(FONTS,l.font)))fail("フォント設定が不正です");
    if(typeof l.text!=="string"||l.text.length>2000||!num(l.fontSize,4,512)||!color(l.fill))fail("テキストが不正です")}
   else if(l.kind==="image"){
    if(typeof l.src!=="string"||l.src.length>12000000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(l.src))fail("画像は埋め込みPNGが必要です");
@@ -15251,12 +15252,12 @@ export function pngPayload(bytes){
  if(a.length<8||a.length>32*1024*1024||signature.some((v,i)=>a[i]!==v))fail("32MiB以下のPNGが必要です");
  let binary="";for(let i=0;i<a.length;i+=8192)binary+=String.fromCharCode(...a.subarray(i,i+8192));
  const base64=btoa(binary);return{base64,dataUri:"data:image/png;base64,"+base64,mimeType:"image/png",bytes:a.length}}
-export const textFont=l=>l.font==="mono"?`${l.wrap?"'MS Gothic', ":""}ui-monospace, 'Noto Sans Mono', monospace`:"Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'";
+export const textFont=l=>(l.font==="mono"&&l.wrap?"'MS Gothic', ":"")+FONTS[l.font??"sans"];
 // Text width: the installed font's own metrics once the page asks for them (useCanvasMetrics), otherwise the fixed estimate Python uses (0.65 em printable ASCII, 1 em the rest).
 let canvasContext=null;
 export function useCanvasMetrics(on){canvasContext=on?document.createElement("canvas").getContext("2d"):null;return canvasContext!==null}
 export function measureText(text,l){
- if(canvasContext){canvasContext.font=`${l.bold?700:400} ${l.fontSize}px ${textFont(l)}`;return canvasContext.measureText(text).width}
+ if(canvasContext){canvasContext.font=`${l.italic?"italic ":""}${l.bold?700:400} ${l.fontSize}px ${textFont(l)}`;return canvasContext.measureText(text).width}
  return Array.from(text).reduce((n,c)=>n+(/^[\x20-\x7e]$/.test(c)?0.65:1),0)*l.fontSize}
 const inRanges=(cp,ranges)=>ranges.some(([low,high])=>low<=cp&&cp<=high),cpOf=ch=>ch.codePointAt(0),count=text=>Array.from(text).length;
 function wordClass(ch){
@@ -15391,7 +15392,7 @@ export function layerSVG(l,imageSource=x=>x.src){
   if(l.kind==="ellipse")body=`<ellipse cx="${l.w/2}" cy="${l.h/2}" rx="${l.w/2}" ry="${l.h/2}" ${attrs}/>`;
   if(l.kind==="triangle")body=`<polygon points="${l.w/2},0 ${l.w},${l.h} 0,${l.h}" ${attrs}/>`}
  else if(l.kind==="text"){
-  body=`<text xml:space="preserve" fill="${l.fill}" font-family="${textFont(l)}" font-size="${l.fontSize}" font-weight="${l.bold?"700":"400"}" dominant-baseline="text-before-edge">`+textLayout(l).flat().map((line,i)=>`<tspan x="0" y="${i*l.fontSize*1.3}">${escape(line)}</tspan>`).join("")+"</text>"}
+  body=`<text xml:space="preserve" fill="${l.fill}" font-family="${textFont(l)}" font-size="${l.fontSize}" font-weight="${l.bold?"700":"400"}"${l.italic?' font-style="italic"':""} dominant-baseline="text-before-edge">`+textLayout(l).flat().map((line,i)=>`<tspan x="0" y="${i*l.fontSize*1.3}">${escape(line)}</tspan>`).join("")+"</text>"}
  else if(l.kind==="image")body=imageSVG(l,escape(imageSource(l)),hexId(l.id));
  else if(l.kind==="arrow"){
   const g=arrowGeometry(l.w,l.h,l.headSize,l.headPlacement);
@@ -15409,13 +15410,15 @@ export function layerSVG(l,imageSource=x=>x.src){
   body+=line([cx,cy],point(((l.hour%12)+l.minute/60)*Math.PI/6,0.52),l.strokeWidth*1.5)+line([cx,cy],point(l.minute*Math.PI/30,0.76),l.strokeWidth)}
  else if(l.kind==="heatmap"){
   const left=90,top=28,right=24,bottom=56,cw=Math.max(1,l.w-left-right)/l.z[0].length,ch=Math.max(1,l.h-top-bottom)/l.z.length;
+  // 🌡️ no xlabels or ylabels (absent or null): no label on that axis, and a cell's title names only the labels there are
+  const xlabels=l.xlabels??null,ylabels=l.ylabels??null;
   for(let y=0;y<l.z.length;y++){
    for(let x=0;x<l.z[y].length;x++){
-    const v=l.z[y][x],title=`${l.ylabels[y]} / ${l.xlabels[x]}: ${v===null?"欠測":v}`;
+    const v=l.z[y][x],where=[...(ylabels?[String(ylabels[y])]:[]),...(xlabels?[String(xlabels[x])]:[])],title=`${where.length?where.join(" / ")+": ":""}${v===null?"欠測":v}`;
     body+=`<rect x="${left+x*cw}" y="${top+y*ch}" width="${cw}" height="${ch}" fill="${heatColor(v,l.low,l.high,l.levels,l.palette)}"><title>${escape(title)}</title></rect>`;
     if(l.labels&&cw>=35&&ch>=24&&v!==null)body+=`<text x="${left+(x+0.5)*cw}" y="${top+(y+0.5)*ch}" text-anchor="middle" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12" fill="#111827" stroke="#FFFFFF" stroke-width="2" paint-order="stroke">${escape(v)}</text>`}
-   body+=`<text x="${left-10}" y="${top+(y+0.5)*ch}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">${escape(l.ylabels[y])}</text>`}
-  for(let x=0;x<l.z[0].length;x++)body+=`<text x="${left+(x+0.5)*cw}" y="${l.h-bottom+20}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">${escape(l.xlabels[x])}</text>`;
+   if(ylabels)body+=`<text x="${left-10}" y="${top+(y+0.5)*ch}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">${escape(ylabels[y])}</text>`}
+  for(let x=0;xlabels&&x<l.z[0].length;x++)body+=`<text x="${left+(x+0.5)*cw}" y="${l.h-bottom+20}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">${escape(xlabels[x])}</text>`;
   body+=`<text x="${left}" y="${l.h-5}" font-family="Meiryo,sans-serif" font-size="12">${escape(l.low)} → ${escape(l.high)} ・ ${l.levels?l.levels+"段階":"連続色"} ・ 欠測は透明</text>`}
  if(l.mono&&["text","image"].includes(l.kind)){
   const id="ink-"+hexId(l.id);

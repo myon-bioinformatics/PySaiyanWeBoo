@@ -231,7 +231,7 @@ are rejected. A terminal renders the content without decoration.
 
 Use one `caption` value rather than a different block for every typographic
 preset. The `figure`/`figcaption` pair is native HTML; the image, when present,
-is delegated to Markdown's image converter and its URL policy. The browser
+is delegated to Markdown's image converter and its URL policy (an embedded PNG aside, below). The browser
 handles the native CSS layout, wrapping, outline, paint order, and aspect ratio.
 Use ordinary Markdown or existing card/table/list/bubble/flow components for
 structured information instead of putting diagrams or slide layouts in captions.
@@ -256,7 +256,13 @@ Choose `surface` (`none`, `white`, `black`, `band`, `translucent`, `outline`,
 `blue`), `outline` (`none`, `thin`, `thick`), `position` (`top`, `center`,
 `bottom`), `align` (`start`, `center`, `end`), or `ratio` (`16:9`, `9:16`).
 Optional `image` is a Markdown image, e.g. `![背景](frame.png)`, or a path
-(decorative, empty alt). Without an image the frame has a dark background.
+(decorative, empty alt). Markdown's URL policy refuses `data:` addresses, with
+one form checked by PSWB itself: an embedded PNG, quoted, alone or as
+`"![背景](data:image/png;base64,...)"`, under the image studio's rule for an
+image layer (`data:image/png;base64,` then padded Base64 that starts with the
+PNG signature, at most 12,000,000 characters). Any other `data:` address is
+refused; a terminal names an embedded PNG by its alt text, or `PNG`.
+Without an image the frame has a dark background.
 Ratios are preferred; long captions may grow rather than being clipped.
 
 `render_document` and `fragment_css` include the same caption CSS when the

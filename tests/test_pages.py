@@ -1923,6 +1923,88 @@ class ImageStudioTests(unittest.TestCase):
                 with self.assertRaisesRegex(studio.StudioError, "配色"):
                     studio.studio_validate(scene)
 
+    def test_heatmap_without_axis_labels_draws_and_its_switches_are_checked(self):
+        full = self.heatmap([[0, None], [5, 10]])
+        layer = full["layers"][0]
+        layer.update(xlabels=["a", "<b>"], ylabels=[None, 7], w=400, h=240)
+        titles = lambda scene: re.findall(r"<title>([^<]*)</title>", studio.studio_svg(scene))
+        axis = lambda scene: re.findall(r'font-size="12">([^<]*)</text>', studio.studio_svg(scene))[:-1]   # the last line is the range
+        self.assertEqual(titles(full), ["null / a: 0", "null / &lt;b&gt;: 欠測", "7 / a: 5", "7 / &lt;b&gt;: 10"])
+        self.assertEqual(axis(full), ["null", "7", "a", "&lt;b&gt;"])
+        for gone, want_titles, want_axis in ((("xlabels",), ["null: 0", "null: 欠測", "7: 5", "7: 10"], ["null", "7"]),
+                                             (("ylabels",), ["a: 0", "&lt;b&gt;: 欠測", "a: 5", "&lt;b&gt;: 10"], ["a", "&lt;b&gt;"]),
+                                             (("xlabels", "ylabels"), ["0", "欠測", "5", "10"], [])):
+            for absent in (False, True):   # left out, or null
+                scene = copy.deepcopy(full)
+                for key in gone:
+                    if absent:
+                        del scene["layers"][0][key]
+                    else:
+                        scene["layers"][0][key] = None
+                with self.subTest(gone=gone, absent=absent):
+                    self.assertEqual(studio.studio_validate(scene), scene)
+                    self.assertEqual((titles(scene), axis(scene)), (want_titles, want_axis))
+                    ET.fromstring(studio.studio_svg(scene))
+                    self.assertEqual(studio.studio_svg(scene).count("<rect"), 5, "the background and every cell, where they were")
+        for labels, cells in ((True, 3), (False, 0)):
+            scene = copy.deepcopy(full)
+            scene["layers"][0]["labels"] = labels
+            self.assertEqual(studio.studio_svg(scene).count('paint-order="stroke"'), cells)
+        del scene["layers"][0]["labels"]
+        self.assertEqual(studio.studio_svg(scene).count('paint-order="stroke"'), 0, "no value in the cells unless asked")
+        for bad, message in (({"levels": 1}, "色の範囲または段階数が不正です"), ({"levels": 257}, "色の範囲または段階数が不正です"), ({"levels": 2.5}, "色の範囲または段階数が不正です"),
+                             ({"levels": None}, "色の範囲または段階数が不正です"), ({"xlabels": ["a"]}, "軸ラベルの数が一致しません"), ({"ylabels": "ab"}, "軸ラベルの数が一致しません")):
+            scene = copy.deepcopy(full)
+            scene["layers"][0].update(bad)
+            with self.subTest(bad=bad), self.assertRaises(studio.StudioError) as caught:
+                studio.studio_svg(scene)
+            self.assertEqual(str(caught.exception), message)
+
+    def test_text_fonts_and_italic_are_ironmates(self):
+        text = studio.studio_text_layer("Hello", "t", 0, 0)
+        family = lambda **patch: re.search(r'font-family="([^"]*)"', studio.studio_svg(self.blank(layers=[text | patch])))[1]
+        self.assertEqual(list(studio.STUDIO_FONTS), ["sans", "mono", "sans-serif", "serif", "Times New Roman"])
+        for font, want in studio.STUDIO_FONTS.items():
+            self.assertEqual(family(font=font), want)
+            self.assertEqual(studio.studio_measure("ab日", text | {"font": font}), studio.studio_measure("ab日", text))
+        self.assertEqual(family(), studio.STUDIO_FONTS["sans"])
+        self.assertEqual(family(font="mono", wrap=True), "'MS Gothic', " + studio.STUDIO_FONTS["mono"])
+        self.assertEqual(family(font="serif", wrap=True), studio.STUDIO_FONTS["serif"])
+        slanted = lambda **patch: ' font-style="italic" ' in studio.studio_svg(self.blank(layers=[text | patch]))
+        self.assertEqual((slanted(italic=True), slanted(italic=False), slanted()), (True, False, False))
+        for bad, message in [({"font": font}, "フォント設定が不正です") for font in ("Arial", "Serif", "", None, 1, ["serif"], "toString")] + [
+                ({"italic": value}, "斜体の指定が不正です") for value in (1, 0, "true", None)]:
+            with self.subTest(bad=bad), self.assertRaises(studio.StudioError) as caught:
+                studio.studio_validate(self.blank(layers=[text | bad]))
+            self.assertEqual(str(caught.exception), message)
+        page = studio.imagestudio_html()
+        for font in studio.STUDIO_FONTS:
+            self.assertIn(f'<option value="{font}">', page)
+
+    @unittest.skipUnless(node26(), "Node 26+ is required")
+    def test_javascript_draws_fonts_italic_and_unlabelled_heatmaps_like_python(self):
+        text = studio.studio_text_layer("Plain words wrap here, 123.", "t", 0, 0)
+        heat = self.heatmap([[0, None], [5, 10]])["layers"][0] | {"w": 400, "h": 240}
+        layers = [text | {"font": font, "italic": italic, "wrap": wrap} for font in studio.STUDIO_FONTS for italic in (True, False) for wrap in (True, False)]
+        layers += [{k: v for k, v in (heat | patch).items() if v is not ...} for patch in ({}, {"xlabels": ...}, {"ylabels": ...}, {"xlabels": None, "ylabels": None}, {"xlabels": ..., "ylabels": ..., "labels": False})]
+        layers += [text | {"font": "Arial"}, text | {"font": "toString"}, text | {"italic": 1}, heat | {"palette": ["#000000"]}, heat | {"levels": 2.5}, heat | {"levels": 1}]
+
+        def result(layer):
+            try:
+                return {"ok": studio.studio_svg(self.blank(width=640, height=360, layers=[layer]))}
+            except studio.StudioError as error:
+                return {"error": str(error)}
+        script = """
+import assert from "node:assert/strict";
+globalThis.document={ querySelector:()=>null };
+const { svg, StudioError }=await import("./js/imagestudio.js");
+const scenes=JSON.parse(process.argv[2]),expected=JSON.parse(process.argv[3]);
+const result=scene=>{try{return{ok:svg(scene)}}catch(error){assert.ok(error instanceof StudioError,error.stack);return{error:error.message}}};
+assert.deepEqual(scenes.map(result),expected);
+assert.equal(expected.filter(r=>r.error).length,6);
+"""
+        node_js(script, json.dumps([self.blank(width=640, height=360, layers=[layer]) for layer in layers]), json.dumps([result(layer) for layer in layers]))
+
     @unittest.skipUnless(node26(), "Node 26+ is required")
     def test_image_studio_and_standalone_browser_color_match(self):
         scene = self.heatmap([[0, 0.25, 0.5, None, 1]])
@@ -2482,7 +2564,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     def test_the_js_constants_are_the_python_values(self):
         source = pysaiyanweboo._JS["imagestudio.js"]
-        want = {"SCHEMA": studio.STUDIO_SCHEMA, "WORKSPACE_SCHEMA": studio.STUDIO_WORKSPACE_SCHEMA, "WORKSPACE_MAX_BYTES": studio.STUDIO_WORKSPACE_MAX_BYTES, "PALETTE": list(studio.STUDIO_PALETTE),
+        want = {"SCHEMA": studio.STUDIO_SCHEMA, "WORKSPACE_SCHEMA": studio.STUDIO_WORKSPACE_SCHEMA, "WORKSPACE_MAX_BYTES": studio.STUDIO_WORKSPACE_MAX_BYTES, "PALETTE": list(studio.STUDIO_PALETTE), "FONTS": studio.STUDIO_FONTS,
                 "FILL": studio.STUDIO_FILL, "STROKE": studio.STUDIO_STROKE, "BACKGROUND": studio.STUDIO_BACKGROUND, "WSPACE": studio._STU_WSPACE, "MIDLETTER": studio._STU_MIDLETTER,
                 "MIDNUM": studio._STU_MIDNUM, "MIDNUMLET": studio._STU_MIDNUMLET, "NEWLINE": studio._STU_NEWLINE, "KATAKANA": [list(r) for r in studio._STU_KATAKANA],
                 "HAN_HIRAGANA": [list(r) for r in studio._STU_HAN_HIRAGANA], "PICTOGRAPHIC": [list(r) for r in studio._STU_PICTOGRAPHIC], "WORD_OVERRIDES": [[k, [list(r) for r in rs]] for k, rs in studio._STU_WORD_OVERRIDES],
