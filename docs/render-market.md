@@ -44,7 +44,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/5380836123356e29ca95ab34594497c3a56e305c/makimonolib/render_sources.toon),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/9aec4c65a80eb605195eb236ddf70901ae910137/makimonolib/render_sources.toon),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.
