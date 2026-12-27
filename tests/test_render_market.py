@@ -1,6 +1,8 @@
 """RenderMarket tests requiring only the independently usable PSWB module."""
+import json
 import unittest
 import tomllib
+from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -71,7 +73,7 @@ class RenderMarketTests(unittest.TestCase):
         page = market.render_document(source, markdown=markdown, title="Market")
         markdown.markdown_to_html.assert_called_once_with(
             source, fence_renderers={"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html},
-            inline_math=m.formula_inline,   # ∑ a formula inside a sentence is Ironmate's inline MathML
+            **market.prose_options(),   # ∑ a formula inside a sentence is Ironmate's inline MathML
         )
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
@@ -89,9 +91,41 @@ class RenderMarketTests(unittest.TestCase):
         markdown = SimpleNamespace(markdown_to_html=Mock(return_value="<p>x</p>"), markdown_to_terminal=Mock(return_value="x\n"))
         block = {"id": "note", "text": "質量 $m$"}
         market.document_block_html(block, markdown=markdown)
-        self.assertIs(markdown.markdown_to_html.call_args.kwargs["inline_math"], m.formula_inline)
+        self.assertEqual(markdown.markdown_to_html.call_args.kwargs["inline_math"]("5 m"), m.formula_inline("5 m"))
         market.document_block_text(block, markdown=markdown, color=False)
         self.assertIs(markdown.markdown_to_terminal.call_args.kwargs["inline_math"], market.inline_math_text)
+
+    def test_one_set_of_prose_options_reaches_every_run_of_prose_and_the_sentences_of_blocks(self):
+        is_unit = {"kg", "mL"}.__contains__
+        calls = []
+
+        def inline(text, *, links=True, **options):   # stands for Markdown's one-line renderer: trusted HTML
+            calls.append((text, links, options["units"]))
+            return "<i>" + escape(text) + "</i>"
+        markdown = SimpleNamespace(markdown_to_html=Mock(return_value="<p>5</p>"), markdown_inline_to_html=inline,
+                                   markdown_inline_to_terminal=lambda text, **options: text.replace("*", ""),
+                                   markdown_to_terminal=Mock(return_value="x\n"))
+        market.render_document("5 kg", markdown=markdown, units=is_unit)
+        options = markdown.markdown_to_html.call_args.kwargs
+        self.assertEqual({key: options[key] for key in ("bracketed_spans", "inline_marks", "ruby", "units")},
+                         {"bracketed_spans": True, "inline_marks": True, "ruby": True, "units": is_unit})
+        self.assertIn('<mtext class="md-unit">kg</mtext>', options["inline_math"]('5*"kg"'))
+        blocks = [{"type": "text", "text": "*5* kg"}, {"type": "table", "headers": ["*量*"], "rows": [["5 kg"]]},
+                  {"type": "list", "items": [{"text": "*a*", "note": "n", "href": "x.html", "value": 5}]},
+                  {"type": "card", "title": "*t*", "text": "*b*"}, {"type": "notice", "text": "*c*"}, {"type": "kv", "rows": [["k", "*v*"]]},
+                  {"type": "output", "text": "*raw*"}, {"type": "badges", "items": ["*tag*"]}]
+        source = json.dumps(blocks, ensure_ascii=False)
+        page = market.fence_renderers(markdown=markdown, units=is_unit)["pswb-blocks"](source)
+        for shown in ("<p><i>*5* kg</i></p>", '<th scope="col"><i>*量*</i></th>', "<td><i>5 kg</i></td>", "<span><i>*a*</i></span>", "<p><i>*b*</i></p>",
+                      "<i>*c*</i></p>", "<dd><i>*v*</i></dd>", "<h3>*t*</h3>", ">*raw*</pre>", ">*tag*</span>"):   # a title, output and a tag stay plain
+            self.assertIn(shown, page)
+        self.assertIn(("*a*", False, is_unit), calls)                     # a row that is a link holds no other link
+        text = market.terminal_fence_renderers(markdown=markdown, units=is_unit)["pswb-blocks"](source)
+        self.assertNotIn("*5*", text)
+        self.assertIn("*raw*", text)
+        self.assertEqual(ui.page_fence_html(source), ui.page_fence_html(source, inline=None))
+        self.assertIn("<p>*5* kg</p>", ui.page_fence_html(source))        # without a host's Markdown a sentence is plain text
+
     def test_fragment_css_only_for_rendered_components(self):
         ascii_artist = SimpleNamespace(
             figure_fence_html=Mock(),
@@ -149,7 +183,7 @@ class RenderMarketTests(unittest.TestCase):
         aa_css, dw_css = ".ui-flow{gap:8px}", ".dw-scrub{overflow-x:auto}"
         figure = f"<style>{aa_css}</style><pre>A</pre>"
         chart = f'<style>{dw_css}</style><figure class="dragowing-figure"><img alt="c"></figure>'
-        def fragment(source, *, fence_renderers, inline_math):
+        def fragment(source, *, fence_renderers, **_):
             return figure + chart + "<style>.own{}</style>" + figure + chart
         markdown = SimpleNamespace(markdown_to_html=fragment)
         old_aa = SimpleNamespace(figure_fence_html=Mock(), flow_fragment_css=Mock(return_value=""))
@@ -200,7 +234,7 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(markdown.markdown_to_html.call_count, 3)
 
     def test_comparison_cards_share_interactive_sequence(self):
-        def fragment(source, *, fence_renderers, inline_math):
+        def fragment(source, *, fence_renderers, **_):
             return fence_renderers["dragowing-figure"](source)
         markdown = SimpleNamespace(markdown_to_html=fragment)
         dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value={"data": []}))

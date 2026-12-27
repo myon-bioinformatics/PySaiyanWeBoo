@@ -29,7 +29,7 @@ class ToonBoundaryTests(unittest.TestCase):
         factory = Mock(return_value=callback)
         markdown = SimpleNamespace(
             toon_fence_renderer=factory,
-            markdown_to_html=lambda text, *, fence_renderers, inline_math: fence_renderers["toon"](text),
+            markdown_to_html=lambda text, *, fence_renderers, **_: fence_renderers["toon"](text),
         )
         with self.assertRaisesRegex(TypeError, "Markdown toon_fence_renderer"):
             market.fence_renderers(toon=codec)
@@ -181,12 +181,13 @@ class ToonBoundaryTests(unittest.TestCase):
         html = market.document_block_html(value, markdown=md)
         self.assertIn('data-document-block="chapter-1"', html)
         self.assertIn("font-size:22px;color:#aa3377;font-weight:normal;font-style:italic", html)
-        md.markdown_to_html.assert_called_once_with(prose, raw_html=False, inline_math=m.formula_inline)
+        md.markdown_to_html.assert_called_once()
+        self.assertEqual((md.markdown_to_html.call_args.args, md.markdown_to_html.call_args.kwargs["raw_html"]), ((prose,), False))
         baseline = market.document_block_html({"id": "other", "text": prose}, markdown=md)
         self.assertIn("Meiryo", baseline)
         self.assertNotIn("color:", baseline)
         self.assertEqual(market.document_block_text(value, markdown=md, color=False), "本文")
-        md.markdown_to_terminal.assert_called_once_with(prose, color=False, width=80, inline_math=market.inline_math_text)
+        md.markdown_to_terminal.assert_called_once_with(prose, color=False, width=80, **market.prose_options(terminal=True))
         self.assertEqual(value["appearance"]["color"], "#AA3377")
         for patch in ({"font": "x'; color: red"}, {"size": True}, {"size": 513},
                       {"color": "#AA3377\n"}, {"italic": "yes"}, {"extra": 1}):
@@ -282,7 +283,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             page({"border": 2, "markdown": "**本文**"})
         md.markdown_to_html = Mock(return_value="<strong>本文</strong>")
         self.assertIn("<strong>本文</strong>", page({"border": 2, "markdown": "**本文**"}))
-        md.markdown_to_html.assert_called_once_with("**本文**", inline_math=m.formula_inline)
+        md.markdown_to_html.assert_called_once_with("**本文**", **market.prose_options())
 
     def test_frame_only_decorates_one_checked_block(self):
         md = SimpleNamespace(toon_fence_renderer=lambda codec, **kw: kw["value_renderers"]["frame"],
