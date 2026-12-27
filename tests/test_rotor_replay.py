@@ -48,8 +48,10 @@ class RotorReplayTests(unittest.TestCase):
         self.assertIn("art.animate", script)
         designed = rotor_replay_html(record=record, title="host", show_title=False, design=True)
         self.assertNotIn("<strong>host</strong>", designed)
+        self.assertIn("<details data-rotor-appearance>", designed)
+        self.assertLess(designed.index("data-rotor-play"), designed.index("data-rotor-art>"))
         self.assertEqual([attrs["data-ui-design-region"] for _, attrs in parts(designed)[0].elements
-                          if "data-ui-design-region" in attrs], ["head", "stage", "controls"])
+                          if "data-ui-design-region" in attrs], ["head", "controls", "stage"])
 
     def test_rejects_broken_source(self):
         for change in (

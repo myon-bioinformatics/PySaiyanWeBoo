@@ -25,7 +25,7 @@ _WORDS = {
     "ball": "Iron ball", "spinner": "Hand spinner", "custom": "Other (assumed inertia)",
     "ideal": "Ideal zero drag", "near": "Near-zero drag", "damped": "Positive drag",
     "fast": "Strong positive drag", "image": "Local image (PNG / JPEG / WebP)",
-    "text": "Custom text or emoji", "invalid": "Image unavailable: use PNG, JPEG or WebP (up to 2 MiB, 16 MP).",
+    "appearance": "🎨 Custom appearance", "text": "Custom text or emoji", "invalid": "Image unavailable: use PNG, JPEG or WebP (up to 2 MiB, 16 MP).",
     "note": "Finite recorded observation; the readout updates at the selected, paused or final sample.",
     "unsupported": "Animation unavailable; select a recorded sample to view it.",
     "inertia": "Moment of inertia", "drag_b": "Drag coefficient", "time": "Observation time",
@@ -128,6 +128,7 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f"#{eid}{{font-family:{UI_FONT};display:grid;gap:12px;max-width:100%;min-width:0}}"
         f"#{eid} [hidden]{{display:none!important}}"
         f"#{eid} [data-ui-design-workspace]{{display:contents}}"
+        f"#{eid} header:empty,#{eid} [data-rotor-status]:empty{{display:none}}"
         f"#{eid} .rotor-stage{{display:grid;place-items:center;min-width:0;gap:10px;padding:12px;"
         "border:1px solid var(--ui-border,#8888);border-radius:12px}"
         f"#{eid} .rotor-circle{{width:min(100%,220px);aspect-ratio:1;display:grid;place-items:center;"
@@ -137,12 +138,19 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f"#{eid} svg,#{eid} img{{display:block;width:100%;height:100%;object-fit:contain}}"
         f"#{eid} .rotor-controls{{display:flex;flex-wrap:wrap;gap:var(--ui-game-control-gap,8px);align-items:end;min-width:0}}"
         f"#{eid} .rotor-controls button{{padding:var(--ui-game-control-padding,.45rem) .8rem}}"
+        f"#{eid} .rotor-controls details{{flex:1 1 100%;min-width:0}}"
+        f"#{eid} .rotor-controls details>div{{display:flex;gap:8px;flex-wrap:wrap;padding-block:8px}}"
+        f"#{eid} .rotor-stage p{{margin:0}}"
         f"#{eid} label{{display:grid;gap:4px;min-width:0;max-width:100%}}"
         f"#{eid} input,#{eid} select,#{eid} button{{min-height:44px;max-width:100%;min-width:0}}"
-        f"#{eid} dl{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));"
+        f"#{eid} dl{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));"
         "gap:8px;width:100%;margin:0;min-width:0}"
         f"#{eid} dt{{font-size:.9em}}#{eid} dd{{margin:0;font-size:var(--ui-game-status-size,1rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}}"
         f"#{eid} [data-rotor-step]{{width:min(100%,420px)}}"
+        f"@media(max-width:520px){{#{eid} .rotor-controls{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}"
+        f"#{eid} .rotor-controls>label,#{eid} .rotor-controls>details{{grid-column:1/-1}}"
+        f"#{eid} .rotor-controls button,#{eid} .rotor-controls select{{width:100%}}"
+        f"#{eid} .rotor-circle{{width:min(100%,170px)}}}}"
     )
     _refuse_style_end(css)
     safe_title = _attr_text(title)
@@ -151,23 +159,27 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
             ("omega", "rad/s"), ("energy", "J"), ("loss", "J"), ("power", "W"))
     readings = "".join(f'<div><dt>{say[key]} ({unit})</dt><dd data-rotor-value="{key}"></dd></div>'
                        for key, unit in rows)
-    return (
-        f"<style>{css}</style><section id=\"{eid}\" aria-label=\"{safe_title}\">"
-        f'<script type="application/json" data-rotor-record>{payload}</script>'
-        + workspace + f'<header{head}>' + (f'<strong>{safe_title}</strong>' if show_title else "") + "</header>"
-        f'<div class="rotor-stage"{stage}><div class="rotor-circle"><div data-rotor-art>'
-        + _BALL + _SPINNER + '<span data-rotor-text hidden>★</span><img data-rotor-image alt="" hidden>'
-        '</div></div>'
-        f'<label>{say["scrub"]}<input type="range" data-rotor-step min="0" max="0" value="0"></label>'
-        f'<dl>{readings}</dl><p>{say["note"]}</p><p role="status" data-rotor-status></p></div>'
+    control_html = (
         f'<div class="rotor-controls" aria-label="{say["controls"]}"{controls}>'
         f'<label>{say["shape"]}<select data-rotor-shape>{options(_MODELS)}</select></label>'
         f'<label>{say["drag"]}<select data-rotor-drag>{options(_CASES)}</select></label>'
         f'<button type="button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
         f'<button type="button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>'
+        f'<details data-rotor-appearance><summary>{say["appearance"]}</summary><div>'
         f'<label>{say["text"]}<input data-rotor-custom type="text" maxlength="32" value="★"></label>'
         f'<label>{say["image"]}<input data-rotor-file type="file" accept="image/png,image/jpeg,image/webp"></label>'
-        "</div>" + end + "</section>"
+        "</div></details></div>")
+    stage_html = (
+        f'<div class="rotor-stage"{stage}><div class="rotor-circle"><div data-rotor-art>'
+        + _BALL + _SPINNER + '<span data-rotor-text hidden>★</span><img data-rotor-image alt="" hidden>'
+        '</div></div>'
+        f'<label>{say["scrub"]}<input type="range" data-rotor-step min="0" max="0" value="0"></label>'
+        f'<dl>{readings}</dl><p>{say["note"]}</p><p role="status" data-rotor-status></p></div>')
+    return (
+        f'<style>{css}</style><section id="{eid}" aria-label="{safe_title}">'
+        f'<script type="application/json" data-rotor-record>{payload}</script>'
+        + workspace + f'<header{head}>' + (f'<strong>{safe_title}</strong>' if show_title else "") + "</header>"
+        + control_html + stage_html + end + "</section>"
         + classic_script(_SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid)))
     )
 
