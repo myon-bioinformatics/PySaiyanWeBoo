@@ -6942,7 +6942,9 @@ table.tBodies = [{ rows: [mkRow("Aoi #1 CI failed"), mkRow("markdown #2 ok")] }]
 const input = new Node({ "data-ui-filter": "#t", "data-ui-filter-count": "#n" }); input.tag = "input";
 const count = new Node({ id: "n" }); count.tag = "span";
 const notes = new Node({ "data-ui-draft": "r1:notes" }); notes.tag = "textarea"; notes.type = "textarea";
-const doc = new Node(); doc.children = [table, input, count, notes];
+const emptyNote = new Node({ "data-ui-filter-empty": "#t" }); emptyNote.tag = "p"; emptyNote.hidden = true;
+const clearButton = new Node({ "data-ui-filter-clear": "#t" }); clearButton.tag = "button";
+const doc = new Node(); doc.children = [table, input, count, notes, emptyNote, clearButton];
 
 const memory = new Map();
 globalThis.localStorage = { getItem: k => (memory.has(k) ? memory.get(k) : null), setItem: (k, v) => memory.set(k, v) };
@@ -6956,6 +6958,15 @@ assert.equal(count.textContent, "2");
 input.value = "aoi"; input.dispatchEvent(new Event("input"));
 assert.equal(count.textContent, "1");
 assert.equal(table.tBodies[0].rows[1].hidden, true);
+assert.equal(emptyNote.hidden, true);
+table.scrollLeft = 320; input.value = "zzz"; input.dispatchEvent(new Event("input"));
+assert.equal(count.textContent, "0");
+assert.equal(emptyNote.hidden, false, "0件では空状態の案内が出る (#698)");
+assert.equal(table.scrollLeft, 0, "フィルタ変更で横スクロールが先頭へ戻る (#698)");
+clearButton.dispatchEvent(new Event("click"));
+assert.equal(input.value, "");
+assert.equal(count.textContent, "2");
+assert.equal(emptyNote.hidden, true);
 assert.equal(records.filterItems(table, ""), 2);
 
 memory.set("pswb-drafts:r1:notes", "restored");
@@ -8313,3 +8324,35 @@ def test_views_carry_a_shared_stylesheet_once_instead_of_in_every_view():
     assert ui.view_files(views, shared_css=(figure,)) == {}                                    # the same answer for the deferred files
     unused = ui.component_parts("views", views, shared_css=(".never{top:0}",))
     assert ".never" not in unused["css"] and unused["html"] == plain["html"]                   # a sheet no view holds is not added
+
+
+def test_github_like_theme_reads_on_cards_and_the_chrome_carries_it_whole():
+    """🎨 GitHub-like on a page whose own sheet is dark: the theme says its light scheme, body and card colours
+    itself, and add_site_chrome carries the whole sheet (not only the token block), so card text stays dark on
+    the pale panel and the page body turns light with the cards (#698)."""
+    css = ui.css_source("themes/github-like.css")
+    assert "color-scheme:light" in css and "background:#ffffff" in css and "color:#1f2328" in css
+    assert '.ui-card{\n  background:var(--ui-panel);\n  color:var(--ui-fg);' in css
+    page = ('<html><head><title>T</title><style>body{background:#0d1117;color:#d1f7c4}</style></head>'
+            '<body><article class="ui-card">Document tools</article></body></html>')
+    out = ui.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}])
+    assert 'body[data-ui-theme="github-like"] .ui-card' in out and "color-scheme:light" in out
+    assert "@layer theme{body[data-ui-theme=\"github-like\"]" not in out  # unlayered, so it outranks the page sheet
+
+
+def test_right_dock_summaries_are_named_in_every_language():
+    """🗒️ The side dock's icon summaries carry aria-label and title, and 🌐 has each word (#698)."""
+    markup = ui.chrome_html()
+    side = markup.partition('class="ui-world-side"')[2]
+    summaries = re.findall(r"<summary ([^>]*)>([^<]*)</summary>", side)
+    assert len(summaries) >= 7
+    for attrs, glyph in summaries:
+        assert 'aria-label="' in attrs and 'title="' in attrs and 'data-t="' in attrs, (glyph, attrs)
+
+
+def test_filter_input_empty_note_and_clear_button():
+    """🔍 filter_input can carry the 0件 note and a clear button records.js binds (#698)."""
+    html = ui.filter_input("t", empty="該当なし", clear="クリア")
+    assert 'data-ui-filter-empty="#t" hidden>該当なし</p>' in html
+    assert 'data-ui-filter-clear="#t">クリア</button>' in html
+    assert "data-ui-filter-empty" not in ui.filter_input("t")
