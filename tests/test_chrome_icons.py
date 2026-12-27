@@ -1,4 +1,5 @@
 """Omakase is presentation for common controls, never a world/door's data identity."""
+import re
 from html.parser import HTMLParser
 from xml.etree import ElementTree
 from pswlib import chrome_icons as icons
@@ -61,3 +62,171 @@ def test_icon_scope_names_and_original_door_options():
     assert '<option value="/#world">🐉 World</option>' in foot
     assert 'Copyright (c) 2026 UV Foundry LLC' in foot
     assert '<span hidden aria-hidden="true">🔗</span>' in foot
+
+
+# 📌 Expected emoji → icon-name pairs, written out here rather than read from icons._MARKS, so a changed mapping fails.
+PINNED_MARKS = {
+    "🔗": "link", "🏠": "home", "⭐": "star", "🔘": "toggle-left", "⚙": "settings",
+    "🗒": "sticky-note", "📂": "folder-open", "💾": "save", "📋": "clipboard", "🚪": "log-out",
+    "❓": "help-circle", "💡": "lightbulb", "⋯": "more", "💬": "message", "📚": "book-open",
+    "🔔": "bell", "🔍": "search", "📌": "pin", "📷": "camera", "🖼": "image",
+    "🎨": "palette", "⬇": "download", "⬆": "upload", "📝": "edit", "🌐": "globe",
+    "≡": "menu", "📍": "map-pin", "ℹ": "info-circle",
+}
+NOTICE = "Copyright (c) 2026 UV Foundry LLC"
+LINK = {"emoji": "🔗", "label": "Link", "href": "https://example.com/"}
+CARD = {"emoji": "⭐", "label": "About", "text": "Hello", "links": [{"label": "🐙 GitHub", "href": "https://github.com/me"}]}
+DOOR = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "/"},
+                                                    {"emoji": "🐉", "label": "World", "href": "/#world"}]}
+
+
+def _names(text):
+    return re.findall(r'data-ui-chrome-icon="([^"]+)"', text)
+
+
+def _summary(text, kind):
+    """The <summary> opening tag and its content of the chrome menu of ``kind``."""
+    start = text.index("<summary", text.index(f'data-menu="{kind}"'))
+    return text[start:text.index("</summary>", start)]
+
+
+def test_emoji_to_icon_names_are_pinned_literals():
+    assert dict(icons._MARKS) == PINNED_MARKS
+    for glyph, name in PINNED_MARKS.items():
+        rendered = icons.icon_html(glyph)
+        assert rendered.startswith(f'<svg class="ui-chrome-icon" data-ui-chrome-icon="{name}" ')
+        assert rendered.endswith(f'<span hidden aria-hidden="true">{glyph}</span>')
+    settings = icons.icon_html("⚙️")
+    assert settings.startswith('<svg class="ui-chrome-icon" data-ui-chrome-icon="settings" ')
+    assert settings.endswith('<span hidden aria-hidden="true">⚙️</span>')
+    for unknown in ("🐉", "🎲", "🐦", "☆", "📦"):
+        assert icons.icon_html(unknown) == unknown
+
+
+def test_chrome_settings_and_every_common_menu_use_pinned_names():
+    chrome = ui.chrome_html({"home": "/"}, svg_icons=True)
+    assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
+    assert '<span hidden aria-hidden="true">⚙️</span>' in _summary(chrome, "settings")
+    for kind, name in (("favorites", "star"), ("switches", "toggle-left"), ("spots", "sticky-note"), ("open", "folder-open"),
+                       ("save", "save"), ("clip", "clipboard"), ("help", "help-circle"), ("hint", "lightbulb"), ("more", "more")):
+        assert f'data-ui-chrome-icon="{name}" ' in _summary(chrome, kind), kind
+    assert _names(chrome).count("home") == 1
+
+
+def test_header_custom_tools_and_chat_menu_get_svg():
+    spec = {"home": "/", "tools": {
+        "📚": {"label": "Library", "slot": "side", "href": "#library"},
+        "🔔": {"label": "Alerts", "body": "none"},
+        "💬": {"label": "Chat", "chat": {}},
+        "🔍": {"label": "Find", "slot": "side", "links": [{"label": "Search", "href": "#find"}]},
+    }}
+    plain = ui.chrome_html(spec)
+    chrome = ui.chrome_html(spec, svg_icons=True)
+    assert 'href="#library" aria-label="Library" title="Library"><svg class="ui-chrome-icon" data-ui-chrome-icon="book-open" ' in chrome
+    assert 'data-ui-chrome-icon="bell" ' in _summary(chrome, "tool") and "Alerts" in _summary(chrome, "tool")
+    assert 'data-ui-chrome-icon="message" ' in _summary(chrome, "chat")
+    assert '<span hidden aria-hidden="true">💬</span>' in _summary(chrome, "chat")
+    assert _names(chrome).count("search") == 1
+    assert _names(plain) == [] and ">💬</summary>" in plain and ">🔔</summary>" in plain
+
+
+def test_footer_card_button_and_doorless_footer_notice():
+    foot = ui.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True)
+    button = foot[foot.index('<button type="button" class="ui-door-card-open"'):]
+    button = button[:button.index("</button>")]
+    assert 'data-ui-chrome-icon="star" ' in button and '<span hidden aria-hidden="true">⭐</span>' in button
+    assert _names(foot) == ["star", "link"]
+    # 🚪 no pull-down: the notice is emitted by the foot itself, once, only when an SVG was placed
+    assert foot.startswith('<footer class="ui-door-foot"><!-- Omakase Icons 1.0.0;') and foot.count(NOTICE) == 1
+    unknown = ui.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}], svg_icons=True)
+    assert NOTICE not in unknown and _names(unknown) == [] and ">🐦</a>" in unknown
+    assert unknown == ui.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}])
+    plain = ui.door_html(None, foot=True, links=[CARD, LINK])
+    assert NOTICE not in plain and ">⭐</button>" in plain
+    # with a pull-down the compact door carries the notice, still once
+    with_door = ui.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True)
+    assert with_door.count(NOTICE) == 1 and _names(with_door) == ["log-out", "star", "link"]
+
+
+def test_add_site_chrome_passes_svg_icons_to_chrome_and_door():
+    page = ui.render_document("<h1>x</h1>", title="t")
+    links = [{"label": "🏠 Home", "href": "/"}]
+    site = {"door": DOOR["pages"], "foot": [CARD, LINK]}
+
+    def parts(html):
+        chrome_at, foot_at = html.index('<div class="ui-chrome'), html.index('<footer class="ui-door-foot"')
+        return html[chrome_at:foot_at], html[foot_at:]
+
+    plain = ui.add_site_chrome(page, links, site=site)
+    assert plain == ui.add_site_chrome(page, links, site=site, svg_icons=False)
+    assert _names(plain) == []
+    chrome, foot = parts(ui.add_site_chrome(page, links, site=site, svg_icons=True))
+    assert {"settings", "star", "home", "sticky-note"} <= set(_names(chrome))
+    assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
+    assert _names(foot) == ["log-out", "star", "link"]
+    assert foot.count(NOTICE) == 1 and chrome.count(NOTICE) == 1
+    # a site without a door: the foot has no pull-down, and still gets its SVG and notice
+    chrome, foot = parts(ui.add_site_chrome(page, links, site={"foot": [CARD, LINK]}, svg_icons=True))
+    assert "settings" in _names(chrome)
+    assert _names(foot) == ["star", "link"] and foot.count(NOTICE) == 1
+
+
+def test_bare_file_without_pswlib_keeps_emoji_when_svg_requested():
+    """Single-file mode: pysaiyanweboo.py alone, pswlib.chrome_icons not importable, keeps the original emoji bytes."""
+    import sys
+
+    class Missing:
+        def find_spec(self, name, path=None, target=None):
+            if name == "pswlib.chrome_icons" or name.startswith("pswlib.chrome_icons."):
+                raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+            return None
+
+    calls = [
+        lambda: ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}}, svg_icons=True),
+        lambda: ui.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True),
+        lambda: ui.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True),
+        lambda: ui.door_html(DOOR, compact=True, svg_icons=True),
+    ]
+    expected = [call() for call in calls]
+    assert all(_names(text) for text in expected)
+    saved = sys.modules.pop("pswlib.chrome_icons", None)
+    finder = Missing()
+    sys.meta_path.insert(0, finder)
+    try:
+        bare = [call() for call in calls]
+        assert "pswlib.chrome_icons" not in sys.modules
+    finally:
+        sys.meta_path.remove(finder)
+        if saved is not None:
+            sys.modules["pswlib.chrome_icons"] = saved
+    for text, svg in zip(bare, expected):
+        assert _names(text) == [] and NOTICE not in text
+    assert bare[0] == ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}})
+    assert bare[1] == ui.door_html(DOOR, foot=True, links=[CARD, LINK])
+    assert bare[2] == ui.door_html(None, foot=True, links=[CARD, LINK])
+    assert bare[3] == ui.door_html(DOOR, compact=True)
+    assert "data-ui-chrome-icon" in ui.chrome_html({"home": "/"}, svg_icons=True)
+
+
+def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    shutil.copyfile(Path(ui.__file__).resolve(), tmp_path / "pysaiyanweboo.py")
+    # 📦 an installed distribution puts pswlib on sys.path even beside a lone pysaiyanweboo.py, so the child hides chrome_icons itself
+    code = ("import sys\n"
+            "class Missing:\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'pswlib.chrome_icons':\n"
+            "            raise ModuleNotFoundError(name)\n"
+            "sys.meta_path.insert(0, Missing())\n"
+            "import pysaiyanweboo as ui\n"
+            "assert ui.__file__.startswith(" + repr(str(tmp_path)) + "), ui.__file__\n"
+            "links = [{'emoji': '🔗', 'label': 'Link', 'href': 'https://example.com/'}]\n"
+            "assert ui.chrome_html({'home': '/'}, svg_icons=True) == ui.chrome_html({'home': '/'})\n"
+            "assert ui.door_html(None, foot=True, links=links, svg_icons=True) == ui.door_html(None, foot=True, links=links)\n"
+            "assert 'data-ui-chrome-icon' not in ui.chrome_html({'home': '/'}, svg_icons=True)\n")
+    result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
