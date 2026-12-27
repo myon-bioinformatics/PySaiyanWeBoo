@@ -45,8 +45,10 @@ class _JSModules(dict):
         self._pixel_filled = True
 
     def __getitem__(self, key):
-        self._fill_studio()
-        self._fill_pixel_grid()
+        if key in ("heatmap-color.js", "imagestudio.js"):
+            self._fill_studio()
+        elif key == "pixel-grid.js":
+            self._fill_pixel_grid()
         return dict.__getitem__(self, key)
 
     def items(self):
@@ -17278,15 +17280,26 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
 
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
-    from pswlib import coordinate_route, round_face   # shared coordinate and face components
-
-    return {**dict(_JS.items()), "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
-            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": round_face.GAZE_AVATAR_JS, "coordinate-route.js": coordinate_route.JS}   # 🙂 #711 Phase 3
+    return {name: js_source(name) for name in dict.fromkeys((*_JS, "async-task.js", "dial.js", "pager.js",
+                                                            "gaze-avatar.js", "coordinate-route.js"))}
 
 
 def js_source(name: str) -> str:
+    """Read the requested module only; optional providers are loaded at their own entry points."""
+    if name == "async-task.js":
+        return _JS[name] + (_python_room() or "")
+    if name == "dial.js":
+        return DIAL_JS
+    if name == "pager.js":
+        return PAGER_JS
+    if name == "gaze-avatar.js":
+        from pswlib.round_face import GAZE_AVATAR_JS
+        return GAZE_AVATAR_JS
+    if name == "coordinate-route.js":
+        from pswlib.coordinate_route import JS
+        return JS
     try:
-        return js_modules()[name]
+        return _JS[name]
     except KeyError:
         raise ValueError(f"unknown module: {name}") from None
 
