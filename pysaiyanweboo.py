@@ -4517,11 +4517,12 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     ``{emoji, label, href}``; without it the foot has no 🚪, since the links are already the header's), ``here`` (with ``door``: the href, among them, of the page itself,
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
     ``door_html``'s), ``doors`` (more rows for the side's 🚪 after the page's own outside links, each ``{label, href}``: 📜 the OSS
-    its modules are built from, as MAKIMONO's ``oss()`` lists them), and ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``)."""
+    its modules are built from, as MAKIMONO's ``oss()`` lists them), ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``) and ``settings`` (⚙️ rows every page of
+    the site has, before the page's own: a 🔘 switch such as ``{"label": "🧭 SI base units", "key": "si", "on": True}``)."""
     if '<footer class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
+    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "settings", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
         raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs), doors, foot, spell, page_formats and artifact_spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
@@ -4541,7 +4542,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     doors = _site_chrome_doors(site, page, home, places)
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
-            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
+            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
@@ -11233,19 +11234,24 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     """The rows of a panel, each ``{label, href}`` (a link), ``{label, key}`` (an action: pressing it sends ``ui-chrome-action`` with
     ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
     choice, as 🌐 and 🎨 are: a pull-down of 2..24 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
-    page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``)."""
-    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"})
+    page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``) or ``{label, key, on}`` (🔘 a switch:
+    ``on`` is ``True`` or ``False``, where it starts. The header keeps what the visitor set, with 🌐 and ⭐, says it on ``<html>`` as
+    ``data-ui-off`` / ``data-ui-on`` (the keys, space-separated, so CSS alone can follow: ``:root[data-ui-off~="si"] .note{display:none}``)
+    and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. What is only on or off belongs here, not in a pull-down)."""
+    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"})
     if name == "home":
         fields += ({"label", "href", "labels"},)
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
             or any(not isinstance(r, dict) or set(r) not in fields for r in rows)):
-        raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}} or {{label, key, options}}")
+        raise ValueError(f"{name} lists {least}..{limit} {{label, href}}, {{label, key}}, {{label, key, options}} or {{label, key, on}}")
     built = []
     for r in rows:
         if "key" in r and (not isinstance(r["key"], str) or not _CHROME_TOKEN.fullmatch(r["key"])):
             raise ValueError(f"{name}: a key is a short lowercase token")
         if "native" in r and r["native"] is not True:
             raise ValueError(f"{name}: native must be true for an artifact action")
+        if "on" in r and type(r["on"]) is not bool:
+            raise ValueError(f"{name}: a switch's on is true or false")
         options = r.get("options")
         if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 24 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
@@ -11253,7 +11259,7 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: options are 2..24 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
-                      **({"native": True} if r.get("native") else {}),
+                      **({"native": True} if r.get("native") else {}), **({"on": r["on"]} if "on" in r else {}),
                       **({"labels": _chrome_labels(r["labels"], "home labels", 40, [c for c, _ in CHROME_LANGS[1:]])}
                          if "labels" in r else {})})
     return built
@@ -11269,9 +11275,20 @@ def _chrome_choice_html(r: dict[str, Any]) -> str:
             + "".join(f'<option value="{o["value"]}">{escape(o["label"])}</option>' for o in r["options"]) + '</select></label>')
 
 
+def _chrome_switch_html(r: dict[str, Any]) -> str:
+    """🔘 A switch row beside 🌐 and 🎨: its emoji, then a native checkbox with ``role="switch"`` (chrome.css draws the track, as switch.css does), which says
+    the words. ``data-default`` is where it starts; chrome.js sets what the visitor kept."""
+    mark, _, words = r["label"].partition(" ")
+    if not words or any(c.isalnum() for c in mark):
+        mark, words = "", r["label"]
+    said = escape(words, quote=True)
+    return (f'<label class="ui-world-lang ui-world-switch">{escape(mark)} <input type="checkbox" role="switch" data-chrome-switch="{r["key"]}" '
+            f'data-default="{"on" if r["on"] else "off"}"{" checked" if r["on"] else ""} aria-label="{said}" title="{said}"></label>')
+
+
 def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
-    choices = "".join(_chrome_choice_html(r) for r in rows if "options" in r)         # with 🌐 and 🎨, before the rows
-    rows = [r for r in rows if "options" not in r]
+    choices = "".join(_chrome_switch_html(r) if "on" in r else _chrome_choice_html(r) for r in rows if "options" in r or "on" in r)   # with 🌐 and 🎨, before the rows
+    rows = [r for r in rows if "options" not in r and "on" not in r]
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
         else f'<li><button type="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</button></li>' for r in rows) + '</ul>') if rows else "")
@@ -13370,6 +13387,15 @@ _CSS["chrome.css"] = (
     "border:0;border-radius:0;background:none;color:inherit}"
     ".ui-chrome .ui-world-side [data-menu=chat] .ui-world-panel{position:absolute;top:50%;bottom:auto;max-height:none}"
     "}"
+    # 🔘 ⚙️'s switches (a row with "on"): switch.css's track in the chrome's own scope, a 48px row for a finger
+    ":where(.ui-chrome) .ui-world-switch{display:inline-flex;align-items:center;gap:8px;min-height:48px;cursor:pointer;touch-action:manipulation}"
+    ":where(.ui-chrome) .ui-world-switch input{appearance:none;-webkit-appearance:none;flex:0 0 auto;position:relative;box-sizing:border-box;width:48px;height:24px;margin:0;"
+    "border:2px solid var(--ui-muted);border-radius:12px;background:var(--ui-panel);cursor:pointer}"
+    ':where(.ui-chrome) .ui-world-switch input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ui-muted)}'
+    ":where(.ui-chrome) .ui-world-switch input:checked{border-color:var(--ui-accent);background:var(--ui-accent)}"
+    ":where(.ui-chrome) .ui-world-switch input:checked::before{left:26px;background:var(--ui-bg)}"
+    "@media(forced-colors:active){:where(.ui-chrome) .ui-world-switch input{border-color:CanvasText}:where(.ui-chrome) .ui-world-switch input::before{background:CanvasText}"
+    ":where(.ui-chrome) .ui-world-switch input:checked{background:Highlight}}"
 )
 def _chrome_catalogue(page: str | None = None) -> str:
     """🌐 chrome.js's CHROME_TEXT: the chrome's words (the stand-in line is built in Python) and the words this module writes into a page's
@@ -13842,7 +13868,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   for(const t of[...own,...auto]){for(const part of t.content.querySelectorAll('[data-chrome-slot]')){const panel=el.querySelector('[data-menu="'+part.dataset.chromeSlot+'"] .ui-world-panel');
    if(panel)for(const n of part.children){const c=n.cloneNode(true),k=c.querySelector('[data-chrome-action]')?.dataset.chromeAction;   // a key once: a declared row wins
     if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action="'+k+'"]'))continue;c.dataset.chromeHosted='';panel.append(c)}}hide(view,t.dataset.replaces)}
-  adopt();adoptHelp();tint();say(el)},
+  adopt();adoptHelp();tint();say(el);showSwitches()},
   // 📂 💾 A page's own way in and out moves into the header: what it marks data-chrome-io="label" is listed in 📂 (a file input) or
   // 💾 (a save link, a download button) while it shows, and the page's own control is put out of sight. The row works that control:
   // the chosen files are given to the input (its change is the page's to hear), the save control is pressed. A row is there only
@@ -13907,6 +13933,14 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    },   // 📂 💾 show while they have rows; 📋 and ⋯ are on every page
   send=(n,detail)=>{const to=n.closest('[data-chrome-hosted]')&&view&&view!==document?view:el,win=(to.ownerDocument||to).defaultView||window;
    to.dispatchEvent(new win.CustomEvent('ui-chrome-action',{bubbles:true,detail}))};
+ // 🔘 The switches of ⚙️ (a row with "on"): what the visitor set is kept with 🌐 and ⭐, said on <html> as data-ui-off / data-ui-on
+ // (the keys, so CSS alone can follow) and told to the page (ui-chrome-action: key, value "on" | "off").
+ const switches=Object.fromEntries(Object.entries(kept.switches&&typeof kept.switches==='object'?kept.switches:{}).filter(([k,v])=>/^[a-z0-9][a-z0-9-]*$/.test(k)&&(v==='on'||v==='off'))),
+  showSwitches=()=>{const framed=typeof view==='object'&&view&&(view.ownerDocument||view),roots=[document,...(framed&&framed!==document?[framed]:[])].map(d=>d.documentElement).filter(root=>root?.dataset);   // a framed view hears it too, as it follows 🎨
+   for(const[v,name]of[['on','uiOn'],['off','uiOff']]){const keys=Object.keys(switches).filter(k=>switches[k]===v);for(const root of roots){if(keys.length)root.dataset[name]=keys.join(' ');else delete root.dataset[name]}}
+   for(const c of el.querySelectorAll('[data-chrome-switch]'))c.checked=(switches[c.dataset.chromeSwitch]??c.dataset.default)==='on'};
+ showSwitches();
+ el.addEventListener('change',e=>{const c=e.target.closest('[data-chrome-switch]');if(!c)return;const value=c.checked?'on':'off';switches[c.dataset.chromeSwitch]=value;save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})});
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  document.addEventListener('ui-view-loading',e=>host(e.detail?.name,e.detail?.root,true));
  for(const m of el.querySelectorAll('[data-menu="open"],[data-menu="save"],[data-menu="clip"],[data-menu="more"]'))m.addEventListener('toggle',()=>{if(m.open)adopt()});

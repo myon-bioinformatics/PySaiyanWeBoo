@@ -4530,6 +4530,31 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     assert "send(c,{key:c.dataset.chromeChoice,value:c.value})" in module
 
 
+def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_root():
+    """🔘 a row with ``on`` is a switch in ⚙️ beside 🌐 and 🎨: what is only on or off needs no pull-down. The header keeps it, says it
+    on <html> (data-ui-off / data-ui-on) so CSS alone can follow, and tells the page."""
+    si = {"label": "🧭 SI base units", "key": "si", "on": True}
+    spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, si, {"label": "途中式", "key": "steps", "on": False}]}
+    assert ui.chrome_validate(spec)["settings"][1] == si
+    settings = ui.chrome_html(spec)
+    settings = settings[settings.index("⚙️"):settings.index("🗒️")]
+    drawn = ('<label class="ui-world-lang ui-world-switch">🧭 <input type="checkbox" role="switch" data-chrome-switch="si" '
+             'data-default="on" checked aria-label="SI base units" title="SI base units"></label>')
+    assert drawn in settings and settings.index("data-ui-theme-switch") < settings.index(drawn) < settings.index('<a href="./phone/">')
+    assert 'data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in settings   # off: not checked; no emoji: the words show
+    for bad in ("on", 1, None):
+        with pytest.raises(ValueError, match="a switch's on is true or false"):
+            ui.chrome_validate({"settings": [{**si, "on": bad}]})
+    with pytest.raises(ValueError, match="settings lists"):
+        ui.chrome_validate({"settings": [{**si, "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})   # a switch or a choice
+    page = ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))
+    assert ui.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
+    module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
+    assert "save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})" in module
+    assert "root.dataset[name]=keys.join(' ')" in module and "roots=[document,...(framed&&framed!==document?[framed]:[])]" in module and "say(el);showSwitches()}" in module   # a view's rows too
+    assert ":where(.ui-chrome) .ui-world-switch input:checked{" in css
+
+
 def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     """📜 ⚙️ ends with 復活の呪文 (after the page's own rows): the box, 漢 ア あ, 📜 and 🔮, each said in the catalogue's eleven
     languages; no control is offered until a site registers its scope and keys."""
@@ -5036,7 +5061,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
         assert map_only not in css, map_only
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
         assert word not in js, word
-    assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang"] and "'ui-chrome:'+el.id" in js      # ⭐ and 🌐,
+    assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang", "switches"] and "'ui-chrome:'+el.id" in js      # ⭐, 🌐 and 🔘 the switches,
     # 💾 keeper: itself, the shell, 🎨, 📜 restore and write, then 💾's state (the same registered keys) and 📂 its way back
     assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
