@@ -4557,6 +4557,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
     assert "save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})" in module
     assert "menu.hidden=!menu.querySelector('[data-chrome-switch]')" in module
+    assert "document.addEventListener('ui-chrome-switch',e=>{" in module and "if(switches[k]!==v){switches[k]=v;save({switches})}showSwitches()})" in module   # the page says what is in effect
     assert "root.dataset[name]=keys.join(' ')" in module and "roots=[document,...(framed&&framed!==document?[framed]:[])]" in module and "say(el);showSwitches()}" in module   # a view's rows too
     assert ":where(.ui-chrome) .ui-world-switch input:checked{" in css
 
