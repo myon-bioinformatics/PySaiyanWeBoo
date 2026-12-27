@@ -45,6 +45,7 @@ from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/jo
 from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 from pswlib import quiz as quizlib   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 from pswlib import showcase as showcaselib   # 🎨 #711 Phase 4: the showcase lives in pswlib/showcase.py
+from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -705,17 +706,17 @@ class CoordinatesTests(unittest.TestCase):
 
     def test_the_dart_tests_for_points_dms_and_urls(self):
         w = pysaiyanweboo
-        lat, lon = w.parse_coordinate("35.681236", "139.767125")
-        self.assertEqual((w.coordinate_text(lat, lon), w.dms_text(lat, lon)), ("35.681236, 139.767125", "35° 40′ 52.45″ N, 139° 46′ 01.65″ E"))
-        self.assertIn("S", w.dms_text(*w.parse_coordinate("-33.8688", "-70.6693")))
-        self.assertIn("W", w.dms_text(*w.parse_coordinate("-33.8688", "-70.6693")))
-        w.parse_coordinate("90", "180"); w.parse_coordinate("-90", "-180")
-        self.assertEqual(w.to_dms(179.999999999996, is_latitude=False), "180° 00′ 00.00″ E")                  # the rounding carry
+        lat, lon = coordlib.parse_coordinate("35.681236", "139.767125")
+        self.assertEqual((coordlib.coordinate_text(lat, lon), coordlib.dms_text(lat, lon)), ("35.681236, 139.767125", "35° 40′ 52.45″ N, 139° 46′ 01.65″ E"))
+        self.assertIn("S", coordlib.dms_text(*coordlib.parse_coordinate("-33.8688", "-70.6693")))
+        self.assertIn("W", coordlib.dms_text(*coordlib.parse_coordinate("-33.8688", "-70.6693")))
+        coordlib.parse_coordinate("90", "180"); coordlib.parse_coordinate("-90", "-180")
+        self.assertEqual(coordlib.to_dms(179.999999999996, is_latitude=False), "180° 00′ 00.00″ E")                  # the rounding carry
         for bad in (("90.1", "0"), ("0", "180.1"), ("north", "east"), ("NaN", "0"), ("0", "Infinity"), ("", "0"), ("1e999", "0"), ("0x10", "0"), ("1_0", "0"), ("٣", "0")):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                w.parse_coordinate(*bad)
-        self.assertEqual(w.parse_coordinate("３５．５", "－１３９"), (35.5, -139.0))                           # full-width digits, point and minus
-        self.assertEqual(w.parse_coordinate(" +1e1 ", ".5"), (10.0, 0.5))
+                coordlib.parse_coordinate(*bad)
+        self.assertEqual(coordlib.parse_coordinate("３５．５", "－１３９"), (35.5, -139.0))                           # full-width digits, point and minus
+        self.assertEqual(coordlib.parse_coordinate(" +1e1 ", ".5"), (10.0, 0.5))
         urls = {"https://www.google.com/maps/search/?api=1&query=35.681236,139.767125": TOKYO,
                 "https://www.google.com/maps/@35.681236,139.767125,16z": TOKYO,
                 "https://maps.apple.com/?ll=35.681236,139.767125&q=Coordinates": TOKYO,
@@ -727,68 +728,68 @@ class CoordinatesTests(unittest.TestCase):
                 "https://x/?q=91,0": None, "https://x/?q=91,0&ll=1,2": (1.0, 2.0)}                                           # an out-of-range pair falls through to the next rule
         for text, expected in urls.items():
             with self.subTest(text=text[:60]):
-                self.assertEqual(w.try_parse_maps_url(text), expected)
-        built = w.maps_urls(*TOKYO)                                                                                          # what the tool builds, it can read back
-        area = w.tolerance_area(*TOKYO, 100)
-        texts = w.area_texts(area)
+                self.assertEqual(coordlib.try_parse_maps_url(text), expected)
+        built = coordlib.maps_urls(*TOKYO)                                                                                          # what the tool builds, it can read back
+        area = coordlib.tolerance_area(*TOKYO, 100)
+        texts = coordlib.area_texts(area)
         for url in (built["google"], built["apple"], texts["google_area_url"], texts["apple_area_url"]):
-            self.assertEqual(w.try_parse_maps_url(url), TOKYO, url)
+            self.assertEqual(coordlib.try_parse_maps_url(url), TOKYO, url)
         self.assertIn("query=35.681236%2C139.767125", built["google"])
         self.assertIn("ll=35.681236%2C139.767125", built["apple"])
         self.assertIn("center=35.681236%2C139.767125&zoom=16", built["osm_preview"])
 
     def test_tolerance_areas_zoom_and_tiles_as_the_dart_tests_say(self):
         w = pysaiyanweboo
-        area = w.tolerance_area(*TOKYO, 100)
+        area = coordlib.tolerance_area(*TOKYO, 100)
         self.assertTrue(area["south"] < TOKYO[0] < area["north"] and area["west"] < TOKYO[1] < area["east"] and not area["wraps"])
         self.assertAlmostEqual(area["north"] - TOKYO[0], 0.000899, delta=0.00001)
         self.assertGreater(area["east"] - TOKYO[1], area["north"] - TOKYO[0])
-        t = w.area_texts(area)
+        t = coordlib.area_texts(area)
         self.assertIn("radius_m: 100", t["center_radius"])
         self.assertIn('"wraps_antimeridian": false', t["json"])
         self.assertEqual(t["google_area_url"], "https://www.google.com/maps/@35.681236,139.767125,16z")
         self.assertTrue(t["apple_area_url"].startswith("https://maps.apple.com/?ll=35.681236%2C139.767125&q=Tolerance+area&spn="))
-        self.assertEqual(w.area_texts(w.tolerance_area(*TOKYO, 350))["google_circle"], "new google.maps.Circle({\n  center: {\n    lat: 35.681236,\n    lng: 139.767125\n  },\n  radius: 350\n});")
-        self.assertEqual(w.area_texts(w.tolerance_area(*TOKYO, 350))["mapkit_circle"], "MKCircle(\n  center: CLLocationCoordinate2D(\n    latitude: 35.681236,\n    longitude: 139.767125\n  ),\n  radius: 350\n)")
-        self.assertIn("south: " + w.fixed(area["south"], 6), t["google_rectangle"])
-        self.assertIn("latitudeDelta: " + w.fixed(abs(area["north"] - area["south"]), 6), t["mapkit_region"])
-        self.assertEqual(w.area_texts(w.tolerance_area(*TOKYO, 12.5))["center_radius"].splitlines()[1], "radius_m: 12.50")
-        near_date_line = w.tolerance_area(0, 179.999, 1000)
+        self.assertEqual(coordlib.area_texts(coordlib.tolerance_area(*TOKYO, 350))["google_circle"], "new google.maps.Circle({\n  center: {\n    lat: 35.681236,\n    lng: 139.767125\n  },\n  radius: 350\n});")
+        self.assertEqual(coordlib.area_texts(coordlib.tolerance_area(*TOKYO, 350))["mapkit_circle"], "MKCircle(\n  center: CLLocationCoordinate2D(\n    latitude: 35.681236,\n    longitude: 139.767125\n  ),\n  radius: 350\n)")
+        self.assertIn("south: " + coordlib.fixed(area["south"], 6), t["google_rectangle"])
+        self.assertIn("latitudeDelta: " + coordlib.fixed(abs(area["north"] - area["south"]), 6), t["mapkit_region"])
+        self.assertEqual(coordlib.area_texts(coordlib.tolerance_area(*TOKYO, 12.5))["center_radius"].splitlines()[1], "radius_m: 12.50")
+        near_date_line = coordlib.tolerance_area(0, 179.999, 1000)
         self.assertTrue(near_date_line["wraps"] and not near_date_line["apple_span"] and near_date_line["west"] < 180 and near_date_line["east"] < 0)
-        self.assertNotIn("spn=", w.area_texts(near_date_line)["apple_area_url"])
-        pole = w.tolerance_area(89.9999, 20, 1000)
+        self.assertNotIn("spn=", coordlib.area_texts(near_date_line)["apple_area_url"])
+        pole = coordlib.tolerance_area(89.9999, 20, 1000)
         self.assertEqual((pole["north"], pole["west"], pole["east"], pole["wraps"], pole["full_longitude"], pole["apple_span"], pole["lon_span"]), (90, -180, 180, False, True, False, 360))
-        self.assertEqual((w.zoom_for_radius(1000, 89.9999), w.zoom_for_radius(100, 85), w.zoom_for_radius(100, 80)), (3, 13, 14))
-        self.assertGreater(w.zoom_for_radius(100, 0), w.zoom_for_radius(100, 80))
-        self.assertTrue(w.area_texts(w.tolerance_area(80, 0, 100))["google_area_url"].endswith(",14z"))
+        self.assertEqual((coordlib.zoom_for_radius(1000, 89.9999), coordlib.zoom_for_radius(100, 85), coordlib.zoom_for_radius(100, 80)), (3, 13, 14))
+        self.assertGreater(coordlib.zoom_for_radius(100, 0), coordlib.zoom_for_radius(100, 80))
+        self.assertTrue(coordlib.area_texts(coordlib.tolerance_area(80, 0, 100))["google_area_url"].endswith(",14z"))
         for case in AREA_CASES:                                                                                               # the shared golden vectors
             with self.subTest(case["coordinateAreaCaseId"]):
-                a = w.tolerance_area(case["latitude"], case["longitude"], case["radius_m"])
-                self.assertEqual((w.zoom_for_radius(case["radius_m"], case["latitude"]), a["wraps"], a["full_longitude"], a["apple_span"]),
+                a = coordlib.tolerance_area(case["latitude"], case["longitude"], case["radius_m"])
+                self.assertEqual((coordlib.zoom_for_radius(case["radius_m"], case["latitude"]), a["wraps"], a["full_longitude"], a["apple_span"]),
                                  (case["expected_zoom"], case["expect_antimeridian"], case["expect_full_longitude"], case["expect_apple_spn"]))
-                self.assertEqual("spn=" in w.area_texts(a)["apple_area_url"], case["expect_apple_spn"])
+                self.assertEqual("spn=" in coordlib.area_texts(a)["apple_area_url"], case["expect_apple_spn"])
         for bad in (0, -1, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
-                w.tolerance_area(*TOKYO, bad)
-        self.assertEqual(w.zoom_for_radius(0), 16)
-        tile = w.xyz_tile(*TOKYO, 16)
+                coordlib.tolerance_area(*TOKYO, bad)
+        self.assertEqual(coordlib.zoom_for_radius(0), 16)
+        tile = coordlib.xyz_tile(*TOKYO, 16)
         self.assertEqual((tile["zoom"], tile["x"], tile["y"], tile["path"]), (16, 58211, 25806, "16/58211/25806"))
-        north = w.xyz_tile(90, 0, 2)
+        north = coordlib.xyz_tile(90, 0, 2)
         self.assertTrue(0 <= north["x"] <= 3 and north["y"] == 0)
         for zoom in (-1, 23, 1.5, True):
             with self.subTest(zoom=zoom), self.assertRaises(ValueError):
-                w.xyz_tile(*TOKYO, zoom)
-        self.assertEqual((w.xyz_tile(0, 0, 0)["path"], w.xyz_tile(-90, 180, 3)["path"]), ("0/0/0", "3/7/7"))                # both edges stay inside the grid
+                coordlib.xyz_tile(*TOKYO, zoom)
+        self.assertEqual((coordlib.xyz_tile(0, 0, 0)["path"], coordlib.xyz_tile(-90, 180, 3)["path"]), ("0/0/0", "3/7/7"))                # both edges stay inside the grid
 
     def test_fixed_rounds_like_javascript_and_dart(self):
         w = pysaiyanweboo
-        self.assertEqual([w.fixed(v, n) for v, n in ((0.0078125, 6), (2.5, 0), (0.125, 2), (-0.125, 2), (1.005, 2), (-1e-9, 6), (-0.0, 2), (35.681236, 6), (0.5, 0), (179.999999999996, 2))],
+        self.assertEqual([coordlib.fixed(v, n) for v, n in ((0.0078125, 6), (2.5, 0), (0.125, 2), (-0.125, 2), (1.005, 2), (-1e-9, 6), (-0.0, 2), (35.681236, 6), (0.5, 0), (179.999999999996, 2))],
                          ["0.007813", "3", "0.13", "-0.13", "1.00", "-0.000000", "0.00", "35.681236", "1", "180.00"])      # ties go away from zero; 1.005 is really 1.00499999...
 
     def test_the_fuzz_corpus_is_varied_and_reproducible(self):
         texts = coordinate_fuzz_urls()
         self.assertEqual(texts, coordinate_fuzz_urls())
-        found = [pysaiyanweboo.try_parse_maps_url(t) for t in texts]
+        found = [coordlib.try_parse_maps_url(t) for t in texts]
         self.assertGreater(sum(f is not None for f in found), 300)
         self.assertGreater(sum(f is None for f in found), 100)
 
@@ -3557,7 +3558,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4947,13 +4948,13 @@ COORD_SPEC = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": 
 def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     """📍 coordinates_html(spec): both forms use the same workspace; a spec adds the list of places, 📌 pins, open / copy / share and
     the words of another language, each only when asked for. Everything is escaped and the fields' ids follow ``id``."""
-    plain = ui.coordinates_html()
+    plain = coordlib.coordinates_html()
     assert plain.startswith('<section class="ui-panel ui-coord" id="coord" data-ui-coord><h2>Coordinates</h2>') and plain.endswith("<dl data-out></dl></div></div></section>")
-    assert plain == ui.component_parts("coordinates")["html"] == ui.coordinates_html(None)
+    assert plain == ui.component_parts("coordinates")["html"] == coordlib.coordinates_html(None)
     for word in ("data-words", "data-places", "data-pins", "data-link", "data-name", "data-open", "data-share", "<details", 'value="0"'):
         assert word not in plain, word
     assert plain.count('type="radio"') == 6 and 'value="100" checked' in plain and 'value="35.681236"' in plain
-    full = ui.coordinates_html(COORD_SPEC)
+    full = coordlib.coordinates_html(COORD_SPEC)
     assert full.startswith('<section class="ui-panel ui-coord" id="map" data-ui-coord data-words=') and '<h2>📍 地点</h2>' in full
     assert ' translate="no"' in full[:full.index(">")] and "translate" not in plain            # 🌐 its own words stay its own (a chrome would read 地点 as "places")
     assert 'data-pins="site-map-pins/1" data-link>' in full and '<option value="tokyo-station" selected>東京駅 &lt;丸の内&gt;</option>' in full
@@ -4977,10 +4978,10 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
         assert len(re.findall(r'\bid="([^"]+)"', markup)) == len(set(re.findall(r'\bid="([^"]+)"', markup)))
     assert full.index('data-point-preview') < full.index('data-pin>') < full.index('data-pins-list')
     for part, spec in (("data-place", {"places": COORD_SPEC["places"]}), ("data-pins-list", {"pins": "x/1"}), ("data-share-text", {"share": True})):
-        only = ui.coordinates_html(spec)
+        only = coordlib.coordinates_html(spec)
         assert part in only and sum(word in only for word in ("data-place>", "data-pins-list", "data-share-text")) == 1, part
-    assert "data-name" not in ui.coordinates_html({"places": COORD_SPEC["places"]}) and "data-link" not in ui.coordinates_html({"words": {"title": "T"}})
-    assert ui.coordinates_validate(None)["point"] == {"lat": 35.681236, "lon": 139.767125, "label": ""} and "pins" not in ui.coordinates_validate({})
+    assert "data-name" not in coordlib.coordinates_html({"places": COORD_SPEC["places"]}) and "data-link" not in coordlib.coordinates_html({"words": {"title": "T"}})
+    assert coordlib.coordinates_validate(None)["point"] == {"lat": 35.681236, "lon": 139.767125, "label": ""} and "pins" not in coordlib.coordinates_validate({})
     assert "bindCoordinates" in ui.component_document("coordinates", COORD_SPEC) and 'id="map-share"' in ui.component_document("coordinates", COORD_SPEC)
     for bad in ([], {"extra": 1}, {"id": "Map"}, {"words": {"a": ""}}, {"words": {"a": "x" * 121}}, {"radius": 50}, {"radius": True}, {"share": 1}, {"pins": "My Pins"},
                 {"point": {"lat": 91, "lon": 0}}, {"point": {"lat": "35", "lon": 139}}, {"point": {"lat": 35, "lon": 139, "zoom": 1}}, {"places": {}},
@@ -4988,7 +4989,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
                 {"places": [{"id": "a", "label": "A", "lat": 0, "lon": 0, "href": "javascript:alert(1)"}]}, {"places": [{"id": "a", "label": "A", "lat": True, "lon": 0}]},
                 {"places": [{"id": "a", "label": "A", "lat": 0, "lon": 0}] * 2}, {"places": [{"id": f"p{i}", "label": "A", "lat": 0, "lon": 0} for i in range(201)]}):
         with pytest.raises(ValueError):
-            ui.coordinates_validate(bad)
+            coordlib.coordinates_validate(bad)
 
 
 def test_coordinate_initial_place_matches_rendered_point_before_script():
@@ -5004,7 +5005,7 @@ def test_coordinate_initial_place_matches_rendered_point_before_script():
         (0, 0, [], None),
     ]
     for lat, lon, places, expected in cases:
-        fragment = ui.coordinates_html({"point": {"lat": lat, "lon": lon}, "places": places})
+        fragment = coordlib.coordinates_html({"point": {"lat": lat, "lon": lon}, "places": places})
         assert ('data-place>' in fragment) is bool(places)
         assert re.findall(r'<option value="([^"]+)" selected>', fragment) == ([expected] if expected else [])
         if expected == "first":
@@ -5019,7 +5020,7 @@ def test_node26_the_coordinate_tools_pins_links_and_distances():
 
     def haversine(a, b, c, d):
         h = math.sin(math.radians(c - a) / 2) ** 2 + math.cos(math.radians(a)) * math.cos(math.radians(c)) * math.sin(math.radians(d - b) / 2) ** 2
-        return 2 * ui.EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, max(0.0, h))))
+        return 2 * coordlib.EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, max(0.0, h))))
     harness = r"""
 import assert from 'node:assert/strict';
 import {distanceMeters, checkedPin, pointLink} from './js/coordinates.js';
@@ -5043,7 +5044,7 @@ def test_coordinate_route_markup_uses_local_catalogue_no_sharing_or_tracking():
             "places": [{"id":"a","label":"A","lat":0,"lon":0},
                        {"id":"b","label":"B","lat":0,"lon":1},
                        {"id":"c","label":"<img src=x>","lat":.01,"lon":.5}], "landmarks":["c"]}
-    markup = ui.coordinate_route_html(spec)
+    markup = coordlib.coordinate_route_html(spec)
     assert "data-coordinate-route=" in markup and 'data-route-map viewBox="0 0 360 280"' in markup
     assert "&lt;img src=x&gt;" in markup and "<img src=x>" not in markup
     assert 'value="A"' in markup and 'value="B"' in markup
@@ -5052,7 +5053,7 @@ def test_coordinate_route_markup_uses_local_catalogue_no_sharing_or_tracking():
     for bad in ({**spec, "end":{"lat":91,"lon":0}}, {**spec,"landmarks":["absent"]}, {**spec,"landmarks":["c","c"]}, {**spec,"share":True},
                 {**spec,"words":{"directions":"N"}}):
         with pytest.raises(ValueError):
-            ui.coordinate_route_html(bad)
+            coordlib.coordinate_route_html(bad)
 
 
 def test_node26_coordinate_route_true_bearings_and_corridor():
