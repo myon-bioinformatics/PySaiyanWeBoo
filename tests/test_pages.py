@@ -30,6 +30,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
+from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
@@ -959,8 +960,8 @@ class DoorTests(unittest.TestCase):
     """Page emoji, the go/return notation, the seeded draw and the pull-down."""
 
     def test_the_example_is_valid_and_validation_is_idempotent(self):
-        door = pysaiyanweboo.door_validate(DOOR)
-        self.assertEqual(pysaiyanweboo.door_validate(door), door)
+        door = doorlib.door_validate(DOOR)
+        self.assertEqual(doorlib.door_validate(door), door)
         self.assertEqual(len({pysaiyanweboo.emoji_key(p["emoji"]) for p in door["pages"]}), len(door["pages"]))
 
     def test_bad_registries_are_refused(self):
@@ -976,18 +977,18 @@ class DoorTests(unittest.TestCase):
                     {**DOOR, "pages": [page("🏠", "/a"), page("🧭", "/b", group="discover")], "k": 2},   # more drawn than can be
                     {**DOOR, "k": 9}, {**DOOR, "seed": -1}, {**DOOR, "seed": 2**32}, {**DOOR, "current": "./nowhere.html"}):
             with self.subTest(bad=str(bad)[:70]), self.assertRaises(ValueError):
-                pysaiyanweboo.door_validate(bad)
+                doorlib.door_validate(bad)
         for href in ("javascript:alert(1)", "//evil.example/x", "ftp://x/y", "http:///x", "a b", "a\\b", "data:text/html,x", "", "x" * 513, "mailto:a@b", "\x00"):
             with self.subTest(href=href), self.assertRaises(ValueError):
-                pysaiyanweboo.door_validate({"schema": pysaiyanweboo.DOOR_SCHEMA, "pages": [page("🏠", href)], "k": 0})
+                doorlib.door_validate({"schema": doorlib.DOOR_SCHEMA, "pages": [page("🏠", href)], "k": 0})
         for href in ("./a.html", "../a.html#x", "/abs/path", "#/hub", "a/b?c=d", "https://example.com/a", "http://x"):
-            pysaiyanweboo.door_validate({"schema": pysaiyanweboo.DOOR_SCHEMA, "pages": [page("🏠", href)], "k": 0})
+            doorlib.door_validate({"schema": doorlib.DOOR_SCHEMA, "pages": [page("🏠", href)], "k": 0})
 
     def test_emoji_transitions_as_the_flutter_doc_writes_them(self):
         # The identities the Flutter doc's examples use (docs/testing/page-identities.md), as a door registry.
         flutter_pages = [{"emoji": e, "label": l, "href": h} for e, l, h in (("🏠", "Home", "#/"), ("🗺️", "Hub", "#/hub"), ("🥐", "Irony", "#/examples/irony-generator"),
                                                                          ("🌍", "Screen1", "#/screen1"), ("🕶️", "Screen2", "#/screen2"))]
-        path = lambda text: pysaiyanweboo.emoji_path(text, flutter_pages)
+        path = lambda text: doorlib.emoji_path(text, flutter_pages)
         self.assertEqual(path("🏠 ↔︎ 🗺️"), ["#/", "#/hub", "#/"])                              # go and come back (with a variation selector, ignored)
         self.assertEqual(path("🏠 → 🥐"), ["#/", "#/examples/irony-generator"])
         self.assertEqual(path("🏠 → 🗺️ → 🌍 ↔ 🕶️"), ["#/", "#/hub", "#/screen1", "#/screen2", "#/screen1"])   # chains expand left to right
@@ -999,34 +1000,34 @@ class DoorTests(unittest.TestCase):
                 path(bad)                                                                           # an unknown emoji returns nothing at all
 
     def test_the_seeded_draw(self):
-        self.assertEqual(pysaiyanweboo.door_draw(1, 10, 3), [6, 1, 0])                                     # frozen: the page must give the same
-        self.assertEqual(pysaiyanweboo.door_draw(20261103, 6, 3), [1, 3, 5])
+        self.assertEqual(doorlib.door_draw(1, 10, 3), [6, 1, 0])                                     # frozen: the page must give the same
+        self.assertEqual(doorlib.door_draw(20261103, 6, 3), [1, 3, 5])
         for seed in (0, 1, 2**32 - 1, 12345):
             for count, k in ((1, 1), (5, 0), (5, 5), (64, 3), (193, 3)):
-                draw = pysaiyanweboo.door_draw(seed, count, k)
+                draw = doorlib.door_draw(seed, count, k)
                 self.assertEqual((len(draw), len(set(draw)), all(0 <= i < count for i in draw)), (k, k, True))
-                self.assertEqual(draw, pysaiyanweboo.door_draw(seed, count, k))
-        self.assertEqual(sorted(pysaiyanweboo.door_draw(7, 9, 9)), list(range(9)))                         # k = count is a shuffle
+                self.assertEqual(draw, doorlib.door_draw(seed, count, k))
+        self.assertEqual(sorted(doorlib.door_draw(7, 9, 9)), list(range(9)))                         # k = count is a shuffle
         for bad in ((1, 3, 4), (1, 3, -1)):
             with self.assertRaises(ValueError):
-                pysaiyanweboo.door_draw(*bad)
+                doorlib.door_draw(*bad)
         counts = [0] * 12
         for seed in range(3000):
-            for i in pysaiyanweboo.door_draw(seed, 12, 3):
+            for i in doorlib.door_draw(seed, 12, 3):
                 counts[i] += 1
         self.assertTrue(all(abs(c - 750) < 120 for c in counts), counts)                            # no index is favored (3000 draws x 3 of 12)
-        first = [next(g) for g in [pysaiyanweboo.mulberry32(s) for s in range(1000)]]
+        first = [next(g) for g in [doorlib.mulberry32(s) for s in range(1000)]]
         self.assertTrue(all(0 <= x < 1 for x in first) and len(set(first)) == 1000)
 
     def test_the_pulldown_order_marking_and_markup(self):
-        options = pysaiyanweboo.door_options(DOOR)
+        options = doorlib.door_options(DOOR)
         self.assertEqual(options[0]["href"], "../index.html")                                       # Home first
         self.assertEqual([o["drawn"] for o in options[1:4]], [True] * 3)
         self.assertEqual(sum(o["drawn"] for o in options), 3)
-        self.assertEqual([o["href"] for o in options[4:]], [p["href"] for p in pysaiyanweboo.door_validate(DOOR)["pages"] if p["group"] == "stable"][1:])
+        self.assertEqual([o["href"] for o in options[4:]], [p["href"] for p in doorlib.door_validate(DOOR)["pages"] if p["group"] == "stable"][1:])
         self.assertEqual([o["current"] for o in options].count(True), 1)
-        self.assertNotEqual([o["href"] for o in pysaiyanweboo.door_options(DOOR, 1)[1:4]], [o["href"] for o in options[1:4]])
-        html = pysaiyanweboo.door_html({**DOOR, "pages": [{**p, "label": "<b>" + p["label"]} for p in DOOR["pages"]]})
+        self.assertNotEqual([o["href"] for o in doorlib.door_options(DOOR, 1)[1:4]], [o["href"] for o in options[1:4]])
+        html = doorlib.door_html({**DOOR, "pages": [{**p, "label": "<b>" + p["label"]} for p in DOOR["pages"]]})
         self.assertNotIn("<b>", html)
         self.assertEqual(html.count("selected disabled"), 1)
         self.assertIn("(current)", html)
@@ -1036,15 +1037,15 @@ class DoorTests(unittest.TestCase):
     def test_the_door_as_a_pages_foot_carries_its_links_and_size(self):
         """🚪 door_html(foot=True): the compact row as the page's foot, its links (another site's opens apart) and 📦 the page's size."""
         x = [{"emoji": "🐦", "label": "X (Twitter) @me", "href": "https://twitter.com/me"}, {"emoji": "📜", "label": "README", "href": "../README.md"}]
-        foot = pysaiyanweboo.door_html(DOOR, foot=True, links=x, size=True)
-        self.assertEqual(foot, '<footer class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '<p class="ui-door-extras">'
+        foot = doorlib.door_html(DOOR, foot=True, links=x, size=True)
+        self.assertEqual(foot, '<footer class="ui-door-foot">' + doorlib.door_html(DOOR, compact=True) + '<p class="ui-door-extras">'
                          '<a href="https://twitter.com/me" title="X (Twitter) @me" aria-label="X (Twitter) @me" target="_blank" rel="noopener noreferrer">🐦</a>'
                          '<a href="../README.md" title="README" aria-label="README">📜</a>'
                          '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span></p></footer>')
-        self.assertEqual(pysaiyanweboo.door_html(DOOR, foot=True), '<footer class="ui-door-foot">' + pysaiyanweboo.door_html(DOOR, compact=True) + '</footer>')
+        self.assertEqual(doorlib.door_html(DOOR, foot=True), '<footer class="ui-door-foot">' + doorlib.door_html(DOOR, compact=True) + '</footer>')
         # 🐦 a link may be a card instead: its icon a button that opens a popover with a message (in its languages) and links
         me = {"emoji": "🐦", "label": "About", "text": {"ja": "<こんにちは>", "en": "Hello"}, "links": [{"label": "🐙 GitHub", "href": "https://github.com/me"}]}
-        card = pysaiyanweboo.door_html(None, foot=True, links=[me, x[1]], size=True)
+        card = doorlib.door_html(None, foot=True, links=[me, x[1]], size=True)
         self.assertEqual(card, '<footer class="ui-door-foot"><p class="ui-door-extras">'
                          '<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-0" title="About" aria-label="About">🐦</button>'
                          '<a href="../README.md" title="README" aria-label="README">📜</a>'
@@ -1052,8 +1053,8 @@ class DoorTests(unittest.TestCase):
                          '<div class="ui-door-card" id="ui-door-card-0" popover aria-label="About">'
                          '<p dir="auto" data-texts="{&quot;ja&quot;:&quot;&lt;こんにちは&gt;&quot;,&quot;en&quot;:&quot;Hello&quot;}">&lt;こんにちは&gt;</p>'
                          '<ul><li><a href="https://github.com/me" title="🐙 GitHub" aria-label="🐙 GitHub" target="_blank" rel="noopener noreferrer">🐙 GitHub</a></li></ul></div></footer>')
-        self.assertIn('<p dir="auto">plain</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": "plain"}]))
-        said = lambda texts, **lang: re.search(r'<p dir="auto"[^>]*>([^<]*)</p>', pysaiyanweboo.door_html(None, foot=True, links=[{**me, "text": texts}], **lang))[1]
+        self.assertIn('<p dir="auto">plain</p>', doorlib.door_html(None, foot=True, links=[{**me, "text": "plain"}]))
+        said = lambda texts, **lang: re.search(r'<p dir="auto"[^>]*>([^<]*)</p>', doorlib.door_html(None, foot=True, links=[{**me, "text": texts}], **lang))[1]
         self.assertEqual(said(me["text"], lang="en"), "Hello")                          # 🌐 first shown in the page's language (#627)
         self.assertEqual(said({"en": "Hello", "ja": "やあ"}), "やあ")                   # no lang: Japanese, as before
         self.assertEqual(said({"ja": "やあ", "en": "Hello"}, lang="fr"), "Hello")       # a language it lacks: English, then Japanese
@@ -1061,16 +1062,16 @@ class DoorTests(unittest.TestCase):
         self.assertEqual(said({"ko": "안녕"}, lang="fr"), "안녕")                       # else its first
         for bad in ({**me, "links": []}, {**me, "links": [{"label": "x", "href": "javascript:alert(1)"}]}, {**me, "text": {}}, {**me, "href": "../"}):
             with self.subTest(card=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.door_html(None, foot=True, links=[bad])
+                doorlib.door_html(None, foot=True, links=[bad])
         page = pysaiyanweboo.render_document(trusted_html="<main></main>" + foot, title="t")
-        stamped = pysaiyanweboo.stamp_page_size(page)
+        stamped = doorlib.stamp_page_size(page)
         size = int(re.search(r'data-page-size title="HTML" data-t="size">📦 (\d+) KB</span>', stamped)[1])
         self.assertEqual(size, round(len(page.encode("utf-8")) / 1024))
-        self.assertEqual(pysaiyanweboo.stamp_page_size(stamped).count("📦 "), 1)                                    # rewrites the number
+        self.assertEqual(doorlib.stamp_page_size(stamped).count("📦 "), 1)                                    # rewrites the number
         for bad in ({"links": x}, {"size": True}, {"foot": True, "links": [{"emoji": "x", "label": "x", "href": "javascript:alert(1)"}]},
                     {"foot": True, "links": [{"emoji": "x", "label": "x", "href": "//evil.test/"}]}, {"foot": True, "links": x * 5}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.door_html(DOOR, **bad)
+                doorlib.door_html(DOOR, **bad)
         css = pysaiyanweboo.css_source("door.css")
         self.assertIn("body:has(>.ui-door-foot){min-height:100dvh}.ui-door-foot{position:sticky;top:calc(100dvh - 56px - 1px);bottom:0;z-index:32;", css)   # a short page too
         self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-foot{"):]) if px != "1"], [0] * 12)
@@ -1090,7 +1091,7 @@ class DoorTests(unittest.TestCase):
                 '<h2>🧰 Tools</h2><article><h3>🪐 仮想エリア</h3><p>text</p><a href="./tools/#worlds">開く →</a><a href="./tools/#tokyo">🗼 パラレル東京 →</a></article>'
                 '<article><h3>🎞 GIF工房</h3><a href="./tools/#gif">開く →</a><a href="./tools/#gif">again</a><a href="mailto:a@b">m</a>'
                 '<a href="./plain.html">words only</a></article><ul><li><a href="https://me.example/list/">https://me.example/list/</a></ul></body>')
-        doors = pysaiyanweboo.page_doors(page)
+        doors = doorlib.page_doors(page)
         self.assertEqual(doors, [
             {"emoji": "🐦", "label": "X", "href": "https://x.example/me"},
             {"emoji": "🚀", "label": "Aoi", "href": "https://github.com/me/aoi", "path": ["🚀 Projects"]},          # the heading's own link
@@ -1100,25 +1101,25 @@ class DoorTests(unittest.TestCase):
             {"emoji": "🎞", "label": "GIF工房", "href": "./tools/#gif", "path": ["🧰 Tools"]},
             {"emoji": "🎞", "label": "words only", "href": "./plain.html", "path": ["🧰 Tools", "🎞 GIF工房"]},      # its heading's emoji
             {"emoji": "🧰", "label": "me.example/list", "href": "https://me.example/list/", "path": ["🧰 Tools"]}])  # the card ended: its <h3> no longer holds
-        spec = {"schema": pysaiyanweboo.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *doors]}
-        row = pysaiyanweboo.door_html(spec, compact=True)                   # 🎞 twice: pages under headings may share an emoji
+        spec = {"schema": doorlib.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *doors]}
+        row = doorlib.door_html(spec, compact=True)                   # 🎞 twice: pages under headings may share an emoji
         self.assertIn('<option value="./">🏠 Home</option><option value="https://x.example/me">🐦 X</option><optgroup label="🚀 Projects">'
                       '<option value="https://github.com/me/aoi">🚀 Aoi</option><option value="https://me.example/aoi/">Aoi › 🌐 Pages</option></optgroup>'
                       '<optgroup label="🧰 Tools"><option value="./tools/#worlds">🪐 仮想エリア</option>'
                       '<option value="./tools/#tokyo">🪐 仮想エリア › 🗼 パラレル東京</option>', row)
         self.assertIn('<option value="./plain.html">🎞 GIF工房 › 🎞 words only</option><option value="https://me.example/list/">🧰 me.example/list</option></optgroup></select></div>', row)
-        self.assertEqual(pysaiyanweboo.emoji_path("🏠 → 🎞", pysaiyanweboo.door_validate(spec)["pages"]), ["./", "./tools/#gif"])   # the first that has it
+        self.assertEqual(doorlib.emoji_path("🏠 → 🎞", doorlib.door_validate(spec)["pages"]), ["./", "./tools/#gif"])   # the first that has it
         for bad in ([{"emoji": "🅰️", "label": "A", "href": "./a"}, {"emoji": "🅰️", "label": "B", "href": "./b"}],              # no path: one emoji each
                     [{"emoji": "🅰️", "label": "A", "href": "./a", "path": ["1", "2", "3"]}], [{"emoji": "🅰️", "label": "A", "href": "./a", "path": [""]}],
                     [{"emoji": "🅰️", "label": "A", "href": "./a", "path": ["H"]}, {"emoji": "🅱️", "label": "B", "href": "./a", "path": ["H"]}]):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.door_validate({"schema": pysaiyanweboo.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *bad]})
+                doorlib.door_validate({"schema": doorlib.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "./"}, *bad]})
         self.assertIn('document.createElement("optgroup")', pysaiyanweboo.js_source("door.js"))                 # the page draws the same groups
 
     def test_the_compact_door_is_the_pulldown_alone(self):
         """🚪 door_html(compact=True): one row for a header or a footer. The same data and options as the panel, none of its words."""
-        panel, row = pysaiyanweboo.door_html(DOOR), pysaiyanweboo.door_html(DOOR, compact=True)
-        self.assertEqual(panel, pysaiyanweboo.door_html(DOOR, compact=False))
+        panel, row = doorlib.door_html(DOOR), doorlib.door_html(DOOR, compact=True)
+        self.assertEqual(panel, doorlib.door_html(DOOR, compact=False))
         self.assertTrue(row.startswith('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="'))
         self.assertTrue(row.endswith("</option></select></div>"))
         data, options = re.compile(r'data-door="([^"]*)"'), re.compile(r'<select class="ui-input" id="door-select" data-door-select>(.*?)</select>')
@@ -3411,7 +3412,7 @@ def test_the_carousel_shelf_is_a_row_of_game_consoles_each_a_link():
                            '<strong class="ui-console-name">SSIS &lt;1&gt;</strong></a><small class="ui-console-text">科学計算</small></li>')
     assert '<img src="media/a.gif" alt="" width="144" height="96" loading="lazy" decoding="async">' in html   # 📐 sized before it loads and '>🎮</span>' in html and html.endswith("</ul></section>")
     assert "data-ui-carousel" not in html and "<button" not in html
-    assert [(d["emoji"], d["label"], d["href"]) for d in ui.page_doors(html)] == [            # 🚪 said as its emoji and name: ✚ ●● are hidden
+    assert [(d["emoji"], d["label"], d["href"]) for d in doorlib.page_doors(html)] == [            # 🚪 said as its emoji and name: ✚ ●● are hidden
         ("🧪", "SSIS <1>", "https://example.test/ssis/"), ("🔗", "Tools", "./tools/"), ("🎮", "Bare", "#bare")][:2]
     css = ui.css_source("carousel.css")
     assert "scroll-snap-type:x mandatory" in css and "grid-template-columns:32px 160px 32px" in css and ":hover" not in css
@@ -3558,7 +3559,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4922,14 +4923,14 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     assert ui.page_language(page) == "ja" and ui.page_language("<html><body><main><p>Pick a template and send.</p><pre>日本語</pre></main></body></html>") == "en"
     assert ui.chrome_validate({"lang": "ar"})["lang"] == "ar" and '<option value="ar" lang="ar" selected>' in ui.chrome_html({"lang": "ar"})
     assert ui.chrome_validate({"board": {"items": [{"text": "🏠 家", "labels": {"en": "🏠 Home"}}]}})["board"]["items"][0]["labels"] == {"en": "🏠 Home"}
-    door = {"schema": ui.DOOR_SCHEMA, "pages": [{"emoji": "🏠", "label": "家", "href": "./", "labels": {"en": "Home", "fr": "Maison"}}], "k": 0}
-    assert ui.door_validate(door)["pages"][0]["labels"] == {"en": "Home", "fr": "Maison"}
+    door = {"schema": doorlib.DOOR_SCHEMA, "pages": [{"emoji": "🏠", "label": "家", "href": "./", "labels": {"en": "Home", "fr": "Maison"}}], "k": 0}
+    assert doorlib.door_validate(door)["pages"][0]["labels"] == {"en": "Home", "fr": "Maison"}
     for bad, word in (({"lang": "xx"}, "lang is one of"), ({"board": {"items": [{"text": "a", "labels": {"ja": "a"}}]}}, "labels maps"),
                       ({"board": {"items": [{"text": "a", "labels": {"en": ""}}]}}, "labels must be")):
         with pytest.raises(ValueError, match=re.escape(word)):
             ui.chrome_validate(bad)
     with pytest.raises(ValueError, match="labels maps"):
-        ui.door_validate({**door, "pages": [{**door["pages"][0], "labels": {"xx": "?"}}]})
+        doorlib.door_validate({**door, "pages": [{**door["pages"][0], "labels": {"xx": "?"}}]})
     words = {"GIF工房": ["GIF studio", "Atelier GIF", "Taller GIF", "Oficina GIF", "استوديو GIF", "GIF 工坊", "Студия GIF", "Studio GIF", "GIF-Werkstatt", "Studio ya GIF"]}
     assert ui.chrome_validate({"words": words})["words"] == words and 'data-words="{&quot;GIF工房&quot;:[&quot;GIF studio&quot;' in ui.chrome_html({"words": words})
     for bad in ({"GIF工房": ["one"]}, {"": words["GIF工房"]}, {f"w{i}": words["GIF工房"] for i in range(65)}, ["GIF工房"]):
@@ -6600,48 +6601,48 @@ def _minimal(**over):
 @pytest.mark.parametrize("case", SOURCE_CASES["extract"], ids=lambda c: c["name"])
 def test_extract_cases_match_source_js(case):
     if "markdown" in case:
-        assert source_extract_markdown(ui.source_extract(case["spec"], case["source"])) == case["markdown"]
+        assert source_extract_markdown(doorlib.source_extract(case["spec"], case["source"])) == case["markdown"]
     else:
         with pytest.raises(ValueError) as caught:
-            ui.source_extract(case["spec"], case["source"])
+            doorlib.source_extract(case["spec"], case["source"])
         assert str(caught.value) == case["error"]
 
 
 def test_name_and_url_cases_match_source_js():
     names = SOURCE_CASES["names"]
     for text, want in names["valid"]:
-        assert ui.source_name(names["spec"], text) == want
+        assert doorlib.source_name(names["spec"], text) == want
     for text in names["invalid"]:
-        assert ui.source_name(names["spec"], text) == ""
+        assert doorlib.source_name(names["spec"], text) == ""
     for text, want in names["urls"]:
-        assert ui.source_url(names["spec"], text) == want
+        assert doorlib.source_url(names["spec"], text) == want
 
 
 def test_pokemon_spec_reproduces_the_lab_markdown_byte_for_byte():
     # tests/fixtures/source/ditto.md is what MAKIMONO's adapters/pokeapi.py writes for the same JSON.
-    extract = ui.source_extract(POKEMON, DITTO)
+    extract = doorlib.source_extract(POKEMON, DITTO)
     assert source_extract_markdown(extract) == DITTO_MD
-    assert source_extract_markdown(ui.source_extract(POKEMON, json.loads(DITTO))) == DITTO_MD
+    assert source_extract_markdown(doorlib.source_extract(POKEMON, json.loads(DITTO))) == DITTO_MD
     assert extract["title"] == "ditto (#132)" and [t["headers"] for t in extract["tables"]][0] == ["type", "height m", "weight kg"]
-    assert ui.source_url(POKEMON, " Ditto ") == "https://pokeapi.co/api/v2/pokemon/ditto"
-    assert ui.source_url(POKEMON, "../x") == "" and ui.source_url(POKEMON, "") == ""
+    assert doorlib.source_url(POKEMON, " Ditto ") == "https://pokeapi.co/api/v2/pokemon/ditto"
+    assert doorlib.source_url(POKEMON, "../x") == "" and doorlib.source_url(POKEMON, "") == ""
 
 
 def test_extract_limits_and_messages():
     with pytest.raises(ValueError, match="exceeds"):
-        ui.source_extract(POKEMON, " " * (ui.SOURCE_LIMIT + 1))
+        doorlib.source_extract(POKEMON, " " * (doorlib.SOURCE_LIMIT + 1))
     small = dict(POKEMON, limit=10)
     with pytest.raises(ValueError, match="exceeds 10 bytes"):
-        ui.source_extract(small, DITTO)
+        doorlib.source_extract(small, DITTO)
     with pytest.raises(ValueError, match="source is not JSON"):
-        ui.source_extract(POKEMON, "{")
+        doorlib.source_extract(POKEMON, "{")
     with pytest.raises(ValueError, match="not a PokéAPI pokemon response"):
-        ui.source_extract(POKEMON, '{"name":"x","id":1}')
+        doorlib.source_extract(POKEMON, '{"name":"x","id":1}')
     # With no custom error text the generic one is used; deep nesting never escapes as another exception type.
     with pytest.raises(ValueError, match="not the expected response"):
-        ui.source_extract(_minimal(), "{}")
+        doorlib.source_extract(_minimal(), "{}")
     with pytest.raises(ValueError):  # a pathologically deep document is refused, never a RecursionError
-        ui.source_extract(_minimal(), "[" * 100000 + "]" * 100000)
+        doorlib.source_extract(_minimal(), "[" * 100000 + "]" * 100000)
 
 
 @pytest.mark.parametrize("change, why", [
@@ -6656,7 +6657,7 @@ def test_extract_limits_and_messages():
     (lambda s: s.update(name="é+"), "ASCII pattern"),
     (lambda s: s.update(name="("), "valid regex"),
     (lambda s: s.update(limit=0), "limit range"),
-    (lambda s: s.update(limit=ui.SOURCE_LIMIT + 1), "limit range"),
+    (lambda s: s.update(limit=doorlib.SOURCE_LIMIT + 1), "limit range"),
     (lambda s: s.update(limit=True), "limit int"),
     (lambda s: s.update(tables=[]), "at least one table"),
     (lambda s: s.update(tables=[{"headers": ["a"], "rows": [[{"key": "a"}]], "each": "x", "cells": []}]), "rows xor each"),
@@ -6670,21 +6671,21 @@ def test_spec_validation_rejects(change, why):
     spec = _minimal()
     change(spec)
     with pytest.raises(ValueError):
-        ui.source_spec(spec)
+        doorlib.source_spec(spec)
     with pytest.raises(ValueError):
-        ui.source_panel_html(spec)
+        doorlib.source_panel_html(spec)
 
 
 def test_spec_validation_accepts_the_shipped_specs_and_non_objects_fail():
-    assert ui.source_spec(POKEMON) is POKEMON and ui.source_spec(_minimal())
+    assert doorlib.source_spec(POKEMON) is POKEMON and doorlib.source_spec(_minimal())
     for bad in (None, [], "x", 3):
         with pytest.raises(ValueError):
-            ui.source_spec(bad)
+            doorlib.source_spec(bad)
 
 
 def test_panel_html_carries_the_spec_and_escapes_text():
     spec = _minimal(label='<b>"Name"</b>', heading="<script>x</script>", note="a & b", placeholder='"><img src=x>')
-    page = ui.source_panel_html(spec, heading_level=3)
+    page = doorlib.source_panel_html(spec, heading_level=3)
     assert page.startswith('<section class="ui-panel ui-source" id="source-t" data-ui-source data-source-spec="')
     assert "<h3>&lt;script&gt;x&lt;/script&gt;</h3>" in page and "<script>" not in page and "<img" not in page
     assert "&lt;b&gt;&quot;Name&quot;&lt;/b&gt;" in page or "&lt;b&gt;" in page
@@ -6697,13 +6698,13 @@ def test_panel_html_carries_the_spec_and_escapes_text():
     assert re.search(r'<pre class="ui-output" data-source-output hidden>', page)
     assert 'role="status"' in page
     # heading_level falls back to 2 for anything outside 1..6; the panel never embeds a network address outside its spec attribute.
-    assert "<h2>" in ui.source_panel_html(spec, heading_level=9)
-    assert "<h2>" in ui.source_panel_html(spec, heading_level="3")
+    assert "<h2>" in doorlib.source_panel_html(spec, heading_level=9)
+    assert "<h2>" in doorlib.source_panel_html(spec, heading_level="3")
     assert "example.test" not in re.sub(r'data-source-spec="[^"]*"', "", page)
 
 
 def test_panel_html_for_pokemon_has_stable_ids():
-    page = ui.source_panel_html(POKEMON)
+    page = doorlib.source_panel_html(POKEMON)
     assert 'id="source-pokemon"' in page and 'for="pokemon-name"' in page and 'id="pokemon-text"' in page
     assert ">Pokémon<" in page and "Pokémon name or number" in page
 
@@ -6737,9 +6738,9 @@ def test_markdown_never_breaks_the_table_shape():
 
 def test_spec_is_not_mutated():
     before = copy.deepcopy(POKEMON)
-    ui.source_extract(POKEMON, DITTO)
-    ui.source_panel_html(POKEMON)
-    ui.source_url(POKEMON, "ditto")
+    doorlib.source_extract(POKEMON, DITTO)
+    doorlib.source_panel_html(POKEMON)
+    doorlib.source_url(POKEMON, "ditto")
     assert POKEMON == before
 
 
