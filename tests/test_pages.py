@@ -41,6 +41,7 @@ from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
+from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/journal.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3463,7 +3464,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -8116,7 +8117,7 @@ def _journal_block(**extra):
 
 
 def test_journal_entry_agrees_with_journal_js():
-    spec = ui.journal_spec(_journal_block())
+    spec = journal.journal_spec(_journal_block())
     base = {"id": "a", "date": "2026-11-29T09:00", "type": "測定", "title": "x"}
     cases = [base, {**base, "id": "a b"}, {**base, "date": "2026-02-30T09:00"}, {**base, "date": "1899-12-31T09:00"}, {**base, "date": "2026-11-29T24:00"},
              {**base, "type": "その他"}, {**base, "title": "  "}, {**base, "state": "nope"}, {**base, "correct": "3", "judged": "4"},
@@ -8126,7 +8127,7 @@ def test_journal_entry_agrees_with_journal_js():
 
     def check(entry):
         try:
-            return {"ok": ui.journal_entry(spec, entry)}
+            return {"ok": journal.journal_entry(spec, entry)}
         except ValueError as error:
             return {"error": str(error)}
     expected = [check(c) for c in cases]
@@ -8145,8 +8146,8 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
                 {"ratios": [{"label": "x", "of": "title", "per": "judged"}]}, {"pairs": {"by": ["detail"], "split": "mode", "columns": ["無効", "有効"], "ratio": "🎯"}},
                 {"entries": [{"id": "s1", "date": "2026-11-14T10:28", "type": "測定", "title": "a"}] * 2}, {"file": "../x.json"}, {"extra": 1}):
         with pytest.raises(ValueError):
-            ui.journal_spec(_journal_block(**bad))
-    html = ui.journal_html(_journal_block(fields=_journal_block()["fields"] + [{"name": "evil", "label": '<b>"x"</b>', "kind": "choice", "options": ['<i>"o"</i>']}]))
+            journal.journal_spec(_journal_block(**bad))
+    html = journal.journal_html(_journal_block(fields=_journal_block()["fields"] + [{"name": "evil", "label": '<b>"x"</b>', "kind": "choice", "options": ['<i>"o"</i>']}]))
     assert "<b>" not in html and "<i>" not in html and "&lt;b&gt;&quot;x&quot;&lt;/b&gt;" in html
     assert "seed \\u003c/script>" in html and html.count("</script>") == 1          # the page's own entries cannot close the data
     page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
