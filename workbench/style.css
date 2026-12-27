@@ -122,6 +122,9 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
 /* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
 @layer theme{
 body[data-ui-theme="github-like"]{
+  color-scheme:light;
+  background:#ffffff;
+  color:#1f2328;
   --ui-bg:#ffffff;
   --ui-panel:#f6f8fa;
   --ui-fg:#1f2328;
@@ -133,12 +136,14 @@ body[data-ui-theme="github-like"]{
 body[data-ui-theme="github-like"] .ui-panel,
 body[data-ui-theme="github-like"] .ui-card{
   background:var(--ui-panel);
+  color:var(--ui-fg);
   border-radius:.375rem;
   box-shadow:none;
 }
 body[data-ui-theme="github-like"] .ui-button,
 body[data-ui-theme="github-like"] .ui-input{
   background:#ffffff;
+  color:var(--ui-fg);
 }
 body[data-ui-theme="github-like"] .ui-title{
   border-bottom:1px solid var(--ui-border);
