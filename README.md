@@ -135,7 +135,7 @@ two never meet or miss at a pixel; a script asks `matchMedia` the same words (a 
 🎬 `capture_overlay_html(id="capture", step=0, steps=1, elapsed_ms=0, detection="waiting", live=True, seed=True, maximum=99, images=(), label="Capture")` is what a recorder shows over the page while it shoots GIF demos and screenshots (#269): ● LIVE, a status line "Step n/m · m:ss.t" (`capture_elapsed`), the detection state (`CAPTURE_DETECTION`: waiting, found, missing; a coloured mark beside the text), 🙈 Hide, a progress bar n/m (`progress_html`), the 🎲 seed dial (`seed_dial_html`) and a 2x2 grid of up to four supplied `(src, caption)` images (a relative path, an http(s) address or a base64 `data:image/…`). It sits along the bottom on a phone and at the top right on a PC; nothing moves. 🙈 (a tap or a click), Alt+H and page code hide it; Alt+H or page code shows it again. Alt+H means the physical H key (`event.code === "KeyH"`), because on a Mac Option+H types ˙ and `event.key` never says "h": on a Dvorak layout it is the key labelled D. It does nothing while the focus is in an input, a textarea, a select or editable text (`contenteditable` on it or an ancestor, but not a `contenteditable="false"` island; inside open shadow roots too), so Option+H still types ˙ there, and a held key (`event.repeat`) is ignored. `capture.js` (`bindCapture()`, bound on load) answers a `ui-capture` event on the overlay — `detail` is `{action: "hide" | "show" | "toggle" | "remove"}` or any of `{step, steps, elapsed, detection, live, seed}`, checked before anything is written — and `bindCapture()` returns the same controls (`hide`, `show`, `toggle`, `remove`, `set`). `capture_overlay_document(page_html, **options)` puts it over a page in one file; `component_parts("capture-overlay", ...)` gives the HTML, `busy.css` + `capture.css` and the module.
 
 App shell: `showcase_document(spec)` (`pswb-showcase/1`, example in `EXAMPLES["showcase"]`, generated as `examples/showcase.html`) builds a header, a
-rail (256 px at 1200+, 80 px from 900) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
+rail (256 px at 1200 px+, 80 px from 960 px) or bottom bar (narrower) and sections that switch through radio buttons: no reload, and no script for
 switching. Classes `ui-shell*`, `ui-rail*`, `ui-bottom-*`, `ui-icon-button`; the optional favorite button uses `bindToggles` from ui.js (memory only)
 and the theme list uses `bindTheme`. It replaces the pinned CSS copy in flutter_navigation_basic's `experiments/ui-showcase-html`.
 
@@ -352,7 +352,7 @@ The first phase intentionally treats screenshots as observable test evidence rat
 
 ## 🎞️ Browser evidence
 
-![All 20 built pages at 1280×800 plus 5 at 392×848 in Chromium](docs/evidence/browser.gif)
+![All 20 built pages at 1280×800 px plus 5 at 392×848 px in Chromium](docs/evidence/browser.gif)
 
 🗓️ 2026-11-07 · 🧭 Chromium 153 · 🐧 Linux · 🎞️ 2026-11-29 (Chromium 158) · receipt [`docs/evidence/browser.json`](docs/evidence/browser.json) · tested commit is in the receipt
 
@@ -1045,8 +1045,8 @@ opens, a bot bubble asks `ask` with 🔥 温める / あとで (the box takes te
 is such a run: the weights, then one token of the messages a question would send, so the first question reads only what is new (a question
 asked meanwhile waits for it).
 🧠 `createLocalModel(runtime, {nCtx, memory, leanGb, refuseGb, judge})` guards memory before it reads weights: `memory()` (default
-`deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, rounded only toward a lower positive estimate, except desktop Chrome's 4 GiB ceiling within 256 KiB) below `leanGb` (4) reads `runtime.lite`
-when configured. Half of `nCtx` (2048) applies only when the same full weights stay loaded on a lean device, so 🔧 tools stay off. A lighter GGUF keeps `nCtx` (halving 2048 to 1024 would drop a ~1349-token prompt). Below `refuseGb` (1) or when neither estimate is available (as on Safari),
+`deviceMemoryGb()`: the smaller available estimate from the `navigator.deviceMemory` bucket and the JS heap limit, rounded only toward a lower positive estimate, except desktop Chrome's 4 GiB ceiling within 256 KiB) below `leanGb` (4 GiB) reads `runtime.lite`
+when configured. Half of `nCtx` (2048 tokens) applies only when the same full weights stay loaded on a lean device, so 🔧 tools stay off. A lighter GGUF keeps `nCtx` (halving 2048 to 1024 tokens would drop a ~1349-token prompt). Below `refuseGb` (1 GiB) or when neither estimate is available (as on Safari),
 only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
 (a `createNliJudge()`) starts with the weights (on a lean device once they are in; if known memory refuses the LLM, the judge alone).
 With unknown memory and no lite model neither starts. `nCtx` must be an integer >= 2; tools need a full plan and at least 2048 loaded tokens.
@@ -1271,7 +1271,7 @@ the layout, so a later layout can still read an old spell.
 **📜 Four character sets.** `spell_text(data, kinds)` / `spell_bytes(text, kinds)` (`spellText` / `spellBytes`) draw from
 four explicitly selected sets. The header defaults to hiragana (64); the larger alphabets are opt-in.
 
-| `kinds` | characters | a character carries | 12 bytes | an 11.7 KB JSON | for |
+| `kinds` | characters | a character carries | 12 bytes, in characters | an 11.7 KB JSON, in characters | for |
 |---|---|---|---|---|---|
 | — (the line) | A–Z a–z 0–9 - _ | 6 bits, 1 byte | — | 15,570 | files, URLs (the fewest bytes for short states) |
 | 64 | hiragana | 6 bits, 3 bytes | 19 | 4,616 | writing down and typing back |
