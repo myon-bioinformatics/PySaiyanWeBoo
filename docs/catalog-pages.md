@@ -14,7 +14,8 @@ The `pswb-catalog/1` object has these fields; unknown fields are rejected:
 - Optional `description` (text, at most 4,000 characters).
 - `items`: at most 512 objects. Required unique ASCII `id` (letter first,
   then letters, digits, hyphens or underscores; at most 128 characters) and `title` (200 characters).
-- Optional item `summary` (4,000), `category` (100), `details` (16,000),
+- Optional item `summary` (4,000 characters), `category` (100 characters),
+  `details` (16,000 characters),
   `links` (at most 32 objects), and `component` with `state` (together; see Component state samples).
 - Each link has exactly `label` (nonempty, at most 200 characters) and `href`
   (nonempty, at most 2,048 characters).
