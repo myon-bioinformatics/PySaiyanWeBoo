@@ -10697,8 +10697,13 @@ def coordinates_html(spec: Any = None) -> str:
     data = (f" data-words='{_attr_json(spec['words'])}' translate=\"no\"" if spec["words"] else "") + \
            (f" data-places='{_attr_json(spec['places'])}'" if spec["places"] else "") + \
            (f' data-pins="{escape(spec["pins"], quote=True)}"' if "pins" in spec else "") + (" data-link" if extras else "")
+    lat_text, lon_text = fixed(at["lat"], 6), fixed(at["lon"], 6)
+    # Match bindCoordinates' first place against the values actually read from the rendered inputs.
+    # Re-reading a rounded negative zero produces zero (as in JavaScript toFixed).
+    start = (fixed(float(lat_text), 6), fixed(float(lon_text), 6))
+    selected = next((p["id"] for p in spec["places"] if (fixed(p["lat"], 6), fixed(p["lon"], 6)) == start), "")
     place = (f'<label for="{key}-place">{w("place")}</label><select class="ui-input" id="{key}-place" data-place><option value="">{w("free")}</option>'
-             + "".join(f'<option value="{escape(p["id"], quote=True)}">{escape(p["label"])}</option>' for p in spec["places"]) + "</select>") if spec["places"] else ""
+             + "".join(f'<option value="{escape(p["id"], quote=True)}"{" selected" if p["id"] == selected else ""}>{escape(p["label"])}</option>' for p in spec["places"]) + "</select>") if spec["places"] else ""
     name = (f'<label for="{key}-name">{w("name")}</label><input class="ui-input" id="{key}-name" data-name maxlength="80" autocomplete="off" '
             f'value="{escape(at["label"], quote=True)}">') if extras else ""
     # 📤 a chrome's share takes the open links (🔗 with 📋 their address), the point link and the share text; the address buttons are its twins
@@ -10716,7 +10721,7 @@ def coordinates_html(spec: Any = None) -> str:
     pins = f'<h3>{w("pins")}</h3><p class="ui-muted" data-pin-storage>{w("pin_note")}</p><ul class="ui-coord-pins" data-pins-list></ul>' if "pins" in spec else ""
     # The current point and stored points share one output surface. Inputs are grouped, not a panel per field.
     field = lambda label, control: f'<div><label for="{key}-{label}">{w(label)}</label>{control}</div>'
-    point = '<div class="ui-coord-fields">' + field("lat", f'<input class="ui-input" id="{key}-lat" data-lat value="{fixed(at["lat"], 6)}" inputmode="decimal" autocomplete="off">') + field("lon", f'<input class="ui-input" id="{key}-lon" data-lon value="{fixed(at["lon"], 6)}" inputmode="decimal" autocomplete="off">') + "</div>"
+    point = '<div class="ui-coord-fields">' + field("lat", f'<input class="ui-input" id="{key}-lat" data-lat value="{lat_text}" inputmode="decimal" autocomplete="off">') + field("lon", f'<input class="ui-input" id="{key}-lon" data-lon value="{lon_text}" inputmode="decimal" autocomplete="off">') + "</div>"
     names = (f'<div class="ui-coord-fields">{"<div>" + place + "</div>" if place else ""}{"<div>" + name + "</div>" if name else ""}</div>') if place or name else ""
     status = '<p class="ui-muted" role="status" aria-live="polite" data-status></p>'
     url = (f'<label for="{key}-url">{w("url")}</label><input class="ui-input" id="{key}-url" data-url autocomplete="off">'

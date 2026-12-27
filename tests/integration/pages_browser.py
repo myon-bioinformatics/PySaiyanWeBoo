@@ -9019,6 +9019,59 @@ class CoordinatesBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_initial_place_matches_before_and_after_binding(self):
+        def place(id, lat, lon):
+            return {"id": id, "label": id + " <&>", "lat": lat, "lon": lon}
+
+        cases = [
+            ("matched", 35.6813401, 139.7665001,
+             [place("first", 35.68134, 139.7665), place("duplicate", 35.6813402, 139.7665002),
+              place("other", 35.7, 139.7)], "first"),
+            ("unmatched", 35.681341, 139.7665, [place("other", 35.68134, 139.7665)], ""),
+            ("zero", -0.0000001, 0, [place("tiny", -0.0000001, 0), place("zero", 0, 0)], "zero"),
+            ("empty", 0, 0, [], None),
+        ]
+        pages = {}
+        for theme in ("modern", "github-like"):
+            for lang in ("ja", "en"):
+                words = {"place": "地点", "free": "自由入力"} if lang == "ja" else {"place": "Place", "free": "Free input"}
+                parts = ui.component_parts("coordinates")
+                body = "".join(ui.coordinates_html({"id": id, "words": words, "point": {"lat": lat, "lon": lon},
+                                                    "places": places}) for id, lat, lon, places, _ in cases)
+                pages[f"{theme}-{lang}.html"] = ui.render_document(theme=theme, css=ui.bundled_css() + parts["css"],
+                    trusted_html='<main class="ui-page">' + body + '</main>' + ui.module_script(parts["js"]))
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for name in pages:
+                        with self.subTest(width=width, page=name):
+                            for enabled in (False, True):
+                                page = browser.new_page(viewport={"width": width, "height": 800}, java_script_enabled=enabled,
+                                                        locale="ja-JP" if name.endswith("-ja.html") else "en-US")
+                                errors = []
+                                page.on("pageerror", lambda error: errors.append(str(error)))
+                                page.goto(origin + "/" + name)
+                                if enabled:
+                                    expect(page.locator("[data-ui-coord][data-js]")).to_have_count(len(cases))
+                                for id, _, _, _, expected in cases:
+                                    select = page.locator(f"#{id} [data-place]")
+                                    if expected is None:
+                                        expect(select).to_have_count(0)
+                                    else:
+                                        expect(select).to_have_value(expected)
+                                if enabled:
+                                    box = page.locator("#matched")
+                                    box.locator("[data-place]").select_option("other")
+                                    expect(box.locator("[data-lat]")).to_have_value("35.700000")
+                                    box.locator("[data-place]").select_option("first")
+                                    expect(box.locator("[data-place]")).to_have_value("first")
+                                    expect(box.locator("[data-lat]")).to_have_value("35.681340")
+                                    self.assertEqual(errors, [])
+                                page.close()
+            finally:
+                browser.close()
+
     def test_places_pins_and_share_from_a_spec_in_another_language(self):
         """📍 coordinates_html(spec): a place picked from the list fills the point, 📌 pins stay in this browser (and come back after a reload),
         the link to a point opens it with its name and radius, the places inside the radius are listed, and the words are the spec's own.
