@@ -8555,3 +8555,46 @@ def test_filter_input_empty_note_and_clear_button():
     assert 'data-ui-filter-empty="#t" hidden>該当なし</p>' in html
     assert 'data-ui-filter-clear="#t">クリア</button>' in html
     assert "data-ui-filter-empty" not in ui.filter_input("t")
+
+
+def test_single_js_source_does_not_load_unrelated_optional_providers(tmp_path):
+    """A core page requesting ui.js must not import any of the specialist modules."""
+    root = Path(ui.__file__).resolve().parent
+    code = """
+import sys
+import pysaiyanweboo as p
+def loaded():
+    return {n for n in sys.modules if n.startswith('pswlib.')}
+assert loaded() == set()
+for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
+    assert p.js_source(name)
+    assert loaded() == set(), loaded()
+try:
+    p.js_source('missing.js')
+except ValueError:
+    pass
+else:
+    raise AssertionError('unknown module accepted')
+assert loaded() == set()
+assert '__STUDIO_PALETTE__' not in p.js_source('heatmap-color.js')
+assert 'pswlib.studio' in loaded()
+assert 'pswlib.pixel_grid' not in loaded()
+assert '__PIXEL_GRID_SCHEMA__' not in p.js_source('pixel-grid.js')
+assert 'pswlib.pixel_grid' in loaded()
+assert 'pswlib.round_face' not in loaded()
+assert p.js_source('gaze-avatar.js')
+assert 'pswlib.round_face' in loaded()
+assert 'pswlib.coordinate_route' not in loaded()
+assert p.js_source('coordinate-route.js')
+assert 'pswlib.coordinate_route' in loaded()
+assert all(p.js_source(name) == value for name, value in p.js_modules().items())
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+    shutil.copyfile(root / "pysaiyanweboo.py", tmp_path / "pysaiyanweboo.py")
+    standalone = subprocess.run([sys.executable, "-c",
+                                 "import pysaiyanweboo as p; assert p.js_source('ui.js'); "
+                                 "assert 'hello' in p.render_document('hello', title='test', embedded_modules=('ui.js',))"],
+                                cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    assert standalone.returncode == 0, standalone.stderr
