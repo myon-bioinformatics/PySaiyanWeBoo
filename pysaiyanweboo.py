@@ -11253,8 +11253,10 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     ``data-ui-off`` / ``data-ui-on`` (the keys, space-separated, so CSS alone can follow: ``:root[data-ui-off~="si"] .note{display:none}``)
     and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. A page whose switch is more than the press (a consent, a load
     that must finish) says what is in effect with ``ui-chrome-switch`` on ``document``, the same ``detail``: it is kept and shown, not
-    sent back. What is only on or off belongs here, not in a pull-down)."""
-    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"})
+    sent back. What is only on or off belongs here, not in a pull-down. A switch may carry ``icon``: a pixel grid
+    (``ironmate-pixel-grid/1``, 8 to 16 dots a side) drawn before its track instead of its emoji, for a sign whose emoji
+    another meaning keeps)."""
+    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"}, {"label", "key", "on", "icon"})
     if name == "home":
         fields += ({"label", "href", "labels"},)
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
@@ -11268,6 +11270,14 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: native must be true for an artifact action")
         if "on" in r and type(r["on"]) is not bool:
             raise ValueError(f"{name}: a switch's on is true or false")
+        if "icon" in r:
+            from pswlib.pixel_grid import pixel_grid_validate   # 🟦 the dot art is the pixel grid's; a studio refusal is this row's
+            try:
+                icon = pixel_grid_validate(r["icon"])
+            except Exception as refused:
+                raise ValueError(f"{name}: a switch's icon is a pixel grid") from refused
+            if not 8 <= icon["width"] == icon["height"] <= 16:
+                raise ValueError(f"{name}: a switch's icon is a square of 8 to 16 dots")
         options = r.get("options")
         if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 24 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
@@ -11275,7 +11285,7 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: options are 2..24 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
-                      **({"native": True} if r.get("native") else {}), **({"on": r["on"]} if "on" in r else {}),
+                      **({"native": True} if r.get("native") else {}), **({"on": r["on"]} if "on" in r else {}), **({"icon": r["icon"]} if "icon" in r else {}),
                       **({"labels": _chrome_labels(r["labels"], "home labels", 40, [c for c, _ in CHROME_LANGS[1:]])}
                          if "labels" in r else {})})
     return built
@@ -11298,8 +11308,11 @@ def _chrome_switch_html(r: dict[str, Any]) -> str:
     mark, _, words = r["label"].partition(" ")
     if not words or any(c.isalnum() for c in mark):
         mark, words = r["label"], r["label"]
-    said = escape(words, quote=True)
-    return (f'<label class="ui-world-lang ui-world-switch">{escape(mark)} <input type="checkbox" role="switch" data-chrome-switch="{r["key"]}" '
+    said, face = escape(words, quote=True), escape(mark)
+    if "icon" in r:                                   # 🟦 its own dot art, 24px, in place of an emoji another meaning keeps
+        from pswlib.pixel_grid import pixel_grid_svg
+        face = pixel_grid_svg(r["icon"], 24 // r["icon"]["width"]).replace("<svg ", '<svg class="ui-world-switch-icon" aria-hidden="true" ', 1)
+    return (f'<label class="ui-world-lang ui-world-switch">{face} <input type="checkbox" role="switch" data-chrome-switch="{r["key"]}" '
             f'data-default="{"on" if r["on"] else "off"}"{" checked" if r["on"] else ""} aria-label="{said}" title="{said}"></label>')
 
 

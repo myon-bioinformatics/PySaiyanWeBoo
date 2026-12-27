@@ -4552,6 +4552,19 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
             ui.chrome_validate({"settings": [{**si, "on": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
         ui.chrome_validate({"settings": [{**si, "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})   # a switch or a choice
+    # 🟦 a switch whose emoji another meaning keeps carries its own dot art (a pixel grid), drawn 24px before the track
+    flame = {"schema": "ironmate-pixel-grid/1", "width": 8, "height": 8, "colors": ["#00000000", "#f97316ff"], "pixels": [[0, 0, 0, 1, 0, 0, 0, 0]] + [[0] * 8] * 7}
+    warm = {"label": "🔥 先に温める", "key": "warm", "on": False, "icon": flame}
+    drawn_icon = ui.chrome_html({"settings": [warm]})
+    assert ('<label class="ui-world-lang ui-world-switch"><svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+            'viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg> <input type="checkbox" role="switch" '
+            'data-chrome-switch="warm" data-default="off" aria-label="先に温める" title="先に温める"></label>') in drawn_icon and "🔥" not in drawn_icon[drawn_icon.index('data-menu="switches"'):drawn_icon.index("⚙️")].split("</summary>")[1]
+    assert ui.chrome_rows_of(ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
+    for bad, why in (("x", "is a pixel grid"), ({**flame, "width": 4}, "is a pixel grid"), ({**flame, "width": 32, "height": 32, "pixels": [[0] * 32] * 32}, "is a square of 8 to 16 dots")):
+        with pytest.raises(ValueError, match="a switch's icon " + why):
+            ui.chrome_validate({"settings": [{**warm, "icon": bad}]})
+    with pytest.raises(ValueError, match="settings lists"):
+        ui.chrome_validate({"settings": [{"label": "🧰 道具", "key": "tools", "icon": flame}]})                # only a switch has an icon
     page = ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))
     assert ui.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
     module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
