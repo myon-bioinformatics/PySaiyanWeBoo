@@ -669,6 +669,7 @@ This renders the fraction with numerator `x₁` and denominator `2` as native
 MathML. A `toon` fence with no key can hold one formula line instead, such as
 `x_1/2` or `"H"_2"O"`. Bare letters are italic and quoted text is upright.
 `~~...~~` draws a line through a cancelled unit.
+A name with a parenthesis right after it is one operand: `ln(2)/T` is `ln(2)` over `T`.
 Python can pass the same data directly to
 `ironlib.mathml.formula({"frac": [{"sub": ["x", 1]}, 2]})` or
 `ironlib.mathml.formula_line("x_1/2")`.

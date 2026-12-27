@@ -130,11 +130,11 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "344a2016da9ed89430fc8f6265776918e86e2844",
+      "commit": "ebae433d4c6ddaed3460971899abf0a5d24c350b",
       "source": "ironlib/mathml.py",
       "destination": "vendor/ironlib/mathml.py",
-      "blob_sha": "bf4f49eb2790e2465befce83155c7660d1660fe6",
-      "sha256": "ad5be3bedf1a5af36a7502236745f206f6dfe06032d2002c62271863fdbb235d"
+      "blob_sha": "ee8075cc7271aa153e19250b76045c05c493719c",
+      "sha256": "4a93089c8b95d174e0cb503cf4c2521bf9d1c3f5d784b392c4212ab9e18eedaf"
     },
     {
       "repository": "myon-bioinformatics/Ironmate",
