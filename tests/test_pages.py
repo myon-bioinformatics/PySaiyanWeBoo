@@ -43,6 +43,7 @@ from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in psw
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/journal.py
 from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
+from pswlib import quiz as quizlib   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3465,7 +3466,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓ #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 

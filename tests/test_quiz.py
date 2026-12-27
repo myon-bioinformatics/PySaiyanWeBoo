@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import quiz   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 from support import blueprobe
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,7 @@ SPEC = {"id": "affine", "title": "計算クイズ", "questions": [
 
 def test_quiz_page_and_component_share_question_markup():
     original = copy.deepcopy(SPEC)
-    html = ui.quiz_html(SPEC)
+    html = quiz.quiz_html(SPEC)
     assert SPEC == original
     assert html.count('data-quiz-kind=') == 2
     assert html.count('type="radio"') == 3
@@ -33,7 +34,7 @@ def test_quiz_page_and_component_share_question_markup():
     parts = ui.component_parts("quiz", SPEC)
     assert parts["html"] == html and "function bindQuiz" in parts["js"]
     assert "function setProgress(" in parts["js"]
-    assert ui.quiz_css() in parts["css"] and ui.quiz_css() not in ui.bundled_css()
+    assert quiz.quiz_css() in parts["css"] and quiz.quiz_css() not in ui.bundled_css()
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "quiz", **SPEC}]})
     assert html in page and page.count("function bindQuiz(") == 1
@@ -43,16 +44,16 @@ def test_quiz_page_and_component_share_question_markup():
 
 
 def test_quiz_load_reads_json_and_toon():
-    loaded = ui.quiz_load((ROOT / "tests/fixtures/quiz_affine.toon").read_text(encoding="utf-8"))
+    loaded = quiz.quiz_load((ROOT / "tests/fixtures/quiz_affine.toon").read_text(encoding="utf-8"))
     assert loaded["id"] == "affine" and loaded["questions"][1]["kind"] == "number"
-    assert ui.quiz_html(loaded) == ui.quiz_html({
+    assert quiz.quiz_html(loaded) == quiz.quiz_html({
         "id": "affine", "title": "計算クイズ", "questions": [
             {"question": "Var(Y) は？", "choices": ["5", "20", "107"], "answer": 1,
              "hints": ["定数の加算に注目", "分散は a² 倍"], "explain": "2² × 5 = 20"},
             {"kind": "number", "question": "g は？", "answer": 9.8, "tolerance": 0.05,
              "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8 m/s²", "model": "free-fall"},
         ]})
-    assert ui.quiz_load('{"id":"n","questions":[{"question":"1+1?","choices":["1","2"],"answer":1,"explain":"2"}]}')["id"] == "n"
+    assert quiz.quiz_load('{"id":"n","questions":[{"question":"1+1?","choices":["1","2"],"answer":1,"explain":"2"}]}')["id"] == "n"
 
 
 @pytest.mark.parametrize("change", [
@@ -71,12 +72,12 @@ def test_quiz_rejects_invalid_spec(change):
     spec = copy.deepcopy(SPEC)
     change(spec)
     with pytest.raises(ValueError):
-        ui.quiz_html(spec)
+        quiz.quiz_html(spec)
 
 
 def test_mode_panels_mount_the_three_regions_without_a_script():
     html = ui.mode_panels_html({
-        "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": ui.quiz_html(SPEC),
+        "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": quiz.quiz_html(SPEC),
     }, id="lab")
     assert 'data-ui-mode-panels' in html
     assert html.count('data-ui-mode="simulation"') == 1
@@ -85,7 +86,7 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
     parts = ui.component_parts("mode-panels", {
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"}, id="lab")
     assert parts["js"] == "" and ui.mode_panels_css() in parts["css"]
-    assert ui.quiz_css() not in ui.bundled_css() and ".ui-mode-panels{" not in ui.bundled_css()
+    assert quiz.quiz_css() not in ui.bundled_css() and ".ui-mode-panels{" not in ui.bundled_css()
     page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Lab", "blocks": [{
         "type": "mode-panels", "id": "lab", "panels": [
             {"mode": "simulation", "blocks": [{"type": "text", "text": "run"}]},
@@ -133,11 +134,11 @@ def test_quiz_multi_text_projection_and_round_trip():
          "explain": "文字列の一致"},
     ]}
     original = copy.deepcopy(spec)
-    normalized = ui.quiz_validate(spec)
+    normalized = quiz.quiz_validate(spec)
     assert normalized["questions"][0]["answer"] == [0, 2]
     assert spec == original
-    assert ui.quiz_validate(normalized) == normalized
-    html = ui.quiz_html(spec)
+    assert quiz.quiz_validate(normalized) == normalized
+    html = quiz.quiz_html(spec)
     assert html.count('type="checkbox"') == 3
     assert 'data-quiz-answer="[0,2]"' in html
     assert 'data-quiz-text' in html
@@ -145,7 +146,7 @@ def test_quiz_multi_text_projection_and_round_trip():
     assert r'data-quiz-answer="[&quot;&lt;A &amp; \&quot;B\&quot;&gt;&quot;]"' in html
     assert '<A & "B">' not in html
     assert "A. 2 / C. 4" in html
-    assert ui.quiz_html(ui.quiz_load(json.dumps(spec))) == html
+    assert quiz.quiz_html(quiz.quiz_load(json.dumps(spec))) == html
 
 
 @pytest.mark.parametrize("question", [
@@ -160,11 +161,11 @@ def test_quiz_multi_text_projection_and_round_trip():
 ])
 def test_quiz_multi_text_invalid(question):
     with pytest.raises(ValueError):
-        ui.quiz_html({"id": "bad", "questions": [{
+        quiz.quiz_html({"id": "bad", "questions": [{
             "question": "Q", "explain": "E", **question}]})
 
 def test_quiz_text_alternatives_preserve_order_and_exact_spelling():
     q = {"kind": "text", "question": "Q", "answer": ["λ", "lambda"], "explain": "E"}
     spec = {"id": "aliases", "questions": [q]}
-    assert ui.quiz_validate(spec)["questions"][0]["answer"] == ["λ", "lambda"]
-    assert "λ / lambda" in ui.quiz_html(spec)
+    assert quiz.quiz_validate(spec)["questions"][0]["answer"] == ["λ", "lambda"]
+    assert "λ / lambda" in quiz.quiz_html(spec)
