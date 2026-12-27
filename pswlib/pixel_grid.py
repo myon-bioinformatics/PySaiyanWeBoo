@@ -1,6 +1,6 @@
 """Pixel grid (dot art): the grid of Ironmate's browser tools, the procedural generator and the photo-to-grid converter, split out of pysaiyanweboo.py (Phase 3 of #711).
 
-``pixel_grid_*`` checks, resizes, draws and describes a ``ironmate-pixel-grid/1`` grid, ``pixel_grid_render`` makes one from a mask,
+``pixel_grid_*`` checks, resizes and describes a ``ironmate-pixel-grid/1`` grid, ``pixel_grid_render`` makes one from a mask,
 palette and effect, ``photo_grid_convert`` turns an image into one, and ``base64_length`` / ``base64_bytes_for_chars`` count Base64
 characters. ``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.pixel_grid``. The shared helpers stay in
 pysaiyanweboo and the studio's in ``pswlib.studio``; ``pixel-grid.js`` keeps the schema as a placeholder until it is read, then
@@ -17,7 +17,7 @@ from collections import Counter
 from typing import Any
 
 
-# 🟦 Pixel grid (dot art): what Ironmate's browser tools do with a grid (its IronmateTools: check, resize, SVG, the PNG's header,
+# 🟦 Pixel grid (dot art): what Ironmate's browser tools do with a grid (its IronmateTools: check, resize, the PNG's header; its SVG in Python is DRAgoWing's ``pixel_grid_svg``,
 # Base64 length), with Python first. A grid is ``{"schema": "ironmate-pixel-grid/1", "width", "height", "colors": ["#RRGGBBAA", ...],
 # "pixels": [[colour number, ...], ...]}`` plus whatever else it carries (``mask``, ``palette``, ``effect``, ``resampling``, and
 # ``parts``: a name for each colour slot, the parts 🎨 recolors, ``pswlib.object_part_colors.pixel_grid_parts``); a side is
@@ -55,18 +55,6 @@ def pixel_grid_resize(grid: Any, width: Any, height: Any) -> dict[str, Any]:
     columns = [min(g["width"] - 1, math.floor((x + 0.5) * g["width"] / width)) for x in range(width)]
     g.update(width=width, height=height, pixels=[[row[x] for x in columns] for row in rows], resampling="nearest")
     return g
-
-
-def pixel_grid_svg(grid: Any, scale: Any = 1) -> str:
-    """The grid as SVG: one 1 x 1 ``<rect>`` a cell (fully transparent cells left out), ``viewBox`` in cells, drawn ``scale`` (1 to 16)
-    times as large with crisp edges."""
-    from pswlib.studio import _js_int, _stu_need, js_number   # 🖌️ #717: the studio lives in pswlib/studio.py
-    g = pixel_grid_validate(grid)
-    _stu_need(_js_int(scale) and 1 <= scale <= 16, "倍率は1〜16です。")
-    cells = "".join(f'<rect x="{x}" y="{y}" width="1" height="1" fill="{g["colors"][i][:7]}" fill-opacity="{js_number(int(g["colors"][i][7:], 16) / 255)}"/>'
-                    for y, row in enumerate(g["pixels"]) for x, i in enumerate(row) if int(g["colors"][i][7:], 16))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["width"] * int(scale)}" height="{g["height"] * int(scale)}" '
-            f'viewBox="0 0 {g["width"]} {g["height"]}" shape-rendering="crispEdges">{cells}</svg>')
 
 
 def pixel_grid_header(grid: Any) -> dict[str, Any]:

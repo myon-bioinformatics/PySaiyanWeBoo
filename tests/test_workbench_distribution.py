@@ -161,7 +161,7 @@ def test_pixel_editor_slot_colors_preserve_indices():
     before = pixel_grid.pixel_grid_validate(grid)["pixels"]
     recolored = {**grid, "colors": [f"#ff00{'ff' if i == 3 else '00'}ff" for i in range(7)]}
     assert pixel_grid.pixel_grid_validate(recolored)["pixels"] == before
-    assert pixel_grid.pixel_grid_svg(recolored) != pixel_grid.pixel_grid_svg(grid)
+    assert pixel_grid.pixel_grid_png(recolored) != pixel_grid.pixel_grid_png(grid)
 
 
 def test_pixel_editor_resets_the_selected_slot():
