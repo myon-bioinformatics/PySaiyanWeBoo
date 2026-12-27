@@ -4928,7 +4928,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     full = ui.coordinates_html(COORD_SPEC)
     assert full.startswith('<section class="ui-panel ui-coord" id="map" data-ui-coord data-words=') and '<h2>📍 地点</h2>' in full
     assert ' translate="no"' in full[:full.index(">")] and "translate" not in plain            # 🌐 its own words stay its own (a chrome would read 地点 as "places")
-    assert 'data-pins="site-map-pins/1" data-link>' in full and '<option value="tokyo-station">東京駅 &lt;丸の内&gt;</option>' in full
+    assert 'data-pins="site-map-pins/1" data-link>' in full and '<option value="tokyo-station" selected>東京駅 &lt;丸の内&gt;</option>' in full
     assert json.loads(html.unescape(re.search(r"data-places='([^']*)'", full)[1]))[0] == COORD_SPEC["places"][0]
     assert json.loads(html.unescape(re.search(r"data-words='([^']*)'", full)[1])) == COORD_SPEC["words"]
     assert 'id="map-lat" data-lat value="35.681340"' in full and 'id="map-name" data-name maxlength="80" autocomplete="off" value="東京駅"' in full
@@ -4961,6 +4961,26 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
                 {"places": [{"id": "a", "label": "A", "lat": 0, "lon": 0}] * 2}, {"places": [{"id": f"p{i}", "label": "A", "lat": 0, "lon": 0} for i in range(201)]}):
         with pytest.raises(ValueError):
             ui.coordinates_validate(bad)
+
+
+def test_coordinate_initial_place_matches_rendered_point_before_script():
+    def place(id, lat, lon, label="Place"):
+        return {"id": id, "label": label, "lat": lat, "lon": lon}
+
+    cases = [
+        (35.6813401, 139.7665001, [place("first", 35.68134, 139.7665, "<&>"),
+                                 place("duplicate", 35.6813402, 139.7665002)], "first"),
+        (35.681341, 139.7665, [place("other", 35.68134, 139.7665)], None),
+        (-0.0000001, 0, [place("tiny", -0.0000001, 0), place("zero", -0.0, 0)], "zero"),
+        (0, 0, [place("tiny", -0.0000001, 0)], None),
+        (0, 0, [], None),
+    ]
+    for lat, lon, places, expected in cases:
+        fragment = ui.coordinates_html({"point": {"lat": lat, "lon": lon}, "places": places})
+        assert ('data-place>' in fragment) is bool(places)
+        assert re.findall(r'<option value="([^"]+)" selected>', fragment) == ([expected] if expected else [])
+        if expected == "first":
+            assert 'selected>&lt;&amp;&gt;</option>' in fragment
 
 
 def test_node26_the_coordinate_tools_pins_links_and_distances():
