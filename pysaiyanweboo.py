@@ -11093,9 +11093,9 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     ``data-ui-off`` / ``data-ui-on`` (the keys, space-separated, so CSS alone can follow: ``:root[data-ui-off~="si"] .note{display:none}``)
     and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. A page whose switch is more than the press (a consent, a load
     that must finish) says what is in effect with ``ui-chrome-switch`` on ``document``, the same ``detail``: it is kept and shown, not
-    sent back. What is only on or off belongs here, not in a pull-down. A switch may carry ``icon``: a pixel grid
-    (``ironmate-pixel-grid/1``, 8 to 16 dots a side) drawn before its track instead of its emoji, for a sign whose emoji
-    another meaning keeps)."""
+    sent back. What is only on or off belongs here, not in a pull-down. A switch may carry ``icon``: a drawn SVG, 24 px square,
+    of ``<path>`` and ``<rect>`` only (what DRAgoWing's ``icon_svg`` writes), put before its track instead of its emoji, for a sign
+    whose emoji another meaning keeps. Drawing is DRAgoWing's; here it is only placed)."""
     fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"}, {"label", "key", "on", "icon"})
     if name == "home":
         fields += ({"label", "href", "labels"},)
@@ -11110,14 +11110,8 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: native must be true for an artifact action")
         if "on" in r and type(r["on"]) is not bool:
             raise ValueError(f"{name}: a switch's on is true or false")
-        if "icon" in r:
-            from pswlib.pixel_grid import pixel_grid_validate   # 🟦 the dot art is the pixel grid's; a studio refusal is this row's
-            try:
-                icon = pixel_grid_validate(r["icon"])
-            except Exception as refused:
-                raise ValueError(f"{name}: a switch's icon is a pixel grid") from refused
-            if not 8 <= icon["width"] == icon["height"] <= 16:
-                raise ValueError(f"{name}: a switch's icon is a square of 8 to 16 dots")
+        if "icon" in r and (not isinstance(r["icon"], str) or len(r["icon"]) > 32768 or not _CHROME_ICON.fullmatch(r["icon"])):
+            raise ValueError(f"{name}: a switch's icon is a drawn SVG, 24 px square, of path and rect")
         options = r.get("options")
         if options is not None and (not isinstance(options, list) or not 2 <= len(options) <= 24 or any(
                 not isinstance(o, dict) or set(o) != {"label", "value"} or not isinstance(o["value"], str) or not _CHROME_TOKEN.fullmatch(o["value"]) for o in options)
@@ -11149,9 +11143,8 @@ def _chrome_switch_html(r: dict[str, Any]) -> str:
     if not words or any(c.isalnum() for c in mark):
         mark, words = r["label"], r["label"]
     said, face = escape(words, quote=True), escape(mark)
-    if "icon" in r:                                   # 🟦 its own dot art, 24px, in place of an emoji another meaning keeps
-        from pswlib.pixel_grid import pixel_grid_svg
-        face = pixel_grid_svg(r["icon"], 24 // r["icon"]["width"]).replace("<svg ", '<svg class="ui-world-switch-icon" aria-hidden="true" ', 1)
+    if "icon" in r:                                   # 🖼️ its own picture, 24px, in place of an emoji another meaning keeps
+        face = r["icon"].replace("<svg ", '<svg class="ui-world-switch-icon" aria-hidden="true" ', 1)
     return (f'<label class="ui-world-lang ui-world-switch">{face} <input type="checkbox" role="switch" data-chrome-switch="{r["key"]}" '
             f'data-default="{"on" if r["on"] else "off"}"{" checked" if r["on"] else ""} aria-label="{said}" title="{said}"></label>')
 
@@ -11293,6 +11286,13 @@ def _chrome_spell_scopes(site: Any, artifacts: Sequence[Any]) -> None:
             raise ValueError("spell storage keys overlap across scopes")
         owners[scope] = keys
         claimed.update((key, scope) for key in keys)
+
+
+# 🖼️ A switch's icon as DRAgoWing's icon_svg writes it: numbers, colours and path letters only, so it is placed as it is.
+_CHROME_ICON = re.compile(
+    r'<svg xmlns="http://www\.w3\.org/2000/svg" width="24" height="24" viewBox="0 0 \d{1,3} \d{1,3}"(?: shape-rendering="crispEdges")?>'
+    r'(?:<path d="[MmLlHhVvCcSsQqTtAaZz][0-9MmLlHhVvCcSsQqTtAaZz .,\-]*" fill="#[0-9a-fA-F]{6}"/>'
+    r'|<rect x="\d{1,3}" y="\d{1,3}" width="1" height="1" fill="#[0-9a-fA-F]{6}" fill-opacity="[0-9.e\-]{1,24}"/>)+</svg>')
 
 
 _CHROME_SPEC_KEYS = frozenset({
