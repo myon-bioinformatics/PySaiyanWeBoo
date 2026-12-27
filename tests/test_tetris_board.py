@@ -208,6 +208,8 @@ def test_replay_draws_each_frame_then_loops_to_the_start():
     data["trace"] = fragment_trace
     # speed 8 advances one recorded frame per paint. 3 frames, then the loop shows the first again.
     run = json.loads(node_js(f"const data={json.dumps(data)};\n{REPLAY_JS}\n").stdout)
-    assert run["reads"][0].startswith("O · spawn")
-    assert run["last"].startswith("O · spawn")
+    assert run["reads"][0] == "O · 出現 · 占有 0 · 消去 0"
+    assert run["last"] == "O · 出現 · 占有 0 · 消去 0"
     assert run["paints"] >= 4
+    for phase, label in (("spawn", "出現"), ("fall", "落下"), ("lock", "固定"), ("clear", "消去")):
+        assert f'{phase}: "{label}"' in code
