@@ -1368,9 +1368,7 @@ class PixelGridAndStudioTests(unittest.TestCase):
                 "palette": "C01", "effect": None, "mask": "has space", "note": "free text"}
         checked = pixel_grid.pixel_grid_validate({**grid, "width": 2.0})
         self.assertEqual(checked, grid); self.assertIsNot(checked["pixels"], grid["pixels"]); self.assertIs(type(checked["width"]), int)
-        self.assertEqual(pixel_grid.pixel_grid_svg(grid, 3), '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 2 2" shape-rendering="crispEdges">'
-                         '<rect x="1" y="0" width="1" height="1" fill="#ff0000" fill-opacity="1"/><rect x="0" y="1" width="1" height="1" fill="#00FF00" fill-opacity="0.5019607843137255"/>'
-                         '<rect x="1" y="1" width="1" height="1" fill="#ff0000" fill-opacity="1"/></svg>')
+        self.assertFalse(hasattr(pixel_grid, "pixel_grid_svg"))   # 🖼️ drawing the grid as SVG is DRAgoWing's (dragolib/static_svg.py pixel_grid_svg); js/pixel-grid.js keeps the page's
         self.assertEqual(pixel_grid.pixel_grid_header(grid), {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": grid["colors"], "palette": "C01", "effect": None})
         wide = pixel_grid.pixel_grid_resize(grid, 4, 2)                              # a whole-number enlargement loses nothing
         self.assertEqual((wide["pixels"], wide["resampling"], list(wide)[-1]), ([[0, 0, 1, 1], [2, 2, 1, 1]], "nearest", "resampling"))
@@ -1394,7 +1392,7 @@ class PixelGridAndStudioTests(unittest.TestCase):
             with self.subTest(bad=repr(bad)[:70]), self.assertRaisesRegex(studio.StudioError, message):
                 pixel_grid.pixel_grid_validate(bad)
         for call, message in ((lambda: pixel_grid.pixel_grid_resize(grid, 0, 2), "幅・高さ"), (lambda: pixel_grid.pixel_grid_resize(grid, 2, 257), "幅・高さ"), (lambda: pixel_grid.pixel_grid_resize(grid, 2.5, 2), "幅・高さ"),
-                              (lambda: pixel_grid.pixel_grid_svg(grid, 17), "倍率は1〜16"), (lambda: pixel_grid.pixel_grid_svg(grid, 0), "倍率は1〜16"), (lambda: pixel_grid.pixel_grid_png(grid, 65), "倍率は1〜64"),
+                              (lambda: pixel_grid.pixel_grid_png(grid, 65), "倍率は1〜64"),
                               (lambda: pixel_grid.base64_length(-1), "ファイルサイズ"), (lambda: pixel_grid.base64_length(1.5), "ファイルサイズ"), (lambda: pixel_grid.base64_length(2 ** 53), "ファイルサイズ")):
             with self.assertRaisesRegex(studio.StudioError, message):
                 call()
@@ -1413,7 +1411,7 @@ class PixelGridAndStudioTests(unittest.TestCase):
             w, h, scale = rng.randint(1, 9), rng.randint(1, 9), rng.randint(1, 16)
             png = pixel_grid.pixel_grid_png(g, 1)
             end = 41 + struct.unpack(">I", png[33:37])[0] + 4
-            cases.append({"grid": g, "valid": pixel_grid.pixel_grid_validate(g), "w": w, "h": h, "resized": pixel_grid.pixel_grid_resize(g, w, h), "scale": scale, "svg": pixel_grid.pixel_grid_svg(g, scale),
+            cases.append({"grid": g, "valid": pixel_grid.pixel_grid_validate(g), "w": w, "h": h, "resized": pixel_grid.pixel_grid_resize(g, w, h), "scale": scale, "visible": sum(int(g["colors"][i][7:], 16) > 0 for row in g["pixels"] for i in row),
                           "header": pixel_grid.pixel_grid_header(g), "chunk": png[33:end].hex()})
         sizes = [0, 1, 2, 3, 4, 2 ** 31, (2 ** 53 - 1) // 2, *(rng.randrange(10 ** rng.randint(1, 12)) for _ in range(40))]
         lengths = [[n, pixel_grid.base64_length(n), pixel_grid.base64_length(n, True)] for n in sizes]
@@ -1428,7 +1426,9 @@ const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, "0")).join("
 for (const c of cases) {
   assert.equal(JSON.stringify(pixelGridValidate(c.grid)), JSON.stringify(c.valid));
   assert.equal(JSON.stringify(pixelGridResize(c.grid, c.w, c.h)), JSON.stringify(c.resized));
-  assert.equal(pixelGridSvg(c.grid, c.scale), c.svg);
+  const svg = pixelGridSvg(c.grid, c.scale);   // 🖼️ Python's twin is DRAgoWing's pixel_grid_svg now: here the page's own is checked by what it must hold
+  assert.ok(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${c.grid.width * c.scale}" height="${c.grid.height * c.scale}" viewBox="0 0 ${c.grid.width} ${c.grid.height}" shape-rendering="crispEdges">`));
+  assert.equal((svg.match(/<rect /g) || []).length, c.visible);
   assert.equal(JSON.stringify(pixelGridHeader(c.grid)), JSON.stringify(c.header));
   assert.equal(hex(pngChunk("tEXt", new TextEncoder().encode("ironmate\\0" + JSON.stringify(pixelGridHeader(c.grid))))), c.chunk);
 }
@@ -1436,6 +1436,11 @@ for (const [n, plain, uri] of lengths) { assert.equal(base64Length(n), plain); a
 for (const value of bad) assert.throws(() => pixelGridValidate(value), Error);
 for (const call of [() => pixelGridResize(cases[0].grid, 0, 1), () => pixelGridResize(cases[0].grid, 1, 2.5), () => pixelGridSvg(cases[0].grid, 17), () => base64Length(-1), () => base64Length(2 ** 53)]) assert.throws(call, Error);
 assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+// 🖼️ the same bytes DRAgoWing's pixel_grid_svg writes for this grid (its tests/test_icon_svg.py holds the same text)
+assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#ff0000ff", "#00ff0080"], pixels: [[1, 0], [2, 1]]}, 3),
+  '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 2 2" shape-rendering="crispEdges">'
+  + '<rect x="0" y="0" width="1" height="1" fill="#ff0000" fill-opacity="1"/><rect x="0" y="1" width="1" height="1" fill="#00ff00" fill-opacity="0.5019607843137255"/>'
+  + '<rect x="1" y="1" width="1" height="1" fill="#ff0000" fill-opacity="1"/></svg>');
 """
         payload = json.dumps([cases, lengths, bad, pixel_grid.PIXEL_GRID_SCHEMA])
         self.assertLess(len(payload.encode("utf-8")), 96 * 1024)
@@ -1652,13 +1657,16 @@ assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
                 call()
 
     def test_pixel_grid_svg_comes_back_as_its_pixels_through_ironmates_raster_profile(self):
-        """🖨️ What pixel_grid_svg writes is inside Ironmate's SVG raster profile (svg_dsl.rasterize, the fixed-SHA vendor/ironlib/svg_dsl.py)
+        """🖨️ What DRAgoWing's pixel_grid_svg writes (the text below, as its tests hold it) is inside Ironmate's SVG raster profile (svg_dsl.rasterize, the fixed-SHA vendor/ironlib/svg_dsl.py)
         and comes back as the grid's own pixels; the profile's own drawing and refusal tests live in Ironmate's tests/test_svg_dsl.py."""
         import pswlib   # 🏷 finds the held ironlib (vendor/ironlib)
         from ironlib.svg_dsl import SvgDslError, rasterize
         ui = pysaiyanweboo
         grid = {"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 3, "height": 2, "colors": ["#00000000", "#ff0000ff", "#00ff0080"], "pixels": [[0, 1, 2], [2, 1, 0]]}
-        self.assertEqual(rasterize(pixel_grid.pixel_grid_svg(grid)), studio.studio_png_decode(pixel_grid.pixel_grid_png(grid)))
+        drawn = ('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2" viewBox="0 0 3 2" shape-rendering="crispEdges">'
+                 '<rect x="1" y="0" width="1" height="1" fill="#ff0000" fill-opacity="1"/><rect x="2" y="0" width="1" height="1" fill="#00ff00" fill-opacity="0.5019607843137255"/>'
+                 '<rect x="0" y="1" width="1" height="1" fill="#00ff00" fill-opacity="0.5019607843137255"/><rect x="1" y="1" width="1" height="1" fill="#ff0000" fill-opacity="1"/></svg>')
+        self.assertEqual(rasterize(drawn), studio.studio_png_decode(pixel_grid.pixel_grid_png(grid)))
         with self.assertRaisesRegex(SvgDslError, "stroke"):
             rasterize('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="1" height="1" stroke="#000"/></svg>')
         self.assertFalse(hasattr(ui, "svg_rasterize") or hasattr(ui, "SvgError"))   # 🧹 one owner: no PSWB copy or alias
@@ -4553,16 +4561,21 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
             ui.chrome_validate({"settings": [{**si, "on": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
         ui.chrome_validate({"settings": [{**si, "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})   # a switch or a choice
-    # 🟦 a switch whose emoji another meaning keeps carries its own dot art (a pixel grid), drawn 24px before the track
-    flame = {"schema": "ironmate-pixel-grid/1", "width": 8, "height": 8, "colors": ["#00000000", "#f97316ff"], "pixels": [[0, 0, 0, 1, 0, 0, 0, 0]] + [[0] * 8] * 7}
+    # 🖼️ a switch whose emoji another meaning keeps carries its own picture: a drawn SVG (DRAgoWing's icon_svg), placed 24px before the track
+    flame = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges">'
+             '<rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg>')
+    outline = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2 2H22V22H2Z" fill="#2563eb"/></svg>'
+    assert '<svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2 2H22V22H2Z" fill="#2563eb"/></svg> <input' \
+        in ui.chrome_html({"settings": [{"label": "🔥 先に温める", "key": "warm", "on": False, "icon": outline}]})
     warm = {"label": "🔥 先に温める", "key": "warm", "on": False, "icon": flame}
     drawn_icon = ui.chrome_html({"settings": [warm]})
     assert ('<label class="ui-world-lang ui-world-switch"><svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
             'viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg> <input type="checkbox" role="switch" '
             'data-chrome-switch="warm" data-default="off" aria-label="先に温める" title="先に温める"></label>') in drawn_icon and "🔥" not in drawn_icon[drawn_icon.index('data-menu="switches"'):drawn_icon.index("⚙️")].split("</summary>")[1]
     assert ui.chrome_rows_of(ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
-    for bad, why in (("x", "is a pixel grid"), ({**flame, "width": 4}, "is a pixel grid"), ({**flame, "width": 32, "height": 32, "pixels": [[0] * 32] * 32}, "is a square of 8 to 16 dots")):
-        with pytest.raises(ValueError, match="a switch's icon " + why):
+    for bad in ("x", {"schema": "ironmate-pixel-grid/1"}, flame.replace('width="24"', 'width="48"'), outline.replace("/></svg>", ' onload="x()"/></svg>'),
+                outline.replace("</svg>", "<script>x()</script></svg>"), outline.replace("#2563eb", "url(#x)"), outline.replace("M2 2", "M2 2&quot;"), outline + outline):
+        with pytest.raises(ValueError, match="a switch's icon is a drawn SVG, 24 px square, of path and rect"):
             ui.chrome_validate({"settings": [{**warm, "icon": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
         ui.chrome_validate({"settings": [{"label": "🧰 道具", "key": "tools", "icon": flame}]})                # only a switch has an icon
