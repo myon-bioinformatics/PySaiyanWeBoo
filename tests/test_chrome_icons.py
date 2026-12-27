@@ -36,7 +36,10 @@ def test_icon_scope_names_and_original_door_options():
         "📚": {"label": "Library", "slot": "side", "href": "#library"},
         "🎲": {"label": "Toy", "slot": "side", "href": "#toy"},
     }}
-    chrome = ui.chrome_html(spec)
+    default = ui.chrome_html(spec)
+    assert Probe(default).icons == [] and ">🔗</summary>" in default
+    assert default == ui.chrome_html(spec, svg_icons=False)
+    chrome = ui.chrome_html(spec, svg_icons=True)
     assert Probe(chrome).icons.count("link") == 1
     assert Probe(chrome).icons.count("home") == 1
     assert Probe(chrome).icons.count("book-open") == 1
@@ -48,7 +51,11 @@ def test_icon_scope_names_and_original_door_options():
         {"emoji": "🏠", "label": "Tools", "href": "/"},
         {"emoji": "🐉", "label": "World", "href": "/#world"},
     ]}
-    foot = ui.door_html(door, foot=True, links=[{"emoji": "🔗", "label": "Link", "href": "https://example.com/"}])
+    links = [{"emoji": "🔗", "label": "Link", "href": "https://example.com/"}]
+    default_foot = ui.door_html(door, foot=True, links=links)
+    assert Probe(default_foot).icons == [] and ">🔗</a>" in default_foot
+    assert default_foot == ui.door_html(door, foot=True, links=links, svg_icons=False)
+    foot = ui.door_html(door, foot=True, links=links, svg_icons=True)
     assert Probe(foot).icons == ["log-out", "link"]
     assert Probe(ui.door_html(door)).icons == []
     assert '<option value="/#world">🐉 World</option>' in foot

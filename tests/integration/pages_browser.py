@@ -6115,7 +6115,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         }, 'door': [{'emoji': '🏠', 'label': 'Tools', 'href': '/'}, {'emoji': '🐉', 'label': 'World', 'href': '#world'}],
             'foot': [{'emoji': '🔗', 'label': 'Link', 'href': '#library'}]}
         pages = {theme + '.html': ui.add_site_chrome(ui.render_document(title='Icons', theme=theme, trusted_html=main),
-                                                    [{'label': '🏠 Home', 'href': '/'}], site=site)
+                                                    [{'label': '🏠 Home', 'href': '/'}], site=site, svg_icons=True)
                  for theme in ('modern', 'github-like')}
         with serve_pages(pages) as origin, sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
