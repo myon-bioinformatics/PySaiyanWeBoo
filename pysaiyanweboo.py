@@ -13173,7 +13173,6 @@ _CSS["door.css"] = ("@layer components{.ui-door label{display:block;margin:8px 0
                     ".ui-door-row .ui-input{flex:1 1 256px;min-width:0}.ui-door>.ui-input{width:100%;box-sizing:border-box}"
                     ".ui-door-path{margin:8px 0;padding-left:24px}.ui-door-path a{overflow-wrap:anywhere}"
                     # door_html(compact=True): the pull-down alone, one 56px row; its name is read, not drawn
-                    ".ui-door-foot .ui-chrome-icon{display:block;flex:none;vertical-align:middle}"
                     ".ui-door-compact{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:56px;padding:8px}"
                     ".ui-door.ui-door-compact label{display:inline-flex;margin:0;font-size:1.25rem;line-height:1}"
                     ".ui-door-compact .ui-input{flex:1 1 auto;min-width:0;max-width:384px;min-height:40px;box-sizing:border-box}"
@@ -13220,7 +13219,6 @@ _CSS["chrome.css"] = (
     "@keyframes ui-board-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}"
     ":where(.ui-chrome) .ui-world-side{display:flex;flex-direction:column;gap:8px;padding:8px;z-index:2;border-left:1px solid var(--ui-border);background:var(--ui-panel)}"
     ":where(.ui-chrome)[data-ui-view-loading] .ui-world-side [data-menu=tool]{visibility:hidden}"
-    ":where(.ui-chrome) .ui-chrome-icon{display:block;flex:none;vertical-align:middle}"
     ":where(.ui-chrome) .ui-world-menu[hidden]{display:none}:where(.ui-chrome) .ui-world-spots{display:block}"   # 🗒️'s rows: a world on the page hides its own .ui-world-spots per floor
     ":where(.ui-chrome) .ui-world-menu>summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;box-sizing:border-box;list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none;font-size:1.25rem;line-height:1;border:1px solid var(--ui-border);background:var(--ui-bg);color:var(--ui-fg);border-radius:var(--ui-radius)}"
     ":where(.ui-chrome) .ui-world-menu>summary::-webkit-details-marker{display:none}:where(.ui-chrome) .ui-world-menu[open]>summary{background:var(--ui-accent);color:var(--ui-bg)}"

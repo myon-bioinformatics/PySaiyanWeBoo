@@ -4545,7 +4545,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
              'data-default="on" checked aria-label="SI base units" title="SI base units"></label>')
     assert drawn in panel
     assert '>途中式 <input type="checkbox" role="switch" data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in panel   # off: not checked; no emoji: the words show
-    assert 'data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">🔘</summary><div class="ui-world-panel"></div>' in ui.chrome_html({})   # no switch: it stays hidden
+    assert ('data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">' + ui._chrome_icon('🔘') + '</summary><div class="ui-world-panel"></div>') in ui.chrome_html({})   # no switch: it stays hidden
     hosted = ui.chrome_html(ui.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))}))
     assert 'data-menu="switches" hidden' in hosted and '<div data-chrome-slot="switches">' + drawn + "</div>" in hosted                                                        # a view brings its own while it shows
     for bad in ("on", 1, None):
@@ -8557,7 +8557,7 @@ def test_right_dock_summaries_are_named_in_every_language():
     """🗒️ The side dock's icon summaries carry aria-label and title, and 🌐 has each word (#698)."""
     markup = ui.chrome_html()
     side = markup.partition('class="ui-world-side"')[2]
-    summaries = re.findall(r"<summary ([^>]*)>([^<]*)</summary>", side)
+    summaries = re.findall(r"<summary ([^>]*)>(.*?)</summary>", side)
     assert len(summaries) >= 7
     for attrs, glyph in summaries:
         assert 'aria-label="' in attrs and 'title="' in attrs and 'data-t="' in attrs, (glyph, attrs)
