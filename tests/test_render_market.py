@@ -98,7 +98,7 @@ class RenderMarketTests(unittest.TestCase):
 
     def test_unit_si_is_passed_on_only_with_units_and_reaches_the_document_and_the_terminal(self):
         """🧭 What a unit is in SI base units is the caller's words (Aoi's si_base): one more prose option, never sent without units."""
-        said = lambda unit, number: None   # noqa: E731
+        said = lambda unit, number, kind: None   # noqa: E731
         known = {"km/h"}.__contains__
         self.assertIs(market.prose_options(known, unit_si=said)["unit_si"], said)
         self.assertIs(market.prose_options(known, terminal=True, unit_si=said)["unit_si"], said)

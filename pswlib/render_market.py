@@ -24,7 +24,7 @@ def prose_options(units=None, *, terminal=False, unit_si=None):
     ``[text]{red}`` spans, ``==x==`` marks, ruby, ``$...$`` formulas by Ironmate, and the units ``units(text)`` knows.
 
     The same set goes to ``markdown_to_html`` and, with ``terminal=True``, to ``markdown_to_terminal``; only the formula's
-    form differs (inline MathML, or ``inline_math_text``). ``unit_si(unit, number)`` (Aoi's ``unitcalc.si_base``) adds what a
+    form differs (inline MathML, or ``inline_math_text``). ``unit_si(unit, number, kind)`` (Aoi's ``unitcalc.si_base``) adds what a
     unit is in SI base units after it; it is passed on only with ``units``, so a Markdown without the option is never asked.
     """
     return {"bracketed_spans": True, "inline_marks": True, "ruby": True, "units": units,
@@ -677,7 +677,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     name already taken by a selected provider is refused, not replaced.
     Optional units(text) is the caller's vocabulary of units (Aoi's
     unitcalc.is_unit): formulas and prose then set their units apart.
-    Optional unit_si(unit, number) (Aoi's unitcalc.si_base) adds what a
+    Optional unit_si(unit, number, kind) (Aoi's unitcalc.si_base) adds what a
     unit is in SI base units after it, in prose.
     """
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
