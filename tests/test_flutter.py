@@ -305,6 +305,14 @@ def test_timeline_is_utc_ordered_even_across_local_dates():
         with pytest.raises(ValueError):u.timeline_wall_to_utc(wall,zone)
     cases=[[wall,zone,fold] for wall,zone in [('2026-11-03T12:00','Asia/Tokyo'),('2026-11-01T01:30','America/New_York'),('2026-04-05T01:45','Australia/Lord_Howe')] for fold in (0,1)]
     assert js_call('timeline.js','data.map(c=>m.wallToUtc(...c))',cases)==[u.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
+    # Temporal (Baseline newly available 2026-12-14) and the Intl fallback must agree, errors included:
+    # hiding the global exercises the path old browsers take.
+    probe=js_call('timeline.js',"""(()=>{const run=()=>{const out={values:data.map(c=>m.wallToUtc(...c)),errors:[]};for(const c of [['2026-03-08T02:30','America/New_York',null],['2026-11-01T01:30','America/New_York',null],['2026-02-30T12:00','Asia/Tokyo',null]]){try{m.wallToUtc(...c);out.errors.push(null)}catch(e){out.errors.push(e.message)}}return out};const withTemporal=run(),saved=globalThis.Temporal;globalThis.Temporal=undefined;try{return{temporal:typeof saved,withTemporal,withoutTemporal:run()}}finally{globalThis.Temporal=saved}})()""",cases)
+    assert probe['temporal']=='object'
+    assert probe['withTemporal']==probe['withoutTemporal']
+    assert probe['withTemporal']['values']==[u.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
+    assert probe['withTemporal']['errors']==['this local time does not exist in that zone',
+                                              'this local time occurs twice; choose Earlier or Later','invalid date']
     for rows in [[{'id':'x','title':'x','zone':'../UTC','utc_ms':1793674800000}],[{'id':'x','title':'x','zone':'UTC','utc_ms':True}]]:
         with pytest.raises(ValueError):u.timeline_events(rows)
 
