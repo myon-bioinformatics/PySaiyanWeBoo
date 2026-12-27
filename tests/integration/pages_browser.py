@@ -6199,7 +6199,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.mouse.move(380, 20)
                     cam.hold(300)
                     self.assertNotEqual(face.evaluate("e => e.style.getPropertyValue('--gaze-x')"), left)      # 🫧 it looks where the pointer went
-                    expect(page.locator('.ui-world-tools .ui-world-menu > summary')).to_have_text(['🔗', '⭐', '⚙️', '🏠'])   # 🔗 ⭐ ⚙️ 🏠 on every guide
+                    expect(page.locator('.ui-world-tools .ui-world-menu > summary')).to_have_text(['🔗', '⭐', '🔘', '⚙️', '🏠'])   # 🔘 is there hidden until a switch lands; 🔗 ⭐ ⚙️ 🏠 on every guide
                     page.locator('.ui-chrome [data-menu="links"] > summary').click()
                     expect(page.locator('.ui-chrome [data-menu="links"] a')).to_have_attribute('href', 'https://github.com/myon-bioinformatics/xprobe')   # 🐙 in 🔗
                     page.locator('.ui-chrome [data-menu="home"] > summary').click()
