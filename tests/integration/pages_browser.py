@@ -56,6 +56,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
+from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
@@ -11553,7 +11554,7 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
     def test_download_distinguishes_sample_paste_and_file(self):
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
             root = Path(tmp)
-            for name, data in ui.html_import_files().items():
+            for name, data in html_import.html_import_files().items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
