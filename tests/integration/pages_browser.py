@@ -8955,6 +8955,66 @@ class CoordinatesBrowserTests(unittest.TestCase):
         from pysaiyanweboo import component_document
         return serve_pages({'coord.html': component_document("coordinates")})
 
+    def test_straight_reference_with_optional_landmarks_without_location(self):
+        places = [{"id": "a", "label": "Start A", "lat": 0, "lon": 0},
+                  {"id": "b", "label": "Destination B", "lat": 0, "lon": 1},
+                  {"id": "c", "label": "Public station C", "lat": .001, "lon": .5},
+                  {"id": "d", "label": "Outside D", "lat": .02, "lon": .5}]
+        spec = {"id": "route", "point": {"lat":0,"lon":0,"label":"Start A"}, "end":{"lat":0,"lon":1,"label":"Destination B"},
+                "radius":350, "places":places,"landmarks":["c", "d"]}
+        def document(data):
+            return ui.render_document(trusted_html=ui.coordinate_route_html(data),
+                                      scripts=("./js/coordinate-route.js",),
+                                      css=ui.bundled_css()+ui.coordinate_route_css())
+        with serve_pages({"route.html": document(spec), "empty.html": document({**spec, "landmarks":[]})}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width, theme in ((320, "modern"), (1280, "github-like")):
+                    with self.subTest(width=width, theme=theme):
+                        page = browser.new_page(viewport={"width":width,"height":800})
+                        errors, outside = [], []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.on("request", lambda request: outside.append(request.url) if not request.url.startswith(origin) else None)
+                        page.add_init_script("""window.locationCalls=0;for(const name of ["getCurrentPosition","watchPosition"])
+                           navigator.geolocation[name]=()=>{window.locationCalls++;throw Error("location requested")};""")
+                        page.goto(origin+"/route.html")
+                        page.evaluate("theme=>document.body.dataset.uiTheme=theme",theme)
+                        result=page.locator("[data-route-result]")
+                        expect(result).to_be_visible()
+                        expect(page.locator("[data-route-summary]")).to_contain_text("111.20 km / E 90.0°")
+                        expect(page.locator("[data-route-summary]")).to_contain_text("W 270.0°")
+                        expect(page.locator("[data-route-landmarks] li")).to_have_count(1)
+                        expect(page.locator("[data-route-landmarks] li")).to_contain_text("Public station C")
+                        expect(page.locator("[data-route-marker]")).to_have_count(3)
+                        page.locator("[data-route-pick]").select_option("c")
+                        expect(page.locator("[data-route-observation]")).to_contain_text("111.2 m / Left")
+                        expect(page.locator("[data-observation-line]")).to_have_count(1)
+                        expect(page.locator("[data-route-marker]")).to_have_count(3)  # selected landmark not a duplicate circle
+                        page.locator("[data-route-swap]").click()
+                        expect(page.locator("[data-route-summary]")).to_contain_text("111.20 km / W 270.0°")
+                        page.locator("[data-route-pick]").select_option("c")
+                        expect(page.locator("[data-route-observation]")).to_contain_text("111.2 m / Right")
+                        page.locator("[data-route-start]").fill("91,139")
+                        page.locator("[data-route-show]").click()
+                        expect(result).to_be_hidden()
+                        expect(page.locator("[data-route-marker]")).to_have_count(0)
+                        page.locator("[data-route-start]").fill("0,179")
+                        page.locator("[data-route-end]").fill("0,-179")
+                        page.locator("[data-route-show]").click()
+                        expect(page.locator("[data-route-summary]")).to_contain_text("222.39 km / E 90.0°")
+                        expect(page.locator("[data-route-landmark-status]")).to_contain_text("No catalogue landmarks")
+                        expect(page.locator("[data-route-marker]")).to_have_count(2)
+                        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                        self.assertEqual(page.evaluate("window.locationCalls"),0)
+                        self.assertEqual(outside,[])
+                        self.assertEqual(errors,[])
+                        page.goto(origin+"/empty.html")
+                        expect(page.locator("[data-route-landmark-status]")).to_contain_text("No landmark catalogue supplied")
+                        expect(page.locator("[data-route-marker]")).to_have_count(2)
+                        page.close()
+            finally:
+                browser.close()
+
     def test_places_pins_and_share_from_a_spec_in_another_language(self):
         """📍 coordinates_html(spec): a place picked from the list fills the point, 📌 pins stay in this browser (and come back after a reload),
         the link to a point opens it with its name and radius, the places inside the radius are listed, and the words are the spec's own.
