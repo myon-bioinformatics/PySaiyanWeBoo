@@ -68,6 +68,7 @@ from btklib import layout_presets
 from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME, studio_canon
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
+from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -5521,7 +5522,8 @@ class ChatBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_send_answer_stream_and_react_on_a_phone(self):
-        from pysaiyanweboo import chat_react, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.chat import chat_react   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
         page_html = component_document('chat', chips=('/help', ('🎨 ascii', '/ascii HI')), placeholder='💬 /help', ready=False,
                                        status='⏳ bot', document_title='💬 chat')
         with serve_pages({'chat.html': page_html}) as origin:
@@ -5742,7 +5744,7 @@ class ChatKeepBrowserTests(unittest.TestCase):
         parts = ui.component_parts('chat', chat_id='talk', keep=True)
         answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':text==='/slow'?new Promise(done=>setTimeout(()=>done('<p>slow answer</p>'),900)):reply.text('echo '+text)});"
                   "window.saved=()=>localStorage.getItem('ui-chat:talk');")
-        return ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.chat_html(chat_id='plain') + '</main>'
+        return ui.render_document(trusted_html='<main class="ui-page">' + parts['html'] + chatlib.chat_html(chat_id='plain') + '</main>'
                                   + ui.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
 
     def open_chat(self, browser, origin, viewport, touch):
@@ -5813,7 +5815,7 @@ class ChatKeepBrowserTests(unittest.TestCase):
                             with page.expect_download() as caught:
                                 press(talk.locator('[data-chat-export=md]'))
                             md = Path(caught.value.path()).read_text(encoding='utf-8')
-                            self.assertEqual(md, ui.chat_markdown(messages, title='talk'))
+                            self.assertEqual(md, chatlib.chat_markdown(messages, title='talk'))
                             headings, fence = [], 0                                        # what a Markdown reader sees outside the code fences
                             for line in md.split('\n'):
                                 run = len(line) - len(line.lstrip('`'))
@@ -5915,7 +5917,7 @@ class ChatKeepBrowserTests(unittest.TestCase):
                                 press(talk.locator('[data-chat-export=md]'))
                             got = caught.value
                             self.assertEqual(got.suggested_filename, 'talk.md')
-                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(store['messages'], title='talk'))
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), chatlib.chat_markdown(store['messages'], title='talk'))
                             page.wait_for_timeout(1100)                                         # downloadText lets the file's link go after 1 s
                             # 🗑️ asks once, then forgets: the log, the store and, after a reload, still nothing
                             forget = talk.locator('[data-chat-forget]')
@@ -6065,7 +6067,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
                                 press(chat.locator('[data-chat-export=md]'))
                             got = caught.value
                             self.assertEqual(got.suggested_filename, 'tools-chat.md')
-                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), ui.chat_markdown(saved['messages'], title='tools-chat'))
+                            self.assertEqual(Path(got.path()).read_text(encoding='utf-8'), chatlib.chat_markdown(saved['messages'], title='tools-chat'))
                             # Same chrome, different chat id: the site preferences remain shared, not the conversation.
                             page.evaluate("localStorage.setItem('ui-chrome:tools-chrome', JSON.stringify({lang:'en',fav:[{href:'/saved/',label:'Saved'}]}))")
                             open_page('other')
@@ -6551,7 +6553,8 @@ class ChatShareBrowserTests(unittest.TestCase):
     the link (clipboard and address bar) with a ui-chat-link event. ``PSWB_GIFS`` keeps component-chat-share.gif."""
 
     def test_open_with_a_link_and_copy_one(self):
-        from pysaiyanweboo import chat_link, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.chat import chat_link   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
         with serve_pages({'chat.html': component_document('chat', share=True, ready=False, document_title='🔗 chat')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
