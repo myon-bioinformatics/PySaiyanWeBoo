@@ -10814,6 +10814,35 @@ def coordinates_validate(spec: Any = None) -> dict[str, Any]:
     return out
 
 
+
+def coordinate_route_html(spec: Any) -> str:
+    """Local direct-line reference, reusing checked named points and coordinate validation."""
+    from pswlib import coordinate_route
+
+    if not isinstance(spec, dict) or set(spec) - {"id", "words", "point", "end", "places", "landmarks", "radius"} or "end" not in spec:
+        raise ValueError("coordinate route: id, words, point, end, places, landmarks, radius")
+    source = {k: v for k, v in spec.items() if k not in {"end", "landmarks"}}
+    normalized = coordinates_validate(source)
+    normalized["end"] = coordinates_validate({"point": spec["end"]})["point"]
+    normalized.pop("share")
+    ids = {p["id"] for p in normalized["places"]}
+    landmarks = spec.get("landmarks", [])
+    if not isinstance(landmarks, list) or any(not isinstance(k, str) or k not in ids for k in landmarks) or len(set(landmarks)) != len(landmarks):
+        raise ValueError("landmarks: unique IDs from places")
+    normalized["landmarks"] = landmarks
+    words = {**coordinate_route.WORDS, **normalized["words"]}
+    if len(words["directions"].split(",")) != 8 or any(not part.strip() for part in words["directions"].split(",")):
+        raise ValueError("directions: eight comma-separated compass labels")
+    normalized["words"] = words
+    return coordinate_route.route_html(normalized)
+
+
+def coordinate_route_css() -> str:
+    from pswlib import coordinate_route
+
+    return coordinate_route.CSS
+
+
 def coordinates_html(spec: Any = None) -> str:
     """The coordinate tool as semantic HTML: a point (typed or read from a Maps URL), a tolerance radius, a tile zoom, and the results the page fills in.
 
@@ -17502,10 +17531,10 @@ export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, wr
 
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
-    from pswlib import round_face   # 🙂 #711 Phase 3: the gaze avatar lives in pswlib/round_face.py
+    from pswlib import coordinate_route, round_face   # shared coordinate and face components
 
     return {**dict(_JS.items()), "async-task.js": _JS["async-task.js"] + (_python_room() or ""),
-            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": round_face.GAZE_AVATAR_JS}   # 🙂 #711 Phase 3
+            "dial.js": DIAL_JS, "pager.js": PAGER_JS, "gaze-avatar.js": round_face.GAZE_AVATAR_JS, "coordinate-route.js": coordinate_route.JS}   # 🙂 #711 Phase 3
 
 
 def js_source(name: str) -> str:

@@ -156,6 +156,15 @@ spec = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東�
 page = pysaiyanweboo.component_document("coordinates", spec)          # or component_parts("coordinates", spec) with add_part
 ```
 
+🧭 `coordinate_route_html(spec)` is the minimal reference-line version. It takes the same checked `point`, `places`, and `radius` plus
+`end` (another point), and `landmarks` (IDs in `places` to consider for the corridor). Use `coordinate_route_css()` and the
+`coordinate-route.js` module (imports the existing `coordinates.js` distance and text parser). The local catalogue is optional;
+no current location, network lookup, storage, sharing or driving-route computation is done. The north-up schematic
+shows a spherical great-circle reference, forward/reverse initial bearings and at most three corridor candidates.
+A manually supplied known point gives both directions to/from the destination and signed cross-track distance.
+Coincident/antipodal or polar endpoints have no displayed direction. Its Node and browser checks cover the antimeridian,
+missing/empty candidates, invalid input and the left/right reversal.
+
 A place's `href` that is a `#fragment` of this page keeps the point in its address, so the page it opens can read it back. `coordinates.js` also exports
 `distanceMeters`, `checkedPin` and `pointLink`.
 
