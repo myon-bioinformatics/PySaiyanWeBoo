@@ -85,7 +85,7 @@ const element = (value = "") => ({value, hidden:false, handlers:{}, attrs:{}, st
 const e=Object.fromEntries(["record","art","shape","drag","step","play","restart","custom","file","image",
   "status","ball","spinner","golden","golden-note","text","inertia","drag_b","time","angle","omega","energy","loss","power"].map(k=>[k,element()]));
 e.shape.value="ball"; e.drag.value="ideal";e.custom.value="★";
-e.record.textContent=process.argv[2]; const root={dataset:{},querySelector(s){
+e.record.textContent=process.argv[2]; const host={hidden:false}; const root={isConnected:true,closest(){return host;},dataset:{},querySelector(s){
   return e[s.match(/data-rotor-(?:value=")?([\w_-]+)"?\]/)[1]];}};
 globalThis.document={getElementById:()=>root,addEventListener:(k,f)=>events[k]=f};
 globalThis.window={addEventListener:(k,f)=>events[k]=f};
@@ -113,6 +113,16 @@ e.shape.value="spinner";e.shape.handlers.change();assert.ok("hidden" in e.ball.a
 e.custom.value="<b>猫</b>";e.custom.handlers.input();assert.equal(e.shape.value,"custom");assert.equal(e.text.textContent,"<b>猫</b>");
 e.file.files=[{type:"image/svg+xml",size:10}];await e.file.handlers.change();assert.match(e.status.textContent,/Image unavailable/);
 e.file.files=[{type:"image/png",size:10}];await e.file.handlers.change();assert.equal(e.image.src,"blob:local");assert.equal(e.image.hidden,false);
+e.play.handlers.click();animation.currentTime=1100;events["ui-chrome-view"]();
+assert.equal(animation.playState,"running");assert.equal(e.play.attrs["aria-pressed"],"true");
+root.isConnected=false;events["ui-chrome-view"]();
+assert.equal(animation.playState,"paused");assert.equal(animation.currentTime,1000);
+assert.equal(root.dataset.rotorSample,"1");assert.equal(e.play.attrs["aria-pressed"],"false");
+assert.equal(e.image.src,"blob:local");assert.deepEqual(revoked,[]);
+root.isConnected=true;events["ui-chrome-view"]();
+assert.equal(animation.playState,"paused");e.play.handlers.click();assert.equal(animation.playState,"running");
+host.hidden=true;events["ui-chrome-view"]();assert.equal(animation.playState,"paused");host.hidden=false;
+assert.equal(e.image.src,"blob:local");assert.deepEqual(revoked,[]);
 e.custom.value="●";e.custom.handlers.input();assert.deepEqual(revoked,["blob:local"]);
 assert.equal(e.image.hidden,true);
 e.play.handlers.click();animation.currentTime=1500;events["ui-view-loading"]();assert.equal(animation.playState,"paused");

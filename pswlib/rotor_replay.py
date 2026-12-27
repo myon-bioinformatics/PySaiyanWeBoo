@@ -308,6 +308,12 @@ _SCRIPT = r"""
     imageUrl = url; image.src = url; shape.value = "custom"; select();
   });
   document.addEventListener("ui-view-loading", stop);
+  // Warm joined views can switch directly to ready, parking the old DOM.
+  // Only pause a departing player; keep its local appearance and sample.
+  document.addEventListener("ui-chrome-view", () => {
+    if (animation?.playState === "running" &&
+        (!root.isConnected || root.closest("[data-ui-view]")?.hidden)) stop();
+  });
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
   window.addEventListener("pagehide", event => {
     stop(); if (!event.persisted && imageUrl) URL.revokeObjectURL(imageUrl);
