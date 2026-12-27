@@ -12944,6 +12944,8 @@ _CSS["chrome.css"] = (
     "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}"
     ".ui-chrome .ui-world-side{flex-basis:100%;flex-wrap:wrap;justify-content:flex-end}}"
     "@media not all and (max-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
+    # the page's column ends before the side bar (72px, as the panels do); where its own centring leaves more, it stays centred
+    ".ui-chrome~.ui-page,.ui-chrome~* .ui-page{margin-inline-end:max(72px,(100% - var(--ui-max,960px))/2)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-tools .ui-world-panel{right:72px}"   # a header menu drops beside the side bar, not over its emoji
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
