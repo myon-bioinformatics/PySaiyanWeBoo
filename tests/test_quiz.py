@@ -15,7 +15,7 @@ SPEC = {"id": "affine", "title": "計算クイズ", "questions": [
      "explain": "2² × 5 = 20"},
     {"kind": "number", "question": "<script>alert(1)</script>", "answer": 9.8,
      "tolerance": 0.05, "unit": "m/s²", "hint": "地球表面",
-     "explain": "およそ 9.8", "model": "free-fall"},
+     "explain": "およそ 9.8 m/s²", "model": "free-fall"},
 ]}
 
 
@@ -50,7 +50,7 @@ def test_quiz_load_reads_json_and_toon():
             {"question": "Var(Y) は？", "choices": ["5", "20", "107"], "answer": 1,
              "hints": ["定数の加算に注目", "分散は a² 倍"], "explain": "2² × 5 = 20"},
             {"kind": "number", "question": "g は？", "answer": 9.8, "tolerance": 0.05,
-             "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8", "model": "free-fall"},
+             "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8 m/s²", "model": "free-fall"},
         ]})
     assert ui.quiz_load('{"id":"n","questions":[{"question":"1+1?","choices":["1","2"],"answer":1,"explain":"2"}]}')["id"] == "n"
 

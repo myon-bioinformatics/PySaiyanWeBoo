@@ -12,5 +12,5 @@ questions[2]:
     tolerance: 0.05
     unit: m/s²
     hint: 地球表面
-    explain: およそ 9.8
+    explain: およそ 9.8 m/s²
     model: free-fall
