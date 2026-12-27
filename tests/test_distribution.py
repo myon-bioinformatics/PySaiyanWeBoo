@@ -21,7 +21,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
-                 "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
 HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
@@ -150,7 +150,7 @@ assert image_tools.image_error(pixel, image_tools.image_thumbnail(pixel, 1, 1))[
 for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
-from pswlib import coordinate_route, rotor_replay, render_market as market
+from pswlib import chrome_icons, coordinate_route, rotor_replay, render_market as market
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import html_structure as html_authoring, mathml
 from pswlib import browser, etch_sketch_ui, pyramid_sort_wave, sensory_face, studio_data, tetris_board
@@ -164,6 +164,7 @@ for module, relative in (
     (market, "pswlib/render_market.py"),
     (coordinate_route, "pswlib/coordinate_route.py"),
     (rotor_replay, "pswlib/rotor_replay.py"),
+    (chrome_icons, "pswlib/chrome_icons.py"),
     (mathml, held + "/mathml.py"),
     (html_authoring, held + "/html_structure.py"),
     (browser, "pswlib/browser.py"),
@@ -174,6 +175,8 @@ for module, relative in (
     (studio_data, "pswlib/studio_data.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative, (module.__file__, relative)
+assert "data-ui-chrome-icon" not in ui.chrome_html()
+assert chrome_icons.icon_html("⭐") in ui.chrome_html(svg_icons=True)
 assert 'data-chrome-copy="中間データ"' in studio_data.studio_data_html("installed", {"toon": "TOON"})
 etch = etch_sketch_ui.etch_sketch_html(title="<fixture>", element_id="installed-etch")
 assert 'id="installed-etch"' in etch and '<strong>&lt;fixture&gt;</strong>' in etch

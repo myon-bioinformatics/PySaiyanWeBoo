@@ -4509,7 +4509,7 @@ def _site_chrome_doors(site: dict[str, Any], page: str, home: Any, places: list[
 
 
 def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = None, views: dict[str, str] | None = None,
-                    _back_nav: bool = False, _test_id: str | None = None) -> str:
+                    svg_icons: bool = False, _back_nav: bool = False, _test_id: str | None = None) -> str:
     """🧰 The header, side and foot every page of a site carries, on a built page (one that has them keeps them). ``links`` are the
     places it leads to (``[{"label": "🏠 ポートフォリオ", "href": …}, …]``, 1 to 8, each label an emoji and words): the first is 🏠.
 
@@ -4518,7 +4518,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     🫧 the round face that follows the pointer, 🏠, the other links by their emoji, ⭐ ⚙️. Side: 🗒️ the page's own sections, ⋯.
     Foot: the door (``door_html(foot=True)``) — 🚪 the links and 📌 this page as a pull-down, ``site['foot']``'s icons (a link, or 🐦 a card
     that opens over the page), 📦 the page's size. ⭐ and 🌐 are kept
-    under the chrome's default id, so every page of one origin shares them, as 🎨 (⚙️'s colors, bindTheme's choice) is. A page whose
+    under the chrome's default id, so every page of one origin shares them, as 🎨 (⚙️'s colors, bindTheme's choice) is. Set ``svg_icons=True`` to render local SVGs on the common chrome and the footer only. A page whose
     CSP lists its scripts or styles gets the parts' hashes listed (``add_part``).
 
     🌐 Every word these parts put on the page follows ⚙️'s language: the chrome's own, 🫧's, the foot's, a link named by a catalogue
@@ -4559,7 +4559,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
-    face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views))
+    face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons)
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
     guide_nav = tools_nav
@@ -4576,7 +4576,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
     # 🚪 only for a site that names its pages: by default it would list the header's own 🏠 🐙 again, so the foot keeps 📦 alone
     door = component_parts("door", {"schema": DOOR_SCHEMA, "k": 0, "pages": site["door"], **({"current": site["here"]} if "here" in site else {})}
-                           if site.get("door") else None, foot=True, size=True, lang=lang, **({"links": site["foot"]} if site.get("foot") else {}))
+                           if site.get("door") else None, foot=True, size=True, lang=lang, svg_icons=svg_icons, **({"links": site["foot"]} if site.get("foot") else {}))
     if not site.get("door"):
         door["js"] = ""                                                    # no pull-down: door.js has nothing to bind
     return stamp_page_size(add_part(page, door))
@@ -10777,7 +10777,29 @@ def _door_validate_links(links: Any) -> None:
         raise ValueError("links lists up to 8 {emoji, label, href} or {emoji, label, text, links}")
 
 
-def _door_foot_html(spec: Any, links: Any, size: bool, lang: str) -> str:
+def _chrome_icon(glyph: str, svg_icons: bool = False) -> str:
+    """Presentation of an already escaped common-control glyph; bare-file consumers keep the emoji."""
+    if not svg_icons:
+        return glyph
+    try:
+        from pswlib.chrome_icons import icon_html
+    except ModuleNotFoundError:
+        return glyph
+    return icon_html(glyph)
+
+
+def _chrome_icon_notice(svg_icons: bool = False) -> str:
+    """The same provider notice accompanies each independently emitted chrome or door."""
+    if not svg_icons:
+        return ""
+    try:
+        from pswlib.chrome_icons import license_html
+    except ModuleNotFoundError:
+        return ""
+    return license_html()
+
+
+def _door_foot_html(spec: Any, links: Any, size: bool, lang: str, svg_icons: bool) -> str:
     apart = ' target="_blank" rel="noopener noreferrer"'                     # an address of another site opens apart
 
     def foot_link(href: str, label: Any, inner: str) -> str:
@@ -10788,18 +10810,20 @@ def _door_foot_html(spec: Any, links: Any, size: bool, lang: str) -> str:
     for n, l in enumerate(links):
         name, mark = escape(str(l["label"])[:80], quote=True), escape(str(l["emoji"])[:16])
         if "href" in l:
-            extra += foot_link(l["href"], l["label"], mark)
+            extra += foot_link(l["href"], l["label"], _chrome_icon(mark, svg_icons))
             continue
         texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
         said = f' data-texts="{_attr_json(texts)}"' if "" not in texts else ""
-        extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{mark}</button>'
+        extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{_chrome_icon(mark, svg_icons)}</button>'
         cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get(lang) or texts.get("en") or texts.get("ja") or next(iter(texts.values())))}</p>'
                   '<ul>' + "".join(f'<li>{foot_link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
     extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
-    return ('<footer class="ui-door-foot">' + ("" if spec is None else door_html(spec, compact=True)) + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
+    return ('<footer class="ui-door-foot">' + (
+        _chrome_icon_notice(svg_icons) if spec is None and 'data-ui-chrome-icon' in extra else "" if spec is None else door_html(spec, compact=True, svg_icons=svg_icons))
+        + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
 
 
-def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False, lang: str = "ja") -> str:
+def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False, lang: str = "ja", svg_icons: bool = False) -> str:
     """The Door-to-Door pull-down, a way to try the transition notation, and the data the page script needs (escaped).
 
     ``compact=True`` is the pull-down alone, as one 56px row (🚪 and the select): for a page's header or footer, where the panel's
@@ -10812,12 +10836,12 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     ``text`` (a string, or ``{language: text}`` that follows ⚙️'s language and is first shown in ``lang``, the page's, else English,
     else Japanese) and its own ``links`` (``[{"label", "href"}]``, up to 8),
     say 🐦 who made the site and where else to find them. A foot with ``spec=None`` has no pull-down: a page whose only ways out are
-    the header's own (🏠 🐙) needs no 🚪 to repeat them."""
+    the header's own (🏠 🐙) needs no 🚪 to repeat them. ``svg_icons=True`` opts into local SVGs for compact controls."""
     if (links or size) and not foot:
         raise ValueError("links and size belong to the door's foot (foot=True)")
     _door_validate_links(links)
     if foot:
-        return _door_foot_html(spec, links, size, lang)
+        return _door_foot_html(spec, links, size, lang, svg_icons)
     door = door_validate(spec)
     options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
     for o in door_options(door):
@@ -10831,8 +10855,8 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     data = _attr_json({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]})
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
-                '<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
-                f'<select class="ui-input" id="door-select" data-door-select>{options}</select></div>')
+                f'<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">{_chrome_icon("🚪", svg_icons)}</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
+                f'{_chrome_icon_notice(svg_icons)}<select class="ui-input" id="door-select" data-door-select>{options}</select></div>')
     return ('<section class="ui-panel ui-door" id="door" data-ui-door data-door-draws="0" data-door="' + data + '"><h2>Door-to-Door</h2>'
             '<p class="ui-muted">Jump to another tool without going Home first. Some entries are drawn at random; the same seed draws the same ones in Python and here.</p>'
             f'<label for="door-select">Door-to-Door tools</label><div class="ui-door-row"><select class="ui-input" id="door-select" data-door-select>{options}</select> '
@@ -11078,8 +11102,8 @@ def _chrome_said(key: str, labels: dict[str, str] | None = None) -> str:
     return said + (f' data-labels="{_attr_json(labels)}"' if labels else f' data-t="{key}"')
 
 
-def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False) -> str:
-    return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{glyph}</summary>'
+def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False, *, svg_icons: bool = False) -> str:
+    return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{_chrome_icon(glyph, svg_icons)}</summary>'
             f'<div class="ui-world-panel">{panel}</div></details>')
 
 
@@ -11227,7 +11251,7 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     return tools
 
 
-def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> str:
+def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, svg_icons: bool = False) -> str:
     attrs = _chrome_said("", {"ja": tool["label"], "en": tool["label_en"], **tool.get("labels", {})})
     if "chat" in tool:                                                 # 💬 in the shared sheet (sheet_html's): bindChrome opens it as one, or beside the page
         from pswlib.chat import chat_html   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
@@ -11237,14 +11261,14 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools") -> 
             f'<span data-texts="{_attr_json(words)}">{escape(tool["label"])}</span>')
         chat = {"chat_id": f"{chrome_id}-chat", **tool["chat"]}
         return _chrome_menu(chrome_id, "chat", escape(emoji), attrs, _sheet_dialog(chat_html(**chat), f'{chat["chat_id"]}-sheet',
-                                                                        f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'))
+                                                                        f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'), svg_icons=svg_icons)
     if "href" in tool:
-        return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{escape(emoji)}</a>'
+        return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{_chrome_icon(escape(emoji), svg_icons)}</a>'
     if "links" in tool:
         panel = _chrome_rows_html(tool["links"])
     else:
         panel = f'<p>{escape(tool["body"])}</p>'
-    return _chrome_menu(chrome_id, "tool", escape(emoji), attrs, panel)
+    return _chrome_menu(chrome_id, "tool", escape(emoji), attrs, panel, svg_icons=svg_icons)
 
 
 _PAGE_FORMATS = ("markdown", "html", "json")
@@ -11889,7 +11913,7 @@ def _chrome_replaces_attr(selectors: str) -> str:
     return f' data-replaces="{selectors}"' if selectors else ""
 
 
-def _chrome_home_html(chrome: dict[str, Any]) -> str:
+def _chrome_home_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str:
     homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
     if len(homes) > 1:
         home_rows = []
@@ -11898,9 +11922,9 @@ def _chrome_home_html(chrome: dict[str, Any]) -> str:
             if row.get("labels"):
                 attrs += f' data-texts="{_attr_json({"ja": row["label"], **row["labels"]})}"'
             home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
-        return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>')
+        return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>', svg_icons=svg_icons)
     if homes:
-        return f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>🏠</a>'
+        return f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>{_chrome_icon("🏠", svg_icons)}</a>'
     return ""
 
 
@@ -11921,7 +11945,7 @@ def _chrome_board_html(board: dict[str, Any] | None) -> str:
             f'<span class="ui-board-clock" data-clock>--:--:--</span><div class="ui-board-track"><div class="ui-board-run">{run}</div></div></div>')
 
 
-def chrome_html(spec: Any = None) -> str:
+def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
     the top); the side holds 🗒️ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
@@ -11932,9 +11956,15 @@ def chrome_html(spec: Any = None) -> str:
     ``component_parts("chrome", spec)`` gives it with chrome.css and
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
+    ``svg_icons=True`` opts into the bundled Omakase System Icons for common controls; the default is the original emoji HTML.
+
     Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🔗 🏠 and 🚪 lead, and a 🗒️
     that has rows of its own opens (a ``<details>``); ⭐ ⚙️ ⋯, the ☆ and the listed sections wait for the script."""
     chrome = chrome_validate(spec)
+
+    def menu(*args, **kwargs):
+        return _chrome_menu(*args, **kwargs, svg_icons=svg_icons)
+
     board, tools = chrome["board"], chrome["tools"]
     rows = "".join(f'<li><a href="{escape(p["href"], quote=True)}"><span class="ui-world-arrow" aria-hidden="true"></span>{escape(p["label"])}</a>'
                    f'<button type="button" class="ui-world-star" aria-pressed="false" {_chrome_said("star")}>☆</button></li>' for p in chrome["places"])
@@ -11968,21 +11998,21 @@ def chrome_html(spec: Any = None) -> str:
     linked = own.pop("🔗") if "links" in own.get("🔗", {}) else None
     leads = [*(linked["links"] if linked else []), *({"label": f"{e} {own.pop(e)['label']}", "href": t["href"]} for e, t in list(own.items()) if "href" in t)]
     links_said = _chrome_said("", {"ja": linked["label"], "en": linked["label_en"], **linked.get("labels", {})}) if linked else _chrome_said("links")
-    home = _chrome_home_html(chrome)
-    head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
-            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
-            _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
-            _chrome_menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True) +   # what is only on or off; it shows while it has a switch
-            _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
-    side = (_chrome_menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
-            "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
-            _chrome_menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
-            _chrome_menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
-            _chrome_menu(chrome["id"], "clip", "📋", _chrome_said("clip"), _chrome_clip_html(), hidden=True) +
-            (_chrome_menu(chrome["id"], "door", "🚪", _chrome_said("doors"), _chrome_rows_html(chrome["doors"])) if chrome["doors"] else "") +
-            _chrome_menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
-            _chrome_menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
-            _chrome_menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
+    home = _chrome_home_html(chrome, svg_icons=svg_icons)
+    head = ((menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
+            "".join(_chrome_tool(e, t, chrome["id"], svg_icons=svg_icons) for e, t in own.items()) +
+            menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
+            menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True) +   # what is only on or off; it shows while it has a switch
+            menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
+    side = (menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
+            "".join(_chrome_tool(e, t, chrome["id"], svg_icons=svg_icons) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
+            menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
+            menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
+            menu(chrome["id"], "clip", "📋", _chrome_said("clip"), _chrome_clip_html(), hidden=True) +
+            (menu(chrome["id"], "door", "🚪", _chrome_said("doors"), _chrome_rows_html(chrome["doors"])) if chrome["doors"] else "") +
+            menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
+            menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
+            menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{_attr_json(every)}"' if every else ""
@@ -11995,7 +12025,7 @@ def chrome_html(spec: Any = None) -> str:
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
                     f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
     return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
-            f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}</div>')
+            f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}{_chrome_icon_notice(svg_icons)}</div>')
 
 
 _CSS["chat.css"] = ("@layer components{.ui-chat{display:flex;flex-direction:column;gap:8px}"

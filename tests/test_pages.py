@@ -8630,3 +8630,15 @@ assert all(p.js_source(name) == value for name, value in p.js_modules().items())
                                  "assert 'hello' in p.render_document('hello', title='test', embedded_modules=('ui.js',))"],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert standalone.returncode == 0, standalone.stderr
+
+
+def test_common_svg_chrome_is_explicit_and_keeps_original_faces():
+    from pswlib.chrome_icons import icon_html
+    spec = {"home": "/", "tools": {"🔗": {"label": "Links", "links": [{"label": "Original", "href": "#world"}]},
+                                   "🎲": {"slot": "side", "label": "Toy", "href": "#toy"}}}
+    old = ui.chrome_html(spec)
+    assert 'data-ui-chrome-icon' not in old and '>🔗</summary>' in old
+    new = ui.chrome_html(spec, svg_icons=True)
+    assert icon_html("🔗") + '</summary>' in new
+    assert '>🎲</a>' in old and '>🎲</a>' in new
+    assert new.count("Copyright (c) 2026 UV Foundry LLC") == 1

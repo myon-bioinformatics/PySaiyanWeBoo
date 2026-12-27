@@ -6104,6 +6104,58 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 
 class SiteChromeBrowserTests(unittest.TestCase):
+
+    def test_common_chrome_uses_local_svg_without_replacing_world_or_toy_glyphs(self):
+        """Common navigation keeps its semantics; the supplied MIT pictures need no fetch or policy expansion."""
+        main = '<main class="ui-page"><h1>Icon scope</h1><button id="world">🐉 World</button><button id="toy">🎲 Toy</button><div id="library">Library</div></main>'
+        site = {'home': '/', 'tools': {
+            '🔗': {'label': 'Links', 'links': [{'label': 'Original', 'href': '#library'}]},
+            '📚': {'slot': 'side', 'label': 'Library', 'href': '#library'},
+            '🎲': {'slot': 'side', 'label': 'Toy', 'href': '#toy'},
+        }, 'door': [{'emoji': '🏠', 'label': 'Tools', 'href': '/'}, {'emoji': '🐉', 'label': 'World', 'href': '#world'}],
+            'foot': [{'emoji': '🔗', 'label': 'Link', 'href': '#library'}]}
+        pages = {theme + '.html': ui.add_site_chrome(ui.render_document(title='Icons', theme=theme, trusted_html=main),
+                                                    [{'label': '🏠 Home', 'href': '/'}], site=site, svg_icons=True)
+                 for theme in ('modern', 'github-like')}
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ('modern', 'github-like'):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={'width': width, 'height': 900},
+                                                    color_scheme='dark' if theme == 'modern' else 'light')
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/' + theme + '.html')
+                            expect(page.locator('.ui-chrome[data-js]')).to_be_visible()
+                            links = page.locator('[data-menu="links"]>summary')
+                            expect(links).to_have_text('🔗')
+                            expect(links).to_have_attribute('aria-label', 'Links')
+                            links.focus()
+                            links.press('Enter')
+                            expect(links.locator('..')).to_have_attribute('open', '')
+                            links.press('Enter')
+                            expect(links.locator('..')).not_to_have_attribute('open', '')
+                            expect(page.locator('.ui-world-side a[href="#library"]')).to_have_attribute('aria-label', 'Library')
+                            expect(page.locator('#world')).to_have_text('🐉 World')
+                            expect(page.locator('#toy')).to_have_text('🎲 Toy')
+                            self.assertEqual(page.locator('#world svg,#toy svg').count(), 0)
+                            expect(page.locator('.ui-door-foot select option').last).to_have_text('🐉 World')
+                            self.assertEqual(page.locator('.ui-chrome [data-ui-chrome-icon="link"],.ui-door-foot [data-ui-chrome-icon="link"]').count(), 2)
+                            shapes = page.evaluate("""() => [...document.querySelectorAll('[data-ui-chrome-icon]')]
+                                .filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+                                    const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect(),s=getComputedStyle(e);
+                                    return [r.width,r.height,s.stroke===s.color,r.x>=p.x-.5&&r.right<=p.right+.5&&r.y>=p.y-.5&&r.bottom<=p.bottom+.5];
+                                })""")
+                            self.assertGreaterEqual(len(shapes), 10)
+                            self.assertTrue(all(row == [24, 24, True, True] for row in shapes), shapes)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                            self.assertEqual(errors, [])
+                            page.close()
+            finally:
+                browser.close()
+
     """🧰 add_back_nav(chrome=True) on a guide page (what --page --repository writes): the board runs its clock, 🫧 follows the pointer,
     🔗 ⭐ ⚙️ 🏠 lead (🐙 in 🔗, 🏠 offers the top and what helps), 🗒️ lists the page's own sections, the foot keeps 📦 alone (🏠 🐙 are the header's), and nothing scrolls sideways on a phone. ``PSWB_GIFS`` keeps site-chrome.gif."""
 
