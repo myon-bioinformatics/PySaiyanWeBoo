@@ -8,7 +8,7 @@ acquisition and ESM assembly belong to the reviewed MAKIMONO build.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import argparse, ast, base64, binascii, colorsys, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
+import argparse, ast, base64, binascii, colorsys, contextvars, hashlib, hmac, http.client, http.server, importlib.util, io, json, math, os, posixpath, random, re, shutil, struct, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.request, zlib
 from collections import Counter; from datetime import date, datetime, timezone; from decimal import Decimal; from html import escape, unescape; from html.parser import HTMLParser; from pathlib import Path; from typing import Any, Sequence; from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 
@@ -3679,8 +3679,23 @@ def _block_rows(block: Mapping[str, Any], fields: Sequence[str], *, limit: int =
     return rows
 
 
+# 🖍️ How a block's sentences are written: the host's inline Markdown (``page_fence_html(source, inline=…)``), else plain text.
+# A sentence is what a reader reads (text, note, a cell, a value); names, labels, icons and attributes stay plain text.
+_INLINE: contextvars.ContextVar[Any] = contextvars.ContextVar("pswb_inline", default=None)
+_SENTENCES = ("text", "note")
+
+
+def _words(text: str, *, links: bool = True) -> str:
+    """A block's checked text as HTML. ``links=False``: it stands in a link, a label or a summary, so its own links are only words."""
+    inline = _INLINE.get()
+    return escape(text) if inline is None else inline(text, links=links)
+
+
 def _row_text(row: Mapping[str, Any], key: str, tag: str, *, limit: int = 300, attrs: str = "") -> str:
-    return f"<{tag}{attrs}>{escape(_spec_text(row[key], key, limit=limit, required=True))}</{tag}>" if key in row else ""
+    if key not in row:
+        return ""
+    text = _spec_text(row[key], key, limit=limit, required=True)
+    return f"<{tag}{attrs}>{_words(text, links=False) if key in _SENTENCES else escape(text)}</{tag}>"
 
 
 def _row_flag(row: Mapping[str, Any], key: str) -> bool:
@@ -3703,7 +3718,7 @@ def _block_id(block: Mapping[str, Any]) -> str:
 def _list_row(row: Mapping[str, Any], attrs: str = "") -> str:
     inner = (_row_text(row, "icon", "b", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "text", "span")
              + _row_text(row, "note", "small", limit=100)
-             + (f'<span class="ui-list-value">{escape(_list_value(row["value"]))}</span>' if "value" in row else ""))
+             + (f'<span class="ui-list-value">{_words(_list_value(row["value"]), links=False)}</span>' if "value" in row else ""))
     return (f'<li{attrs}><a class="ui-list-row" href="{escape(_spec_href(row["href"]), quote=True)}">{inner}</a></li>'
             if "href" in row else f'<li{attrs}><div class="ui-list-row">{inner}</div></li>')
 
@@ -3813,7 +3828,7 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     kind = block["type"]
 
     def inside(holder: Mapping[str, Any]) -> str:
-        text = "".join(f"<p>{escape(line)}</p>" for line in _spec_text(holder.get("note", ""), f"{kind} note").split("\n\n") if line.strip())
+        text = "".join(f"<p>{_words(line)}</p>" for line in _spec_text(holder.get("note", ""), f"{kind} note").split("\n\n") if line.strip())
         return text + "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in (_blocks(holder["blocks"], depth) if "blocks" in holder else ()))
     if kind == "gallery":
         return _page_gallery_block(block, inside)
@@ -4050,7 +4065,9 @@ def _page_table_block(block: dict[str, Any]) -> str:
             if isinstance(r, list) else _raise("a table row is a list") for r in rows]
     caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
     # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
-    return scroll_html(table(headers, rows, caption=caption), label=caption or "表", kind="table")
+    shown = table(headers, rows, caption=caption) if _INLINE.get() is None else table(
+        [_words(h) for h in headers], [[_words(c) for c in r] for r in rows], caption=caption, trusted_html=True, trusted_headers=True)
+    return scroll_html(shown, label=caption or "表", kind="table")
 
 
 def _page_links_block(block: dict[str, Any]) -> str:
@@ -4084,8 +4101,8 @@ def _page_kv_block(block: dict[str, Any]) -> str:
     rows = block.get("rows")
     if not isinstance(rows, list) or not rows or len(rows) > 500 or any(not isinstance(r, list) or len(r) != 2 for r in rows):
         raise ValueError("kv rows are [key, value] pairs")
-    return ('<dl class="ui-kv">' + "".join(f"<dt>{escape(_spec_text(k, 'key', limit=300, required=True))}</dt>"
-                                          f"<dd>{escape(_spec_text(str(v) if isinstance(v, (int, float)) else v, 'value', limit=4000))}</dd>"
+    return ('<dl class="ui-kv">' + "".join(f"<dt>{_words(_spec_text(k, 'key', limit=300, required=True))}</dt>"
+                                          f"<dd>{_words(_spec_text(str(v) if isinstance(v, (int, float)) else v, 'value', limit=4000))}</dd>"
                                           for k, v in rows) + "</dl>")
 
 
@@ -4126,10 +4143,10 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         if type(level) is not int or not 1 <= level <= 6:
             raise ValueError("heading level is 1..6")
         classes = ' class="ui-title"' if level == 1 else ""
-        return f'<h{level}{classes}>{escape(_spec_text(block.get("text"), "heading", limit=300, required=True))}</h{level}>'
+        return f'<h{level}{classes}>{_words(_spec_text(block.get("text"), "heading", limit=300, required=True))}</h{level}>'
     if kind == "text":
         classes = ' class="ui-muted"' if block.get("muted") is True else ""
-        return "".join(f"<p{classes}>{escape(line)}</p>" for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
+        return "".join(f"<p{classes}>{_words(line)}</p>" for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
     if kind == "output":
         theme = _spec_text(block.get("theme", "auto"), "output theme", limit=16)
         if theme != "auto" and theme not in output_palettes():
@@ -4151,7 +4168,7 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         return _page_table_block(block)
     if kind == "card":
         inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
-        body = f"<p>{escape(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
+        body = f"<p>{_words(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
         title = f"<h3>{escape(_spec_text(block['title'], 'card title', limit=300, required=True))}</h3>" if "title" in block else ""
         if ("action" in block) != ("href" in block):
             raise ValueError("a card's action and href go together")
@@ -4177,7 +4194,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                                                       "progress indeterminate", limit=100, required=True))
     if kind == "notice":
         title = _spec_text(block["title"], "notice title", limit=300, required=True) if "title" in block else None
-        return notice(_spec_text(block.get("text"), "notice", required=True), tone=block.get("tone", "info"), title=title)
+        text = _spec_text(block.get("text"), "notice", required=True)
+        return notice(text, tone=block.get("tone", "info"), title=title, trusted_html=None if _INLINE.get() is None else _words(text))
     if kind == "face":
         return _page_face_block(block)
     if kind == "stepper":
@@ -4257,9 +4275,17 @@ def _page_fence_blocks(source: str) -> list:
     return parse_json_or_toon(source)
 
 
-def page_fence_html(source: str) -> str:
-    """Strict JSON or TOON list of existing static page blocks for Markdown delegation."""
-    return page_fragment(_page_fence_blocks(source))
+def page_fence_html(source: str, *, inline: Any = None) -> str:
+    """Strict JSON or TOON list of existing static page blocks for Markdown delegation.
+
+    ``inline(text, links=True)`` is the host's inline Markdown → HTML (markdown's ``markdown_inline_to_html``): the
+    sentences of the blocks (text, notes, cells, values) are then written as the document around them is. Without it
+    they are plain text. It returns trusted HTML and escapes what it does not read."""
+    token = _INLINE.set(inline)
+    try:
+        return page_fragment(_page_fence_blocks(source))
+    finally:
+        _INLINE.reset(token)
 
 
 def _terminal_show(value: Any) -> str:
@@ -4466,19 +4492,38 @@ def _terminal_nested(items: list, room: int) -> list[str]:
     return out
 
 
-def page_fence_text(source: str, *, width: int = 80) -> str:
-    """🖥️ The same ``pswb-blocks`` fence as plain terminal text (no color, no script).
+def _drawn_sentences(value: Any, inline: Any, key: str = "") -> Any:
+    """The same blocks with the marks of their sentences read by ``inline``, for the terminal's boxes."""
+    if isinstance(value, dict):
+        if value.get("type") in ("output", "revision"):
+            return value
+        return {name: _drawn_sentences(item, inline, name) for name, item in value.items()}
+    if isinstance(value, list):
+        return [_drawn_sentences(item, inline, key) for item in value]
+    return inline(value) if isinstance(value, str) and key in (*_SENTENCES, "rows", "headers", "value") else value
+
+
+def page_fence_text(source: str, *, width: int = 80, inline: Any = None) -> str:
+    """🖥️ The same ``pswb-blocks`` fence as terminal text (no script; color only what ``inline`` paints).
 
     Both targets pass the decoded blocks to page_fragment, so the same fields and
     limits are accepted. Headings are underlined, cards and sections are boxes,
     tables are ruled, links show their address, progress is a ▕██░░▏ bar and
-    disclosure, tabs and revisions are all shown open. Not a second page engine.
+    disclosure, tabs and revisions are all shown open. ``inline(text)`` draws the sentences
+    page_fence_html(inline=…) draws, in plain words or with ANSI colors. Not a second page engine.
     """
     if type(width) is not int or width < 24:
         raise ValueError("page text width must be an integer >= 24")
     blocks = _page_fence_blocks(source)
     page_fragment(blocks)
-    return "\n".join(_terminal_nested(blocks, width)) + "\n"
+    if inline is None:
+        return "\n".join(_terminal_nested(blocks, width)) + "\n"
+    # 🎨 While the boxes are measured, each color code is one zero-width character: the last variation selectors, which no kanji has.
+    codes: dict[str, str] = {}
+    def drawn(text: str) -> str:
+        return re.sub(r"\x1b\[[\d;]*m", lambda code: codes.setdefault(code[0], chr(0xE01EF - len(codes))), inline(text))
+    shown = "\n".join(_terminal_nested(_drawn_sentences(blocks, drawn), width)) + "\n"
+    return shown.translate({ord(held): code for code, held in codes.items()})
 
 
 _PAGE_FRAGMENT_CSS = ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
@@ -6024,9 +6069,10 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str | None = None, id: str | None = None,
           trusted_html: bool = False, row_classes: Sequence[str | None] | None = None, row_headers: bool = False,
           missing: str | None = None, row_statuses: Sequence[str | None] | None = None,
-          row_ids: Sequence[str] | None = None, row_facets: Sequence[dict[str, Sequence[str]]] | None = None) -> str:
+          row_ids: Sequence[str] | None = None, row_facets: Sequence[dict[str, Sequence[str]]] | None = None,
+          trusted_headers: bool = False) -> str:
     """A ``.ui-table``: header cells and rows, every cell escaped unless ``trusted_html`` (then cells are HTML the
-    caller already built, e.g. an ``<img>``). ``row_classes`` gives one class (or None) per row, such as ``ui-pass`` /
+    caller already built, e.g. an ``<img>``; ``trusted_headers`` says the same of the header cells). ``row_classes`` gives one class (or None) per row, such as ``ui-pass`` /
     ``ui-fail``; the status classes ``ui-changed`` / ``ui-pass`` / ``ui-fail`` are styled by components.css on any element (a cell, a row, a ``.ui-tag`` badge).
 
     For report pages (a browser matrix, a parity report): ``row_headers`` makes each row's first cell its ``<th scope="row">``; ``missing`` is
@@ -6066,7 +6112,7 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str
             inner = f'<a href="{escape(part["href"], quote=True)}">{inner}</a>'
         return f"<{tag}{scope}{attrs}>{inner}</{tag}>"
 
-    head = "".join(f"<th scope=\"col\">{escape(str(h))}</th>" for h in headers)
+    head = "".join(f"<th scope=\"col\">{h if trusted_headers else escape(str(h))}</th>" for h in headers)
     body = []
     for index, row in enumerate(rows):
         if len(row) != len(headers):
@@ -6649,12 +6695,12 @@ STEP_STATUSES = tuple((token, _PAGE_WORDS["state-" + token][0]) for token in ("t
 STEP_LABELS = {**{key: row[0] for key, row in _PAGE_WORDS.items() if "-" not in key}, "filter": _PAGE_WORDS["status"][0]}
 
 
-def notice(text: str, *, tone: str = "info", title: str | None = None) -> str:
+def notice(text: str, *, tone: str = "info", title: str | None = None, trusted_html: str | None = None) -> str:
     """A callout (``.ui-callout``; ``.ui-notice`` is notice_html's band): plain text with an optional bold title; ``tone`` is ``info``, ``warn`` or ``block`` (the edge's colour)."""
     if tone not in NOTICE_TONES:
         raise ValueError("tone is info, warn or block")
     head = f"<b>{escape(title)}</b> " if title else ""
-    return f'<p class="ui-callout" data-tone="{tone}">{head}{escape(text)}</p>'
+    return f'<p class="ui-callout" data-tone="{tone}">{head}{escape(text) if trusted_html is None else trusted_html}</p>'
 
 
 def page_heading(title: str, *, eyebrow: str | None = None, lead: str | None = None, chips: Sequence[str | tuple[str, str]] = (),

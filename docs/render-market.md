@@ -28,6 +28,10 @@ RenderMarket. `fence_renderers()` supplies PSWB blocks and adds only the
 selected providers. `fence_renderers(..., blocks=False)` omits page blocks and
 does not import `pysaiyanweboo`; a lightweight editor needs only the existing
 `pswlib/render_market.py`, Ironmate's `ironlib/html_structure.py` and `ironlib/mathml.py` (held in `vendor/ironlib/`, installed beside `pswlib`) plus its selected providers.
+`market.prose_options(units=None, terminal=False)` is the one set of switches a sentence is read with: words with a look
+(`[大事]{赤 太字}`), `==marker==`, ruby, `$...$` and, given a function that answers whether a text is a unit (Aoi's `unitcalc.is_unit`),
+units that stand out by themselves (`5 kg`, `速さ [m/s]`). Pass it to `markdown_to_html` or `markdown_to_terminal`, and the same function
+as `units=` to `fence_renderers` / `terminal_fence_renderers`: formulas (`5*"kg"`) and the texts of the page blocks then follow it too.
 A formula inside a sentence is written `$...$` (one line; `\\(...\\)` too): Markdown finds it and hands it to Ironmate through its
 `inline_math` option, `ironlib.mathml.formula_inline` for HTML (inline MathML) and `inline_math_text` for a terminal (one line of text,
 `kg/m³`). The text is Ironmate's handwritten formula line (`v_sep = gT/2`, `T = 2π√(m/k)`), and the TeX spellings people type by habit
@@ -40,7 +44,7 @@ embeds the completed HTML. The existing CI workflow runs the isolated integratio
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
 Do not copy the provider implementations. The existing staging path reads
-[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/5380836123356e29ca95ab34594497c3a56e305c/makimonolib/render_sources.toon),
+[MAKIMONO's pinned provider definition](https://github.com/myon-bioinformatics/MAKIMONO/blob/9aec4c65a80eb605195eb236ddf70901ae910137/makimonolib/render_sources.toon),
 checks its Git blob identity before parsing, and verifies the selected source
 files with gh_identity. PSWB owns fixture-only inputs and HTML composition;
 Markdown owns `toon_fence_renderer`, including its transport limits.

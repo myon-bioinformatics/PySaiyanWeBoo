@@ -5,6 +5,7 @@ module never discovers packages, parses Markdown, or implements chart layout.
 """
 from __future__ import annotations
 
+import functools
 import json
 import re
 from itertools import count
@@ -14,14 +15,25 @@ from ironlib.mathml import formula, formula_inline, formula_line, mathml_fence_h
 from .interactive_preview import preview_css, preview_html, preview_text
 
 def inline_math_text(source):
-    """∑ A formula written inside a sentence (``$...$``), as the one line a terminal reads.
-
-    The HTML counterpart is Ironmate's ``formula_inline`` itself (inline MathML).
-    Both are handed to Markdown's ``inline_math`` option, so every prose run
-    RenderMarket draws (document, cards, document blocks, frames) reads formulas
-    the same way; what Ironmate refuses stays as written.
-    """
+    """∑ A formula written inside a sentence (``$...$``), as the one line a terminal reads; what Ironmate refuses stays as written."""
     return mathml_text(formula_inline(source))
+
+
+def prose_options(units=None, *, terminal=False):
+    """🖍️ The one set of options for every run of prose RenderMarket draws (document, cards, page blocks, document blocks, frames):
+    ``[text]{red}`` spans, ``==x==`` marks, ruby, ``$...$`` formulas by Ironmate, and the units ``units(text)`` knows.
+
+    The same set goes to ``markdown_to_html`` and, with ``terminal=True``, to ``markdown_to_terminal``; only the formula's
+    form differs (inline MathML, or ``inline_math_text``).
+    """
+    return {"bracketed_spans": True, "inline_marks": True, "ruby": True, "units": units,
+            "inline_math": inline_math_text if terminal else functools.partial(formula_inline, units=units) if units else formula_inline}
+
+
+def _sentences(markdown, name, options):
+    """Markdown's one-line renderer for the sentences of page blocks; a Markdown without one leaves them plain text."""
+    draw = getattr(markdown, name, None)
+    return functools.partial(draw, **options) if callable(draw) else None
 
 
 def document_block(value):
@@ -52,7 +64,7 @@ def document_block(value):
     return {**block, "text": text, "appearance": {**app, **flags}}
 
 
-def document_block_html(value, *, markdown):
+def document_block_html(value, *, markdown, units=None):
     block = document_block(value)
     app = block["appearance"]
     style = [f"font-family:'{app['font']}',Meiryo,sans-serif", f"font-size:{app['size']:g}px"]
@@ -63,21 +75,21 @@ def document_block_html(value, *, markdown):
     if "italic" in app:
         style.append("font-style:" + ("italic" if app["italic"] else "normal"))
     # Nested fences remain ordinary Markdown rather than recursively dispatching TOON.
-    prose = markdown.markdown_to_html(block["text"], raw_html=False, inline_math=formula_inline)
+    prose = markdown.markdown_to_html(block["text"], raw_html=False, **prose_options(units))
     return tag("div", trusted_html(prose), attrs={
         "data-document-block": block["id"], "style": ";".join(style),
         "aria-label": block.get("label"),
     })
 
 
-def document_block_text(value, *, markdown, color=True, width=80):
+def document_block_text(value, *, markdown, color=True, width=80, units=None):
     """Keep prose and inline Markdown semantics in a font-independent terminal."""
-    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width, inline_math=inline_math_text)
+    return markdown.markdown_to_terminal(document_block(value)["text"], color=color, width=width, **prose_options(units, terminal=True))
 
 
-def _formula_markup(value):
+def _formula_markup(value, units=None):
     """Render a formula tree, or one handwritten formula line."""
-    return formula_line(value) if type(value) is str else formula(value)
+    return formula_line(value, units) if type(value) is str else formula(value)
 
 
 def mathml_block_html(source):
@@ -595,7 +607,7 @@ def _validate_fence_options(kinds, toon, markdown):
 
 def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, ascii_artist, ascii_draw,
                          dragowing, chart_draw, math_draw, frame_prose, frame_terminal, caption_draw,
-                         doc_block_draw, montage_draw, preview_draw):
+                         doc_block_draw, montage_draw, preview_draw, units):
     text_renderers = {"blocks": blocks_renderer} if blocks else {}
     if ascii_artist is not None:
         if text_renderers.keys() & set(ascii_artist.FIGURE_KINDS):
@@ -621,7 +633,7 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
             return draw
         text_renderers.update({kind: chart(kind) if chart_draw is not None else source for kind in chart_kinds})
     value_renderers = {
-        "math": lambda value: math_draw(_formula_markup(value)),
+        "math": lambda value: math_draw(_formula_markup(value, units)),
         "frame": lambda value: _frame(value, block, names, frame_prose, terminal=frame_terminal),
         "caption": caption_draw,
         "document-block": doc_block_draw,
@@ -643,12 +655,12 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
         toon,
         text_renderers=text_renderers,
         value_renderers=value_renderers | kinds,
-        plain_renderer=lambda body: math_draw(formula_line(body)),
+        plain_renderer=lambda body: math_draw(formula_line(body, units)),
     )
 
 
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
-                    kinds=None, moods=None):
+                    kinds=None, moods=None, units=None):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. An optional
@@ -661,6 +673,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     callback receives the decoded value and returns trusted HTML (for
     example a simulation that its owner computes and DRAgoWing draws). A
     name already taken by a selected provider is refused, not replaced.
+    Optional units(text) is the caller's vocabulary of units (Aoi's
+    unitcalc.is_unit): formulas and prose then set their units apart.
     """
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
@@ -669,7 +683,9 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     renderers = {"mathml": mathml_block_html}
     if blocks:
         import pysaiyanweboo as ui
-        renderers["pswb-blocks"] = ui.page_fence_html if moods is None else (lambda body: ui.page_fence_html(_faces_by_mood(body, moods)))
+        inline = _sentences(markdown, "markdown_inline_to_html", prose_options(units))
+        renderers["pswb-blocks"] = ui.page_fence_html if moods is None and inline is None else (
+            lambda body: ui.page_fence_html(body if moods is None else _faces_by_mood(body, moods), inline=inline))
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     charts = None
@@ -697,17 +713,18 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             math_draw=mathml_block_html,
             # Registering a named fence does not require a Markdown prose
             # renderer until the selected frame actually contains prose.
-            frame_prose=lambda text: markdown.markdown_to_html(text, inline_math=formula_inline), frame_terminal=False,
+            frame_prose=lambda text: markdown.markdown_to_html(text, **prose_options(units)), frame_terminal=False,
             caption_draw=lambda value: caption_html(value, markdown=markdown),
-            doc_block_draw=lambda value: document_block_html(value, markdown=markdown),
+            doc_block_draw=lambda value: document_block_html(value, markdown=markdown, units=units),
             montage_draw=montage_html,
             preview_draw=lambda value, draw, names: preview_html(value, draw, names, id=f"market-preview-{next(previews)}"),
+            units=units,
         )
     return renderers
 
 
 def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, blocks=True,
-                             kinds=None, color=True, width=80, moods=None):
+                             kinds=None, color=True, width=80, moods=None, units=None):
     """Return the terminal counterparts of fence_renderers for markdown_to_terminal.
 
     The same document and providers as the HTML page, each drawn by its owner:
@@ -722,12 +739,16 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     """
     kinds = _validate_fence_options(kinds, toon, markdown)
     target = "ansi" if color else "text"
-    renderers = {"mathml": mathml_text}
+    def painted(markup):   # a unit in a formula takes the color Markdown gives a unit in a sentence
+        return mathml_text(markup, lambda unit: markdown.markdown_inline_to_terminal(f"[{unit}]{{unit}}", bracketed_spans=True))
+    math = painted if color and units else mathml_text
+    renderers = {"mathml": math}
     if blocks:
         import pysaiyanweboo as ui
+        inline = _sentences(markdown, "markdown_inline_to_terminal", {"color": color, **prose_options(units, terminal=True)})
 
         def page(body):
-            return ui.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width)
+            return ui.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width, inline=inline)
         renderers["pswb-blocks"] = page
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_renderer(target, width=width)
@@ -743,26 +764,26 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
             ascii_artist=ascii_artist,
             ascii_draw=(lambda record: ascii_artist.figure_render(record, target, width=width)) if ascii_artist is not None else None,
             dragowing=dragowing, chart_draw=charts,
-            math_draw=mathml_text,
-            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width, inline_math=inline_math_text),
+            math_draw=math,
+            frame_prose=lambda text: markdown.markdown_to_terminal(text, color=color, width=width, **prose_options(units, terminal=True)),
             frame_terminal=True,
             caption_draw=lambda value: caption_text(value, markdown=markdown, color=color, width=width),
-            doc_block_draw=lambda value: document_block_text(value, markdown=markdown, color=color, width=width),
+            doc_block_draw=lambda value: document_block_text(value, markdown=markdown, color=color, width=width, units=units),
             montage_draw=montage_text,
-            preview_draw=preview_text,
+            preview_draw=preview_text, units=units,
         )
     return renderers
 
 
 def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon=None, kinds=None,
-                    color=True, width=80, moods=None):
+                    color=True, width=80, moods=None, units=None):
     """The terminal counterpart of render_document: the same Markdown source,
     drawn by Markdown's markdown_to_terminal with terminal_fence_renderers."""
     renderers = terminal_fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, kinds=kinds, color=color, width=width, moods=moods,
+        toon=toon, kinds=kinds, color=color, width=width, moods=moods, units=units,
     )
-    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers, inline_math=inline_math_text)
+    return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers, **prose_options(units, terminal=True))
 
 
 def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
@@ -792,7 +813,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None, units=None):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Module selection stays with
@@ -802,6 +823,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Their bodies precede source, in the existing responsive UI grid.
     Optional kinds are the caller's further TOON names (see fence_renderers).
     Optional moods(word) answers the emoji of a face block's mood word.
+    Optional units(text) says whether a text is a unit (see fence_renderers).
     """
     import pysaiyanweboo as ui
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
@@ -812,10 +834,10 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         raise ValueError("cards require up to eight (title, Markdown source) pairs")
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
-        toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods,
+        toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods, units=units,
     )
     def fragment(text):
-        return markdown.markdown_to_html(text, fence_renderers=renderers, inline_math=formula_inline)
+        return markdown.markdown_to_html(text, fence_renderers=renderers, **prose_options(units))
 
     body = ""
     if cards:
@@ -829,6 +851,8 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         if callable(once):
             body = once(body)
     css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
+    if ' class="md-' in body:   # 🖍️ spans and units are Markdown's marks, so their colors are its stylesheet
+        css += markdown.span_stylesheet()
     # Native Markdown blocks share the same narrow-page contract as rich
     # figures and MathML. Keep code at its native width, and wrap table
     # cells and long inline names without widening the document.
