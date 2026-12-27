@@ -95,8 +95,8 @@ export function bindCopy(root=document){
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
 /** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (keeper: this browser, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
 export function bindTheme(root=document,{key="pswb-theme"}={}){const body=document.body,controls=[...root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]")];const known=name=>controls.some(c=>c.tagName==="SELECT"?[...c.options].some(o=>o.value===name):c.value===name);if(body.dataset.uiThemePage===undefined)body.dataset.uiThemePage=body.dataset.uiTheme||"";const sync=()=>{const chosen=body.dataset.uiThemeChosen;for(const c of controls){if(c.tagName==="SELECT")c.value=chosen===undefined&&[...c.options].some(o=>o.value==="")?"":body.dataset.uiTheme;else c.checked=c.value===body.dataset.uiTheme}};const choose=name=>{if(name){body.dataset.uiThemeChosen=name;body.dataset.uiTheme=name}else{delete body.dataset.uiThemeChosen;body.dataset.uiTheme=body.dataset.uiThemePage}};const[read,write]=keeper(key),saved=read();if(saved&&known(saved))choose(saved);sync();for(const c of controls)c.addEventListener("change",()=>{if(!known(c.value))return;choose(c.value);sync();write(c.value||null)});return body.dataset.uiTheme}
-/** Switch data-ui-labels on <body> with no reload: "emoji" (the default: icon faces) or "words" (as on a PC: every [data-ui-word] shows its short word instead of its face; CSS in components.css). Buttons with data-ui-labels-switch flip it (aria-pressed is true while words show), and so does a header row whose key is "labels" (the ui-chrome-action event). A flip is remembered (keeper). Returns the labels in effect. */
-export function bindLabels(root=document,{key="pswb-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};const[read,write]=keeper(key);show(read()||body.dataset.uiLabels);const flip=()=>write(show(body.dataset.uiLabels==="words"?"emoji":"words"));for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(e.detail&&e.detail.key==="labels")flip()});return body.dataset.uiLabels}
+/** Switch data-ui-labels on <body> with no reload: "emoji" (the default: icon faces) or "words" (as on a PC: every [data-ui-word] shows its short word instead of its face; CSS in components.css). Buttons with data-ui-labels-switch flip it (aria-pressed is true while words show), and so does a header row whose key is "labels" (the ui-chrome-action event): the header's 🔘 switch 🔤 sends "on" (words) or "off" (icons), a row with no value flips. A change is remembered (keeper) and told to the header (ui-chrome-switch), so its switch says what is in effect. Returns the labels in effect. */
+export function bindLabels(root=document,{key="pswb-labels"}={}){const body=document.body,buttons=[...root.querySelectorAll("[data-ui-labels-switch]")];const show=v=>{body.dataset.uiLabels=v==="words"?"words":"emoji";for(const b of buttons)b.setAttribute("aria-pressed",String(body.dataset.uiLabels==="words"));return body.dataset.uiLabels};const[read,write]=keeper(key);show(read()||body.dataset.uiLabels);const tell=()=>document.dispatchEvent(new CustomEvent("ui-chrome-switch",{detail:{key:"labels",value:body.dataset.uiLabels==="words"?"on":"off"}})),set=v=>{write(show(v));tell()},flip=()=>set(body.dataset.uiLabels==="words"?"emoji":"words");for(const b of buttons)b.addEventListener("click",flip);document.addEventListener("ui-chrome-action",e=>{if(!e.detail||e.detail.key!=="labels")return;const v=e.detail.value;if(v==="on"||v==="off")set(v==="on"?"words":"emoji");else flip()});document.addEventListener("ui-chrome-view",tell);setTimeout(tell,0);return body.dataset.uiLabels}
 /** A toolbar from toolbar_html(): a click on a [data-act] control calls run(act), a button with candidates too (a mode such as 🔷 on a canvas becomes the tool as its row opens; a page with nothing to do for it ignores the name). A button with data-candidates opens its candidates in the toolbar's one candidate row ([data-ui-candidates]), right under its own row; pressing it again closes them. A candidate calls run(its data-acts entry) or, when it names no action, run(the button's act, the candidate's face), and data-close hides the row after the pick. Each candidate's words (data-words, "|"-separated) are its title, aria-label and, up to "（", its data-ui-word. Pressing a control keeps the focus where it was, so a text being typed stays open. A candidate whose act has a chooser ([data-ui-file], from a candidate with accept) opens it instead, and the chosen File runs run(act, file). Returns {offer(button), close(), choose(act)}: choose opens an act's chooser from the page (a host's key). */
 export function bindToolbar(root,run){const row=root.querySelector("[data-ui-candidates]"),files={};for(const f of root.querySelectorAll("[data-ui-file]")){files[f.dataset.uiFile]=f;f.addEventListener("change",()=>{const x=f.files&&f.files[0];f.value="";if(x)run(f.dataset.uiFile,x)})}const close=()=>{if(!row)return;row.hidden=true;row.dataset.tool="";row.replaceChildren()};const offer=b=>{if(!row)return;if(row.dataset.tool===b.dataset.act&&!row.hidden)return close();const faces=b.dataset.candidates.split(" "),acts=(b.dataset.acts||"").split(" "),words=(b.dataset.words||"").split("|");row.dataset.tool=b.dataset.act;b.closest(".ui-toolbar-row").after(row);row.hidden=false;row.replaceChildren(...faces.map((face,i)=>{const c=document.createElement("button");c.type="button";c.textContent=face;const said=words[i]||face;c.title=said;c.setAttribute("aria-label",said);if(words[i])c.dataset.uiWord=said.split("（")[0];c.addEventListener("click",()=>{if(files[acts[i]])files[acts[i]].click();else if(acts[i])run(acts[i]);else run(b.dataset.act,face);if("close"in b.dataset)close()});return c}))};root.addEventListener("pointerdown",e=>{if(e.target.closest("button,a"))e.preventDefault()});root.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.candidates)offer(b);run(b.dataset.act)});return{offer,close,choose:a=>files[a]&&files[a].click()}}
 /** Tell bindTheme which theme is the page's own (a page whose own look changes, such as display modes): it shows unless the visitor chose one. Returns the theme in effect. */
@@ -155,6 +155,9 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   const choice=[...document.querySelectorAll("[data-chrome-choice]")].find(node=>node.dataset.chromeChoice===chromeKey);
   local.hidden=Boolean(choice);if(choice)choice.value=control.value;
  };
+ // 🔤 Words where the design says so, and everywhere while the header's 🔘 switch "labels" (テキスト風) is on: the chrome says it on <html>.
+ const relabel=design=>{const words=design.labels==="words"||(document.documentElement?.dataset?.uiOn||"").split(" ").includes("labels");
+  for(const node of labels){const text=words?node.dataset.uiDesignWords:node.dataset.uiDesignIconic;if(node.textContent!==text)node.textContent=text}};
  const apply=()=>{
   const design=designs.get(control.value)??designs.get(spec.default);control.value=design.id;
   // Recheck at each change: an initially empty control region may have acquired live media since binding.
@@ -165,7 +168,7 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   }
   const changed=root.dataset.uiDesign!==design.id,focused=document.activeElement;
   root.dataset.uiDesign=design.id;
-  for(const node of labels){const text=design.labels==="words"?node.dataset.uiDesignWords:node.dataset.uiDesignIconic;if(node.textContent!==text)node.textContent=text}
+  relabel(design);
   for(const{workspace,regions}of groups){
    let next=null;
    for(const id of [...design.regions].reverse()){const node=regions.get(id);
@@ -177,7 +180,8 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   onApplied?.(design);sync();if(changed)dispatchEvent(new Event("resize"));return true;
  };
  const onInput=()=>{if(!apply()){control.value=root.dataset.uiDesign;sync()}};
- const choose=e=>{if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
+ const choose=e=>{if(root.isConnected&&e.detail?.key==="labels"&&designs.has(root.dataset.uiDesign)&&!labels.some(node=>node.children.length))relabel(designs.get(root.dataset.uiDesign));
+  if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
  // The chrome may register its view listener after this design. Let all synchronous
  // hosting listeners publish their rows first, without a timer or a second selector.
  let disposed=false;
@@ -11097,6 +11101,7 @@ _CHROME_WORDS = {
     "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
     "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
     "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
+    "text_like": ("テキスト風", "Text-like", "Style texte", "Estilo texto", "Estilo texto", "نمط نصي", "文字风格", "Текстовый вид", "Gaya teks", "Textstil", "Mtindo wa maandishi"),   # 🔤 🔘's words-or-icons switch
     "switches": ("オン・オフ", "On / off", "Activer / désactiver", "Activar / desactivar", "Ligar / desligar", "تشغيل / إيقاف", "开关", "Вкл / выкл", "Hidup / mati", "Ein / aus", "Washa / zima"),
     "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
     "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
@@ -12112,8 +12117,7 @@ def chrome_html(spec: Any = None) -> str:
     head = ((_chrome_menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in own.items()) +
             _chrome_menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
-            (_chrome_menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True)   # what is only on or off:
-             if any("on" in r for rows in (chrome["settings"], *(view["settings"] for view in chrome["views"].values())) for r in rows) else "") +   # there when the page or a view has one
+            _chrome_menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True) +   # what is only on or off; it shows while it has a switch
             _chrome_menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
     side = (_chrome_menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"]) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
@@ -12127,9 +12131,10 @@ def chrome_html(spec: Any = None) -> str:
     shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{_attr_json(every)}"' if every else ""
-    # 💻 ⇄ 📱 wherever a view holds PySaiyanWeBoo's switch (labels_switch_html), ⋯ says it too: the view need not declare it
-    auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more">'
-            f'{_chrome_rows_html([{"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}])}</div></template>')
+    # 🔤 wherever a view holds PySaiyanWeBoo's 💻 ⇄ 📱 switch (labels_switch_html) or a screen design's labels (design_label_attrs),
+    # 🔘 has the switch (on: words everywhere; off: icons, or what the screen design says): the view need not declare it
+    auto = (f'<template data-chrome-auto="[data-ui-labels-switch],[data-ui-design-iconic]"><div data-chrome-slot="switches">'
+            f'<label class="ui-world-lang ui-world-switch">🔤 <input type="checkbox" role="switch" data-chrome-switch="labels" data-default="off" {_chrome_said("text_like")}></label></div></template>')
     views = "".join(f'<template data-chrome-view="{name}"{_chrome_replaces_attr(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>{_chrome_switches_slot(view["settings"])}'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'

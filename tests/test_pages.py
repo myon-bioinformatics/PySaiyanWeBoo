@@ -352,7 +352,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#tools" data-texts="[^"]+">🧰 ツール</a>')
         self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#projects" data-texts="[^"]+">🗂️ プロジェクト</a>')   # 🏠 the top, then what else helps
         tools = body[body.index('<nav class="ui-world-tools"'):body.index('<div class="ui-world-side">')]
-        self.assertEqual(re.findall(r'<summary[^>]*>([^<]+)</summary>', tools), ["🔗", "⭐", "⚙️", "🏠"])          # 🔗 ⭐ ⚙️ 🏠 on every guide
+        self.assertEqual(re.findall(r'<summary[^>]*>([^<]+)</summary>', tools), ["🔗", "⭐", "🔘", "⚙️", "🏠"])    # 🔗 ⭐ 🔘 ⚙️ 🏠 on every guide (🔘 shows while it has a switch)
         self.assertNotIn('data-menu="door"', body)                                                    # 🚪 only where the page points outside
         self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe"[^>]*>🐙')
         self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
@@ -4544,7 +4544,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
              'data-default="on" checked aria-label="SI base units" title="SI base units"></label>')
     assert drawn in panel
     assert '>途中式 <input type="checkbox" role="switch" data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in panel   # off: not checked; no emoji: the words show
-    assert 'data-menu="switches"' not in ui.chrome_html({}) and 'data-menu="switches"' not in ui.chrome_html({"settings": spec["settings"][:1]})   # no switch: no button
+    assert 'data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">🔘</summary><div class="ui-world-panel"></div>' in ui.chrome_html({})   # no switch: it stays hidden
     hosted = ui.chrome_html(ui.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))}))
     assert 'data-menu="switches" hidden' in hosted and '<div data-chrome-slot="switches">' + drawn + "</div>" in hosted                                                        # a view brings its own while it shows
     for bad in ("on", 1, None):
@@ -4648,8 +4648,9 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
         ui.chrome_rows_script({"rows": []})
     module = ui.js_source("chrome.js")
     assert "document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root))" in module and "hide(document,el.dataset.replaces);host(null,document)" in module
-    auto = '<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="more"><ul class="ui-world-rows"><li><button type="button" data-chrome-action="labels">'
-    assert auto in ui.chrome_html({}) and auto in html                            # 💻 ⇄ 📱 needs no declaration: the view holds the switch
+    auto = ('<template data-chrome-auto="[data-ui-labels-switch],[data-ui-design-iconic]"><div data-chrome-slot="switches"><label class="ui-world-lang ui-world-switch">🔤 '
+            '<input type="checkbox" role="switch" data-chrome-switch="labels" data-default="off" aria-label="テキスト風" title="テキスト風" data-t="text_like"></label></div></template>')
+    assert auto in ui.chrome_html({}) and auto in html                            # 🔤 words or icons needs no declaration: the view holds 💻 ⇄ 📱, and 🔘 has its switch
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
 
 
@@ -7058,10 +7059,12 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = ui.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
-    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'const[read,write]=keeper(key);show(read()||body.dataset.uiLabels)', 'const flip=()=>write(show(',
-                 '"ui-chrome-action"', 'e.detail.key==="labels"', '"aria-pressed"'):
+    for part in ('dataset.uiLabels=v==="words"?"words":"emoji"', 'const[read,write]=keeper(key);show(read()||body.dataset.uiLabels)', 'set=v=>{write(show(v));tell()}',
+                 'flip=()=>set(body.dataset.uiLabels==="words"?"emoji":"words")', '"ui-chrome-action"', 'e.detail.key!=="labels"', '"aria-pressed"',
+                 'if(v==="on"||v==="off")set(v==="on"?"words":"emoji");else flip()',                       # 🔘's switch says which; a plain row flips
+                 'new CustomEvent("ui-chrome-switch",{detail:{key:"labels",value:body.dataset.uiLabels==="words"?"on":"off"}})'):   # the header is told what is in effect
         assert part in line, part
-    assert line.count("write(") == 1 and line.index("write(") > line.index("const flip")   # only a flip is remembered, not the default
+    assert line.count("write(") == 1 and line.index("write(") > line.index("const tell")   # only a change is remembered, not the default
     core = ui.core_css()
     for rule in ("body[data-ui-labels=words] [data-ui-word]{font-size:0}", "[data-ui-word]::after{content:attr(data-ui-word);font-size:14px}",
                  "[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}"):
