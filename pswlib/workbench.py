@@ -114,13 +114,13 @@ _WORKBENCH_ROWS = (
     ("detail", "smaller reset bigger inspect grid"),
 )
 _WORKBENCH_INSPECTOR_NUMBERS = (  # 🎛️ with nothing selected, the page: 幅・高さ for every page (the deck has one size), 背景 for this one
-    ("width", "📄 幅", 64, 4096, 1, "page"), ("height", "📄 高さ", 64, 4096, 1, "page"),
-    ("x", "横の位置", -8192, 8192, "any", ""), ("y", "縦の位置", -8192, 8192, "any", ""),
-    ("w", "幅", 1, 8192, "any", ""), ("h", "高さ", 1, 8192, "any", ""),
-    ("rotation", "角度", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
-    ("strokeWidth", "線幅", 0, 64, "any", "rect ellipse triangle arrow clock"),
-    ("cell", "モザイクの幅", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
-    ("blur", "🌫️ ぼかし", 0, 64, "any", "image"),  # ✂️ 🌫️ 切り抜き → モザイク → ぼかし の順。切り抜きは元の画像に対する % で、箱が切り抜いた形に合う
+    ("width", "📄 幅 px", 64, 4096, 1, "page"), ("height", "📄 高さ px", 64, 4096, 1, "page"),
+    ("x", "横の位置 px", -8192, 8192, "any", ""), ("y", "縦の位置 px", -8192, 8192, "any", ""),
+    ("w", "幅 px", 1, 8192, "any", ""), ("h", "高さ px", 1, 8192, "any", ""),
+    ("rotation", "角度 °", -360, 360, "any", ""), ("opacity", "不透明度", 0, 1, "any", ""),
+    ("strokeWidth", "線幅 px", 0, 64, "any", "rect ellipse triangle arrow clock"),
+    ("cell", "モザイクの幅 px", 1, 512, 1, "image"), ("levels", "色の段階", 2, 256, 1, "image"),
+    ("blur", "🌫️ ぼかし px", 0, 64, "any", "image"),  # ✂️ 🌫️ 切り抜き → モザイク → ぼかし の順。切り抜きは元の画像に対する % で、箱が切り抜いた形に合う
     ("cropx", "✂️ 左 %", 0, 99, "any", "image"), ("cropy", "✂️ 上 %", 0, 99, "any", "image"),
     ("cropw", "✂️ 幅 %", 1, 100, "any", "image"), ("croph", "✂️ 高さ %", 1, 100, "any", "image"),
     ("levels", "色の段階（0 で連続）", 0, 256, 1, "heatmap"),

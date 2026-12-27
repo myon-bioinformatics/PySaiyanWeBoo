@@ -9954,7 +9954,7 @@ class ImageStudioBrowserTests(PageCase):
         self.assertEqual((self.data(page, 'layers'), self.data(page, 'tool'), self.data(page, 'metrics'), self.status(page)), ('8', 'select', 'canvas', 'Ready.'))
         self.assertEqual((page.input_value('[data-is="cell"]'), page.inner_text('[data-is="cellout"]'), page.input_value('[data-is="levels"]'), page.inner_text('[data-is="levelsout"]')), ('1', '1 px', '256', '256'), 'with nothing selected the sliders rest at their defaults')
         self.assertEqual(self.scene(page), json.loads(studio.js_json(studio.studio_demo_scene())))
-        self.assertEqual(page.inner_text('[data-is="size"]'), '1280 × 720')
+        self.assertEqual(page.inner_text('[data-is="size"]'), '1280 × 720 px')
         for scale in (1, 2, 4):
             page.select_option('[data-is="scale"]', str(scale))
             download, data = self.download(page, '[data-is="svg"]')
@@ -10250,7 +10250,7 @@ class ImageStudioBrowserTests(PageCase):
         self.paint(page, lambda: (page.fill('[data-is="width"]', '640'), page.fill('[data-is="height"]', '480'), page.click('[data-is="resize"]')))
         scene = self.scene(page)
         self.assertEqual((scene['width'], scene['height']), (640, 480))
-        self.assertEqual(page.inner_text('[data-is="size"]'), '640 × 480')
+        self.assertEqual(page.inner_text('[data-is="size"]'), '640 × 480 px')
         self.paint(page, lambda: page.check('[data-is="transparent"]'))
         self.assertEqual(self.scene(page)['background'], 'none')
         self.paint(page, lambda: page.uncheck('[data-is="transparent"]'))

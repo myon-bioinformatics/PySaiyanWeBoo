@@ -369,7 +369,7 @@ the generated local module mounts; actual library rendering is a browser test.
 
 ### Graph margins in a composed document
 
-Pass graph margins through the existing DRAgoWing fence; RenderMarket forwards
+Pass graph margins (px) through the existing DRAgoWing fence; RenderMarket forwards
 the same validated figure to its owner:
 
 ```python
@@ -754,7 +754,7 @@ simultaneous clips. No asset is opened or transmitted.
 ```python
 from ssislib.signal import note_plan  # SciSeqInfSuites, pinned by the host
 tracks = [ui.media_audio_track(note_plan("A4 C5 D5 E5")),
-          ui.media_frame_track([200, 300, 500])]
+          ui.media_frame_track([200, 300, 500])]   # each frame's hold in ms
 block = {"type": "media-timeline", "tracks": tracks,
          "duration_us": 1_000_000, "position_us": 500_000}
 fragment = ui.page_fragment([block])

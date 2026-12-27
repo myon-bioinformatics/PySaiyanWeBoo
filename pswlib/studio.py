@@ -365,7 +365,7 @@ def studio_arrow_geometry(w: Any, h: Any, head: Any = 28, placement: Any = "tip"
 
 
 def studio_output_size(scene: Any, scale: Any = 1) -> dict[str, int]:
-    """Pixels of an export at ``scale`` (0.25 to 8): at most 8192 a side and 16 MP."""
+    """Pixels of an export at ``scale`` (0.25 to 8): at most 8192 px a side and 16 MP."""
     _stu_need(_stu_num(scale, 0.25, 8), "出力倍率は0.25〜8です")
     width, height = _math_round(scene["width"] * scale), _math_round(scene["height"] * scale)
     _stu_need(width <= 8192 and height <= 8192 and width * height <= 16777216, "出力は各辺8192px・合計16MP以下にしてください")
@@ -1002,7 +1002,7 @@ STUDIO_FILL, STUDIO_STROKE, STUDIO_BACKGROUND = "#18a7a1", "#183c42", "#F8F7F2"
 
 
 def studio_blank() -> dict[str, Any]:
-    """An empty 1280 x 720 scene."""
+    """An empty 1280 x 720 px scene."""
     return {"schema": STUDIO_SCHEMA, "width": 1280, "height": 720, "background": STUDIO_BACKGROUND, "layers": []}
 
 
@@ -1011,7 +1011,7 @@ def studio_base_layer(kind: str, layer_id: str, x: Any = 80, y: Any = 80, w: Any
 
 
 def studio_text_layer(text: str, layer_id: str, x: Any, y: Any, fill: str = STUDIO_FILL, font: str = "sans", mono: bool = True, wrap: bool = False) -> dict[str, Any]:
-    """A text stamp sized to its text (48 px, at most 700 wide), as the studio places it."""
+    """A text stamp sized to its text (48 px, at most 700 px wide), as the studio places it."""
     size = 48
     lines = text.split("\n")
     layer = studio_base_layer("text", layer_id, x, y, min(700, max(120, max(len(s) for s in lines) * size)), max(70, len(lines) * size * 1.3))
@@ -1048,7 +1048,7 @@ def studio_matrix_layer(source: Any, layer_id: str, scene_width: Any = 1280, sce
 
 
 def studio_image_layer(src: str, pixel_width: int, pixel_height: int, layer_id: str, scene_width: Any = 1280, name: str = "取り込み画像") -> dict[str, Any]:
-    """A photo layer for an embedded PNG: 65% of the scene wide at most 700, keeping the photo's proportions, kept exactly (no mosaic) until told otherwise."""
+    """A photo layer for an embedded PNG: 65% of the scene wide at most 700 px, keeping the photo's proportions, kept exactly (no mosaic) until told otherwise."""
     w = min(700, scene_width * 0.65)
     layer = studio_base_layer("image", layer_id, 80, 90, w, w * pixel_height / pixel_width)
     layer.update({"name": name, "src": src, "cell": 1, "levels": 256, "sampling": "pixelated", "mono": False})
@@ -1191,7 +1191,7 @@ def imagestudio_html() -> str:
             '<p class="ui-muted">Layer shapes, text, photos and heatmaps. The scene stays in this page.</p>'
             '<p class="ui-is-status" role="status" aria-live="polite" data-is="status">Starting.</p>'
             '<div class="ui-is-board" data-is="board" tabindex="0" role="group" aria-label="Canvas: press to place or select, drag to move, arrow keys nudge"></div>'
-            f'<div class="ui-is-bar">{button("undo", "Undo", True)}{button("redo", "Redo", True)}{button("blank", "New canvas")}<output data-is="size">1280 × 720</output></div>'
+            f'<div class="ui-is-bar">{button("undo", "Undo", True)}{button("redo", "Redo", True)}{button("blank", "New canvas")}<output data-is="size">1280 × 720 px</output></div>'
             '<h3 id="is-tools-title">Tools</h3>'
             f'<fieldset class="ui-is-bar"><legend>Press the canvas to place</legend>{tools}</fieldset>'
             f'<div class="ui-is-layers">{stamps}</div><p class="ui-muted" data-is="stampnote">Pick a stamp, then press the canvas.</p>'
@@ -1202,8 +1202,8 @@ def imagestudio_html() -> str:
             f'<div class="ui-is-bar">{button("duplicate", "Duplicate", True)}{button("delete", "Delete", True)}{button("front", "Forward", True)}{button("back", "Backward", True)}'
             f'{button("custom", "Use as stamp", True)}</div>'
             '<h3 data-is="selection">Select a layer</h3><div class="ui-is-grid">'
-            + number("x", "X") + number("y", "Y") + number("w", "Width", min="1") + number("h", "Height", min="1")
-            + number("rotation", "Rotation", min="-360", max="360") + number("opacity", "Opacity", min="0", max="1", step="0.05") + number("fontsize", "Font size", min="4", max="512") + '</div>'
+            + number("x", "X px") + number("y", "Y px") + number("w", "Width px", min="1") + number("h", "Height px", min="1")
+            + number("rotation", "Rotation °", min="-360", max="360") + number("opacity", "Opacity", min="0", max="1", step="0.05") + number("fontsize", "Font size px", min="4", max="512") + '</div>'
             '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Standard</option><option value="mono">Monospace (ASCII art)</option>'
             '<option value="sans-serif">Gothic (Noto Sans JP)</option><option value="serif">Mincho (Noto Serif JP)</option><option value="Times New Roman">Times New Roman</option></select></label>'
             '<label><input type="checkbox" data-is="mono" disabled> Draw text and images in one colour</label>'
@@ -1226,7 +1226,7 @@ def imagestudio_html() -> str:
             f'<div class="ui-is-bar">{button("heatmap", "Add a heatmap")}<label>Matrix file <input class="ui-is-file" type="file" accept=".json,application/json" data-is="matrixfile"></label></div>'
             '<h3>Canvas</h3><div class="ui-is-bar">' + button("demo", "Example: stamps and a heatmap") + button("stampdemo", "Example: clock, arrow, face") + '</div>'
             '<div class="ui-is-bar"><label>Background <input type="color" data-is="background" value="#f8f7f2"></label><label><input type="checkbox" data-is="transparent"> Transparent</label>'
-            '<label>Width <input class="ui-input" type="number" data-is="width" min="64" max="4096" value="1280"></label><label>Height <input class="ui-input" type="number" data-is="height" min="64" max="4096" value="720"></label>'
+            '<label>Width px <input class="ui-input" type="number" data-is="width" min="64" max="4096" value="1280"></label><label>Height px <input class="ui-input" type="number" data-is="height" min="64" max="4096" value="720"></label>'
             f'{button("resize", "Apply size")}</div>'
             '<h3 id="is-export-title">Export</h3><div class="ui-is-bar"><label>Scale <select class="ui-input" data-is="scale"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>'
             f'{button("svg", "Save SVG")}{button("png", "Save PNG")}{button("base64", "PNG as Base64")}</div>'

@@ -149,7 +149,7 @@ Python on 500+ random areas (every copyable text byte for byte), zooms, tiles an
 
 ```python
 spec = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東京駅"}, "radius": 100,
-        "places": [{"id": "tokyo-station", "label": "東京駅", "lat": 35.68134, "lon": 139.7665, "href": "#cities-spot-station"}],   # a list to pick from, and the places inside the radius
+        "places": [{"id": "tokyo-station", "label": "東京駅", "lat": 35.68134, "lon": 139.7665, "href": "#cities-spot-station"}],   # a list to pick from, and the places inside the radius (metres)
         "pins": "site-map-pins/1",      # 📌 up to 100 points with their names and radii, kept in this browser under this key
         "share": True,                  # open / copy the Maps addresses, the link to this point (?lat=&lon=&name=&radius_m=, read on load), a text to share
         "words": {"title": "📍 地図URL・座標ピン留め", "pin": "📌 ピン留め", "radius": "半径: {n} m"}}   # any word of the markup or of coordinates.js; the rest stays English
@@ -756,7 +756,7 @@ model files, missing `index.html`, generation options mixed into `--overlay-mode
 public tree are usage errors in either mode. `--overlay strict` fails on findings; `--overlay report` retains them and exits 0.
 
 For a hosted guide, `--hosted-modules` publishes the runbook modules under `vendor/pswb/js/` next to the HTML and imports them from there. Set `guide_hosted_modules: true` on the shared Pages workflow for the same output in CI.
-📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
+📲 `--home-screen DIR` (`home_screen(spec, DIR)`) makes the spec's icon into square, opaque `icon-180/192/512.png` and a `manifest.webmanifest` next to the page, and writes the spec back with `home` — the short name, the source's SHA-256 and each size as Base64 (a cache Python reads without decoding again) — so "Add to Home Screen" and shortcuts show the repository's own icon (iOS: `apple-touch-icon` 180 px · Android / desktop: the manifest). No Pillow: nearest-neighbour scaling keeps pixel icons crisp.
 
 🧰 With the way back, `--repository` now gives the page the header, side and foot every page of the site carries, so a repository's
 guide looks and moves like the portfolio's pages: 📟 a board that says what the page is (its description, else a line any page can
@@ -1050,7 +1050,7 @@ asked meanwhile waits for it).
 when configured. Half of `nCtx` (2048 tokens) applies only when the same full weights stay loaded on a lean device, so 🔧 tools stay off. A lighter GGUF keeps `nCtx` (halving 2048 to 1024 tokens would drop a ~1349-token prompt). Below `refuseGb` (1 GiB) or when neither estimate is available (as on Safari),
 only an explicitly configured `runtime.lite` can load; otherwise no answer model loads. `plan()` says what the next load would read (`{level: "full" | "lean" | "none", gb, model, n_ctx}`). ⚖️ `judge`
 (a `createNliJudge()`) starts with the weights (on a lean device once they are in; if known memory refuses the LLM, the judge alone).
-With unknown memory and no lite model neither starts. `nCtx` must be an integer >= 2; tools need a full plan and at least 2048 loaded tokens.
+With unknown memory and no lite model neither starts. `nCtx` must be an integer >= 2 (tokens); tools need a full plan and at least 2048 loaded tokens.
 `unload("llm")` releases only the answer engine, `unload("nli")` closes only the judge, and `unload()` releases both.
 A selectively closed judge is not awakened by a pending LLM load. Page departure cancels a loading engine or releases idle models;
 active LLM inference is not interrupted. No added Safari package: unobserved memory remains conservative; actual Safari/WASM behaviour is unverified.
@@ -1284,7 +1284,7 @@ four explicitly selected sets. The header defaults to hiragana (64); the larger 
 data = PSWB.spell_bytes(spell)   # the 12 bytes of the spell above
 PSWB.spell_text(data, "kana")  # hiragana and katakana only, 17 characters
 PSWB.spell_text(data, 128)     # けヨだあに ヨSああぬをみ あびちのを             17 characters
-PSWB.spell_text(data, 4096)    # 越碍わ擢あ ホみた唖搭                           10
+PSWB.spell_text(data, 4096)    # 越碍わ擢あ ホみた唖搭                           10 characters
 text = PSWB.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 4096)   # the whole state in all mode, deflated when that is shorter
 PSWB.save_state(text, 4096)                                                   # … as it was
 ```

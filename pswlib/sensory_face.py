@@ -400,7 +400,7 @@ def render_sensory_face_page(
                     "div",
                     tag("div", "L2距離", tag("strong", "0.0000", attrs={"id": "m-l2"}), attrs={"class": "metric"}),
                     tag("div", "コサイン類似度", tag("strong", "1.0000", attrs={"id": "m-cos"}), attrs={"class": "metric"}),
-                    tag("div", "ピークずれ", tag("strong", "0", attrs={"id": "m-shift"}), attrs={"class": "metric"}),
+                    tag("div", "ピークずれ（サンプル）", tag("strong", "0", attrs={"id": "m-shift"}), attrs={"class": "metric"}),
                     attrs={"class": "metrics"},
                 ),
                 attrs={"class": "wave-panel"},

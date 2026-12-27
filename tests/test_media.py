@@ -483,7 +483,7 @@ def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
     assert '<option value="forward" selected>▶ 順再生</option><option value="reverse">◀ 逆再生</option><option value="pingpong">🔁 往復</option>' in html
     assert '<option value="none" selected>なし</option><option value="finger">👆 指</option>' in html and 'data-ui-gif-pointer-empty="🖼' in html
     assert '<option value="pingpong" selected>' in pysaiyanweboo.gif_maker_html(order="pingpong")
-    assert '<option value="480x360" selected>480×360</option>' in html and 'download="a.gif"' in html
+    assert '<option value="480x360" selected>480×360 px</option>' in html and 'download="a.gif"' in html
     assert "<script" not in html                                                        # the page brings gif.js once
     page = pysaiyanweboo.gif_maker_document(title="🎞 T")
     assert "function bindMaker" in page and page.count("<div class=\"ui-gif-maker\" data-ui-gif-maker") == 1 and "<h1 class=\"ui-title\">🎞 T</h1>" in page

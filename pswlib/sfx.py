@@ -119,5 +119,6 @@ def _field(name: str, value, choices) -> str:
     if isinstance(choices, tuple):
         options = "".join(f'<option{" selected" if kind == value else ""}>{kind}</option>' for kind in choices)
         return f'<label>{name} <select class="ui-input" name="{name}" data-sfx-param>{options}</select></label>'
-    return (f'<label>{name} <input class="ui-input" type="number" step="any" name="{name}" '
+    unit = {"f": " (Hz)", "f2": " (Hz)", "base": " (Hz)", "dur": " (s)", "decay": " (s)"}.get(name, "")
+    return (f'<label>{name}{unit} <input class="ui-input" type="number" step="any" name="{name}" '
             f'value="{json.dumps(value)}" data-sfx-param></label>')
