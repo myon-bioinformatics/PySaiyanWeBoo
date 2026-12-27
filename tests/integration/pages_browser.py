@@ -8966,7 +8966,8 @@ class CoordinatesBrowserTests(unittest.TestCase):
             return ui.render_document(trusted_html=ui.coordinate_route_html(data),
                                       scripts=("./js/coordinate-route.js",),
                                       css=ui.bundled_css()+ui.coordinate_route_css())
-        with serve_pages({"route.html": document(spec), "empty.html": document({**spec, "landmarks":[]})}) as origin, sync_playwright() as playwright:
+        modules = {f"js/{name}": ui.js_source(name) for name in ("coordinates.js", "coordinate-route.js")}
+        with serve_pages({"route.html": document(spec), "empty.html": document({**spec, "landmarks":[]}), **modules}) as origin, sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
             try:
                 for width, theme in ((320, "modern"), (1280, "github-like")):
