@@ -7331,7 +7331,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertTrue(gif.startswith(b'GIF89a'))
                     if os.environ.get('PSWB_GIFS'):
                         gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['component-chrome'])['component-chrome'].write_bytes(gif)
-                    for width, height in ((320, 568), (390, 844), (1280, 800)):                  # the page keeps its width, the foot its row
+                    for width, height in ((320, 568), (390, 844), (968, 800), (1000, 800), (1104, 800), (1280, 800)):   # the page keeps its width, the foot its row
                         page.set_viewport_size({'width': width, 'height': height})
                         page.goto(origin + '/gif.html')
                         page.wait_for_selector('.ui-chrome[data-js]')
@@ -7340,6 +7340,12 @@ class ChromeBrowserTests(unittest.TestCase):
                                          'fixed' if width >= 960 else 'static')
                         foot = page.locator('.ui-door-foot').bounding_box()
                         self.assertEqual((foot['x'], round(foot['width']), round(foot['y'] + foot['height'])), (0, width, height))
+                        column, side = page.locator('.ui-page').first.bounding_box(), page.locator('.ui-chrome .ui-world-side').bounding_box()
+                        if width >= 960:                                                            # its column ends before the side bar, and is centred where that leaves room
+                            self.assertLessEqual(column['x'] + column['width'], side['x'], (width, column, side))
+                            self.assertAlmostEqual(column['x'], max(0, min((width - 960) / 2, width - 72 - 960)), delta=1, msg=(width, column))
+                        else:
+                            self.assertEqual((column['x'], column['width']), (0, width))
                         page.click('.ui-chrome [data-menu="spots"] > summary')
                         box = page.locator('.ui-chrome [data-menu="spots"] .ui-world-panel').bounding_box()
                         self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, (width, box))
