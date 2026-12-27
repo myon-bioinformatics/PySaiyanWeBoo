@@ -342,18 +342,18 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertLess(body.index("</main>"), body.index('<footer class="ui-door-foot">'))
         items = [html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)]
         self.assertEqual(items, ["単一ファイルのテスト支援。", "まずは 1 行で。", "🏠 ポートフォリオ", "🐙 GitHub リポジトリ"])   # 🌐 finds the way back's catalogue words
-        self.assertRegex(body, r'data-menu="links"><summary aria-label="関連リンク"[^>]*>🔗</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
+        self.assertRegex(body, r'data-menu="links"><summary aria-label="関連リンク"[^>]*>' + re.escape(ui._chrome_icon("🔗")) + r'</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
                                r'<li><a href="https://github.com/myon-bioinformatics/xprobe">🐙 GitHub リポジトリ</a>')   # 🐙 is a row of 🔗
         self.assertIn('<html lang="ja">', page)                                                        # the page's own words are Japanese
         self.assertIn('data-t="blink" aria-label="まばたき"', body)
         self.assertIn('<strong>GUIDE</strong>', body)
         self.assertIn('</div><button type="button" class="ui-gaze"', body[:body.index('<nav class="ui-world-tools" aria-label="関連リンク" data-t="links" data-ui-back>')])        # 🫧 after the board
-        self.assertIn('data-menu="home"><summary aria-label="ホーム" title="ホーム" data-t="home">🏠</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
+        self.assertIn('data-menu="home"><summary aria-label="ホーム" title="ホーム" data-t="home">' + ui._chrome_icon('🏠') + '</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
                       '<li><a href="https://myon-bioinformatics.github.io/" data-home-top>🏠 ポートフォリオ</a></li>', body)
         self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#tools" data-texts="[^"]+">🧰 ツール</a>')
         self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#projects" data-texts="[^"]+">🗂️ プロジェクト</a>')   # 🏠 the top, then what else helps
         tools = body[body.index('<nav class="ui-world-tools"'):body.index('<div class="ui-world-side">')]
-        self.assertEqual(re.findall(r'<summary[^>]*>([^<]+)</summary>', tools), ["🔗", "⭐", "🔘", "⚙️", "🏠"])    # 🔗 ⭐ 🔘 ⚙️ 🏠 on every guide (🔘 shows while it has a switch)
+        self.assertEqual(re.findall(r'<summary[^>]*>(.*?)</summary>', tools), [ui._chrome_icon(mark) for mark in ("🔗", "⭐", "🔘", "⚙️", "🏠")])    # 🔗 ⭐ 🔘 ⚙️ 🏠 on every guide (🔘 shows while it has a switch)
         self.assertNotIn('data-menu="door"', body)                                                    # 🚪 only where the page points outside
         self.assertRegex(body, r'href="https://github.com/myon-bioinformatics/xprobe"[^>]*>🐙')
         self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
@@ -384,7 +384,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             {"label": "🐙 GitHub", "href": "https://github.com/myon-bioinformatics/xprobe"}]}]}
         built = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
         side = built[built.index('<div class="ui-world-side">'):]
-        door = re.search(r'data-menu="door"><summary aria-label="出典・参考リンク"[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', side)
+        door = re.search(r'data-menu="door"><summary aria-label="出典・参考リンク"[^>]*>' + re.escape(ui._chrome_icon('🚪')) + r'</summary><div class="ui-world-panel">(.*?)</div></details>', side)
         self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml")])
         self.assertLess(side.index('data-menu="clip"'), side.index('data-menu="door"'))
         self.assertLess(side.index('data-menu="door"'), side.index('data-menu="help"'))
@@ -435,7 +435,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         spec = {"schema": "pswb-page/1", "title": "Catalog", "blocks": [{"type": "links", "items": citations}]}
         page = ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
                                   site={"doors": [*oss, oss[0]]})
-        door = re.search(r'data-menu="door"><summary[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', page)
+        door = re.search(r'data-menu="door"><summary[^>]*>' + re.escape(ui._chrome_icon('🚪')) + r'</summary><div class="ui-world-panel">(.*?)</div></details>', page)
         self.assertIsNotNone(door)
         links = re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1])
         self.assertEqual([href for href, _ in links[:-2]], [row["href"] for row in citations[:30]])
@@ -1124,8 +1124,8 @@ class DoorTests(unittest.TestCase):
         self.assertEqual(data.search(row)[1], data.search(panel)[1])
         self.assertEqual(options.search(row)[1], options.search(panel)[1])
         self.assertEqual(row.count("selected disabled"), 1)
-        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>', row)
-        for panel_only in ("<h2", "<h3", "<p", "data-door-draw>", "data-door-status", "data-door-notation", "data-door-path", "ui-panel"):
+        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">' + ui._chrome_icon('🚪') + '</span><span class="ui-visually-hidden">Door-to-Door</span></label>', row)
+        for panel_only in ("<h2", "<h3", "<p ", "data-door-draw>", "data-door-status", "data-door-notation", "data-door-path", "ui-panel"):
             self.assertIn(panel_only, panel)
             self.assertNotIn(panel_only, row)
         css, js = pysaiyanweboo.css_source("door.css"), pysaiyanweboo.js_source("door.js")
@@ -4077,8 +4077,8 @@ def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
     chrome = ui.chrome_html()                                                  # ❓ manuals and 💡 hints: side menus of their own, hidden until a view has one
     side = chrome[chrome.index('<div class="ui-world-side">'):]
     assert side.index('data-menu="help"') < side.index('data-menu="hint"') < side.index('data-menu="more"')
-    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="help" hidden><summary aria-label="使い方" title="使い方" data-t="help">❓</summary>' in side
-    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="hint" hidden><summary aria-label="ヒント" title="ヒント" data-t="hint">💡</summary>' in side
+    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="help" hidden><summary aria-label="使い方" title="使い方" data-t="help">' + ui._chrome_icon("❓") + '</summary>' in side
+    assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="hint" hidden><summary aria-label="ヒント" title="ヒント" data-t="hint">' + ui._chrome_icon("💡") + '</summary>' in side
     for emoji in ("❓", "💡"):
         with pytest.raises(ValueError):
             ui.chrome_html({"tools": {emoji: {"href": "#x"}}})
