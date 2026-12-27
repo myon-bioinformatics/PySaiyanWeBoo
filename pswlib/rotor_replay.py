@@ -135,12 +135,13 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f"#{eid} [data-rotor-art]{{display:grid;place-items:center;width:70%;aspect-ratio:1;"
         "transform-origin:50% 50%;font-size:clamp(24px,8vw,52px);text-align:center;overflow-wrap:anywhere}"
         f"#{eid} svg,#{eid} img{{display:block;width:100%;height:100%;object-fit:contain}}"
-        f"#{eid} .rotor-controls{{display:flex;flex-wrap:wrap;gap:8px;align-items:end;min-width:0}}"
+        f"#{eid} .rotor-controls{{display:flex;flex-wrap:wrap;gap:var(--ui-game-control-gap,8px);align-items:end;min-width:0}}"
+        f"#{eid} .rotor-controls button{{padding:var(--ui-game-control-padding,.45rem) .8rem}}"
         f"#{eid} label{{display:grid;gap:4px;min-width:0;max-width:100%}}"
         f"#{eid} input,#{eid} select,#{eid} button{{min-height:44px;max-width:100%;min-width:0}}"
         f"#{eid} dl{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));"
         "gap:8px;width:100%;margin:0;min-width:0}"
-        f"#{eid} dt{{font-size:.9em}}#{eid} dd{{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}}"
+        f"#{eid} dt{{font-size:.9em}}#{eid} dd{{margin:0;font-size:var(--ui-game-status-size,1rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}}"
         f"#{eid} [data-rotor-step]{{width:min(100%,420px)}}"
     )
     _refuse_style_end(css)
