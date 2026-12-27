@@ -192,6 +192,7 @@ _SCRIPT = r"""
   const restartBtn = root.querySelector("[data-tb-restart]");
   const speedRange = root.querySelector("[data-tb-speed]");
   const COLOURS = ["#06070c", "#6ce5ff", "#f2c14e", "#7dcea0", "#e07a5f", "#9b8cff", "#f29bc1", "#d0d6e4", "#8fd3c8", "#f0a35e"];
+  const PHASE_LABELS = {spawn: "出現", fall: "落下", lock: "固定", clear: "消去"};
 
   function draw(frame) {
     const w = TRACE.width, h = TRACE.height;
@@ -210,7 +211,7 @@ _SCRIPT = r"""
     for (const [r, c] of frame.active) {
       ctx.fillRect(c * cw + 1, r * ch + 1, cw - 2, ch - 2);
     }
-    read.textContent = `${frame.piece} · ${frame.phase} · 占有 ${frame.occupied} · 消去 ${frame.lines}`;
+    read.textContent = `${frame.piece} · ${PHASE_LABELS[frame.phase] || frame.phase} · 占有 ${frame.occupied} · 消去 ${frame.lines}`;
   }
 
   let rafId = 0;

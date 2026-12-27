@@ -208,6 +208,29 @@ def test_replay_draws_each_frame_then_loops_to_the_start():
     data["trace"] = fragment_trace
     # speed 8 advances one recorded frame per paint. 3 frames, then the loop shows the first again.
     run = json.loads(node_js(f"const data={json.dumps(data)};\n{REPLAY_JS}\n").stdout)
-    assert run["reads"][0].startswith("O · spawn")
-    assert run["last"].startswith("O · spawn")
+    assert run["reads"][0].startswith("O · 出現")
+    assert run["last"].startswith("O · 出現")
     assert run["paints"] >= 4
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_replay_renders_japanese_labels_for_all_phases():
+    all_phases = copy.deepcopy(TRACE)
+    all_phases["frames"].append(
+        frame(EMPTY, [], colour=0, piece="O", phase="clear", occupied=0, lines=1)
+    )
+    html = tetris_board_html(trace=all_phases)
+    _, _, code = parts(html)
+    fragment_trace = html[html.index("data-tb-trace>") + len("data-tb-trace>"):]
+    fragment_trace = fragment_trace[:fragment_trace.index("</script>")]
+    js = REPLAY_JS.replace(
+        "const reads = [els[\"[data-tb-read]\"].textContent];\nfor (let i = 0; i < ticks && queue.length; i++) queue.shift()();",
+        "const reads = [els[\"[data-tb-read]\"].textContent];\n"
+        "for (let i = 0; i < ticks && queue.length; i++) { queue.shift()(); reads.push(els[\"[data-tb-read]\"].textContent); }",
+    )
+    data = {"trace": fragment_trace, "code": code, "ticks": 4}
+    run = json.loads(node_js(f"const data={json.dumps(data)};\n{js}\n").stdout)
+    assert any(r.startswith("O · 出現") for r in run["reads"])
+    assert any(r.startswith("O · 落下") for r in run["reads"])
+    assert any(r.startswith("O · 固定") for r in run["reads"])
+    assert any(r.startswith("O · 消去") for r in run["reads"])
