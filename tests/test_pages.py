@@ -8589,8 +8589,13 @@ except ValueError:
 else:
     raise AssertionError('unknown module accepted')
 assert loaded() == set()
+assert not dict.get(p._JS, 'imagestudio.js')
 assert '__STUDIO_PALETTE__' not in p.js_source('heatmap-color.js')
 assert 'pswlib.studio' in loaded()
+assert not dict.get(p._JS, 'imagestudio.js')  # the heatmap does not assemble the image editor
+image = p.js_source('imagestudio.js')
+assert 'export class StudioError' in image and '__STUDIO_JS_CONSTANTS__' not in image
+assert p.js_source('imagestudio.js') is image
 assert 'pswlib.pixel_grid' not in loaded()
 assert '__PIXEL_GRID_SCHEMA__' not in p.js_source('pixel-grid.js')
 assert 'pswlib.pixel_grid' in loaded()
