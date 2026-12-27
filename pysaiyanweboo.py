@@ -116,12 +116,12 @@ function assign(field,text){if(field.type==="checkbox")field.checked=text==="1";
 function items(target){return target.tBodies?[...target.tBodies].flatMap(body=>[...body.rows]):[...target.querySelectorAll("[data-ui-item]")]}
 /** Show the items of target whose text has the query, whose data-status is status (when given) and, for each facets key with values, whose data-facet-KEY lists at least one of them ("|" between values on the item; multiple checked boxes for one key OR together); returns the number still shown. */
 export function filterItems(target,query="",status="",facets={}){const q=String(query||"").trim().toLowerCase(),wanted=Object.entries(facets).map(([k,v])=>[k,Array.isArray(v)?v.filter(Boolean):v?[v]:[]]).filter(([,v])=>v.length);let shown=0;for(const item of items(target)){const hit=(!q||item.textContent.toLowerCase().includes(q))&&(!status||item.dataset.status===status)&&wanted.every(([k,vals])=>{const have=(item.getAttribute("data-facet-"+k)||"").split("|");return vals.some(v=>have.includes(v))});item.hidden=!hit;if(hit)shown++}return shown}
-/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not; several checkboxes that share a KEY OR together) filter one target together; data-ui-filter-count="#out" receives the shown count. One run function per target. */
+/** input[data-ui-filter="#target"] (text), select[data-ui-filter-status="#target"] (status) and the facets (select or checkbox[data-ui-filter-facet="#target"][data-ui-facet=KEY]: a select gives its value, a checkbox its value when checked and data-ui-facet-off when not; several checkboxes that share a KEY OR together) filter one target together; data-ui-filter-count="#out" receives the shown count, [data-ui-filter-empty="#target"] shows only when nothing matches, and a [data-ui-filter-clear="#target"] button empties every control of the target. Each change returns the target (and a sideways-scrolling ancestor, a carousel) to its start, so clearing a filter shows the first items again. One run function per target. */
 /** 🔁 Each element is bound once, whichever mount() reaches it first: a page may mount the document, then each view as it opens; and
  * whichever copy of this module does it: views joined into one page may inline it and import the file (two module instances), so
  * the memory of what is bound is the page's, not the copy's. */
 const fresh=(kind,list)=>[...list].filter(e=>once(kind,e));
-export function bindFilter(root=document){const targets=new Map();for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=targets.get(target)||{text:null,status:null,count:null,facets:[]};targets.set(target,t);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{const run=()=>{const bag={};for(const c of t.facets){const k=c.dataset.uiFacet,v=facet(c);if(!v)continue;(bag[k]??=[]).push(v)}const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",bag);if(t.count)t.count.textContent=String(n)};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);target.addEventListener("ui-status",run);run();return run})}
+export function bindFilter(root=document){const targets=new Map();const slot=target=>{const t=targets.get(target)||{text:null,status:null,count:null,facets:[],empty:[],clear:[]};targets.set(target,t);return t};for(const control of fresh("filter",[...root.querySelectorAll("input[data-ui-filter]"),...root.querySelectorAll("select[data-ui-filter-status]"),...root.querySelectorAll("[data-ui-filter-facet]")])){const target=root.querySelector(control.dataset.uiFilter||control.dataset.uiFilterStatus||control.dataset.uiFilterFacet);if(!target)continue;const t=slot(target);if(control.dataset.uiFilterFacet!==undefined)t.facets.push(control);else if(control.dataset.uiFilterStatus!==undefined)t.status=control;else t.text=control;if(control.dataset.uiFilterCount)t.count=root.querySelector(control.dataset.uiFilterCount)}for(const [kind,list] of [["empty",root.querySelectorAll("[data-ui-filter-empty]")],["clear",root.querySelectorAll("[data-ui-filter-clear]")]])for(const el of fresh("filter-"+kind,[...list])){const target=root.querySelector(kind==="empty"?el.dataset.uiFilterEmpty:el.dataset.uiFilterClear);if(target)slot(target)[kind].push(el)}const facet=c=>c.type==="checkbox"?(c.checked?c.value:c.dataset.uiFacetOff||""):c.value;return[...targets].map(([target,t])=>{let first=true;const run=()=>{const bag={};for(const c of t.facets){const k=c.dataset.uiFacet,v=facet(c);if(!v)continue;(bag[k]??=[]).push(v)}const n=filterItems(target,t.text?t.text.value:"",t.status?t.status.value:"",bag);if(t.count)t.count.textContent=String(n);for(const el of t.empty)el.hidden=n!==0;if(!first){target.scrollLeft=0;target.scrollTop=0;let up=target.parentElement;while(up&&up!==root){if(up.scrollWidth>up.clientWidth)up.scrollLeft=0;up=up.parentElement}}first=false};if(t.text)t.text.addEventListener("input",run);if(t.status)t.status.addEventListener("change",run);for(const c of t.facets)c.addEventListener("change",run);for(const el of t.clear)el.addEventListener("click",()=>{if(t.text)t.text.value="";if(t.status)t.status.value="";for(const c of t.facets)if(c.type==="checkbox")c.checked=false;else c.value="";run()});target.addEventListener("ui-status",run);run();return run})}
 /** select[data-ui-status] (a step's state) writes its value to the closest [data-ui-item] (or table row) as data-status and its option's text to that item's [data-ui-status-tag], then tells the filters (event ui-status). */
 export function bindStatus(root=document){const fields=fresh("status",root.querySelectorAll("select[data-ui-status]"));for(const field of fields){const item=field.closest?field.closest("[data-ui-item],tr"):null;if(!item)continue;const tag=item.querySelector("[data-ui-status-tag]");const sync=()=>{item.dataset.status=field.value;const option=field.selectedOptions&&field.selectedOptions[0];if(tag)tag.textContent=option?option.textContent:field.value;item.dispatchEvent(new Event("ui-status",{bubbles:true}))};field.addEventListener("input",sync);field.addEventListener("change",sync);sync()}return fields}
 /** A design preference belongs only to its design-local wrapper, not an outer editor's drafts or record export. */
@@ -1291,6 +1291,9 @@ body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [da
     "themes/github-like.css": r"""/* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
 @layer theme{
 body[data-ui-theme="github-like"]{
+  color-scheme:light;
+  background:#ffffff;
+  color:#1f2328;
   --ui-bg:#ffffff;
   --ui-panel:#f6f8fa;
   --ui-fg:#1f2328;
@@ -1302,12 +1305,14 @@ body[data-ui-theme="github-like"]{
 body[data-ui-theme="github-like"] .ui-panel,
 body[data-ui-theme="github-like"] .ui-card{
   background:var(--ui-panel);
+  color:var(--ui-fg);
   border-radius:.375rem;
   box-shadow:none;
 }
 body[data-ui-theme="github-like"] .ui-button,
 body[data-ui-theme="github-like"] .ui-input{
   background:#ffffff;
+  color:var(--ui-fg);
 }
 body[data-ui-theme="github-like"] .ui-title{
   border-bottom:1px solid var(--ui-border);
@@ -4731,7 +4736,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     head["html"] = head["html"].replace(tools_nav, face["html"] + guide_nav, 1)                   # 🫧 after the board
     linked = re.search(r'<link rel="stylesheet" href="[^"]*bundle\.css"', page)   # 🎨 a page on PySaiyanWeBoo's bundle (write_bundle_css) has them
     themes = "" if linked else ("" if 'body[data-ui-theme="green"]' in page else _token_theme_css()) + ("" if 'body[data-ui-theme="github-like"]' in page else
-              re.search(r'body\[data-ui-theme="github-like"\]\{[^}]*\}', _CSS["themes/github-like.css"])[0])
+              _unlayer(_CSS["themes/github-like.css"]))
     page = add_part(page, {"css": face["css"] + ".ui-world-head .ui-gaze{flex:none;margin:0 4px}" + themes, "js": face["js"]})
     page = add_part(page, head, at="top")
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
@@ -6522,13 +6527,18 @@ _PAGE_WORDS = {
 }
 
 def filter_input(table_id: str, *, id: str = "filter", label: str = _PAGE_WORDS["filter-box"][0],
-                 count_id: str | None = None) -> str:
-    """Search box that records.js binds to ``#table_id``; ``count_id`` names an element that shows the row count."""
+                 count_id: str | None = None, empty: str | None = None, clear: str | None = None) -> str:
+    """Search box that records.js binds to ``#table_id``; ``count_id`` names an element that shows the row count.
+    ``empty`` is the words shown only when nothing matches; ``clear`` labels a button that empties the filter."""
     target = _element_id(table_id)
     identity = _element_id(id)
     count = f' data-ui-filter-count="#{_element_id(count_id)}"' if count_id else ""
+    note = f'<p class="ui-muted" data-ui-filter-empty="#{target}" hidden>{escape(empty)}</p>' if empty else ""
+    button = (f' <button class="ui-button" type="button" data-ui-filter-clear="#{target}">{escape(clear)}</button>'
+              if clear else "")
     return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<input class="ui-input" id="{identity}" name="{identity}" type="search" data-ui-filter="#{target}"{count}>')
+            f'<input class="ui-input" id="{identity}" name="{identity}" type="search" data-ui-filter="#{target}"{count}>'
+            f'{button}{note}')
 
 
 def _draft_key(key: str) -> str:
