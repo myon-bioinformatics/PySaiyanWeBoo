@@ -215,7 +215,15 @@ def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
     from pathlib import Path
 
     shutil.copyfile(Path(ui.__file__).resolve(), tmp_path / "pysaiyanweboo.py")
-    code = ("import pysaiyanweboo as ui\n"
+    # 📦 an installed distribution puts pswlib on sys.path even beside a lone pysaiyanweboo.py, so the child hides chrome_icons itself
+    code = ("import sys\n"
+            "class Missing:\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'pswlib.chrome_icons':\n"
+            "            raise ModuleNotFoundError(name)\n"
+            "sys.meta_path.insert(0, Missing())\n"
+            "import pysaiyanweboo as ui\n"
+            "assert ui.__file__.startswith(" + repr(str(tmp_path)) + "), ui.__file__\n"
             "links = [{'emoji': '🔗', 'label': 'Link', 'href': 'https://example.com/'}]\n"
             "assert ui.chrome_html({'home': '/'}, svg_icons=True) == ui.chrome_html({'home': '/'})\n"
             "assert ui.door_html(None, foot=True, links=links, svg_icons=True) == ui.door_html(None, foot=True, links=links)\n"
