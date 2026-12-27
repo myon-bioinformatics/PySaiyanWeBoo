@@ -594,7 +594,7 @@ for source, value, mathml in cases:
     handwritten.append(md.code_block(source, "toon"))
     generated.append(md.code_block(encoded, "toon"))
     native.append(md.code_block(mathml, "mathml"))
-for line in ('"H"_2"O"', "x_1/2", "v_T = sqrt(v_0^2 - 4*g*R)", "k = ln(2)/T", '500*~~"mg"~~'):
+for line in ('"H"_2"O"', "x_1/2", "v_T = sqrt(v_0^2 - 4*g*R)", "k = ln(2)/T", "N = N_0*e^-t/T1 + 1.5×10⁻³", '500*~~"mg"~~'):
     assert renderers["toon"](line) == market.mathml_block_html(m.formula_line(line))
     assert market.terminal_fence_renderers(markdown=md, toon=toon)["toon"](line) == m.mathml_text(m.formula_line(line))
 
