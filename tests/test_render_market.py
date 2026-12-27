@@ -1,5 +1,6 @@
 """RenderMarket tests requiring only the independently usable PSWB module."""
 import json
+import re
 import unittest
 import tomllib
 from html import escape
@@ -123,6 +124,9 @@ class RenderMarketTests(unittest.TestCase):
         text = market.terminal_fence_renderers(markdown=markdown, units=is_unit)["pswb-blocks"](source)
         self.assertNotIn("*5*", text)
         self.assertIn("*raw*", text)
+        red = ui.page_fence_text(source, inline=lambda text: "\x1b[31m" + text + "\x1b[0m")   # a color takes no cell of a box
+        self.assertIn("│ \x1b[31m5 kg\x1b[0m │", red)
+        self.assertEqual(re.sub(r"\x1b\[\d*m", "", red), ui.page_fence_text(source))
         self.assertEqual(ui.page_fence_html(source), ui.page_fence_html(source, inline=None))
         self.assertIn("<p>*5* kg</p>", ui.page_fence_html(source))        # without a host's Markdown a sentence is plain text
 

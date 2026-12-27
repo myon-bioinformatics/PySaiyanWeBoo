@@ -745,7 +745,7 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     renderers = {"mathml": math}
     if blocks:
         import pysaiyanweboo as ui
-        inline = _sentences(markdown, "markdown_inline_to_terminal", {"color": False, **prose_options(units, terminal=True)})
+        inline = _sentences(markdown, "markdown_inline_to_terminal", {"color": color, **prose_options(units, terminal=True)})
 
         def page(body):
             return ui.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width, inline=inline)

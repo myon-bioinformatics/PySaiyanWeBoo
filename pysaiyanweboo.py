@@ -4492,31 +4492,38 @@ def _terminal_nested(items: list, room: int) -> list[str]:
     return out
 
 
-def _plain_sentences(value: Any, inline: Any, key: str = "") -> Any:
-    """The same blocks with the marks of their sentences read away, for a terminal that measures its boxes in plain cells."""
+def _drawn_sentences(value: Any, inline: Any, key: str = "") -> Any:
+    """The same blocks with the marks of their sentences read by ``inline``, for the terminal's boxes."""
     if isinstance(value, dict):
         if value.get("type") in ("output", "revision"):
             return value
-        return {name: _plain_sentences(item, inline, name) for name, item in value.items()}
+        return {name: _drawn_sentences(item, inline, name) for name, item in value.items()}
     if isinstance(value, list):
-        return [_plain_sentences(item, inline, key) for item in value]
+        return [_drawn_sentences(item, inline, key) for item in value]
     return inline(value) if isinstance(value, str) and key in (*_SENTENCES, "rows", "headers", "value") else value
 
 
 def page_fence_text(source: str, *, width: int = 80, inline: Any = None) -> str:
-    """🖥️ The same ``pswb-blocks`` fence as plain terminal text (no color, no script).
+    """🖥️ The same ``pswb-blocks`` fence as terminal text (no script; color only what ``inline`` paints).
 
     Both targets pass the decoded blocks to page_fragment, so the same fields and
     limits are accepted. Headings are underlined, cards and sections are boxes,
     tables are ruled, links show their address, progress is a ▕██░░▏ bar and
-    disclosure, tabs and revisions are all shown open. ``inline(text)`` reads the marks of
-    the sentences page_fence_html(inline=…) reads, as plain words. Not a second page engine.
+    disclosure, tabs and revisions are all shown open. ``inline(text)`` draws the sentences
+    page_fence_html(inline=…) draws, in plain words or with ANSI colors. Not a second page engine.
     """
     if type(width) is not int or width < 24:
         raise ValueError("page text width must be an integer >= 24")
     blocks = _page_fence_blocks(source)
     page_fragment(blocks)
-    return "\n".join(_terminal_nested(blocks if inline is None else _plain_sentences(blocks, inline), width)) + "\n"
+    if inline is None:
+        return "\n".join(_terminal_nested(blocks, width)) + "\n"
+    # 🎨 While the boxes are measured, each color code is one zero-width character: the last variation selectors, which no kanji has.
+    codes: dict[str, str] = {}
+    def drawn(text: str) -> str:
+        return re.sub(r"\x1b\[[\d;]*m", lambda code: codes.setdefault(code[0], chr(0xE01EF - len(codes))), inline(text))
+    shown = "\n".join(_terminal_nested(_drawn_sentences(blocks, drawn), width)) + "\n"
+    return shown.translate({ord(held): code for code, held in codes.items()})
 
 
 _PAGE_FRAGMENT_CSS = ".ui-kv{display:grid;grid-template-columns:max-content 1fr;gap:.25rem var(--ui-space)}.ui-kv dt{color:var(--ui-muted)}.ui-kv dd{margin:0}.ui-badges .ui-tag{margin-right:.25rem}"
