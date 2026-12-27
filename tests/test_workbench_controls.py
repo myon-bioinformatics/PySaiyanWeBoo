@@ -6,6 +6,7 @@ import pysaiyanweboo as ui
 from pswlib import workbench as wb
 from support import blueprobe, pytest
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
+from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 
 
 ASSETS = wb.workbench_pages({}, ([], {"grids": {}}))
@@ -85,7 +86,7 @@ def test_toolbar_and_side_faces_draw_on_common_fonts():
     spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', ui.chrome_html({"id": "faces"}))[1]
     assert draws(spots), spots
     # 🧰 every face of the shared chrome (its menus, buttons and the chat's 📤), the board on: ☆ ★ ⋯ are JIS symbols Japanese fonts carry
-    chrome = ui.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + ui.chat_html()
+    chrome = ui.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + chatlib.chat_html()
     chrome_faces = {face.strip() for face in re.findall(r'<(?:summary|button)\b[^>]*>([^<]+)</(?:summary|button)>', chrome)} - {"☆", "★", "⋯"}
     assert sorted(face for face in chrome_faces if not draws(face)) == [], chrome_faces
     assert not set('⧉⊞▭◯△↻↺☰✕') & set(ASSETS['index.html'].decode('utf-8') + SCRIPT)

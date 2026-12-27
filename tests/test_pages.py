@@ -42,6 +42,7 @@ from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/journal.py
+from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -797,7 +798,7 @@ class ChatTests(unittest.TestCase):
     """💬 chat_html() and chat_react(): the markup chat.js binds, escaped and checked, and the reaction rule chat.js's chatReact repeats."""
 
     def test_reactions_toggle_set_and_keep_first_use_order(self):
-        react = pysaiyanweboo.chat_react
+        react = chatlib.chat_react
         self.assertEqual(react({}, "👍"), {"👍": ["me"]})
         self.assertEqual(react({"👍": ["me"]}, "👍"), {})                                     # toggled off: no empty emoji left
         self.assertEqual(react({"👍": ["a"], "🎉": ["me"]}, "👍"), {"👍": ["a", "me"], "🎉": ["me"]})   # one person, several emojis
@@ -819,7 +820,7 @@ class ChatTests(unittest.TestCase):
         cases, state = [], {}
         for _ in range(240):
             emoji, who, on = rng.choice(emojis), rng.choice(people), rng.choice((None, True, False))
-            after = pysaiyanweboo.chat_react(state, emoji, who, on)
+            after = chatlib.chat_react(state, emoji, who, on)
             cases.append([state, emoji, who, on, after])
             state = after if rng.random() < 0.9 else {}
         script = ('import {chatReact} from "./js/chat.js";const cases=JSON.parse(process.argv[2]);'
@@ -828,7 +829,7 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(got, [c[4] for c in cases])
 
     def test_share_links_are_encoded_like_javascript(self):
-        link = pysaiyanweboo.chat_link
+        link = chatlib.chat_link
         self.assertEqual(link("https://x.test/chat.html#old", "/onto ギター"), "https://x.test/chat.html#%2Fonto%20%E3%82%AE%E3%82%BF%E3%83%BC")
         self.assertEqual(link("chat.html", "a#b&c=d (e)!*'~"), "chat.html#a%23b%26c%3Dd%20(e)!*'~")
         for bad in ("", "   ", "x" * 2001):
@@ -842,21 +843,21 @@ class ChatTests(unittest.TestCase):
                   'console.log(JSON.stringify(texts.map(t=>chatLink("https://x.test/c.html#z",t))))')
         got = json.loads(node_js(script, json.dumps(texts, ensure_ascii=False)).stdout)
         self.assertEqual(got, [link("https://x.test/c.html#z", t) for t in texts])
-        self.assertIn(' data-chat-share>', pysaiyanweboo.chat_html(share=True))
-        self.assertNotIn('data-chat-share', pysaiyanweboo.chat_html())
+        self.assertIn(' data-chat-share>', chatlib.chat_html(share=True))
+        self.assertNotIn('data-chat-share', chatlib.chat_html())
 
     def test_markup_is_escaped_checked_and_a_component(self):
-        html = pysaiyanweboo.chat_html(chat_id="talk", placeholder='<b>"x"</b>', chips=("/help", ("🎨 <ascii>", '/ascii "HI"')),
+        html = chatlib.chat_html(chat_id="talk", placeholder='<b>"x"</b>', chips=("/help", ("🎨 <ascii>", '/ascii "HI"')),
                                        ready=False, status="<⏳>")
         for hook in ('data-ui-chat', 'data-chat-log', 'role="log"', 'data-chat-form', 'data-chat-input', 'data-chat-send disabled>⏳',
                      'data-chat-status>&lt;⏳&gt;', 'placeholder="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"', 'data-chat-say="/ascii &quot;HI&quot;">🎨 &lt;ascii&gt;',
                      'id="talk-input"', 'data-chat-reactions="[&quot;👍&quot;'):
             self.assertIn(hook, html)
-        self.assertIn("data-chat-send>📤", pysaiyanweboo.chat_html())
+        self.assertIn("data-chat-send>📤", chatlib.chat_html())
         for bad in ({"chat_id": "1x"}, {"chat_id": "a b"}, {"chips": ("",)}, {"chips": (("a",),)}, {"chips": ((1, "x"),)},
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.chat_html(**bad)
+                chatlib.chat_html(**bad)
         self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["async-task.js", "chat.js"],
                                                               "mount": "", "classic": False})   # busy.css: the gauge; async-task.js: 🐍 the shared room
         page = pysaiyanweboo.component_document("chat", chips=("/help",))
@@ -877,17 +878,17 @@ class ChatTests(unittest.TestCase):
 
     def test_kept_messages_and_their_markdown_agree_with_chat_js(self):
         """💾 chat_message / chat_markdown and chat.js's chatMessage / chatMarkdown: the same messages pass, the same are refused, the same text."""
-        md = pysaiyanweboo.chat_markdown(self.MESSAGES, title="talk")
+        md = chatlib.chat_markdown(self.MESSAGES, title="talk")
         self.assertEqual(md, "# 💬 talk\n\n### you · 2026-12-10T00:15:00.123Z\n\n```\n/onto ギター\n2行目 <b>\n```\n\n### bot · 2026-12-10T00:15:01.000Z\n\n```\n\n```\n\n"
                              "### bot · 1900-01-01T00:00:00.000Z\n\n```\n# 見出し\n\n| a |\n```\n")
-        self.assertEqual(pysaiyanweboo.chat_markdown([]), "# 💬 chat\n")
-        self.assertEqual(pysaiyanweboo.chat_message({**self.MESSAGES[0], "extra": 1}), self.MESSAGES[0])   # only who, text and at are kept
+        self.assertEqual(chatlib.chat_markdown([]), "# 💬 chat\n")
+        self.assertEqual(chatlib.chat_message({**self.MESSAGES[0], "extra": 1}), self.MESSAGES[0])   # only who, text and at are kept
         for bad in self.BAD_MESSAGES:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.chat_message(bad)
+                chatlib.chat_message(bad)
         for bad in ({"messages": "x"}, {"messages": [], "title": ""}, {"messages": [], "title": "a\nb"}, {"messages": [], "title": 1}, {"messages": [None]}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.chat_markdown(bad.pop("messages"), **bad)
+                chatlib.chat_markdown(bad.pop("messages"), **bad)
         script = ('import {chatMessage,chatMarkdown} from "./js/chat.js";const [good,bad]=JSON.parse(process.argv[2]);'
                   'const refused=bad.map(m=>{try{chatMessage(m);return false}catch(e){return e instanceof Error}});'
                   'console.log(JSON.stringify({kept:good.map(chatMessage),md:chatMarkdown(good,"talk"),none:chatMarkdown([]),refused}))')
@@ -917,7 +918,7 @@ class ChatTests(unittest.TestCase):
     def test_markdown_keeps_each_message_inside_its_own_fence(self):
         """💾 a message cannot become structure: an unclosed fence, a heading-like line or backticks in a body stay that body's text, and the
         fence is longer than any run in it; the twin in chat.js writes the same bytes."""
-        md = pysaiyanweboo.chat_markdown(self.TRICKY, title="talk")
+        md = chatlib.chat_markdown(self.TRICKY, title="talk")
         headings, open_fence = self.markdown_outline(md)
         self.assertEqual((headings, open_fence), (["# 💬 talk"] + [f"### {m['who']} · {m['at']}" for m in self.TRICKY], 0))
         self.assertIn("\n\n````\n```\n# 開いたまま\n````\n\n", md)           # an unclosed ``` is text inside a longer fence
@@ -929,7 +930,7 @@ class ChatTests(unittest.TestCase):
     def test_keep_adds_the_store_mark_and_the_downloads(self):
         """💾 keep=True: data-chat-keep and the ↓ JSON / ↓ Markdown / 🗑️ row (hidden until chat.js shows it); off by default. chat.js carries
         ui.js's keeper and records.js's downloadText (one source each), and keeps under ui-chat:ID as the journal does under ui-journal:ID."""
-        kept, plain = pysaiyanweboo.chat_html(chat_id="talk", keep=True), pysaiyanweboo.chat_html(chat_id="talk")
+        kept, plain = chatlib.chat_html(chat_id="talk", keep=True), chatlib.chat_html(chat_id="talk")
         self.assertIn(' data-chat-keep>', kept)
         self.assertIn('</form><p class="ui-chat-chips" data-chat-io hidden><button class="ui-button" type="button" data-chat-export="json">↓ JSON</button>'
                       '<button class="ui-button" type="button" data-chat-export="md">↓ Markdown</button>'
@@ -939,7 +940,7 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(kept.replace(' data-chat-keep', '').replace(kept[kept.index('<p class="ui-chat-chips" data-chat-io'):kept.index('<p class="ui-muted"')], ''), plain)
         for bad in (1, None, "yes"):
             with self.subTest(keep=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.chat_html(keep=bad)
+                chatlib.chat_html(keep=bad)
         js = pysaiyanweboo.js_source("chat.js")
         for helper in ("keeper", "downloadText"):
             self.assertEqual(js.count(f"function {helper}("), 1)
@@ -3464,7 +3465,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4139,22 +4140,22 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
     """🐍 ``python``: the room's spec on the chat box (checked; {"url"} setup arguments, the defaults reply and hover filled in), ➤ waiting
     for Python whatever ``ready`` says, and the shared room (async-task.js) with the part — inline, or imported from ``module_base``."""
     room = {"runtime": "https://cdn.test/pyodide/", "sources": "bot.json", "module": "bot.main", "setup": ["configure", {"url": "index.json"}, 3]}
-    box = ui.chat_html(python=room, ready=True, status="💤 🐍")
+    box = chatlib.chat_html(python=room, ready=True, status="💤 🐍")
     spec = lambda markup: json.loads(html.unescape(re.search(r'data-chat-python="([^"]*)"', markup)[1]))
     assert spec(box) == {**room, "reply": "reply", "warm": "hover"} and 'data-chat-send disabled>⏳</button>' in box
-    assert spec(ui.chat_html(python={**room, "reply": None, "warm": "now"}))["reply"] is None
+    assert spec(chatlib.chat_html(python={**room, "reply": None, "warm": "now"}))["reply"] is None
     # 📦 several bundles in order: the ones rooms share, then this room's own (MAKIMONO's pythonRoom writes them in that order)
-    assert spec(ui.chat_html(python={**room, "sources": ["python/shared.json", "chat/own.json"]}))["sources"] == ["python/shared.json", "chat/own.json"]
+    assert spec(chatlib.chat_html(python={**room, "sources": ["python/shared.json", "chat/own.json"]}))["sources"] == ["python/shared.json", "chat/own.json"]
     for listed in ([], ["a.json", ""], ["a.json", 3], [" "]):
         with pytest.raises(ValueError):
-            ui.chat_html(python={**room, "sources": listed})
+            chatlib.chat_html(python={**room, "sources": listed})
     assert "const bundles = await Promise.all([sources].flat().map(" in ui.js_source("async-task.js")
     for bad in ({**room, "runtime": "https://cdn.test/pyodide"}, {**room, "module": "a-b"}, {**room, "setup": []}, {**room, "setup": ["1x"]},
                 {**room, "setup": ["f", {"url": ""}]}, {**room, "setup": ["f", {"href": "x"}]}, {**room, "reply": "a b"}, {**room, "warm": "later"},
                 {**room, "pyodide": "x"}, {"runtime": "x/", "sources": "s"}, [room]):
         with pytest.raises((ValueError, TypeError)):
-            ui.chat_html(python=bad)
-    assert "data-chat-python" not in ui.chat_html() and 'data-chat-send>📤</button>' in ui.chat_html()
+            chatlib.chat_html(python=bad)
+    assert "data-chat-python" not in chatlib.chat_html() and 'data-chat-send>📤</button>' in chatlib.chat_html()
     part = ui.component_parts("chat", python=room)
     assert part["js"].startswith(ui.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
     hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")
@@ -4218,13 +4219,13 @@ def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
         checked = ui.chrome_validate(spec)
         assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
         html = ui.component_parts("chrome", spec)["html"]
-        assert ui.chat_html(chat_id=box, placeholder="💬", keep=True) in html and ui.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
+        assert chatlib.chat_html(chat_id=box, placeholder="💬", keep=True) in html and chatlib.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
         assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
     assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
     assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
-    assert ui.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+    assert chatlib.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
 
 
 def test_header_chat_id_is_independent_of_the_shared_chrome():
@@ -4236,7 +4237,7 @@ def test_header_chat_id_is_independent_of_the_shared_chrome():
         assert ui.chrome_validate(checked) == checked
         markup = ui.chrome_html(spec)
         assert 'id="tools-chrome" data-ui-chrome' in markup
-        assert ui.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
+        assert chatlib.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
         assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
         assert 'id="tools-chat"' not in markup
     assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
@@ -8349,7 +8350,7 @@ def test_the_chats_controls_are_named_in_the_pages_language():
     for ja, en in (("💬 メッセージ", "💬 message"), ("送信", "send"), ("リアクション", "react"), ("リンクをコピー", "copy a link")):
         assert f'"{ja}","{en}")' in source, ja
     assert 'closest("[lang]")?.lang==="ja"?ja:en' in source and 'setAttribute("aria-label","' not in source   # one place decides, no fixed English name
-    markup = ui.chat_html()
+    markup = chatlib.chat_html()
     assert 'aria-label="💬 message"' in markup and 'aria-label="send"' in markup
 
 
