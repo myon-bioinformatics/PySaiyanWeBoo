@@ -13936,7 +13936,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // 🔘 The switches of ⚙️ (a row with "on"): what the visitor set is kept with 🌐 and ⭐, said on <html> as data-ui-off / data-ui-on
  // (the keys, so CSS alone can follow) and told to the page (ui-chrome-action: key, value "on" | "off").
  const switches=Object.fromEntries(Object.entries(kept.switches&&typeof kept.switches==='object'?kept.switches:{}).filter(([k,v])=>/^[a-z0-9][a-z0-9-]*$/.test(k)&&(v==='on'||v==='off'))),
-  showSwitches=()=>{const framed=typeof view==='object'&&view&&(view.ownerDocument||view),roots=[document,...(framed&&framed!==document?[framed]:[])].map(d=>d.documentElement);   // a framed view hears it too, as it follows 🎨
+  showSwitches=()=>{const framed=typeof view==='object'&&view&&(view.ownerDocument||view),roots=[document,...(framed&&framed!==document?[framed]:[])].map(d=>d.documentElement).filter(root=>root?.dataset);   // a framed view hears it too, as it follows 🎨
    for(const[v,name]of[['on','uiOn'],['off','uiOff']]){const keys=Object.keys(switches).filter(k=>switches[k]===v);for(const root of roots){if(keys.length)root.dataset[name]=keys.join(' ');else delete root.dataset[name]}}
    for(const c of el.querySelectorAll('[data-chrome-switch]'))c.checked=(switches[c.dataset.chromeSwitch]??c.dataset.default)==='on'};
  showSwitches();
