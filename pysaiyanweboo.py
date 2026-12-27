@@ -155,6 +155,9 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   const choice=[...document.querySelectorAll("[data-chrome-choice]")].find(node=>node.dataset.chromeChoice===chromeKey);
   local.hidden=Boolean(choice);if(choice)choice.value=control.value;
  };
+ // 🔤 Words where the design says so, and everywhere while the header's 🔘 switch "labels" (テキスト風) is on: the chrome says it on <html>.
+ const relabel=design=>{const words=design.labels==="words"||(document.documentElement?.dataset?.uiOn||"").split(" ").includes("labels");
+  for(const node of labels){const text=words?node.dataset.uiDesignWords:node.dataset.uiDesignIconic;if(node.textContent!==text)node.textContent=text}};
  const apply=()=>{
   const design=designs.get(control.value)??designs.get(spec.default);control.value=design.id;
   // Recheck at each change: an initially empty control region may have acquired live media since binding.
@@ -165,7 +168,7 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   }
   const changed=root.dataset.uiDesign!==design.id,focused=document.activeElement;
   root.dataset.uiDesign=design.id;
-  for(const node of labels){const text=design.labels==="words"?node.dataset.uiDesignWords:node.dataset.uiDesignIconic;if(node.textContent!==text)node.textContent=text}
+  relabel(design);
   for(const{workspace,regions}of groups){
    let next=null;
    for(const id of [...design.regions].reverse()){const node=regions.get(id);
@@ -177,7 +180,8 @@ export function bindDesignPresets(root,spec,{chromeKey=spec.scope,view=spec.scop
   onApplied?.(design);sync();if(changed)dispatchEvent(new Event("resize"));return true;
  };
  const onInput=()=>{if(!apply()){control.value=root.dataset.uiDesign;sync()}};
- const choose=e=>{if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
+ const choose=e=>{if(root.isConnected&&e.detail?.key==="labels"&&designs.has(root.dataset.uiDesign)&&!labels.some(node=>node.children.length))relabel(designs.get(root.dataset.uiDesign));
+  if(root.isConnected&&e.detail?.key===chromeKey&&designs.has(e.detail.value)){control.value=e.detail.value;control.dispatchEvent(new Event("input",{bubbles:true}))}};
  // The chrome may register its view listener after this design. Let all synchronous
  // hosting listeners publish their rows first, without a timer or a second selector.
  let disposed=false;
@@ -12127,9 +12131,9 @@ def chrome_html(spec: Any = None) -> str:
     shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{_attr_json(every)}"' if every else ""
-    # 🔤 wherever a view holds PySaiyanWeBoo's 💻 ⇄ 📱 switch (labels_switch_html), 🔘 has it too, as a switch (on: words, off: icons):
-    # the view need not declare it, and bindLabels says what is in effect
-    auto = (f'<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="switches">'
+    # 🔤 wherever a view holds PySaiyanWeBoo's 💻 ⇄ 📱 switch (labels_switch_html) or a screen design's labels (design_label_attrs),
+    # 🔘 has the switch (on: words everywhere; off: icons, or what the screen design says): the view need not declare it
+    auto = (f'<template data-chrome-auto="[data-ui-labels-switch],[data-ui-design-iconic]"><div data-chrome-slot="switches">'
             f'<label class="ui-world-lang ui-world-switch">🔤 <input type="checkbox" role="switch" data-chrome-switch="labels" data-default="off" {_chrome_said("text_like")}></label></div></template>')
     views = "".join(f'<template data-chrome-view="{name}"{_chrome_replaces_attr(view["replaces"])}{format_attr(view["page_formats"]) if "page_formats" in view else ""}><div data-chrome-slot="settings">{_chrome_rows_html(view["settings"])}</div>{_chrome_switches_slot(view["settings"])}'
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'

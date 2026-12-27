@@ -4648,7 +4648,7 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
         ui.chrome_rows_script({"rows": []})
     module = ui.js_source("chrome.js")
     assert "document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root))" in module and "hide(document,el.dataset.replaces);host(null,document)" in module
-    auto = ('<template data-chrome-auto="[data-ui-labels-switch]"><div data-chrome-slot="switches"><label class="ui-world-lang ui-world-switch">🔤 '
+    auto = ('<template data-chrome-auto="[data-ui-labels-switch],[data-ui-design-iconic]"><div data-chrome-slot="switches"><label class="ui-world-lang ui-world-switch">🔤 '
             '<input type="checkbox" role="switch" data-chrome-switch="labels" data-default="off" aria-label="テキスト風" title="テキスト風" data-t="text_like"></label></div></template>')
     assert auto in ui.chrome_html({}) and auto in html                            # 🔤 words or icons needs no declaration: the view holds 💻 ⇄ 📱, and 🔘 has its switch
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
