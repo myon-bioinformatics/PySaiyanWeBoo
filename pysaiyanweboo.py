@@ -11239,7 +11239,9 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     listed under the header's own 🔘 button beside ⭐ and ⚙️, which shows while there is one:
     ``on`` is ``True`` or ``False``, where it starts. The header keeps what the visitor set, with 🌐 and ⭐, says it on ``<html>`` as
     ``data-ui-off`` / ``data-ui-on`` (the keys, space-separated, so CSS alone can follow: ``:root[data-ui-off~="si"] .note{display:none}``)
-    and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. What is only on or off belongs here, not in a pull-down)."""
+    and sends ``detail.key`` with ``detail.value`` ``"on"`` or ``"off"``. A page whose switch is more than the press (a consent, a load
+    that must finish) says what is in effect with ``ui-chrome-switch`` on ``document``, the same ``detail``: it is kept and shown, not
+    sent back. What is only on or off belongs here, not in a pull-down)."""
     fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"})
     if name == "home":
         fields += ({"label", "href", "labels"},)
@@ -13957,6 +13959,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const c of el.querySelectorAll('[data-chrome-switch]'))c.checked=(switches[c.dataset.chromeSwitch]??c.dataset.default)==='on';
    const menu=el.querySelector('[data-menu="switches"]');if(menu){menu.hidden=!menu.querySelector('[data-chrome-switch]');if(menu.hidden)menu.open=false}};
  showSwitches();
+ // A page whose switch is not the press alone (a consent, a first load that must finish) says what is in effect: ui-chrome-switch {key, value}. It is kept and shown, not sent back.
+ document.addEventListener('ui-chrome-switch',e=>{const k=e.detail?.key,v=e.detail?.value;if(typeof k!=='string'||!/^[a-z0-9][a-z0-9-]*$/.test(k)||(v!=='on'&&v!=='off'))return;if(switches[k]!==v){switches[k]=v;save({switches})}showSwitches()});
  el.addEventListener('change',e=>{const c=e.target.closest('[data-chrome-switch]');if(!c)return;const value=c.checked?'on':'off';switches[c.dataset.chromeSwitch]=value;save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})});
  document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root));
  document.addEventListener('ui-view-loading',e=>host(e.detail?.name,e.detail?.root,true));
