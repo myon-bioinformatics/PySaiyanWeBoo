@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'tests'))
 import pysaiyanweboo as u
+from pswlib import play   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
 from playwright.sync_api import sync_playwright, expect
 from btk import serve_static
 
@@ -48,7 +49,7 @@ class SuccessorBrowser(unittest.TestCase):
                 expect(page.locator('[data-rewards]')).to_contain_text('⭐ 🎵')
                 page.locator('summary').click()
                 page.locator('[data-export]').click();replay=page.locator('[data-replay]').input_value()
-                expected=u.counter_garden(42,[1]*20)
+                expected=play.counter_garden(42,[1]*20)
                 self.assertEqual(json.loads(replay)['actions'],expected['actions'])
                 page.locator('[data-generated-export]').click()
                 self.assertEqual(json.loads(page.locator('[data-generated]').inner_text())['specimen']['mask'],expected['mask'])
@@ -56,7 +57,7 @@ class SuccessorBrowser(unittest.TestCase):
                 page.locator('[data-undo]').click();expect(page.locator('[data-value]')).to_contain_text('Count: 19')
                 page.locator('[data-import]').click();self.assertEqual(page.locator('[data-garden]').inner_text(),before)
                 for i in range(6):
-                    card=u.irony_round(42,i)
+                    card=play.irony_round(42,i)
                     choice=page.locator('[data-choices] button').nth(card['correct'])
                     # Center the real pointer target: headless Firefox's physical screen may be shorter than the emulated CSS viewport.
                     choice.evaluate("b=>b.scrollIntoView({block:'center',inline:'nearest'})")
@@ -70,7 +71,7 @@ class SuccessorBrowser(unittest.TestCase):
                     self.assertTrue(page.locator('[data-choices] button').first.is_disabled())
                     page.locator('[data-next]').click()
                 if width==1280:
-                    page.locator('[data-replay]').fill(json.dumps({'schema':u.PLAY_SCHEMA,'seed':42,'actions':[1]*20,'answers':[0]*4095}))
+                    page.locator('[data-replay]').fill(json.dumps({'schema':play.PLAY_SCHEMA,'seed':42,'actions':[1]*20,'answers':[0]*4095}))
                     page.locator('[data-import]').click()
                     expect(page.locator('[data-next]')).to_be_disabled()
                     expect(page.locator('[data-choices] button').first).to_be_disabled()
