@@ -496,6 +496,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
                         expect(far).not_to_have_attribute('data-lit', '')
                         # Lightbox: opens, steps by key and by swipe, shuts on Escape, and locks page scroll while open.
                         dialog = page.locator('dialog.ui-lightbox')
+                        expect(dialog).to_have_attribute('closedby', 'any')
                         expect(dialog).to_be_hidden()
                         page.click('[data-ui-lightbox] a >> nth=0')
                         expect(dialog).to_be_visible()
