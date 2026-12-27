@@ -207,7 +207,7 @@ assert 'value="A B" enterkeyhint="done"' in fields_html
 assert fields_terminal.index("BPM: 120") < fields_terminal.index("Order: A B")
 assert "<msup><mn>2</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup>" in mathml.formula_line("2^-3=0.125")
 assert "<mo>(</mo>" in mathml.formula_line("2*(3+4)=14")
-assert market.inline_math_text("2^-3=0.125") == "2^(−3) = 0.125"
+assert market.inline_math_text("2^-3=0.125") == "2⁻³ = 0.125"
 native = mathml.math(mathml.mfrac(1, 2))
 encoded = toon_format.dumps({"math": {"row": [
     {"frac": [{"sub": ["x", 1]}, 2]}, {"text": "&lt;caption>"},
