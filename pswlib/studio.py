@@ -58,6 +58,12 @@ STUDIO_WORKSPACE_SCHEMA = "ironmate-studio-workspace/1"
 STUDIO_WORKSPACE_MAX_BYTES = 32 * 1024 * 1024
 STUDIO_PALETTE = ("#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725")
 STUDIO_KINDS = ("rect", "ellipse", "triangle", "text", "image", "heatmap", "arrow", "clock")
+# 🔤 A text layer's ``font`` and the SVG font-family it draws with: the names of Ironmate's TEXT_FONTS and its textFont, except that
+# ``sans`` keeps ordinary text before Noto Color Emoji (PSWB 2026-12-07). ``mono`` adds 'MS Gothic' in front when the layer wraps.
+STUDIO_FONTS = {"sans": "Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'", "mono": "ui-monospace, 'Noto Sans Mono', monospace",
+                "sans-serif": "'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Sans', sans-serif",
+                "serif": "'Noto Serif JP', 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif",
+                "Times New Roman": "'Times New Roman', Times, 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif"}
 _STU_UNDEFINED = object()
 _STU_COLOR = re.compile(r"#[0-9a-f]{6}|none", re.I)
 _STU_PNG_URI = re.compile(r"data:image/png;base64,[A-Za-z0-9+/]+={0,2}")
@@ -397,7 +403,8 @@ def studio_validate(scene: Any) -> dict[str, Any]:
         if kind == "text":
             _stu_need(not _stu_defined(layer, "wrap") or type(layer["wrap"]) is bool, "折り返しの指定が不正です")
             _stu_need(not _stu_defined(layer, "bold") or type(layer["bold"]) is bool, "太字の指定が不正です")
-            _stu_need(not _stu_defined(layer, "font") or layer["font"] in ("sans", "mono"), "フォント設定が不正です")
+            _stu_need(not _stu_defined(layer, "italic") or type(layer["italic"]) is bool, "斜体の指定が不正です")
+            _stu_need(not _stu_defined(layer, "font") or isinstance(layer["font"], str) and layer["font"] in STUDIO_FONTS, "フォント設定が不正です")
             _stu_need(isinstance(layer.get("text"), str) and _stu_len(layer["text"]) <= 2000 and _stu_num(layer.get("fontSize"), 4, 512) and _stu_color(layer.get("fill")), "テキストが不正です")
         elif kind == "image":
             src = layer.get("src")
@@ -758,9 +765,8 @@ def studio_graphemes(text: str) -> list[str]:
 
 
 def studio_text_font(layer: dict[str, Any]) -> str:
-    if layer.get("font") == "mono":
-        return ("'MS Gothic', " if layer.get("wrap") else "") + "ui-monospace, 'Noto Sans Mono', monospace"
-    return "Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'"
+    font = layer.get("font", "sans")
+    return ("'MS Gothic', " if font == "mono" and layer.get("wrap") else "") + STUDIO_FONTS[font]
 
 
 def studio_measure(text: str, layer: dict[str, Any]) -> float:
@@ -856,23 +862,28 @@ def _studio_clock_svg(layer: dict[str, Any], w: float, h: float) -> str:
 
 
 def _studio_heatmap_svg(layer: dict[str, Any], w: float, h: float) -> str:
+    """🌡️ The cells, their values (``labels``), the axis labels and the range line. A heatmap without ``xlabels`` or ``ylabels`` (absent or null)
+    draws no label on that axis, and a cell's title names only the labels there are (``y / x: value``, ``y: value``, ``x: value`` or ``value``)."""
     n = js_number
+    xlabels, ylabels = layer.get("xlabels"), layer.get("ylabels")
     left, top, right, bottom = 90, 28, 24, 56
     cw = max(1, w - left - right) / len(layer["z"][0])
     ch = max(1, h - top - bottom) / len(layer["z"])
     parts = []
     for y, row in enumerate(layer["z"]):
         for x, v in enumerate(row):
-            title = f'{js_string(layer["ylabels"][y])} / {js_string(layer["xlabels"][x])}: {"欠測" if v is None else js_string(v)}'
+            where = [js_string(labels[i]) for labels, i in ((ylabels, y), (xlabels, x)) if labels is not None]
+            title = (" / ".join(where) + ": " if where else "") + ("欠測" if v is None else js_string(v))
             parts.append(f'<rect x="{n(left + x * cw)}" y="{n(top + y * ch)}" width="{n(cw)}" height="{n(ch)}" fill="{studio_heat_color(v, layer["low"], layer["high"], layer.get("levels", 0), layer.get("palette", _STU_UNDEFINED))}">'
                          f'<title>{studio_escape(title)}</title></rect>')
             if _stu_truthy(layer.get("labels")) and cw >= 35 and ch >= 24 and v is not None:
                 parts.append(f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="middle" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12" '
                              f'fill="#111827" stroke="#FFFFFF" stroke-width="2" paint-order="stroke">{studio_escape(v)}</text>')
-        parts.append(f'<text x="{n(left - 10)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">'
-                     f'{studio_escape(layer["ylabels"][y])}</text>')
-    for x in range(len(layer["z"][0])):
-        parts.append(f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(h - bottom + 20)}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["xlabels"][x])}</text>')
+        if ylabels is not None:
+            parts.append(f'<text x="{n(left - 10)}" y="{n(top + (y + 0.5) * ch)}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">'
+                         f'{studio_escape(ylabels[y])}</text>')
+    for x in range(len(layer["z"][0]) if xlabels is not None else 0):
+        parts.append(f'<text x="{n(left + (x + 0.5) * cw)}" y="{n(h - bottom + 20)}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(xlabels[x])}</text>')
     steps = f'{n(layer["levels"])}段階' if layer.get("levels") else "連続色"
     parts.append(f'<text x="{n(left)}" y="{n(h - 5)}" font-family="Meiryo,sans-serif" font-size="12">{studio_escape(layer["low"])} → {studio_escape(layer["high"])} ・ {steps} ・ 欠測は透明</text>')
     return "".join(parts)
@@ -893,7 +904,7 @@ def studio_layer_svg(layer: dict[str, Any], image_source: Any = None) -> str:
             body = f'<polygon points="{n(w / 2)},0 {n(w)},{n(h)} 0,{n(h)}" {attrs}/>'
     elif kind == "text":
         lines = [line for paragraph in studio_text_layout(layer) for line in paragraph]
-        body = (f'<text xml:space="preserve" fill="{layer["fill"]}" font-family="{studio_text_font(layer)}" font-size="{n(layer["fontSize"])}" font-weight="{"700" if layer.get("bold") else "400"}" '
+        body = (f'<text xml:space="preserve" fill="{layer["fill"]}" font-family="{studio_text_font(layer)}" font-size="{n(layer["fontSize"])}" font-weight="{"700" if layer.get("bold") else "400"}"{' font-style="italic"' if layer.get("italic") else ""} '
                 'dominant-baseline="text-before-edge">'
                 + "".join(f'<tspan x="0" y="{n(i * layer["fontSize"] * 1.3)}">{studio_escape(line)}</tspan>' for i, line in enumerate(lines)) + "</text>")
     elif kind == "image":
@@ -1193,7 +1204,8 @@ def imagestudio_html() -> str:
             '<h3 data-is="selection">Select a layer</h3><div class="ui-is-grid">'
             + number("x", "X") + number("y", "Y") + number("w", "Width", min="1") + number("h", "Height", min="1")
             + number("rotation", "Rotation", min="-360", max="360") + number("opacity", "Opacity", min="0", max="1", step="0.05") + number("fontsize", "Font size", min="4", max="512") + '</div>'
-            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Standard</option><option value="mono">Monospace (ASCII art)</option></select></label>'
+            '<div class="ui-is-bar"><label>Font <select class="ui-input" data-is="fontfamily" disabled><option value="sans">Standard</option><option value="mono">Monospace (ASCII art)</option>'
+            '<option value="sans-serif">Gothic (Noto Sans JP)</option><option value="serif">Mincho (Noto Serif JP)</option><option value="Times New Roman">Times New Roman</option></select></label>'
             '<label><input type="checkbox" data-is="mono" disabled> Draw text and images in one colour</label>'
             '<label>Arrow head <select class="ui-input" data-is="arrowstyle" disabled><option value="beginner">🔰 in black</option><option value="triangle">Triangle</option></select></label>'
             '<label>Head place <select class="ui-input" data-is="arrowplacement" disabled><option value="tip">Tip</option><option value="middle">Middle</option></select></label>'
@@ -1231,7 +1243,7 @@ def imagestudio_html() -> str:
 
 def _studio_js_constants() -> str:
     """The constants ``imagestudio.js`` shares with the Python above, written from them so the two cannot drift."""
-    return (f"export const SCHEMA={json.dumps(STUDIO_SCHEMA)},WORKSPACE_SCHEMA={json.dumps(STUDIO_WORKSPACE_SCHEMA)},WORKSPACE_MAX_BYTES={STUDIO_WORKSPACE_MAX_BYTES},PALETTE={json.dumps(list(STUDIO_PALETTE))};\n"
+    return (f"export const SCHEMA={json.dumps(STUDIO_SCHEMA)},WORKSPACE_SCHEMA={json.dumps(STUDIO_WORKSPACE_SCHEMA)},WORKSPACE_MAX_BYTES={STUDIO_WORKSPACE_MAX_BYTES},PALETTE={json.dumps(list(STUDIO_PALETTE))},FONTS={json.dumps(STUDIO_FONTS)};\n"
             f"export const FILL={json.dumps(STUDIO_FILL)},STROKE={json.dumps(STUDIO_STROKE)},BACKGROUND={json.dumps(STUDIO_BACKGROUND)};\n"
             f"const WSPACE={json.dumps(_STU_WSPACE)},MIDLETTER={json.dumps(_STU_MIDLETTER)},MIDNUM={json.dumps(_STU_MIDNUM)},MIDNUMLET={json.dumps(_STU_MIDNUMLET)},NEWLINE={json.dumps(_STU_NEWLINE)};\n"
             f"const KATAKANA={json.dumps(_STU_KATAKANA)},HAN_HIRAGANA={json.dumps(_STU_HAN_HIRAGANA)},PICTOGRAPHIC={json.dumps(_STU_PICTOGRAPHIC)};\n"

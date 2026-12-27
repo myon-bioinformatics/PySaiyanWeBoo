@@ -41,6 +41,23 @@ class RenderMarketTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 market.caption_html(bad)
 
+    def test_caption_takes_an_embedded_png_and_no_other_data_address(self):
+        from pswlib import studio
+        png = studio.studio_png_payload(studio.studio_png_encode(1, 1, bytes([255, 0, 0, 255])))["dataUri"]
+        markdown = SimpleNamespace(markdown_image_to_html=Mock(return_value="not an image"))   # Markdown refuses every data: address
+        self.assertIn(f'data-outline="thin"><img src="{png}" alt=""><figcaption>', market.caption_html({"text": "a", "image": png}, markdown=markdown))
+        self.assertIn(f'<img src="{png}" alt="赤 &lt;1&gt;">', market.caption_html({"text": "a", "image": f"![赤 <1>]({png})"}))   # no Markdown provider needed
+        markdown.markdown_image_to_html.assert_not_called()
+        self.assertEqual(market.caption_text({"text": "a", "image": f"![赤]({png})", "align": "start"}, color=False), "🎬 16:9\n🖼️ 赤\na\n")
+        self.assertEqual(market.caption_text({"text": "a", "image": png, "align": "start", "position": "top"}, color=False), "🎬 16:9\na\n🖼️ PNG\n")
+        payload = png.split(",", 1)[1]
+        for bad in ("data:image/png;base64,AAAA", "data:image/svg+xml;base64," + payload, "data:image/jpeg;base64," + payload, "data:text/html,<script>alert(1)</script>",
+                    png + ")", f"![a]({png}) ", png.replace("base64,", "base64, "), png + "\n", png.upper(), f"![a]b]({png})"):
+            with self.subTest(bad=bad[:48]), self.assertRaisesRegex(ValueError, "caption image was refused by Markdown|invalid caption text"):
+                market.caption_html({"text": "a", "image": bad}, markdown=markdown)
+        with self.assertRaisesRegex(ValueError, "invalid caption text"):   # over the studio's 12,000,000 characters
+            market.caption_html({"text": "a", "image": "data:image/png;base64,iVBORw0KGgo" + "A" * 12000000}, markdown=markdown)
+
     def test_canonical_package_and_retired_demo(self):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(Path(market.__file__).resolve(), root / 'pswlib/render_market.py')

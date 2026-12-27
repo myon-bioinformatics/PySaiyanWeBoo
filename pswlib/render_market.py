@@ -170,11 +170,21 @@ def _caption_plain(text, limit):
     return text
 
 
+def _caption_png(source):
+    """🖼️ An embedded picture of a caption, ``(data URI, alt)`` or None: the image studio's own rule for an image layer
+    (``data:image/png;base64,`` + padded Base64, at most 12,000,000 characters) and the PNG signature at its start, alone
+    or as ``![alt](data:...)``. Markdown's URL policy refuses every ``data:`` address, so this one form is checked here."""
+    found = isinstance(source, str) and len(source) <= 12000000 and re.fullmatch(
+        r"(?:!\[([^\]\x00-\x1f]*)\]\()?(data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2})(?(1)\))", source)
+    return (found[2], found[1] or "") if found else None
+
+
 def caption_html(value, *, markdown=None):
     """Compose one static, accessible caption frame from plain text or styled runs.
 
     Optional image is the canonical Markdown image syntax (or a path), delegated
-    to that provider's image conversion and URL policy. CSS values are selected
+    to that provider's image conversion and URL policy, or an embedded PNG
+    (``_caption_png``). CSS values are selected
     by fixed enums; input cannot supply styles, HTML, scripts or a timeline.
     The aspect ratio is preferred, not a clipping limit for long text.
     """
@@ -212,7 +222,9 @@ def caption_html(value, *, markdown=None):
             "data-size": _caption_choice(run, "size", "normal", ("normal", "large")),
         }))
     image = ()
-    if "image" in value:
+    if embedded := _caption_png(value.get("image")):
+        image = (tag("img", attrs={"src": embedded[0], "alt": embedded[1]}),)
+    elif "image" in value:
         source = _caption_plain(value["image"], 2048)
         converter = getattr(markdown, "markdown_image_to_html", None)
         if not callable(converter):
@@ -229,7 +241,7 @@ def caption_text(value, *, markdown=None, color=True, width=80):
 
     Runs keep their order; with color, a tone is an ANSI color and large is
     bold. The frame's alignment places the text within width; an image is
-    named by its Markdown source, above the text unless the caption is on top.
+    named by its Markdown source (an embedded PNG by its alt text, or ``PNG``), above the text unless the caption is on top.
     """
     from pswlib.ascii_artist import _cell_width
     caption_html(value, markdown=markdown)
@@ -255,7 +267,8 @@ def caption_text(value, *, markdown=None, color=True, width=80):
         left = 0 if align == "start" else gap if align == "end" else gap // 2
         shown = "".join(f"\x1b[{style}m{text}\x1b[0m" if color and style else text for text, style in parts)
         out.append((" " * left + shown).rstrip())
-    image = [f"🖼️ {value['image']}"] if "image" in value else []
+    embedded = _caption_png(value.get("image"))   # an embedded PNG is named by its alt text, never printed as Base64
+    image = [f"🖼️ {embedded[1] or 'PNG'}" if embedded else f"🖼️ {value['image']}"] if "image" in value else []
     head = [f"🎬 {value.get('ratio', '16:9')}"]
     body = out + image if value.get("position") == "top" else image + out
     return "\n".join(head + body) + "\n"
