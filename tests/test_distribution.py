@@ -20,7 +20,7 @@ AUDIT_PIN = (
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py",
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
@@ -150,7 +150,7 @@ assert image_tools.image_error(pixel, image_tools.image_thumbnail(pixel, 1, 1))[
 for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
-from pswlib import render_market as market
+from pswlib import coordinate_route, rotor_replay, render_market as market
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import html_structure as html_authoring, mathml
 from pswlib import browser, etch_sketch_ui, pyramid_sort_wave, sensory_face, studio_data, tetris_board
@@ -162,6 +162,8 @@ for module, relative in (
     (ui, "pysaiyanweboo.py"),
     (pswlib, "pswlib/__init__.py"),
     (market, "pswlib/render_market.py"),
+    (coordinate_route, "pswlib/coordinate_route.py"),
+    (rotor_replay, "pswlib/rotor_replay.py"),
     (mathml, held + "/mathml.py"),
     (html_authoring, held + "/html_structure.py"),
     (browser, "pswlib/browser.py"),
@@ -246,12 +248,29 @@ views = ui.component_parts("views", [{"source": "tools/#report", "document": pag
 screen = ui.render_document(title="Tools", theme="github-like", trusted_html=views["html"], css=views["css"])
 screen = ui.add_part(screen, {"js": views["js"]})
 assert '<section id="report"' in screen and '<template>' in screen
+route = ui.coordinate_route_html({"id":"installed-route","point":{"lat":0,"lon":179},"end":{"lat":0,"lon":-179}})
+assert 'data-coordinate-route=' in route and 'data-route-map' in route and 'data-share' not in route
+assert "coordinate-route.js" in ui.js_modules() and ui.js_source("coordinate-route.js") == coordinate_route.JS
+record = {"schema": "aoi-rotor-replay/1", "models": [
+    {"assumptions": {"id": shape, "inertia_kg_m2": 1},
+     "cases": [{"id": case, "inertia_kg_m2": 1, "drag_b": int(case != "ideal"), "duration_s": 1,
+                "energy0_j": 4, "rows": [
+                    {"time_s": t, "angle_rad": 3*t, "omega_rad_s": 3,
+                     "kinetic_energy_j": 4, "energy_lost_j": 0, "loss_power_w": 0}
+                    for t in (0, 1)]}
+               for case in ("ideal", "near", "damped", "fast")]}
+    for shape in ("ball", "spinner", "custom")]}
+rotor = rotor_replay.rotor_replay_html(record=record)
+assert "<details data-rotor-appearance>" in rotor and "data-rotor-play" in rotor
 assert body in screen and screen.count('<html ') == 1 and screen.count('<body ') == 1
 assert '<script type="module">' in screen and "https://cdn.plot.ly/" not in screen
 print(json.dumps({
     "body": hashlib.sha256(body.encode("utf-8")).hexdigest(),
     "page": hashlib.sha256(page.encode("utf-8")).hexdigest(),
     "screen": hashlib.sha256(screen.encode("utf-8")).hexdigest(),
+    "route": hashlib.sha256(route.encode("utf-8")).hexdigest(),
+    "rotor": hashlib.sha256(rotor.encode("utf-8")).hexdigest(),
+    "route_js": hashlib.sha256(ui.js_source("coordinate-route.js").encode("utf-8")).hexdigest(),
 }, sort_keys=True))
 """
     # Isolated stdlib interpreter, cwd outside checkout, exact origin assertions.

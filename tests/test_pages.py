@@ -4874,6 +4874,65 @@ console.log('ok');
     assert node_js(f"const data={json.dumps(data)};\n" + harness.replace("import assert", "\nimport assert", 1)).stdout.strip() == "ok"
 
 
+def test_coordinate_route_markup_uses_local_catalogue_no_sharing_or_tracking():
+    spec = {"id": "line", "point": {"lat": 0, "lon": 0, "label": "A"}, "end": {"lat": 0, "lon": 1, "label": "B"},
+            "places": [{"id":"a","label":"A","lat":0,"lon":0},
+                       {"id":"b","label":"B","lat":0,"lon":1},
+                       {"id":"c","label":"<img src=x>","lat":.01,"lon":.5}], "landmarks":["c"]}
+    markup = ui.coordinate_route_html(spec)
+    assert "data-coordinate-route=" in markup and 'data-route-map viewBox="0 0 360 280"' in markup
+    assert "&lt;img src=x&gt;" in markup and "<img src=x>" not in markup
+    assert 'value="A"' in markup and 'value="B"' in markup
+    assert all(x not in markup for x in ("data-share", "data-pin", "geolocation"))
+    assert all(x not in ui.js_source("coordinate-route.js") for x in ("fetch(", "geolocation.", "navigator.", "localStorage", "sendBeacon", "innerHTML"))
+    for bad in ({**spec, "end":{"lat":91,"lon":0}}, {**spec,"landmarks":["absent"]}, {**spec,"landmarks":["c","c"]}, {**spec,"share":True},
+                {**spec,"words":{"directions":"N"}}):
+        with pytest.raises(ValueError):
+            ui.coordinate_route_html(bad)
+
+
+def test_node26_coordinate_route_true_bearings_and_corridor():
+    harness = r"""
+import assert from 'node:assert/strict';
+import {referenceLine,referenceBearing,referenceOffset,corridorLandmarks,resolveReferencePoint} from './js/coordinate-route.js';
+const p=(lat,lon,id="")=>({lat,lon,id,label:id}), close=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<=tol, a+" != "+b);
+const A=p(0,0,"A"),B=p(0,1,"B"), R=6371008.8, one=R*Math.PI/180;
+const line=referenceLine(A,B);
+close(line.distance_m,one);close(line.bearing,90);close(line.reverse,270);
+close(referenceBearing(p(0,179),p(0,-179)),90);
+close(referenceLine(p(0,179),p(0,-179)).distance_m,2*one);
+close(referenceBearing(A,p(1,0)),0);close(referenceBearing(A,p(-1,0)),180);
+const direct=referenceLine(p(51.5,-.12),p(48.86,2.35));
+assert.ok(Math.abs((direct.bearing+180)%360-direct.reverse)>1);
+for(const sign of [1,-1]){
+ const q=referenceOffset(A,B,p(sign*.01,.5));
+ close(q.along_m,one/2);close(q.cross_m,sign*one/100);assert.equal(q.position,"between");
+}
+assert.equal(referenceOffset(A,B,p(0,-.01)).position,"before");
+assert.equal(referenceOffset(A,B,p(0,1.01)).position,"after");
+const K=[A,B,p(.001,.7,"1"),p(-.002,.3,"2"),p(.02,.6,"far"),p(0,1.1,"late"),p(0,-.1,"early"),p(.004,.9,"3"),p(.005,.1,"4")];
+assert.deepEqual(corridorLandmarks(A,B,K,1000).map(x=>x.id),["2","1","3"]);
+assert.deepEqual(corridorLandmarks(B,A,K,1000).map(x=>x.id),["3","1","2"]);
+assert.deepEqual(corridorLandmarks(A,B,K,0),[]);
+assert.deepEqual(corridorLandmarks(A,B,[],1000),[]);
+assert.deepEqual(corridorLandmarks(p(0,179),p(0,-179),[p(.001,180,"seam")],1000).map(x=>x.id),["seam"]);
+close(referenceOffset(p(0,179),p(0,-179),p(.01,180)).cross_m,one/100);
+for(const bad of [A,p(0,180),p(90,0),p(91,0)])assert.throws(()=>referenceLine(A,bad));
+assert.throws(()=>referenceOffset(A,B,p(90,0)));
+assert.throws(()=>corridorLandmarks(A,B,K,NaN));
+const names=[p(35.1,139.2,"東京駅"),p(35.12,139.22,"東京大学")];
+assert.equal(resolveReferencePoint("東京駅",names).lat,35.1);
+assert.equal(resolveReferencePoint("大学",names).lon,139.22);
+assert.throws(()=>resolveReferencePoint("東京",names),/ambiguous/);
+assert.throws(()=>resolveReferencePoint("未知",names),/no_point/);
+close(resolveReferencePoint("３５．１，１３９．２",names).lat,35.1);
+close(resolveReferencePoint("https://maps.apple.com/?ll=35.1%2C139.2",names).lon,139.2);
+assert.throws(()=>resolveReferencePoint("91,139",names));
+console.log("ok");
+"""
+    assert node_js(harness).stdout.strip() == "ok"
+
+
 def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing():
     css, js = ui.css_source("chrome.css"), ui.js_source("chrome.js")
     assert "@layer" not in css and ".ui-chrome .ui-world-side{" in css and "@keyframes ui-board-scroll{" in css

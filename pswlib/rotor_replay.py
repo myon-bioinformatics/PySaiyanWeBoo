@@ -16,6 +16,7 @@ from pysaiyanweboo import (
 __all__ = ["rotor_replay_html"]
 
 _MODELS = ("ball", "spinner", "custom")
+_SHAPES = (*_MODELS, "golden")
 _CASES = ("ideal", "near", "damped", "fast")
 _FIELDS = ("time_s", "angle_rad", "omega_rad_s", "kinetic_energy_j",
            "energy_lost_j", "loss_power_w")
@@ -23,6 +24,8 @@ _WORDS = {
     "shape": "Object", "drag": "Drag", "play": "▶️ Play / Pause",
     "restart": "↩️ Reset", "scrub": "Recorded sample", "controls": "Controls",
     "ball": "Iron ball", "spinner": "Hand spinner", "custom": "Other (assumed inertia)",
+    "golden": "Golden ratio artwork (same assumed inertia)",
+    "golden_note": "Golden ratio changes the artwork only; it has the same inertia, initial speed and drag as Other. It does not remove drag.",
     "ideal": "Ideal zero drag", "near": "Near-zero drag", "damped": "Positive drag",
     "fast": "Strong positive drag", "image": "Local image (PNG / JPEG / WebP)",
     "appearance": "🎨 Custom appearance", "text": "Custom text or emoji", "invalid": "Image unavailable: use PNG, JPEG or WebP (up to 2 MiB, 16 MP).",
@@ -103,6 +106,11 @@ _SPINNER = ('<svg data-rotor-spinner viewBox="0 0 160 160" aria-hidden="true" hi
             '<circle cx="44" cy="102" r="15"/><circle cx="116" cy="102" r="15"/>'
             '<circle cx="80" cy="80" r="20"/></g><path d="M80 60V80" stroke="#e68b34" stroke-width="5"/></svg>')
 
+_GOLDEN = ('<svg data-rotor-golden viewBox="0 0 160 160" aria-hidden="true" hidden>'
+           '<rect x="20" y="42.91796" width="120" height="74.16408" rx="2" fill="#f5ce69" stroke="#805719" stroke-width="3"/>'
+           '<path d="M94.164 42.918v74.164M94.164 71.246H140M122.492 42.918v28.328" stroke="#805719" stroke-width="2"/>'
+           '<circle cx="80" cy="80" r="4" fill="#805719"/></svg>')
+
 
 def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_id: str = "rotor-replay",
                       words: dict[str, str] | None = None, design: bool = False,
@@ -161,7 +169,7 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
                        for key, unit in rows)
     control_html = (
         f'<div class="rotor-controls" aria-label="{say["controls"]}"{controls}>'
-        f'<label>{say["shape"]}<select data-rotor-shape>{options(_MODELS)}</select></label>'
+        f'<label>{say["shape"]}<select data-rotor-shape>{options(_SHAPES)}</select></label>'
         f'<label>{say["drag"]}<select data-rotor-drag>{options(_CASES)}</select></label>'
         f'<button type="button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
         f'<button type="button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>'
@@ -171,10 +179,10 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         "</div></details></div>")
     stage_html = (
         f'<div class="rotor-stage"{stage}><div class="rotor-circle"><div data-rotor-art>'
-        + _BALL + _SPINNER + '<span data-rotor-text hidden>★</span><img data-rotor-image alt="" hidden>'
+        + _BALL + _SPINNER + _GOLDEN + '<span data-rotor-text hidden>★</span><img data-rotor-image alt="" hidden>'
         '</div></div>'
         f'<label>{say["scrub"]}<input type="range" data-rotor-step min="0" max="0" value="0"></label>'
-        f'<dl>{readings}</dl><p>{say["note"]}</p><p role="status" data-rotor-status></p></div>')
+        f'<p data-rotor-golden-note hidden>{say["golden_note"]}</p><dl>{readings}</dl><p>{say["note"]}</p><p role="status" data-rotor-status></p></div>')
     return (
         f'<style>{css}</style><section id="{eid}" aria-label="{safe_title}">'
         f'<script type="application/json" data-rotor-record>{payload}</script>'
@@ -198,6 +206,8 @@ _SCRIPT = r"""
     // SVG has no HTMLElement.hidden property; set the actual attribute.
     $("ball").toggleAttribute("hidden", shape.value !== "ball");
     $("spinner").toggleAttribute("hidden", shape.value !== "spinner");
+    $("golden").toggleAttribute("hidden", shape.value !== "golden");
+    $("golden-note").hidden = shape.value !== "golden";
     $("text").hidden = shape.value !== "custom" || Boolean(imageUrl);
     image.hidden = shape.value !== "custom" || !imageUrl;
     $("text").textContent = custom.value || "★";
@@ -234,7 +244,7 @@ _SCRIPT = r"""
   const select = () => {
     animation?.cancel();
     animation = null;
-    record = data[shape.value][drag.value];
+    record = data[shape.value === "golden" ? "custom" : shape.value][drag.value];
     slider.max = String(record.rows.length - 1);
     showText(); read(0); showPlaying(false); status.textContent = "";
     if (typeof art.animate !== "function") {

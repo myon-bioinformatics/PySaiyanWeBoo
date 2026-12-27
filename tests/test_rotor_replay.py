@@ -46,6 +46,9 @@ class RotorReplayTests(unittest.TestCase):
         for forbidden in ("requestAnimationFrame", "setTimeout", "setInterval", "fetch(", "Math.exp"):
             self.assertNotIn(forbidden, script)
         self.assertIn("art.animate", script)
+        self.assertIn('value="golden"', p)
+        self.assertIn("120", p)
+        self.assertIn("Golden ratio changes the artwork only", p)
         designed = rotor_replay_html(record=record, title="host", show_title=False, design=True)
         self.assertNotIn("<strong>host</strong>", designed)
         self.assertIn("<details data-rotor-appearance>", designed)
@@ -80,10 +83,10 @@ const element = (value = "") => ({value, hidden:false, handlers:{}, attrs:{}, st
   toggleAttribute(k,v){if(v)this.attrs[k]="";else delete this.attrs[k];},
   removeAttribute(k){delete this.attrs[k];delete this[k];}, textContent:""});
 const e=Object.fromEntries(["record","art","shape","drag","step","play","restart","custom","file","image",
-  "status","ball","spinner","text","inertia","drag_b","time","angle","omega","energy","loss","power"].map(k=>[k,element()]));
+  "status","ball","spinner","golden","golden-note","text","inertia","drag_b","time","angle","omega","energy","loss","power"].map(k=>[k,element()]));
 e.shape.value="ball"; e.drag.value="ideal";e.custom.value="★";
 e.record.textContent=process.argv[2]; const root={dataset:{},querySelector(s){
-  return e[s.match(/data-rotor-(?:value=")?([\w_]+)"?\]/)[1]];}};
+  return e[s.match(/data-rotor-(?:value=")?([\w_-]+)"?\]/)[1]];}};
 globalThis.document={getElementById:()=>root,addEventListener:(k,f)=>events[k]=f};
 globalThis.window={addEventListener:(k,f)=>events[k]=f};
 const revoked=[];globalThis.URL={createObjectURL:()=>"blob:local",revokeObjectURL:x=>revoked.push(x)};
@@ -97,7 +100,11 @@ assert.equal(animation.options.iterations,1); assert.equal(animation.options.dur
 assert.deepEqual(animation.frames.map(x=>[x.offset,x.transform]),[[0,"rotate(0rad)"],[.5,"rotate(3rad)"],[1,"rotate(6rad)"]]);
 e.play.handlers.click(); assert.equal(e.play.attrs["aria-pressed"],"true");
 animation.currentTime=1100; e.play.handlers.click();assert.equal(e.angle.textContent,"3");assert.equal(animation.currentTime,1000);
-e.drag.value="damped"; e.drag.handlers.change(); assert.equal(calls,2);assert.equal(e.angle.textContent,"0");
+e.shape.value="custom"; e.shape.handlers.change(); const ordinary = JSON.stringify(animation.frames);
+e.shape.value="golden"; e.shape.handlers.change(); assert.equal(JSON.stringify(animation.frames), ordinary);
+assert.equal(e["golden-note"].hidden,false); assert.equal(e.golden.attrs.hidden,undefined);
+e.shape.value="ball"; e.shape.handlers.change(); assert.equal(e["golden-note"].hidden,true);
+e.drag.value="damped"; e.drag.handlers.change(); assert.equal(calls,5);assert.equal(e.angle.textContent,"0");
 e.step.value="2";e.step.handlers.input();assert.equal(e.angle.textContent,"3");assert.equal(e.loss.textContent,"3.5");
 e.play.handlers.click();assert.equal(e.angle.textContent,"0");
 animation.currentTime=2000;animation.playState="finished";animation.onfinish();assert.equal(root.dataset.rotorSample,"2");
