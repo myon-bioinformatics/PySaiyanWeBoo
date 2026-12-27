@@ -9,7 +9,7 @@
     {"question":"Var(Y) は？","choices":["5","20","107"],"answer":1,
      "hints":["定数の加算に注目","分散は a² 倍"],"explain":"2²×5=20"},
     {"kind":"number","question":"g は？","answer":9.8,"tolerance":0.05,"unit":"m/s²",
-     "hint":"地球表面","explain":"およそ 9.8","model":"free-fall"}
+     "hint":"地球表面","explain":"およそ 9.8 m/s²","model":"free-fall"}
   ]}
 ]}
 ```

@@ -2709,7 +2709,7 @@ class QuizBrowserTests(unittest.TestCase):
                     {"question": "Var(Y) は？", "choices": ["5", "20", "107"], "answer": 1,
                      "hints": ["定数の加算に注目", "分散は a² 倍"], "explain": "2² × 5 = 20"},
                     {"kind": "number", "question": "g は？", "answer": 9.8, "tolerance": 0.05,
-                     "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8"},
+                     "unit": "m/s²", "hint": "地球表面", "explain": "およそ 9.8 m/s²"},
                     {"kind": "multi", "question": "偶数？", "choices": ["2", "3", "4"],
                      "answer": [2, 0], "explain": "2 と 4"},
                     {"kind": "text", "question": "記号？", "answer": ["A&B", "AとB"],
