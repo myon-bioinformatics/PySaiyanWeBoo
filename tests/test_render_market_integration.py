@@ -386,10 +386,8 @@ from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), *(str(staged / name) for name in
                             ("TopOntoLogy", "DRAgoWing", "markdown", "BlueProbe"))]
-os.environ.update(ONTO_ROOT=str(staged / "ONTO"), OTL_ROOT=str(staged / "OnTautoLogy"))
-import topontology as topology
-from ontolib import knowledgegraph
-from tautolib import ontautology_graphs
+import topontology as topology   # 📦 reads ONTO and OnTautoLogy from its own pinned copies (TopOntoLogy/vendor)
+graph_algorithms, ontautology_graphs = (sys.modules[name] for name in ("ontolib.graph_algorithms", "tautolib.ontautology_graphs"))
 import dragowing as dw
 import markdown as md
 import blueprobe
@@ -397,8 +395,8 @@ from pswlib import render_market as market
 
 providers = {
     topology: staged / "TopOntoLogy/topontology.py",
-    knowledgegraph: staged / "ONTO/ontolib/knowledgegraph.py",
-    ontautology_graphs: staged / "OnTautoLogy/tautolib/ontautology_graphs.py",
+    graph_algorithms: staged / "TopOntoLogy/vendor/ontolib/graph_algorithms.py",
+    ontautology_graphs: staged / "TopOntoLogy/vendor/tautolib/ontautology_graphs.py",
     dw: staged / "DRAgoWing/dragowing.py",
     md: staged / "markdown/markdown.py",
     blueprobe: staged / "BlueProbe/blueprobe.py",
