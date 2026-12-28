@@ -612,9 +612,14 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     if chrome not in chromelib.SCREEN_CHROMES:
         raise ValueError(f"screen chrome is one of {', '.join(chromelib.SCREEN_CHROMES)}")
     # ✕ ``close: true``: a real checkbox in the bar; ticking it takes the whole screen off the page (parts.css, no script),
-    # so a card can be put away where it stands (in a run of bubbles, say) and nothing has to open over the page
-    close = (f'<label class="ui-screen-close"><input type="checkbox" autocomplete="off" aria-label="{title} を閉じる">'
-             '<span aria-hidden="true">✕</span></label>') if _row_flag(block, "close") else ""
+    # so a card can be put away where it stands (in a run of bubbles, say) and nothing has to open over the page.
+    # ``close: fold`` keeps the bar as one line and hides the body; the same box (now ↩) brings it back.
+    shut = block.get("close", False)
+    if shut not in (True, False, "fold") or type(shut) is int:
+        raise ValueError("close is true, false or fold")
+    close = (f'<label class="ui-screen-close"{" data-ui-close=\"fold\"" if shut == "fold" else ""}><input type="checkbox" autocomplete="off" '
+             f'aria-label="{title} を{"しまう" if shut == "fold" else "閉じる"}"><span aria-hidden="true">✕</span>'
+             f'{"<span aria-hidden=\"true\">↩</span>" if shut == "fold" else ""}</label>') if shut else ""
     return (f'<section class="ui-screen" data-ui-frame="{chrome}" aria-label="{title}"{_block_look(block)}>'
             f'<p class="ui-screen-bar"><span aria-hidden="true">{"" if chrome == "phone" else "●●●"}</span><b>{title}</b>{close}</p>'
             f'<div class="ui-screen-body">{inside(block)}</div></section>')

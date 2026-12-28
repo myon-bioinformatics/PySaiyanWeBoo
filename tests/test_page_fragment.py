@@ -527,12 +527,17 @@ console.log(JSON.stringify(actual));
         shown = pagelib.page_fragment(closing)
         self.assertIn('<b>明細 &lt;1&gt;</b><label class="ui-screen-close"><input type="checkbox" autocomplete="off" '
                       'aria-label="明細 &lt;1&gt; を閉じる"><span aria-hidden="true">✕</span></label></p>', shown)
-        self.assertIn(".ui-screen:has(>.ui-screen-bar>.ui-screen-close>input:checked){display:none}", pagelib.page_fragment_css(shown))
+        self.assertIn(".ui-screen:has(>.ui-screen-bar>.ui-screen-close:not([data-ui-close])>input:checked){display:none}", pagelib.page_fragment_css(shown))
+        # ↩ close: fold keeps the bar and hides the body; the same box brings it back
+        folded = pagelib.page_fragment([{"type": "screen", "title": "当番表", "close": "fold", "note": "月〜金"}])
+        self.assertIn('<label class="ui-screen-close" data-ui-close="fold"><input type="checkbox" autocomplete="off" aria-label="当番表 をしまう">'
+                      '<span aria-hidden="true">✕</span><span aria-hidden="true">↩</span></label>', folded)
+        self.assertIn(".ui-screen-close[data-ui-close=fold]>input:checked)>.ui-screen-body{display:none}", pagelib.page_fragment_css(folded))
         self.assertNotIn("<script", shown)
         self.assertTrue(pagelib.page_fence_text(json.dumps(closing, ensure_ascii=False), width=40).startswith("┌─ 明細 <1> ✕ ─"))
         self.assertNotIn("ui-screen-close", pagelib.page_fragment([{"type": "screen", "title": "窓", "close": False}]))
-        for bad in ("yes", 1, None):
-            with self.assertRaisesRegex(ValueError, "close is true or false"):
+        for bad in ("yes", 1, 0, None):
+            with self.assertRaisesRegex(ValueError, "close is true, false or fold"):
                 pagelib.page_fragment([{"type": "screen", "title": "窓", "close": bad}])
         for plain in ("<p>plain</p>", pagelib.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
             self.assertNotIn(ui.css_source("parts.css"), pagelib.page_fragment_css(plain))                                      # only for the parts
