@@ -64,6 +64,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 import pysaiyanweboo as ui
@@ -72,7 +73,8 @@ from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source p
 from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
-from pysaiyanweboo import route_links, section_browser, shared_scripts
+from pysaiyanweboo import shared_scripts
+from pswlib.parts import route_links, section_browser
 from pswlib.sources import bundled_css, write_js
 from pswlib.shared import contrast_ratio
 from btk import serve_static
@@ -688,19 +690,19 @@ class ComponentStateBrowserTests(unittest.TestCase):
 
     def pages(self):
         return {'ui.html': (ROOT / 'ui.html').read_text(encoding='utf-8'),
-                'states.html': ui.catalog_document(ui.example_data('catalog-states'))}
+                'states.html': partslib.catalog_document(ui.example_data('catalog-states'))}
 
     def test_parameter_choices_keep_their_selected_colors_in_light_and_dark_themes(self):
         from btklib.ui_contracts import check, validate
 
-        fragment = ui.parameter_controls_html(choices=[
+        fragment = partslib.parameter_controls_html(choices=[
             {'id': 'fluidized', 'label': '流動性ろ材 (エア循環)', 'value': 'fluidized', 'selected': True},
             {'id': 'roll', 'label': 'ロールろ材 (固定式)', 'value': 'roll'},
         ], title='ろ材の条件', id='parameters')
         body = '<main class="ui-page">' + fragment + '<button class="ui-button" id="ordinary">通常の操作</button></main>'
         pages = {f'{mode}-{theme}.html': pagelib.render_document(
             trusted_html=body, title='Parameter choice colors', theme=theme,
-            css=bundled_css() if mode == 'bundle' else themelib.core_css(theme) + ui.parameter_controls_css(),
+            css=bundled_css() if mode == 'bundle' else themelib.core_css(theme) + partslib.parameter_controls_css(),
         ) for mode in ('fragment', 'bundle') for theme in ('github-like', 'terminal')}
         colors = (f"e => {{ const rgb = {RGB}, s = getComputedStyle(e);"
                   "return {fg: rgb(s.color), bg: rgb(s.backgroundColor),"
@@ -740,7 +742,7 @@ class ComponentStateBrowserTests(unittest.TestCase):
 
     def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
         from pswlib.theme import CANDIDATE_THEMES, THEMES
-        wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
+        wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in partslib.state_samples()]
         with serve_pages(self.pages()) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -1024,7 +1026,8 @@ class CatalogBrowserTests(unittest.TestCase):
     """The same data adapter works at project subpaths and with JavaScript off."""
 
     def test_catalog_native_navigation_and_disclosure(self):
-        from pysaiyanweboo import catalog_document, example_data
+        from pysaiyanweboo import example_data
+        from pswlib.parts import catalog_document
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ('catalog-report', 'catalog-projects'):
@@ -1912,7 +1915,7 @@ AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中')
 def operations_page():
     """The Observatory's audit view as PSWB parts: heading with a stamp, a notice, a table whose rows carry a state, a state filter and
     the page's data as a JSON download. No script of its own: records.js binds the filter and the download."""
-    from pysaiyanweboo import download_json, filter_input, notice, page_heading, records_board, status_filter, table
+    from pswlib.parts import download_json, filter_input, notice, page_heading, records_board, status_filter, table
     from pswlib.sources import bundled_css, js_source
     from pswlib.shared import module_script
     from pswlib.page import render_document
@@ -2388,9 +2391,9 @@ class FacetFilterBrowserTests(unittest.TestCase):
     def test_facets_text_and_status_narrow_one_table_together(self):
         rows = [("Ironmate", "CI失敗|競合", "now", "todo", "alpha"), ("Ironmate", "", "past", "todo", "beta"), ("PySaiyanWeBoo", "競合", "now", "block", "gamma")]
         body = "".join(f'<tr data-status="{st}" data-facet-repo="{r}" data-facet-risk="{risk}" data-facet-now="{now}"><td>{name}</td></tr>' for r, risk, now, st, name in rows)
-        page = pagelib.render_document(trusted_html=ui.records_board(
-            ui.filter_input("rows", id="q", count_id="n") + ui.status_filter("rows", id="st") + ui.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
-            + ui.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + ui.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
+        page = pagelib.render_document(trusted_html=partslib.records_board(
+            partslib.filter_input("rows", id="q", count_id="n") + partslib.status_filter("rows", id="st") + partslib.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
+            + partslib.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + partslib.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
             + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + sharedlib.module_script(sourceslib.js_source("records.js")), title="facets")
         with serve_pages({"f.html": page}) as origin:
             with sync_playwright() as playwright:
@@ -2421,10 +2424,10 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
 
     def test_a_board_in_a_view_filters_and_its_row_states_follow_the_select(self):
         rows = [("a", "todo", "Ironmate"), ("b", "block", "Aoi")]
-        cells = [(name, ui.draft_select(ui.STEP_STATUSES, key=f"v:{name}", id=f"s-{name}", label="📍", selected=st, status=True))
+        cells = [(name, partslib.draft_select(partslib.STEP_STATUSES, key=f"v:{name}", id=f"s-{name}", label="📍", selected=st, status=True))
                  for name, st, _ in rows]
-        board = ui.records_board(ui.facet_filter("t", "repo", ["Ironmate", "Aoi"], id="repo", label="📦") + ui.status_filter("t", id="st")
-                                 + ui.records_io(filename="v.json") + ui.table(("name", "state"), cells, id="t", trusted_html=True,
+        board = partslib.records_board(partslib.facet_filter("t", "repo", ["Ironmate", "Aoi"], id="repo", label="📦") + partslib.status_filter("t", id="st")
+                                 + partslib.records_io(filename="v.json") + partslib.table(("name", "state"), cells, id="t", trusted_html=True,
                                  row_statuses=[st for _, st, _ in rows], row_facets=[{"repo": [r]} for *_, r in rows]), id="b")
         view = pagelib.render_document(trusted_html=board, title="📋 board")
         parts = ui.component_parts("views", [{"source": "index.html#board", "document": view}], at="index.html")
@@ -3645,9 +3648,9 @@ class CountBadgeBrowserTests(unittest.TestCase):
 
     def test_the_count_is_read_on_both_sizes(self):
         badge = ui.component_parts('count-badge', '🔔', 3, label='通知', id='news')
-        empty = ui.count_badge_html('📬', 0, label='メール')
-        huge = ui.count_badge_html('✉️', 1000, label='未読')
-        english = ui.count_badge_html('📌', 3, label='Alerts', id='alerts', name='{label}, {count}')
+        empty = partslib.count_badge_html('📬', 0, label='メール')
+        huge = partslib.count_badge_html('✉️', 1000, label='未読')
+        english = partslib.count_badge_html('📌', 3, label='Alerts', id='alerts', name='{label}, {count}')
         body = ('<main class="ui-page"><button type="button" class="ui-button" aria-labelledby="news">' + badge['html']
                 + '</button><button type="button" class="ui-button" aria-labelledby="alerts">' + english
                 + '</button>' + empty + huge + '</main>')
@@ -5347,7 +5350,7 @@ class HighlightBrowserTests(unittest.TestCase):
         text = 'Plain words, then a key phrase that is long enough to break over two lines on a narrow phone screen, and a deadline at the end.'
         page_html = component_document('highlight', text, ['a key phrase that is long enough to break over two lines on a narrow phone screen', 'words'],
                                        document_title='Highlight')
-        warn = ui.highlight_html('deadline', tone='warn')
+        warn = partslib.highlight_html('deadline', tone='warn')
         page_html = page_html.replace('</main>', f'<p>{warn}</p></main>', 1)
         with serve_pages({'highlight.html': page_html}) as origin:
             with sync_playwright() as playwright:
@@ -5402,15 +5405,15 @@ class AnnotationBrowserTests(unittest.TestCase):
     def page_html():
         tap = lambda key, word: f'<button type="button" id="{key}" class="ui-button">{word}</button>'
         main = ('<main class="ui-page">'
-                '<p id="para">' + ui.highlight_html('ふつうの文のあとで、この大事な一言はスマートフォンの幅では二行に折れて続きます。そのあとも文。',
+                '<p id="para">' + partslib.highlight_html('ふつうの文のあとで、この大事な一言はスマートフォンの幅では二行に折れて続きます。そのあとも文。',
                                                     ['この大事な一言はスマートフォンの幅では二行に折れて続きます'], shape='circle') + '</p>'
-                + ''.join(f'<p>{ui.leader_html(tap(side, side), "ここで" + side, side=side, id="lead-" + side)}</p>' for side in ui.ANNOTATION_SIDES)
-                + '<p>' + ui.leader_html(tap('wide', '少し長めのボタンの名前です'),
+                + ''.join(f'<p>{partslib.leader_html(tap(side, side), "ここで" + side, side=side, id="lead-" + side)}</p>' for side in partslib.ANNOTATION_SIDES)
+                + '<p>' + partslib.leader_html(tap('wide', '少し長めのボタンの名前です'),
                                          'メモは次の行に回り、はみ出しません。', id='lead-wide') + '</p>'
-                + ui.brackets_html(tap('framed', '囲まれたボタン'), label='大事なところ', block=True, id='frame')
-                + '<p>' + ui.brackets_html('<b>かぎ</b>', id='inline-frame') + '</p>'
-                + ''.join(f'<p>{ui.arrow_html(d, label="ここを押す " + d, id="arrow-" + d)}{tap("by-" + d, d)}</p>' for d in ui.ARROW_DIRECTIONS)
-                + '<p>' + ui.arrow_html(id='plain-arrow') + '</p></main>')
+                + partslib.brackets_html(tap('framed', '囲まれたボタン'), label='大事なところ', block=True, id='frame')
+                + '<p>' + partslib.brackets_html('<b>かぎ</b>', id='inline-frame') + '</p>'
+                + ''.join(f'<p>{partslib.arrow_html(d, label="ここを押す " + d, id="arrow-" + d)}{tap("by-" + d, d)}</p>' for d in partslib.ARROW_DIRECTIONS)
+                + '<p>' + partslib.arrow_html(id='plain-arrow') + '</p></main>')
         js = sharedlib.module_script('window.taps=[];document.addEventListener("click",e=>{if(e.target.closest("button"))taps.push(e.target.closest("button").id)});')
         return pagelib.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + sourceslib.css_source('highlight.css') + sourceslib.css_source('annotate.css'))
 
@@ -5491,14 +5494,14 @@ class AnnotationBrowserTests(unittest.TestCase):
                                                            " s.scrollIntoView({block: 'center'}); const q = s.getBoundingClientRect();"
                                                            " const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);"
                                                            " return hit === s || s.contains(hit) }).filter(Boolean).length"), 0)
-                            keys = [*ui.ANNOTATION_SIDES, 'wide', 'framed', *('by-' + d for d in ui.ARROW_DIRECTIONS)]
+                            keys = [*partslib.ANNOTATION_SIDES, 'wide', 'framed', *('by-' + d for d in partslib.ARROW_DIRECTIONS)]
                             for key in keys:
                                 press(page.locator('#' + key))
                             self.assertEqual(page.evaluate('taps'), keys)
                             # the words are read, the strokes are not
                             self.assertEqual(page.evaluate("[...document.querySelectorAll('[aria-hidden=true]')].map(e => e.getAttribute('class'))"),
                                              ['ui-leader-line'] * 5 + ['ui-arrow-svg'] * 4 + ['ui-arrow', 'ui-arrow-svg'])
-                            self.assertEqual(page.get_by_role('note').all_inner_texts(), [f'ここで{side}' for side in ui.ANNOTATION_SIDES]
+                            self.assertEqual(page.get_by_role('note').all_inner_texts(), [f'ここで{side}' for side in partslib.ANNOTATION_SIDES]
                                              + ['メモは次の行に回り、はみ出しません。'])
                             expect(page.get_by_role('group', name='大事なところ')).to_have_count(1)
                             self.assertEqual(page.evaluate("[...document.querySelectorAll('.ui-arrow-label, .ui-leader-note')].filter(e => e.closest('[aria-hidden]')).length"), 0)
@@ -7313,8 +7316,8 @@ class ChromeBrowserTests(unittest.TestCase):
     def test_more_menu_links_to_an_overflowing_scroll_region_only(self):
         wide = '<span style="display:inline-block;width:2000px;height:48px">Wide content</span>'
         part = ui.component_parts('scroll', wide, label='Wide row', id='wide')
-        body = ('<main class="ui-page"><div hidden>' + ui.scroll_html(wide, label='Hidden row', id='hidden-row') + '</div>'
-                + ui.scroll_html('<span>Fits</span>', label='Short row', id='short-row')
+        body = ('<main class="ui-page"><div hidden>' + partslib.scroll_html(wide, label='Hidden row', id='hidden-row') + '</div>'
+                + partslib.scroll_html('<span>Fits</span>', label='Short row', id='short-row')
                 + '<p style="min-height:900px">Spacer</p><div id="wide-host">' + part['html'] + '</div></main>')
         built = pagelib.render_document(trusted_html=body + sharedlib.module_script(part['js']), title='Scroll shortcut', css=sourceslib.bundled_css())
         built = pagelib.add_part(built, ui.component_parts('chrome'), at='top', scope='.ui-chrome')
@@ -7559,11 +7562,11 @@ class ChromeBrowserTests(unittest.TestCase):
                         'inside',
                         'typed <here>')))
                     self.assertNotIn('secret', markdown)
-                    self.assertEqual(ui.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    self.assertEqual(partslib.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
                     name, text = save('json')
                     saved = json.loads(text)
                     self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
-                    self.assertEqual((saved['state'], ui.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    self.assertEqual((saved['state'], partslib.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
@@ -7816,7 +7819,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 panel.locator('[data-spell="write"]').click()
                                 expect(panel.locator('[data-spell-said]')).to_have_text('📜 2')
                                 spell = panel.locator('[data-spell-text]').input_value()
-                                self.assertEqual(ui.save_state(spell, "kana"), {
+                                self.assertEqual(partslib.save_state(spell, "kana"), {
                                     "scope": "adventure", "📜": {"hero": "hero-original", "world": "world-original"}})
                                 page.evaluate("show('song')")
                                 self.assertEqual(save.locator('[data-artifact-spell]').count(), 1)
@@ -7837,15 +7840,15 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 opening.locator(':scope > summary').click()
                                 panel = opening.locator('[data-artifact-spell]')
                                 panel.locator('summary').click()
-                                forged = ui.save_text({"scope": "adventure", "📜": {"hero": "bad", "song-draft": "bad"}}, 64)
+                                forged = partslib.save_text({"scope": "adventure", "📜": {"hero": "bad", "song-draft": "bad"}}, 64)
                                 panel.locator('[data-spell-text]').fill(forged)
                                 panel.locator('[data-spell="cast"]').click()
                                 expect(panel.locator('[data-spell-said]')).to_contain_text('⚠️')
                                 self.assertEqual(page.evaluate("localStorage.getItem('hero')"), "hero-changed")
                                 # Switch during decompression, before the restore can commit. This
                                 # exercises the real async boundary without a timed sleep.
-                                delayed = ui.save_text({"scope": "adventure", "📜": {"hero": "stale" * 256}}, 64)
-                                self.assertEqual(ui.spell_bytes(delayed, 64)[0], 1)
+                                delayed = partslib.save_text({"scope": "adventure", "📜": {"hero": "stale" * 256}}, 64)
+                                self.assertEqual(partslib.spell_bytes(delayed, 64)[0], 1)
                                 panel.locator('[data-spell-text]').fill(delayed)
                                 page.evaluate("""() => {
                                   const original = Response.prototype.arrayBuffer;
@@ -7928,7 +7931,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.click('.ui-chrome [data-spell="write"]')
                         page.wait_for_function("document.querySelector('.ui-chrome [data-spell-text]').value !== ''")
                         texts[kinds] = page.input_value('.ui-chrome [data-spell-text]')
-                        self.assertEqual(ui.save_state(texts[kinds], kinds), {'📜': kept, 'scope': scope})        # Python reads the browser's spell
+                        self.assertEqual(partslib.save_state(texts[kinds], kinds), {'📜': kept, 'scope': scope})        # Python reads the browser's spell
                         self.assertEqual(page.text_content('.ui-chrome [data-spell-said]'), f'📜 {len(kept)}')
                         page.fill('.ui-chrome [data-spell-text]', '')
                     self.assertTrue(set(texts[64]) <= set('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ \n'))
@@ -7956,7 +7959,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         (scope, {'pswb-theme': 'modern', foreign: 'not mine'}),
                         (scope, {'pswb-theme': 'modern', 'ui-world:village': []}),
                     ):
-                        page.fill(box, ui.save_text({'📜': values, 'scope': wrong_scope}, 4096))
+                        page.fill(box, partslib.save_text({'📜': values, 'scope': wrong_scope}, 4096))
                         page.click(cast)
                         expect(status).to_have_text("⚠️ Cette formule n'est pas la bonne")
                         self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})
@@ -7971,7 +7974,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     # An overwritten key and a newly created key are both rolled back.
                     page.evaluate("localStorage.removeItem('ui-world:village')")
                     before_failure = page.evaluate(stored)
-                    page.fill(box, ui.save_text({'scope': scope, '📜': {
+                    page.fill(box, partslib.save_text({'scope': scope, '📜': {
                         'pswb-theme': 'modern', 'ui-world:village': 'new', 'ui-world:school': 'too large',
                     }}, 4096))
                     page.click(cast)
@@ -8599,7 +8602,8 @@ class BubbleBrowserTests(unittest.TestCase):
               " return [lines.length, lines.every(l => l.right <= box.left - 20 || l.left >= box.right + 20)] }")
 
     def test_the_bubble_stands_beside_the_text_on_a_pc_and_between_paragraphs_on_a_phone(self):
-        from pysaiyanweboo import card, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.parts import card
         from pswlib.theme import CANDIDATE_THEMES, THEMES
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         image = ('<img alt="wide" width="1200" height="300" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22'
@@ -11219,7 +11223,7 @@ def _viewer_html(layouts, candidates=None):
     sections = "".join(f'<section id="{r["route"]}" class="ui-panel"><ul class="ui-matrix-tiles">{tiles}</ul></section>' for r in PAGES["pages"])
     return ('<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Browser matrix</title>' + css + '</head><body data-ui-theme="github-like"><main class="ui-page ui-matrix-page">'
-            + pysaiyanweboo.route_links([{k: r[k] for k in ("route", "key", "label") if r.get(k)} for r in PAGES["pages"]], label="Pages")
+            + partslib.route_links([{k: r[k] for k in ("route", "key", "label") if r.get(k)} for r in PAGES["pages"]], label="Pages")
             + switch + '<div class="ui-matrix">' + sections + "</div></main></body></html>\n")
 
 
@@ -11780,7 +11784,7 @@ class NativeIOBrowserTests(unittest.TestCase):
         setting = {"key": "simulation-design", "label": "Design",
                    "options": [{"value": key, "label": label} for key, label in choices]}
         chrome = ui.component_parts("chrome", {"views": {"simulation": {"settings": [setting]}}})
-        local = ui.draft_select(choices, key="simulation-design", id="local-design", label="Design", selected="iconic")
+        local = partslib.draft_select(choices, key="simulation-design", id="local-design", label="Design", selected="iconic")
         body = (chrome["html"] + '<main id="simulation" data-ui-design-scope="simulation" data-ui-design="iconic">'
                 '<div data-ui-design-local>' + local + '</div><div data-ui-design-workspace>'
                 '<section data-ui-design-region="conditions" data-ui-design-movable><input id="draft" value="keep"></section>'

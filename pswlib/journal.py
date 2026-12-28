@@ -14,7 +14,7 @@ from html import escape
 from typing import Any
 from urllib.parse import urlsplit
 
-from pysaiyanweboo import STEP_STATUSES
+from pswlib.parts import STEP_STATUSES
 from pswlib.shared import _SLUG40, _spec_text, script_json
 
 # --- 🧾 Journal: entries a person records in the page — a form of typed fields kept in this browser, beside the page's own entries — with a facet,

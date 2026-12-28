@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
@@ -689,15 +690,15 @@ def test_repository_diagnostics_page_options_and_rejections():
 
 def test_table_escapes_and_classes():
     import pytest
-    html = pysaiyanweboo.table(("Env", "Verdict"), [("linux-chromium", "pass"), ("<x>", None)], caption="c", id="facts",
+    html = partslib.table(("Env", "Verdict"), [("linux-chromium", "pass"), ("<x>", None)], caption="c", id="facts",
                         row_classes=["ui-pass", None])
     assert html.startswith('<table class="ui-table" id="facts"><caption>c</caption><thead><tr><th scope="col">Env</th>')
     assert '<tr class="ui-pass"><td>linux-chromium</td><td>pass</td></tr><tr><td>&lt;x&gt;</td><td></td></tr>' in html
-    assert pysaiyanweboo.table(("a",), [("<b>bold</b>",)], trusted_html=True).count("<b>bold</b>") == 1
+    assert partslib.table(("a",), [("<b>bold</b>",)], trusted_html=True).count("<b>bold</b>") == 1
     with pytest.raises(ValueError):
-        pysaiyanweboo.table(("a",), [("1", "2")])
+        partslib.table(("a",), [("1", "2")])
     with pytest.raises(ValueError):
-        pysaiyanweboo.table(("a",), [("1",)], row_classes=[])
+        partslib.table(("a",), [("1",)], row_classes=[])
     assert ".ui-table,.ui-elements table{" in sourceslib.css_source("components.css")
 
 
@@ -921,15 +922,15 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
 
 def test_parts_document_shows_every_theme_in_its_own_frame():
     import pytest
-    page = pysaiyanweboo.parts_document()
+    page = partslib.parts_document()
     assert page.count("<iframe") == len(themelib.PARTS_THEMES) == 8 and 'sandbox="allow-same-origin"' in page   # purple joined the candidates
     for theme in themelib.PARTS_THEMES:
         assert f'id="theme-{theme}"' in page and f'data-ui-theme=&quot;{theme}&quot;' in page
     assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(themelib.PARTS_THEMES) * 4
     themelib.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
-    assert pysaiyanweboo.parts_document(themes=("modern", "acme")).count("<iframe") == 2
+    assert partslib.parts_document(themes=("modern", "acme")).count("<iframe") == 2
     with pytest.raises(ValueError):
-        pysaiyanweboo.parts_document(themes=("never",))
+        partslib.parts_document(themes=("never",))
     assert "examples/parts.html" in pysaiyanweboo.example_pages()
 
 

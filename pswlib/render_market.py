@@ -845,6 +845,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional moods(word) answers the emoji of a face block's mood word.
     Optional units(text) says whether a text is a unit (see fence_renderers).
     """
+    from pswlib import parts as partslib  # 🧱 #710: page parts live in pswlib/parts.py
     import pysaiyanweboo as ui
     from pswlib import page as pagelib
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
@@ -862,7 +863,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
 
     body = ""
     if cards:
-        body = tag("div", *(trusted_html(ui.card(title=heading, trusted_html=fragment(text)))
+        body = tag("div", *(trusted_html(partslib.card(title=heading, trusted_html=fragment(text)))
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
     # Each figure carries its own <style>; keep every shared block once per

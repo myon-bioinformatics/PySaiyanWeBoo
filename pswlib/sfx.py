@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import pysaiyanweboo as ui
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from ironlib.html_structure import tag, trusted_html
 
@@ -94,7 +95,7 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
                 '<button type="button" class="ui-button" data-sfx-stop>Stop</button>'
                 + (' <button type="button" class="ui-button" data-sfx-wav title="WAV">💾</button>' if wav else "")
                 + '<p class="ui-status" role="status" data-sfx-status></p>')
-    return (tag("section", trusted_html(ui.card(title=title, trusted_html=controls)),
+    return (tag("section", trusted_html(partslib.card(title=title, trusted_html=controls)),
                 attrs={"id": key, "data-sfx-effect": effect, "data-sfx-values": json.dumps(values), "data-sfx-volume": json.dumps(volume),
                        **({"data-sfx-file": wav} if wav else {})})
             + sharedlib.module_script(source, nonce=nonce))

@@ -16,6 +16,7 @@ import pytest
 from PIL import Image, ImageSequence
 
 import pysaiyanweboo
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -620,17 +621,17 @@ def test_page_spells_keep_the_browser_alphabet_and_space_policy():
 
     raw = bytes(range(256))
     for kind in (64, 128, 4096, "kana"):
-        chars = ui._spell_kinds(kind) if kind == "kana" else kind
+        chars = partslib._spell_kinds(kind) if kind == "kana" else kind
         with patch.object(cache, "spell", wraps=cache.spell) as write, patch.object(cache, "unspell", wraps=cache.unspell) as read:
-            text = ui.spell_text(raw, kind)
-            assert ui.spell_bytes("　 " + text, kind) == raw
+            text = partslib.spell_text(raw, kind)
+            assert partslib.spell_bytes("　 " + text, kind) == raw
             assert write.call_count == read.call_count == 1
         assert cache.spell(raw, chars) == text
         assert cache.unspell(text, chars) == raw
         with pytest.raises(ValueError, match="じゅもん"):
-            ui.spell_bytes("\u00a0" + text, kind)
+            partslib.spell_bytes("\u00a0" + text, kind)
     with pytest.raises(ValueError, match="kinds"):
-        ui.spell_text(raw, "abcd")
+        partslib.spell_text(raw, "abcd")
 
 
 def test_image_digest_uses_shared_codecs_and_btk_sampling():

@@ -150,6 +150,7 @@ function bindPreview(root) {
 
 
 def preview_html(value, draw, names, *, id):
+    from pswlib import parts as partslib  # 🧱 #710: page parts live in pswlib/parts.py
     import pysaiyanweboo as ui
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
     from pswlib import sources as sourceslib  # #710: browser modules live in pswlib/sources.py
@@ -176,7 +177,7 @@ def preview_html(value, draw, names, *, id):
         controls.append('<div class="ui-preview-actions">' +
                         "".join(button(btn["action"], btn["label"]) for btn in spec["buttons"]) + "</div>")
     if spec["slider"] and len(frames) > 1:
-        controls.append(ui.parameter_controls_html([dict(id=id+"-range", label="フレーム", min=0,
+        controls.append(partslib.parameter_controls_html([dict(id=id+"-range", label="フレーム", min=0,
                                                         max=len(frames)-1, step=1, value=initial)]))
     if spec["choices"]:
         controls.append(formslib.select(tuple((str(i), f["label"]) for i, f in enumerate(frames)),

@@ -29,6 +29,7 @@ from urllib.parse import urljoin, urlsplit
 
 
 import pysaiyanweboo
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 import pysaiyanweboo as ui
@@ -648,7 +649,7 @@ class FrontPageTests(unittest.TestCase):
     def test_front_page_is_assembled_from_the_librarys_own_builders(self):
         """Nothing in ui.html is written for the page alone: every part is a public builder's output (or an EXAMPLES spec through one)."""
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
-        for fragment in (pysaiyanweboo._example_cards("./examples/"), pysaiyanweboo.curl_panel_html(), themelib.theme_switch_html(), pysaiyanweboo.seed_dial_html(), themelib.seed_roll_html(), pysaiyanweboo.front_css(),
+        for fragment in (pysaiyanweboo._example_cards("./examples/"), partslib.curl_panel_html(), themelib.theme_switch_html(), partslib.seed_dial_html(), themelib.seed_roll_html(), pysaiyanweboo.front_css(),
                          sharedlib.module_script(sourceslib.js_source("theme.js") + "bindSeed();\n"), sharedlib.module_script(sourceslib.js_source("curl.js"))):
             self.assertIn(fragment, page)
         self.assertEqual(page.count('class="ui-front"'), 1)
@@ -1263,7 +1264,7 @@ class CurlTests(unittest.TestCase):
         self.assertEqual(len(CURL_CASES), 47)
         self.assertEqual([makimono_curl.parse_curl(case["input"]) for case in CURL_CASES], [case["expected"] for case in CURL_CASES])
         self.assertFalse(hasattr(pysaiyanweboo, "parse_curl"), "one parser: MAKIMONO's")
-        self.assertIn("makimono.parse_curl", pysaiyanweboo.curl_panel_html())
+        self.assertIn("makimono.parse_curl", partslib.curl_panel_html())
 
 
 class RepairRegressionTests(unittest.TestCase):
@@ -3290,12 +3291,12 @@ def test_rows_js_steps_like_python():
 
 def test_a_highlight_marks_each_phrase_with_the_themes_marker():
     """🖍️ highlight_html (#269 投稿3-12): every occurrence of each phrase in a <mark>, the longest first, no overlaps; the text is escaped."""
-    assert ui.highlight_html("Save <now> and save again; Save it", ["Save", "save again"]) == (
+    assert partslib.highlight_html("Save <now> and save again; Save it", ["Save", "save again"]) == (
         '<mark class="ui-highlight">Save</mark> &lt;now&gt; and <mark class="ui-highlight">save again</mark>; <mark class="ui-highlight">Save</mark> it')
-    assert ui.highlight_html("abcab", ("ab", "abc")) == '<mark class="ui-highlight">abc</mark><mark class="ui-highlight">ab</mark>'   # longest first
-    assert ui.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
-    assert ui.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
-    assert ui.highlight_html("none here", ["x", "x"]) == "none here"
+    assert partslib.highlight_html("abcab", ("ab", "abc")) == '<mark class="ui-highlight">abc</mark><mark class="ui-highlight">ab</mark>'   # longest first
+    assert partslib.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
+    assert partslib.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
+    assert partslib.highlight_html("none here", ["x", "x"]) == "none here"
     parts = ui.component_parts("highlight", "Key", ["Key"])
     assert parts == {"html": '<mark class="ui-highlight">Key</mark>', "css": sourceslib.css_source("highlight.css"), "js": ""}
     assert "box-decoration-break:clone" in parts["css"] and "forced-colors:active" in parts["css"] and "animation" not in parts["css"]
@@ -3308,45 +3309,45 @@ def test_a_highlight_marks_each_phrase_with_the_themes_marker():
 ])
 def test_a_highlight_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.highlight_html(*args, **kwargs)
+        partslib.highlight_html(*args, **kwargs)
 
 
 def test_still_annotations_are_in_the_flow_with_hidden_strokes_and_readable_words():
     """✍️ #269 注釈: the circle is highlight_html(shape="circle"); leader, brackets and arrow draw aria-hidden, untappable strokes, and
     their words are plain escaped text. Nothing moves and nothing is laid over the page."""
-    assert ui.highlight_html("a key b", ["key"], shape="circle") == 'a <mark class="ui-highlight" data-ui-shape="circle">key</mark> b'
-    assert ui.highlight_html("k", tone="warn", shape="circle") == '<mark class="ui-highlight" data-ui-tone="warn" data-ui-shape="circle">k</mark>'
-    assert ui.highlight_html("k", shape="marker") == ui.highlight_html("k")
-    assert ui.leader_html("<b>x</b>", "a <note>") == (
+    assert partslib.highlight_html("a key b", ["key"], shape="circle") == 'a <mark class="ui-highlight" data-ui-shape="circle">key</mark> b'
+    assert partslib.highlight_html("k", tone="warn", shape="circle") == '<mark class="ui-highlight" data-ui-tone="warn" data-ui-shape="circle">k</mark>'
+    assert partslib.highlight_html("k", shape="marker") == partslib.highlight_html("k")
+    assert partslib.leader_html("<b>x</b>", "a <note>") == (
         '<span class="ui-leader" data-ui-leader-side="right"><span class="ui-leader-part"><b>x</b></span>'
         '<span class="ui-leader-line" aria-hidden="true"></span><span class="ui-leader-note" role="note">a &lt;note&gt;</span></span>')
-    assert [ui.leader_html("x", "n", side=side).split('"')[3] for side in ui.ANNOTATION_SIDES] == ["right", "left", "above", "below"]
-    assert ui.leader_html("x", "n", id="memo").startswith('<span class="ui-leader" data-ui-leader-side="right" id="memo">')
-    assert ui.brackets_html("<b>x</b>") == '<span class="ui-brackets"><b>x</b></span>'
-    assert ui.brackets_html("x", label='a "q"', block=True, id="frame") == '<div class="ui-brackets" role="group" aria-label="a &quot;q&quot;" id="frame">x</div>'
-    right = ui.arrow_html()
+    assert [partslib.leader_html("x", "n", side=side).split('"')[3] for side in partslib.ANNOTATION_SIDES] == ["right", "left", "above", "below"]
+    assert partslib.leader_html("x", "n", id="memo").startswith('<span class="ui-leader" data-ui-leader-side="right" id="memo">')
+    assert partslib.brackets_html("<b>x</b>") == '<span class="ui-brackets"><b>x</b></span>'
+    assert partslib.brackets_html("x", label='a "q"', block=True, id="frame") == '<div class="ui-brackets" role="group" aria-label="a &quot;q&quot;" id="frame">x</div>'
+    right = partslib.arrow_html()
     assert right == ('<span class="ui-arrow" data-ui-arrow="right" aria-hidden="true"><svg class="ui-arrow-svg" viewBox="0 0 24 24" aria-hidden="true" '
                      'focusable="false"><g transform="rotate(0 12 12)"><path d="M3 12H19M13 6L19 12L13 18"/></g></svg></span>')
-    up = ui.arrow_html("up", label="ここ <b>", id="go")
+    up = partslib.arrow_html("up", label="ここ <b>", id="go")
     assert 'rotate(270 12 12)' in up and up.startswith('<span class="ui-arrow" data-ui-arrow="up" id="go">') and up.endswith('<span class="ui-arrow-label">ここ &lt;b&gt;</span></span>')
-    assert [ui.arrow_html(d).count(f"rotate({turn} ") for d, turn in ui.ARROW_DIRECTIONS.items()] == [1, 1, 1, 1]
+    assert [partslib.arrow_html(d).count(f"rotate({turn} ") for d, turn in partslib.ARROW_DIRECTIONS.items()] == [1, 1, 1, 1]
     css = sourceslib.css_source("annotate.css")
     for still in ("transition", "animation", ":hover", "@keyframes", "position:absolute", "position:fixed"):
         assert still not in css and still not in sourceslib.css_source("highlight.css")
     assert css.count("pointer-events:none") == 2 and css.count("linear-gradient(") == 8 and "forced-colors:active" in css
     for name, args in (("leader", ("x", "n")), ("brackets", ("x",)), ("arrow", ())):
-        assert ui.component_parts(name, *args) == {"html": getattr(ui, f"{name}_html")(*args), "css": css, "js": ""}
+        assert ui.component_parts(name, *args) == {"html": getattr(partslib, f"{name}_html")(*args), "css": css, "js": ""}
 
 
 @pytest.mark.parametrize("call,word", [
-    (lambda: ui.leader_html("", "n"), "part is trusted"), (lambda: ui.leader_html(None, "n"), "part is trusted"),
-    (lambda: ui.leader_html("x", " "), "note is some"), (lambda: ui.leader_html("x", 1), "note is some"),
-    (lambda: ui.leader_html("x", "n", side="top"), "side is one of"), (lambda: ui.leader_html("x", "n", id="a b"), "id"),
-    (lambda: ui.brackets_html(""), "bracketed content"), (lambda: ui.brackets_html(3), "bracketed content"),
-    (lambda: ui.brackets_html("x", label=" "), "bracket label"), (lambda: ui.brackets_html("x", label=1), "bracket label"),
-    (lambda: ui.brackets_html("x", block=1), "block is True"), (lambda: ui.brackets_html("x", id="a b"), "id"),
-    (lambda: ui.arrow_html("north"), "direction is one of"), (lambda: ui.arrow_html(label=""), "label is some"),
-    (lambda: ui.arrow_html(label=2), "label is some"), (lambda: ui.arrow_html(id="a b"), "id"),
+    (lambda: partslib.leader_html("", "n"), "part is trusted"), (lambda: partslib.leader_html(None, "n"), "part is trusted"),
+    (lambda: partslib.leader_html("x", " "), "note is some"), (lambda: partslib.leader_html("x", 1), "note is some"),
+    (lambda: partslib.leader_html("x", "n", side="top"), "side is one of"), (lambda: partslib.leader_html("x", "n", id="a b"), "id"),
+    (lambda: partslib.brackets_html(""), "bracketed content"), (lambda: partslib.brackets_html(3), "bracketed content"),
+    (lambda: partslib.brackets_html("x", label=" "), "bracket label"), (lambda: partslib.brackets_html("x", label=1), "bracket label"),
+    (lambda: partslib.brackets_html("x", block=1), "block is True"), (lambda: partslib.brackets_html("x", id="a b"), "id"),
+    (lambda: partslib.arrow_html("north"), "direction is one of"), (lambda: partslib.arrow_html(label=""), "label is some"),
+    (lambda: partslib.arrow_html(label=2), "label is some"), (lambda: partslib.arrow_html(id="a b"), "id"),
 ])
 def test_still_annotations_refuse(call, word):
     with pytest.raises(ValueError, match=re.escape(word)):
@@ -3456,7 +3457,7 @@ def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
     """💬 bubble_html (#269 投稿3-15): escaped text or trusted HTML (a card, an image ...) in one ``data-ui-slot``; the speaker is escaped."""
     assert formslib.bubble_html("Hi <you>") == (
         '<div class="ui-bubble" role="note" data-ui-side="end"><div class="ui-bubble-slot" data-ui-slot>Hi &lt;you&gt;</div></div>')
-    card = ui.card("Inside", title="Card")
+    card = partslib.card("Inside", title="Card")
     assert formslib.bubble_html(trusted_html=card, speaker='Ren "R" <3', side="start", id="say") == (
         '<div class="ui-bubble" role="note" data-ui-side="start" id="say" aria-label="Ren &quot;R&quot; &lt;3">'
         f'<p class="ui-bubble-who">Ren &quot;R&quot; &lt;3</p><div class="ui-bubble-slot" data-ui-slot>{card}</div></div>')
@@ -3638,7 +3639,8 @@ def test_pswlib_bind_entry_error_paths(module):
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         module._bound = False
-        if all(hasattr(sharedlib, name) or hasattr(sourceslib, name) for name in module._ENTRY_NAMES):
+        homes = (sharedlib, sourceslib, partslib, formslib, themelib)
+        if all(any(hasattr(home, name) for home in homes) for name in module._ENTRY_NAMES):
             module._bind_entry()   # 🧩 #710: every helper it binds lives in pswlib/shared.py, so no entry is needed
             assert module._bound
         else:
@@ -3690,7 +3692,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(partslib, part["html"]) if hasattr(partslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4277,10 +4279,10 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
     assert html == (
         '<aside class="ui-capture" id="cap" aria-label="録画 &quot;1&quot;" data-ui-capture>'
         + bar.format(live=" hidden", step="2/5", clock="1:05.4", state="found", shown="🎯 要素を検出")
-        + controlslib.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
+        + controlslib.progress_html("Progress", id="cap-progress", value=2, maximum=5) + partslib.seed_dial_html(maximum=7)
         + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
         '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
-    assert ui.seed_dial_html() in overlaylib.capture_overlay_html()
+    assert partslib.seed_dial_html() in overlaylib.capture_overlay_html()
     assert "ui-tag" not in overlaylib.capture_overlay_html()                     # ● LIVE is its own badge: no theme's tag glyphs ("#", "[ ]")
     four = overlaylib.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
     assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
@@ -4614,7 +4616,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(html_import.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     # the shared parts that take or save files say so too: a records board and the Python lab
-    assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
+    assert marked(partslib.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
     lab = pylab.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
     assert marked(lab) == [("input", "📜 TTL（定義）")]
     assert "if(src.parentElement?.closest('[hidden],[aria-hidden=\"true\"]'))continue;" in js   # one choice's input, not every choice's
@@ -5046,7 +5048,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     assert all(len(row) == 11 and all(w.strip() for w in row) for row in sharedlib._PAGE_WORDS.values())          # the body's words: eleven languages too
     for key, row in sharedlib._PAGE_WORDS.items():                                                       # a format keeps its {0} {1} in each language
         assert {frozenset(re.findall(r"\{\d\}", w)) for w in row} == {frozenset(re.findall(r"\{\d\}", row[0]))}, key
-    assert ui.STEP_STATUSES[0] == ("todo", "調査中") and ui.STEP_LABELS["filter"] == ui.STEP_LABELS["status"] == "状態" and ui.STEP_LABELS["record"] == "再現記録"
+    assert partslib.STEP_STATUSES[0] == ("todo", "調査中") and partslib.STEP_LABELS["filter"] == partslib.STEP_LABELS["status"] == "状態" and partslib.STEP_LABELS["record"] == "再現記録"
     carried = lambda built: set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", built.split("bindChrome")[0].rsplit("const CHROME_LANGS=", 1)[1])[1]))
     assert carried(page) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # a page carries only the body's words it holds:
     steps = {"type": "runbook", "books": [{"label": "b", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "t", "command": "c", "run": True}]}}]}
@@ -5408,12 +5410,12 @@ console.log('ok');
 
 
 def test_scroll_regions_are_marked_in_python_and_enhanced_by_one_module():
-    row = ui.scroll_html("<button>a</button><button>b</button>", label='Views "top"', id="views")
+    row = partslib.scroll_html("<button>a</button><button>b</button>", label='Views "top"', id="views")
     assert row == '<div class="ui-shell-scroll" data-ui-scroll="row" data-scroll-label="Views &quot;top&quot;" id="views"><button>a</button><button>b</button></div>'
-    assert 'data-ui-scroll="table"' in ui.scroll_html("<table></table>", label="Records", kind="table")
+    assert 'data-ui-scroll="table"' in partslib.scroll_html("<table></table>", label="Records", kind="table")
     for bad in ({"kind": "grid"}, {"label": " "}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.scroll_html("<p></p>", **{"label": "x", **bad})
+            partslib.scroll_html("<p></p>", **{"label": "x", **bad})
     module, sheet = sourceslib.js_source("scroll.js"), sourceslib.css_source("scroll.css")
     assert "export function bindScroll" in module and module.rstrip().endswith('if(typeof document!=="undefined")bindScroll();')
     assert "fetch(" not in module and "localStorage" not in module                       # nothing sent, nothing stored
@@ -5425,14 +5427,14 @@ def test_scroll_regions_are_marked_in_python_and_enhanced_by_one_module():
 
 def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
     """🍞 toast_html (#269 07): a polite status line and an alert line that are always there, an empty list, and the close words for toast.js."""
-    assert ui.toast_html() == (
+    assert partslib.toast_html() == (
         '<section class="ui-toasts" data-ui-toasts aria-label="通知" data-ui-toast-close="閉じる"><p class="ui-visually-hidden" role="status" aria-live="polite" data-ui-toast-polite></p>'
         '<p class="ui-visually-hidden" role="alert" data-ui-toast-alert></p><ol class="ui-toast-list" data-ui-toast-list></ol></section>')
-    assert ui.toast_html(label='"N"', close="<x>", id="news").startswith(
+    assert partslib.toast_html(label='"N"', close="<x>", id="news").startswith(
         '<section class="ui-toasts" data-ui-toasts aria-label="&quot;N&quot;" data-ui-toast-close="&lt;x&gt;" id="news">')
     for kwargs in ({"label": ""}, {"close": " "}, {"label": 1}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.toast_html(**kwargs)
+            partslib.toast_html(**kwargs)
     sheet, module = sourceslib.css_source("toast.css"), sourceslib.js_source("toast.js")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet and "animation" not in sheet and "transition" not in sheet   # tokens only, nothing moves
     assert "min-width:44px;min-height:44px" in sheet and "pointer-events:none" in sheet
@@ -5708,7 +5710,7 @@ def test_node_reaches_a_component_through_py_launch(tmp_path):
 
 def test_the_table_escapes_everything_and_marks_numbers_missing_cells_and_statuses():
     """table_html(spec): the hand-built report tables of Ironmate, markdown and BrowserTestKit, through main's table() (one renderer), no script."""
-    html = ui.table_html({"columns": ["", "<b>env</b>", "bytes"], "caption": "x < y", "row_headers": True, "missing": "not run", "rows": [
+    html = partslib.table_html({"columns": ["", "<b>env</b>", "bytes"], "caption": "x < y", "row_headers": True, "missing": "not run", "rows": [
         ["<i>page</i>", {"text": "pass\nMAE 0.1", "status": "pass", "image": {"src": "tiles/a%20b.png", "alt": 'a "b"', "width": 160}}, 1234],
         ["log", {"text": "<script>", "href": "./log.txt?x=1&y=2"}, None], ["f", 0.5, {"text": "9", "num": True}]]})
     assert html.startswith('<div class="ui-shell-scroll"><table class="ui-table"><caption>x &lt; y</caption><thead><tr><th scope="col"></th>')
@@ -5723,7 +5725,7 @@ def test_the_table_escapes_everything_and_marks_numbers_missing_cells_and_status
                 {"columns": ["a"], "rows": [[{"status": "Bad Status"}]]}, {"columns": ["a"], "rows": [[{"image": {"src": "a.png", "alt": "", "width": 0}}]]},
                 {"columns": ["a"], "rows": [], "style": "x"}, {"columns": ["a"], "rows": [[{"num": "yes"}]]}):
         with pytest.raises(ValueError):
-            ui.table_html(bad)
+            partslib.table_html(bad)
 
 
 def test_the_showcase_section_tables_are_the_same_table():
@@ -5734,16 +5736,16 @@ def test_the_showcase_section_tables_are_the_same_table():
     assert ('<div class="ui-shell-scroll"><table class="ui-table"><thead><tr><th scope="col">a</th><th scope="col">b</th></tr></thead>'
             "<tbody><tr><td>1 &lt; 2</td><td>&amp;</td></tr></tbody></table></div>") in html
     # main's table() renders every existing call as before; the report options are keyword-only additions
-    assert ui.table(("a", "b"), [("x", None), ("y", 2)]) == ('<table class="ui-table"><thead><tr><th scope="col">a</th><th scope="col">b</th></tr></thead>'
+    assert partslib.table(("a", "b"), [("x", None), ("y", 2)]) == ('<table class="ui-table"><thead><tr><th scope="col">a</th><th scope="col">b</th></tr></thead>'
                                                           "<tbody><tr><td>x</td><td></td></tr><tr><td>y</td><td>2</td></tr></tbody></table>")
-    assert '<th scope="row">x</th><td data-missing>—</td>' in ui.table(("a", "b"), [("x", None)], row_headers=True, missing="—")
+    assert '<th scope="row">x</th><td data-missing>—</td>' in partslib.table(("a", "b"), [("x", None)], row_headers=True, missing="—")
 
 
 def test_the_table_from_the_shell_and_node():
     spec = {"columns": ["page", "ok"], "rows": [["index", None]]}
     done = pswb_cli("--component", "table", "--spec", "-", "--part", "html", stdin=json.dumps(spec))
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == ui.table_html(spec)
+    assert done.stdout.strip() == partslib.table_html(spec)
 
 
 # ═══ 🎛️ controls ═════════════════════════════════════════════════════════════════════════════════════════
@@ -5939,7 +5941,7 @@ class ControlsTests(unittest.TestCase):
 
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'
-        source = ui.section_browser((('同名', body), ('同名', 'second')), full_text=body)
+        source = partslib.section_browser((('同名', body), ('同名', 'second')), full_text=body)
         tree = blueprobe.HtmlTree(source)
         self.assertEqual(len(tree.css('script')), 1)
         payload = source.split('data-ui-section-data>', 1)[1].split('</script>', 1)[0]
@@ -5952,7 +5954,7 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('controls.js', ui.shared_scripts('.', names=('controls.js',))[0])
 
     def test_stdlib_only_one_liner(self):
-        code = 'from pysaiyanweboo import *; from pswlib.page import render_document; print(render_document(trusted_html=section_browser((("概要", "本文"),), full_text="全文"), scripts=shared_scripts(".", names=("controls.js",))))'
+        code = 'from pswlib.parts import section_browser; from pysaiyanweboo import shared_scripts; from pswlib.page import render_document; print(render_document(trusted_html=section_browser((("概要", "本文"),), full_text="全文"), scripts=shared_scripts(".", names=("controls.js",))))'
         run = subprocess.run([sys.executable, '-S', '-c', code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn('aria-live="polite"', run.stdout)
@@ -5964,21 +5966,21 @@ class ControlsTests(unittest.TestCase):
 
     def test_badge_and_card_helpers(self):
         hostile = '\"><script>alert(1)</script>&'
-        badge_html = ui.badge(hostile)
+        badge_html = partslib.badge(hostile)
         self.assertEqual(badge_html, '<span class="ui-tag">&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;</span>')
 
-        card_html = ui.card(hostile, title=hostile)
+        card_html = partslib.card(hostile, title=hostile)
         self.assertIn('<article class="ui-card"><h2>&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;</h2>', card_html)
         self.assertIn('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;</article>', card_html)
 
-        trusted_card = ui.card(title='Card Title', trusted_html='<p>Trusted content</p>')
+        trusted_card = partslib.card(title='Card Title', trusted_html='<p>Trusted content</p>')
         self.assertEqual(trusted_card, '<article class="ui-card"><h2>Card Title</h2><p>Trusted content</p></article>')
-        self.assertEqual(ui.card("x", title="T", heading_level=3), '<article class="ui-card"><h3>T</h3>x</article>')
+        self.assertEqual(partslib.card("x", title="T", heading_level=3), '<article class="ui-card"><h3>T</h3>x</article>')
         for bad in (0, 7, True, "2"):
             with self.assertRaises(ValueError):
-                ui.card("x", title="T", heading_level=bad)
+                partslib.card("x", title="T", heading_level=bad)
         with self.assertRaises(ValueError):
-            ui.card("text", trusted_html="<p>t</p>")
+            partslib.card("text", trusted_html="<p>t</p>")
 
 
 # ═══ 🧭 navigation ════════════════════════════════════════════════════════════════════════════════════════
@@ -6020,12 +6022,12 @@ assert.throws(()=>ui.routeHref('/map',{routing:'query'}));
 console.log('navigation.js ok');"""
     assert 'navigation.js ok' in node_js(f'const cases={json.dumps(ROUTE_CASES)};\n' + navigation_js).stdout
 def test_source_link_is_escaped_and_explicit():
-    html=ui.source_link('source-url',label='<script>bad</script>')
+    html=partslib.source_link('source-url',label='<script>bad</script>')
     assert 'data-ui-source-for="source-url"' in html
     assert 'target="_blank"' in html and 'noopener noreferrer' in html and 'no-referrer' in html
     assert ' hidden>' in html and ' href=' not in html
     assert '&lt;script&gt;bad&lt;/script&gt;' in html
-    with pytest.raises(ValueError):ui.source_link('bad" onclick="bad')
+    with pytest.raises(ValueError):partslib.source_link('bad" onclick="bad')
 def test_view_tabs_escape_labels_and_reject_ambiguous_views():
     html=viewslib.view_tabs((('queue','Queue'),('wiki','<Wiki>')))
     assert html.startswith('<nav aria-label="Views"><a class="ui-button" href="#queue" data-ui-nav="queue">')
@@ -6053,7 +6055,7 @@ ROUTE_CASES = parse_toon((ROOT / 'tests/fixtures/route_table_cases.toon').read_t
 
 @pytest.mark.parametrize('case', ROUTE_CASES['valid'], ids=lambda c: c['name'])
 def test_route_table_valid_cases_match_navigation_js(case):
-    rows = ui.route_table(case['registry'])
+    rows = partslib.route_table(case['registry'])
     lookup = {row['identity']: row['route'] for row in rows}
     routes = {row['route'] for row in rows}
     for key, expected in case['lookups'].items():
@@ -6064,17 +6066,17 @@ def test_route_table_valid_cases_match_navigation_js(case):
 @pytest.mark.parametrize('case', ROUTE_CASES['invalid'], ids=lambda c: c['name'])
 def test_route_table_invalid_cases_match_navigation_js(case):
     with pytest.raises(ValueError):
-        ui.route_table(case['registry'])
+        partslib.route_table(case['registry'])
 
 
 def test_route_links_escape_and_carry_the_table():
-    html = ui.route_links([{'route': '/', 'key': 'home', 'label': '</script><b>x'}, {'route': '/map', 'key': 'map'}])
+    html = partslib.route_links([{'route': '/', 'key': 'home', 'label': '</script><b>x'}, {'route': '/map', 'key': 'map'}])
     assert '</script><b>' not in html.split('<script', 1)[1].split('</script>', 1)[0]
     assert '\\u003c/script>' in html and 'href="#/"' in html and 'data-ui-go="map"' in html
     assert 'data-ui-routing="hash"' in html and '&lt;/script&gt;&lt;b&gt;x' in html
-    assert 'href="/map"' in ui.route_links({'/map': 'map'}, routing='path')
+    assert 'href="/map"' in partslib.route_links({'/map': 'map'}, routing='path')
     with pytest.raises(ValueError):
-        ui.route_links({'/map': 'map'}, routing='query')
+        partslib.route_links({'/map': 'map'}, routing='query')
 
 
 # ═══ 📐 layout presets ════════════════════════════════════════════════════════════════════════════════════
@@ -6300,8 +6302,8 @@ class CatalogTests(unittest.TestCase):
             with self.subTest(name=name):
                 spec = ui.example_data(name)
                 before = copy.deepcopy(spec)
-                page = ui.catalog_document(spec)
-                self.assertEqual(page, ui.catalog_document(spec))
+                page = partslib.catalog_document(spec)
+                self.assertEqual(page, partslib.catalog_document(spec))
                 self.assertEqual(spec, before)
                 tree = blueprobe.HtmlTree(page)
                 self.assertEqual(len(tree.css('h1')), 1)
@@ -6315,7 +6317,7 @@ class CatalogTests(unittest.TestCase):
         for item in spec['items']:
             item.update(title=hostile, summary=hostile, details=hostile, category=hostile)
             item['links'] = [{'label': hostile, 'href': './result.html?x=%22&y=1'}]
-        page = ui.catalog_document(spec)
+        page = partslib.catalog_document(spec)
         self.assertNotIn(hostile, page)
         self.assertIn('&lt;script&gt;', page)
         tree = blueprobe.HtmlTree(page)
@@ -6324,7 +6326,7 @@ class CatalogTests(unittest.TestCase):
     def test_ids_are_unique_prefixed_and_match_navigation(self):
         spec = self.spec()
         spec['items'][0]['id'] = 'top'
-        tree = blueprobe.HtmlTree(ui.catalog_document(spec))
+        tree = blueprobe.HtmlTree(partslib.catalog_document(spec))
         ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn('catalog-item-top', ids)
@@ -6334,7 +6336,7 @@ class CatalogTests(unittest.TestCase):
                 self.assertIn(attrs['href'][1:], ids)
         spec['items'][1]['id'] = 'top'
         with self.assertRaises(ValueError):
-            ui.catalog_document(spec)
+            partslib.catalog_document(spec)
 
     def test_bad_ids(self):
         for identity in ('', 'two words', '日本語', 'x" onclick="bad', '1bad', 'x' * 129, None, 1):
@@ -6342,7 +6344,7 @@ class CatalogTests(unittest.TestCase):
                 spec = self.spec()
                 spec['items'][0]['id'] = identity
                 with self.assertRaises(ValueError):
-                    ui.catalog_document(spec)
+                    partslib.catalog_document(spec)
 
     def test_rejects_unsafe_or_nonportable_links(self):
         for target in ('javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\nscript:alert(1)',
@@ -6354,14 +6356,14 @@ class CatalogTests(unittest.TestCase):
                 spec = self.spec()
                 spec['items'][0]['links'][0]['href'] = target
                 with self.assertRaises(ValueError):
-                    ui.catalog_document(spec)
+                    partslib.catalog_document(spec)
 
     def test_relative_links_remain_relative_at_each_pages_subpath(self):
         spec = self.spec()
         expected = ['?q=foo:bar', './evidence/result.json?view=1#ok', '../guide.html', '#catalog-item-timing',
                     'https://example.com/reference?q=1&lang=ja']
         spec['items'][0]['links'] = [{'label': str(i), 'href': target} for i, target in enumerate(expected)]
-        hrefs = [node.attributes['href'] for node in blueprobe.HtmlTree(ui.catalog_document(spec)).css('a')]
+        hrefs = [node.attributes['href'] for node in blueprobe.HtmlTree(partslib.catalog_document(spec)).css('a')]
         for target in expected:
             self.assertIn(target, hrefs)
         for base in ('https://owner.github.io/repo-a/', 'https://owner.github.io/repo-b/nested/'):
@@ -6383,14 +6385,14 @@ class CatalogTests(unittest.TestCase):
         for spec in variants:
             with self.subTest(spec=str(spec)[:100]):
                 with self.assertRaises(ValueError):
-                    ui.catalog_document(spec)
+                    partslib.catalog_document(spec)
 
     def test_empty_catalog_and_all_themes(self):
         spec = {'schema': 'pswb-catalog/1', 'title': 'Empty', 'items': []}
         for theme in themelib.THEMES + themelib.CANDIDATE_THEMES:
-            self.assertIn(f'data-ui-theme="{theme}"', ui.catalog_document(spec, theme=theme))
+            self.assertIn(f'data-ui-theme="{theme}"', partslib.catalog_document(spec, theme=theme))
         with self.assertRaises(ValueError):
-            ui.catalog_document(spec, theme='unknown')
+            partslib.catalog_document(spec, theme='unknown')
 
     def test_catalog_cli_utf8_under_legacy_encoding(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -6402,7 +6404,7 @@ class CatalogTests(unittest.TestCase):
                                         env={**os.environ, 'PYTHONIOENCODING': 'cp1252'},
                                         capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.decode('utf-8'), ui.catalog_document(spec))
+                self.assertEqual(result.stdout.decode('utf-8'), partslib.catalog_document(spec))
                 example = subprocess.run([sys.executable, '-S', ui.__file__, '--example', name],
                                          env={**os.environ, 'PYTHONIOENCODING': 'cp1252'},
                                          capture_output=True, timeout=10)
@@ -6418,7 +6420,7 @@ class CatalogTests(unittest.TestCase):
             done = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(done.returncode, 0, done.stderr)
             # The copy outside the checkout cannot know its commit; only the generator meta differs.
-            self.assertEqual(sharedlib.GENERATOR_META.sub('', done.stdout), sharedlib.GENERATOR_META.sub('', ui.catalog_document(self.spec())))
+            self.assertEqual(sharedlib.GENERATOR_META.sub('', done.stdout), sharedlib.GENERATOR_META.sub('', partslib.catalog_document(self.spec())))
             (root / 'input.json').write_text('{"invalid": true}', encoding='utf-8')
             bad = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(bad.returncode, 2)
@@ -6430,20 +6432,20 @@ class ComponentStateSampleTests(unittest.TestCase):
     PAIRS = [(c, s) for c in ('card', 'field', 'list') for s in ('empty', 'error', 'long-title', 'narrow')]
 
     def test_the_list_names_every_component_and_state_once(self):
-        listed = ui.state_samples()
+        listed = partslib.state_samples()
         self.assertEqual([(e['component'], e['state']) for e in listed], self.PAIRS)
-        self.assertEqual((ui.STATE_COMPONENTS, ui.STATE_NAMES), (('card', 'field', 'list'), ('empty', 'error', 'long-title', 'narrow')))
+        self.assertEqual((partslib.STATE_COMPONENTS, partslib.STATE_NAMES), (('card', 'field', 'list'), ('empty', 'error', 'long-title', 'narrow')))
         self.assertEqual(len(listed), len(self.PAIRS), 'covered + unreachable + uncovered = total: 12 + 0 + 0')
         for entry in listed:
             identity = f"state-{entry['component']}-{entry['state']}"
             self.assertEqual(entry, {'id': identity, 'selector': '#' + identity, 'component': entry['component'], 'state': entry['state'],
                                      'width': 320 if entry['state'] == 'narrow' else None})
-        self.assertEqual(ui.STATE_NARROW_WIDTH, 320)
+        self.assertEqual(partslib.STATE_NARROW_WIDTH, 320)
 
     def test_each_sample_is_found_by_its_id_and_data_attributes(self):
         for component, state in self.PAIRS:
             with self.subTest(component=component, state=state):
-                tree = blueprobe.HtmlTree(ui.state_sample_html(component, state))
+                tree = blueprobe.HtmlTree(partslib.state_sample_html(component, state))
                 root = next(tree.root.iter())
                 attrs = root.attributes
                 self.assertEqual((root.tag, attrs['id'], attrs['role'], attrs['aria-label']), ('div', f'state-{component}-{state}', 'group', f'{component} · {state}'))
@@ -6458,7 +6460,7 @@ class ComponentStateSampleTests(unittest.TestCase):
     def test_every_sample_has_real_text_and_a_real_control(self):
         for component, state in self.PAIRS:
             with self.subTest(component=component, state=state):
-                html = ui.state_sample_html(component, state)
+                html = partslib.state_sample_html(component, state)
                 tree = blueprobe.HtmlTree(html)
                 counts = {tag: len(tree.css(tag)) for tag in ('button', 'input', 'a', 'h3', 'label')}
                 controls = counts['button'] + counts['input'] + counts['a']
@@ -6470,57 +6472,57 @@ class ComponentStateSampleTests(unittest.TestCase):
                 self.assertGreater(len(tree.root.text().strip()), 10)
 
     def test_empty_says_so_and_offers_the_first_action(self):
-        for component in ui.STATE_COMPONENTS:
-            html = ui.state_sample_html(component, 'empty')
+        for component in partslib.STATE_COMPONENTS:
+            html = partslib.state_sample_html(component, 'empty')
             self.assertIn('Add the first item', html)
             self.assertIn('class="ui-muted"', html)
             self.assertNotIn('role="alert"', html)
 
     def test_error_is_announced_and_offers_a_retry_or_ties_the_message_to_the_input(self):
         for component in ('card', 'list'):
-            html = ui.state_sample_html(component, 'error')
+            html = partslib.state_sample_html(component, 'error')
             self.assertEqual(html.count('role="alert"'), 1)
             self.assertIn('Try again', html)
-        tree = blueprobe.HtmlTree(ui.state_sample_html('field', 'error'))
+        tree = blueprobe.HtmlTree(partslib.state_sample_html('field', 'error'))
         inputs = [node.attributes for node in tree.css('input')]
         self.assertEqual((inputs[0]['aria-invalid'], inputs[0]['aria-describedby']), ('true', 'state-field-error-input-error'))
         self.assertIn('state-field-error-input-error', [node.attributes['id'] for node in tree.css('[id]')])
-        self.assertEqual(ui.state_sample_html('field', 'error').count('Enter a name before saving.'), 1)
-        self.assertIn('Try again', ui.state_sample_html('field', 'error'))
+        self.assertEqual(partslib.state_sample_html('field', 'error').count('Enter a name before saving.'), 1)
+        self.assertIn('Try again', partslib.state_sample_html('field', 'error'))
 
     def test_a_very_long_title_is_japanese_and_has_a_token_with_no_break(self):
-        for component in ui.STATE_COMPONENTS:
-            html = ui.state_sample_html(component, 'long-title')
-            self.assertIn(ui._STATE_LONG_TITLE, html)
+        for component in partslib.STATE_COMPONENTS:
+            html = partslib.state_sample_html(component, 'long-title')
+            self.assertIn(partslib._STATE_LONG_TITLE, html)
             self.assertRegex(html, r'[ぁ-ん]')
             self.assertRegex(html, r'[A-Za-z_]{60}')
-        self.assertLessEqual(len(ui._STATE_LONG_TITLE), 200)
+        self.assertLessEqual(len(partslib._STATE_LONG_TITLE), 200)
 
     def test_normal_titles_stay_short(self):
         for component, title in (('card', 'Inbox'), ('field', 'Display name'), ('list', 'Reading list')):
             for state in ('empty', 'error', 'narrow'):
-                self.assertIn(title, ui.state_sample_html(component, state))
-                self.assertNotIn(ui._STATE_LONG_TITLE, ui.state_sample_html(component, state))
+                self.assertIn(title, partslib.state_sample_html(component, state))
+                self.assertNotIn(partslib._STATE_LONG_TITLE, partslib.state_sample_html(component, state))
 
     def test_heading_level_follows_the_page_outline(self):
-        self.assertIn('<h3>Inbox</h3>', ui.state_sample_html('card', 'empty'))
-        self.assertIn('<h5>Inbox</h5>', ui.state_sample_html('card', 'empty', heading_level=5))
-        self.assertIn('<h5>Reading list</h5>', ui.state_sample_html('list', 'empty', heading_level=5))
+        self.assertIn('<h3>Inbox</h3>', partslib.state_sample_html('card', 'empty'))
+        self.assertIn('<h5>Inbox</h5>', partslib.state_sample_html('card', 'empty', heading_level=5))
+        self.assertIn('<h5>Reading list</h5>', partslib.state_sample_html('list', 'empty', heading_level=5))
 
     def test_unknown_samples_fail_closed(self):
         for component, state in (('table', 'empty'), ('card', 'loading'), ('', ''), (None, 'empty'), ('card', None), (['card'], 'empty'), ('card', {})):
             with self.subTest(component=component, state=state):
                 with self.assertRaises(ValueError):
-                    ui.state_sample_html(component, state)
+                    partslib.state_sample_html(component, state)
 
     def test_the_section_indexes_every_sample(self):
-        html = ui.state_samples_html()
+        html = partslib.state_samples_html()
         tree = blueprobe.HtmlTree(html)
         ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual([node.attributes['id'] for node in tree.css('[data-ui-component]')], [e['id'] for e in ui.state_samples()])
+        self.assertEqual([node.attributes['id'] for node in tree.css('[data-ui-component]')], [e['id'] for e in partslib.state_samples()])
         links = [node.attributes for node in tree.css('a[data-ui-sample]')]
-        self.assertEqual([a['data-ui-sample'] for a in links], [e['id'] for e in ui.state_samples()])
+        self.assertEqual([a['data-ui-sample'] for a in links], [e['id'] for e in partslib.state_samples()])
         for link in links:
             self.assertEqual(link['href'], '#' + link['data-ui-sample'])
             self.assertIn(link['data-ui-sample'], ids)
@@ -6528,37 +6530,37 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertEqual(html.count('data-ui-state-samples'), 1)
         self.assertEqual(html.count('<h3>Component states</h3>'), 1)
         self.assertEqual(html.count('<h4>'), 8)
-        self.assertEqual(ui.state_samples_html(heading_level=2).count('<h2>Component states</h2>'), 1)
-        self.assertIn('<h3>Inbox</h3>', ui.state_samples_html(heading_level=2))
+        self.assertEqual(partslib.state_samples_html(heading_level=2).count('<h2>Component states</h2>'), 1)
+        self.assertIn('<h3>Inbox</h3>', partslib.state_samples_html(heading_level=2))
         self.assertFalse(any(tree.css(tag) for tag in ('script', 'img', 'iframe', 'link')))
 
     def test_the_front_page_cards_carry_the_samples(self):
         cards = ui._example_cards('./examples/')
-        self.assertTrue(cards.endswith(ui.state_samples_html()))
+        self.assertTrue(cards.endswith(partslib.state_samples_html()))
         self.assertEqual(cards.count('data-ui-component='), 12)
         page = (ROOT / 'ui.html').read_text(encoding='utf-8')
-        self.assertIn(ui.state_samples_html(), page)
+        self.assertIn(partslib.state_samples_html(), page)
         self.assertEqual(page.count('data-ui-state-samples'), 1)
         self.assertIn(sourceslib.css_source('states.css'), page)
         ids = re.findall(r' id="([^"]+)"', page)
         self.assertEqual(len(ids), len(set(ids)), 'one DOM id per element on the front page')
 
     def test_the_catalog_names_each_sample_and_renders_it(self):
-        spec = ui.state_catalog()
+        spec = partslib.state_catalog()
         before = copy.deepcopy(spec)
         self.assertEqual(ui.example_data('catalog-states'), spec)
         self.assertEqual([(i['component'], i['state']) for i in spec['items']], self.PAIRS)
-        self.assertEqual([i['id'] for i in spec['items']], [e['id'] for e in ui.state_samples()])
-        page = ui.catalog_document(spec)
+        self.assertEqual([i['id'] for i in spec['items']], [e['id'] for e in partslib.state_samples()])
+        page = partslib.catalog_document(spec)
         self.assertEqual(spec, before)
-        self.assertEqual(page, ui.catalog_document(spec))
+        self.assertEqual(page, partslib.catalog_document(spec))
         tree = blueprobe.HtmlTree(page)
         ids = [node.attributes['id'] for node in tree.css('[id]')]
         self.assertEqual(len(ids), len(set(ids)))
-        for entry in ui.state_samples():
+        for entry in partslib.state_samples():
             self.assertIn(entry['id'], ids)
             self.assertIn('catalog-item-' + entry['id'], ids)
-            self.assertEqual(page.count(ui.state_sample_html(entry['component'], entry['state'])), 1)
+            self.assertEqual(page.count(partslib.state_sample_html(entry['component'], entry['state'])), 1)
         self.assertEqual(len(tree.css('h1')), 1)
         self.assertFalse(any(tree.css(tag) for tag in ('script', 'link', 'img', 'iframe', 'base')))
         self.assertEqual(page.count(sourceslib.css_source('states.css')), 1)
@@ -6569,12 +6571,12 @@ class ComponentStateSampleTests(unittest.TestCase):
 
     def test_a_catalog_without_samples_is_unchanged(self):
         for name in ('catalog-report', 'catalog-projects'):
-            self.assertNotIn('ui-state', ui.catalog_document(ui.example_data(name)))
+            self.assertNotIn('ui-state', partslib.catalog_document(ui.example_data(name)))
 
     def test_a_catalog_may_mix_samples_with_plain_items(self):
         spec = ui.example_data('catalog-report')
         spec['items'].append({'id': 'one', 'title': 'One sample', 'component': 'card', 'state': 'empty'})
-        page = ui.catalog_document(spec)
+        page = partslib.catalog_document(spec)
         self.assertEqual(page.count('data-ui-component='), 1)
         self.assertIn('catalog-item-comparison', page)
 
@@ -6587,16 +6589,16 @@ class ComponentStateSampleTests(unittest.TestCase):
         for items in bad:
             with self.subTest(items=items):
                 with self.assertRaises(ValueError):
-                    ui.catalog_document({**base, 'items': items})
+                    partslib.catalog_document({**base, 'items': items})
 
     def test_the_cli_prints_and_renders_the_states(self):
         shown = pswb_cli('--example', 'catalog-states', timeout=60)
-        self.assertEqual((shown.returncode, json.loads(shown.stdout)), (0, ui.state_catalog()))
+        self.assertEqual((shown.returncode, json.loads(shown.stdout)), (0, partslib.state_catalog()))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'states.json'
             path.write_text(shown.stdout, encoding='utf-8')
             done = pswb_cli('--catalog', str(path), timeout=60)
-        self.assertEqual((done.returncode, done.stdout), (0, ui.catalog_document(ui.state_catalog())))
+        self.assertEqual((done.returncode, done.stdout), (0, partslib.catalog_document(partslib.state_catalog())))
 
     GOLDEN = json.loads((ROOT / 'tests/fixtures/state_samples.json').read_text(encoding='utf-8'))
 
@@ -6606,33 +6608,33 @@ class ComponentStateSampleTests(unittest.TestCase):
 
     def test_the_markup_and_wording_of_every_sample_is_pinned(self):
         """The 12 samples, their section and the catalog are reviewed output (tests/fixtures/state_samples.json), so a changed word, class or attribute is a visible diff."""
-        for entry in ui.state_samples():
-            self.assertEqual(ui.state_sample_html(entry['component'], entry['state']), self.GOLDEN['samples'][entry['id']], entry['id'])
-        self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in ui.state_samples()})
-        self.assertEqual(ui.state_samples_html(), self.GOLDEN['section'])
-        self.assertEqual(ui.state_catalog(), self.GOLDEN['catalog'])
+        for entry in partslib.state_samples():
+            self.assertEqual(partslib.state_sample_html(entry['component'], entry['state']), self.GOLDEN['samples'][entry['id']], entry['id'])
+        self.assertEqual(set(self.GOLDEN['samples']), {e['id'] for e in partslib.state_samples()})
+        self.assertEqual(partslib.state_samples_html(), self.GOLDEN['section'])
+        self.assertEqual(partslib.state_catalog(), self.GOLDEN['catalog'])
         self.assertEqual(sourceslib.css_source('states.css'), self.GOLDEN['css'])
-        self.assertEqual(self.main_of(ui.catalog_document(ui.state_catalog())), self.GOLDEN['catalog_main'])
-        self.assertEqual(self.main_of(ui.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
+        self.assertEqual(self.main_of(partslib.catalog_document(partslib.state_catalog())), self.GOLDEN['catalog_main'])
+        self.assertEqual(self.main_of(partslib.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
 
     def test_a_catalog_without_samples_carries_no_sample_sheet_or_residue(self):
-        page = ui.catalog_document(ui.example_data('catalog-report'))
+        page = partslib.catalog_document(ui.example_data('catalog-report'))
         style = re.search(r'<style>(.*?)</style>', page, re.S).group(1)
         self.assertTrue(style.endswith('.ui-catalog section{scroll-margin-top:1rem}'))
         self.assertNotIn(sourceslib.css_source('states.css'), page)
-        with_samples = re.search(r'<style>(.*?)</style>', ui.catalog_document(ui.state_catalog()), re.S).group(1)
+        with_samples = re.search(r'<style>(.*?)</style>', partslib.catalog_document(partslib.state_catalog()), re.S).group(1)
         self.assertTrue(with_samples.endswith(sourceslib.css_source('states.css')))
 
     def test_text_from_the_tables_is_escaped(self):
         hostile = '<b>&"x'
-        with mock.patch.dict(ui._STATE_NOTES['card'], {'empty': hostile, 'error': hostile}), \
-                mock.patch.dict(ui._STATE_NOTES['field'], {'empty': hostile, 'error': hostile, 'narrow': hostile}), \
-                mock.patch.dict(ui._STATE_NOTES['list'], {'empty': hostile, 'error': hostile}), \
-                mock.patch.dict(ui._STATE_TITLES, {'card': hostile, 'field': hostile, 'list': hostile}), \
-                mock.patch.object(ui, '_STATE_LIST_LINKS', (hostile,)):
+        with mock.patch.dict(partslib._STATE_NOTES['card'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(partslib._STATE_NOTES['field'], {'empty': hostile, 'error': hostile, 'narrow': hostile}), \
+                mock.patch.dict(partslib._STATE_NOTES['list'], {'empty': hostile, 'error': hostile}), \
+                mock.patch.dict(partslib._STATE_TITLES, {'card': hostile, 'field': hostile, 'list': hostile}), \
+                mock.patch.object(partslib, '_STATE_LIST_LINKS', (hostile,)):
             for component, state in (('card', 'empty'), ('card', 'error'), ('field', 'empty'), ('field', 'error'), ('field', 'narrow'),
                                      ('list', 'empty'), ('list', 'error'), ('list', 'narrow')):
-                html = ui.state_sample_html(component, state)
+                html = partslib.state_sample_html(component, state)
                 self.assertNotIn('<b>', html, (component, state))
                 self.assertIn('&lt;b&gt;&amp;', html, (component, state))
 
@@ -6641,15 +6643,15 @@ class ComponentStateSampleTests(unittest.TestCase):
         for items, message in (([item], '^component and state go together$'), ([{**item, 'state': 'empty'}, {**item, 'id': 'b', 'state': 'empty'}], '^duplicate state sample$'),
                                ([{**item, 'extra': 1}], '^invalid item fields$')):
             with self.assertRaisesRegex(ValueError, message):
-                ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
+                partslib.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': items})
         with self.assertRaisesRegex(ValueError, "^unknown state sample: 'table' 'empty'$"):
-            ui.state_sample_html('table', 'empty')
-        page = ui.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': [{**item, 'title': 'tt', 'summary': 'S', 'state': 'empty'}]})
+            partslib.state_sample_html('table', 'empty')
+        page = partslib.catalog_document({'schema': 'pswb-catalog/1', 'title': 'T', 'items': [{**item, 'title': 'tt', 'summary': 'S', 'state': 'empty'}]})
         self.assertIn('<h2>tt</h2><p>S</p><div class="ui-state-sample"', page, 'no category, no badge')
 
     def test_the_cards_are_the_grid_then_the_samples(self):
         cards = ui._example_cards('./examples/')
-        self.assertTrue(cards[:-len(ui.state_samples_html())].endswith('</article></section>'))
+        self.assertTrue(cards[:-len(partslib.state_samples_html())].endswith('</article></section>'))
 
     def test_the_sheet_lifts_every_control_to_44px_and_keeps_the_narrow_frame_at_320px(self):
         css = sourceslib.css_source('states.css')
@@ -7018,14 +7020,14 @@ def test_theme_js_is_a_module_and_the_page_is_not_given_anything_to_run_by_it():
 
 
 def test_the_dial_html_is_one_fieldset_with_the_hooks_bindSeed_looks_for():
-    html = ui.seed_dial_html()
+    html = partslib.seed_dial_html()
     for hook in ("data-ui-seed ", "data-ui-seed-out", "data-ui-seed-roll", "data-ui-seed-off", 'type="range"', 'max="99"'):
         assert hook in html
     assert html.startswith("<fieldset") and html.endswith("</fieldset>") and html.count("<fieldset") == 1
-    assert 'max="12"' in ui.seed_dial_html(maximum=12)
+    assert 'max="12"' in partslib.seed_dial_html(maximum=12)
     for bad in (0, -1, 2**31, 1.5, "9", True, None):
         with pytest.raises(ValueError):
-            ui.seed_dial_html(maximum=bad)
+            partslib.seed_dial_html(maximum=bad)
 
 
 def test_front_html_is_one_main_view_a_menu_and_one_room_per_entry():
@@ -7086,7 +7088,7 @@ def test_a_toolbar_is_rows_of_groups_with_one_candidate_row_and_words_for_every_
     """🧰 toolbar_html: one row per group (a light line between groups), every control an emoji face with its short word
     (💻 To textual), candidates encoded on the button (faces, the actions they run, their words, data-close), one hidden
     candidate row after the first row; ``inside`` / ``after`` put the page's own markup at a group. Bad data is refused by name."""
-    html = ui.toolbar_html(_TOOLBAR, id="tools", candidates_id="cands", inside={"file": "<input type=file hidden>"},
+    html = partslib.toolbar_html(_TOOLBAR, id="tools", candidates_id="cands", inside={"file": "<input type=file hidden>"},
                            after={"create": '<div id="layers"></div>'})
     assert html.startswith('<div class="ui-toolbar" id="tools" role="toolbar" aria-label="道具">')
     assert re.findall(r'data-ui-group="(\w+)"', html) == ["create", "file"]
@@ -7103,10 +7105,10 @@ def test_a_toolbar_is_rows_of_groups_with_one_candidate_row_and_words_for_every_
         {"face": "画像", "act": "image", "words": "画像", "accept": "image/png,image/jpeg"},
         {"face": "カメラ", "act": "camera", "words": "カメラ", "accept": "image/png", "capture": "environment"},
         {"face": "JSON", "act": "open", "words": "JSON", "accept": ".json,application/json"}, {"face": "シェルフ", "act": "shelf"}]}])]
-    files = ui.toolbar_html(imports)
+    files = partslib.toolbar_html(imports)
     assert re.findall(r'<input type="file" hidden data-ui-file="([a-z]+)" accept="([^"]+)"( capture="environment")? aria-label="[^"]+" />', files) == [
         ("image", "image/png,image/jpeg", ""), ("camera", "image/png", ' capture="environment"'), ("open", ".json,application/json", "")]
-    assert files.endswith(' />' + "</div>") and 'data-acts="image camera open shelf"' in files and ui.toolbar_validate(ui.toolbar_validate(imports))
+    assert files.endswith(' />' + "</div>") and 'data-acts="image camera open shelf"' in files and partslib.toolbar_validate(partslib.toolbar_validate(imports))
     css = sourceslib.css_source("toolbar.css")
     for rule in (".ui-toolbar-row{display:flex;flex-wrap:wrap", ".ui-toolbar-row[hidden]{display:none}", "min-width:48px;min-height:48px",
                  ".ui-toolbar-row>button:disabled{opacity:.32}"):
@@ -7126,9 +7128,9 @@ def test_a_toolbar_is_rows_of_groups_with_one_candidate_row_and_words_for_every_
     ]
     for groups, said in bad:
         with pytest.raises(ValueError, match=re.escape(said)):
-            ui.toolbar_validate(groups)
+            partslib.toolbar_validate(groups)
     with pytest.raises(ValueError, match="name no group"):
-        ui.toolbar_html(_TOOLBAR, after={"nope": ""})
+        partslib.toolbar_html(_TOOLBAR, after={"nope": ""})
 
 
 @pytest.mark.skipif(not node26(), reason="Node 26+ not available")
@@ -7242,12 +7244,12 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
 
 
 def test_the_curl_panel_and_theme_switch_are_builders_with_the_hooks_their_modules_bind():
-    panel = ui.curl_panel_html()
+    panel = partslib.curl_panel_html()
     assert panel.count("data-ui-curl") == 1 and "data-curl-input" in panel and "data-curl-run" in panel and "data-curl-output" in panel
-    assert "<h3>" in ui.curl_panel_html(heading_level=3) and "&lt;x&gt;" in ui.curl_panel_html("curl http://x/?a=<x>")
+    assert "<h3>" in partslib.curl_panel_html(heading_level=3) and "&lt;x&gt;" in partslib.curl_panel_html("curl http://x/?a=<x>")
     for bad in ("x" * 2001, None, 5):
         with pytest.raises(ValueError):
-            ui.curl_panel_html(bad)
+            partslib.curl_panel_html(bad)
     switch = themelib.theme_switch_html()
     assert switch.count('name="ui-theme"') == 2 + len(themelib.CANDIDATE_THEMES) and switch.count(" checked>") == 1 and 'value="modern" checked' in switch
     # One dropdown instead of seven radios; with page_option the first choice is "the page's own theme" and nothing is preselected.
@@ -7382,7 +7384,7 @@ class RecordsBoardTests(unittest.TestCase):
     hostile = '"><script>alert(1)</script>&'
 
     def test_records_table_escapes_cells_and_marks_rows(self):
-        html = ui.table(("Repo", self.hostile), [("Aoi", self.hostile)], id="t", caption=self.hostile, row_ids=("Aoi#1",))
+        html = partslib.table(("Repo", self.hostile), [("Aoi", self.hostile)], id="t", caption=self.hostile, row_ids=("Aoi#1",))
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;", html)
         self.assertIn('<table class="ui-table" id="t">', html)
@@ -7390,14 +7392,14 @@ class RecordsBoardTests(unittest.TestCase):
         self.assertIn('<th scope="col">Repo</th>', html)
 
     def test_records_table_trusted_cells_and_shape_checks(self):
-        html = ui.table(("CI",), [(ui.badge("失敗"),)], id="t", trusted_html=True)
+        html = partslib.table(("CI",), [(partslib.badge("失敗"),)], id="t", trusted_html=True)
         self.assertIn('<td><span class="ui-tag">失敗</span></td>', html)
         with self.assertRaises(ValueError):
-            ui.table(("A", "B"), [("only one",)], id="t")
+            partslib.table(("A", "B"), [("only one",)], id="t")
         with self.assertRaises(ValueError):
-            ui.table(("A",), [("x",)], id="t", row_ids=())
+            partslib.table(("A",), [("x",)], id="t", row_ids=())
         with self.assertRaises(ValueError):
-            ui.table(("A",), [], id="bad id")
+            partslib.table(("A",), [], id="bad id")
 
     def test_stat_tiles_render_text_values(self):
         html = formslib.stat_tiles((("PR", 12), ("CI失敗", 2, self.hostile)))
@@ -7408,32 +7410,32 @@ class RecordsBoardTests(unittest.TestCase):
             formslib.stat_tiles((("too", "many", "parts", "here"),))
 
     def test_filter_and_drafts_declare_records_js_hooks(self):
-        inputs = blueprobe.HtmlTree(ui.filter_input("t", id="q", count_id="n")).css("input")
+        inputs = blueprobe.HtmlTree(partslib.filter_input("t", id="q", count_id="n")).css("input")
         self.assertEqual(len(inputs), 1)
         attrs = inputs[0].attributes
         self.assertEqual(attrs["data-ui-filter"], "#t")
         self.assertEqual(attrs["data-ui-filter-count"], "#n")
         self.assertEqual(attrs["type"], "search")
-        areas = blueprobe.HtmlTree(ui.draft_textarea(key="Aoi#1:notes", id="n1", label="メモ")).css("textarea")
+        areas = blueprobe.HtmlTree(partslib.draft_textarea(key="Aoi#1:notes", id="n1", label="メモ")).css("textarea")
         self.assertEqual(len(areas), 1)
         area = areas[0].attributes
         self.assertEqual(area["data-ui-draft"], "Aoi#1:notes")
-        selects = blueprobe.HtmlTree(ui.draft_select((("todo", "未着手"), ("done", "完了")), key="Aoi#1:state", id="s1", label="状態", selected="done")).css("select")
+        selects = blueprobe.HtmlTree(partslib.draft_select((("todo", "未着手"), ("done", "完了")), key="Aoi#1:state", id="s1", label="状態", selected="done")).css("select")
         self.assertEqual(len(selects), 1)
         sel = selects[0].attributes
         self.assertEqual(sel["data-ui-draft"], "Aoi#1:state")
         with self.assertRaises(ValueError):
-            ui.draft_textarea(key="bad key with spaces", id="n2", label="x")
+            partslib.draft_textarea(key="bad key with spaces", id="n2", label="x")
         with self.assertRaises(ValueError):
-            ui.filter_input("bad id", id="q")
+            partslib.filter_input("bad id", id="q")
 
     def test_records_io_and_board_markup(self):
-        html = ui.records_board(ui.records_io(filename="audit.json"), id="board")
+        html = partslib.records_board(partslib.records_io(filename="audit.json"), id="board")
         self.assertIn('<section class="ui-records" id="board" data-ui-records>', html)
         self.assertIn('data-ui-export="audit.json"', html)
         self.assertIn('accept="application/json" data-ui-import data-chrome-io="↑ JSON" hidden', html)
         with self.assertRaises(ValueError):
-            ui.records_io(filename="../x.json")
+            partslib.records_io(filename="../x.json")
 
     def test_records_module_is_shared_opt_in_and_valid(self):
         self.assertIn("records.js", sourceslib.SHARED_SCRIPT_NAMES)
@@ -7460,43 +7462,43 @@ class RecordsBoardTests(unittest.TestCase):
         self.assertFalse(set(kana) & set("をんぁぃぅぇぉっゃゅょ"))                     # none a typist confuses with its neighbour
         layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]   # 96 bits: 12 bytes
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
-        packed = ui.bits_pack(layout, state)
-        spell = ui.spell_text(packed)
+        packed = partslib.bits_pack(layout, state)
+        spell = partslib.spell_text(packed)
         self.assertEqual((len(packed), spell), (12, "ういむつむ ふあうぐえごあ あかるいび\nあび"))   # 19 kana in lines of 5 7 5
-        self.assertEqual(ui.bits_unpack(layout, ui.spell_bytes(spell)), state)
-        self.assertEqual(ui.spell_bytes("  ウイムツム　ふあうぐえごあ\r\nあかるいび あび\n"), packed)          # katakana and any spacing
-        self.assertEqual((ui.spell_text(b""), ui.spell_bytes("ぼぼび")), ("ぼぼび", b""))
-        self.assertEqual(ui.bits_pack([("a", 1), ("b", 3)], {"a": True}), b"\x80")                # a missing value is 0, a flag is 1
+        self.assertEqual(partslib.bits_unpack(layout, partslib.spell_bytes(spell)), state)
+        self.assertEqual(partslib.spell_bytes("  ウイムツム　ふあうぐえごあ\r\nあかるいび あび\n"), packed)          # katakana and any spacing
+        self.assertEqual((partslib.spell_text(b""), partslib.spell_bytes("ぼぼび")), ("ぼぼび", b""))
+        self.assertEqual(partslib.bits_pack([("a", 1), ("b", 3)], {"a": True}), b"\x80")                # a missing value is 0, a flag is 1
         letters = spell.replace(" ", "").replace("\n", "")
         wrong = [letters[:i] + other + letters[i + 1:] for i in range(len(letters)) for other in kana if other != letters[i]]   # every one-kana slip
         wrong += [letters[:i] + letters[i + 1] + letters[i] + letters[i + 2:] for i in range(len(letters) - 1) if letters[i] != letters[i + 1]]
         wrong += [letters[:-1], letters + "あ", "", "abc", "ゔ" + letters[1:], "を" + letters[1:]]
         for text in wrong:
             with self.assertRaisesRegex(ValueError, "^じゅもんが ちがいます$"):
-                ui.spell_bytes(text)
+                partslib.spell_bytes(text)
         values = [None, 0, -1.5, "", "🍠 やくそう \"x\"", [], {}, {"schema": "world-save/1", "level": 12, "bag": ["🍠", "やくそう"], "flags": {"a": True}}]
         for value in values:
-            self.assertEqual(ui.save_state(ui.save_text(value)), value)
-        line = ui.save_text(values[-1])
+            self.assertEqual(partslib.save_state(partslib.save_text(value)), value)
+        line = partslib.save_text(values[-1])
         self.assertRegex(line, r"^[A-Za-z0-9_-]+$")
-        self.assertEqual(ui.save_state("  " + line[:9] + "\n" + line[9:] + " "), values[-1])
+        self.assertEqual(partslib.save_state("  " + line[:9] + "\n" + line[9:] + " "), values[-1])
         for text in (line[:-2], line[:5] + ("A" if line[5] != "A" else "B") + line[6:], "", "!!", line[1:]):
             with self.assertRaisesRegex(ValueError, "cut or changed"):
-                ui.save_state(text)
-        for bad, error in ((lambda: ui.bits_pack(layout, {"level": 128}), "level does not fit 7 bits"), (lambda: ui.bits_pack(layout, {"lv": 1}), "no field lv"),
-                           (lambda: ui.bits_pack([("a", 0)], {}), "a layout is"), (lambda: ui.bits_pack([("a", 1), ("a", 2)], {}), "names each field once"),
-                           (lambda: ui.bits_unpack(layout, packed + b"\0"), "not this layout's"), (lambda: ui.bits_unpack([("a", 3)], b"\x01"), "not this layout's"),
-                           (lambda: ui.save_text(float("nan")), "")):
+                partslib.save_state(text)
+        for bad, error in ((lambda: partslib.bits_pack(layout, {"level": 128}), "level does not fit 7 bits"), (lambda: partslib.bits_pack(layout, {"lv": 1}), "no field lv"),
+                           (lambda: partslib.bits_pack([("a", 0)], {}), "a layout is"), (lambda: partslib.bits_pack([("a", 1), ("a", 2)], {}), "names each field once"),
+                           (lambda: partslib.bits_unpack(layout, packed + b"\0"), "not this layout's"), (lambda: partslib.bits_unpack([("a", 3)], b"\x01"), "not this layout's"),
+                           (lambda: partslib.save_text(float("nan")), "")):
             with self.assertRaisesRegex(ValueError, error):
                 bad()
         cases = []                                                                # 🎲 random layouts, values and bytes through both languages
         for _ in range(120):
             fields = [(f"f{i}", rng.randint(1, 32)) for i in range(rng.randint(1, 9))]
             numbers = {name: rng.randrange(1 << width) for name, width in fields if rng.random() < .85}
-            data = ui.bits_pack(fields, numbers)
+            data = partslib.bits_pack(fields, numbers)
             extra = rng.randbytes(rng.randint(0, 40))
-            cases.append({"layout": fields, "values": numbers, "bytes": list(data), "spell": ui.spell_text(data), "extra": list(extra),
-                          "extraSpell": ui.spell_text(extra), "save": ui.save_text({"n": numbers, "t": "じゅもん🍠" * rng.randint(0, 3)})})
+            cases.append({"layout": fields, "values": numbers, "bytes": list(data), "spell": partslib.spell_text(data), "extra": list(extra),
+                          "extraSpell": partslib.spell_text(extra), "save": partslib.save_text({"n": numbers, "t": "じゅもん🍠" * rng.randint(0, 3)})})
         script = r"""import {saveText,saveState,spellText,spellBytes,bitsPack,bitsUnpack} from "./js/records.js";
 const cases=JSON.parse(process.argv[2]),wrong=JSON.parse(process.argv[3]),out=[];
 for(const c of cases){const bytes=bitsPack(c.layout,c.values);
@@ -7511,7 +7513,7 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         for case, js in zip(cases, got["out"]):
             self.assertEqual((js["bytes"], js["spell"], js["extra"], js["extraSpell"]), (case["bytes"], case["spell"], case["extra"], case["extraSpell"]))
             self.assertEqual(js["back"], {name: case["values"].get(name, 0) for name, _ in case["layout"]})
-            self.assertEqual((js["state"], js["save"]), (ui.save_state(case["save"]), case["save"]))            # the same line from both
+            self.assertEqual((js["state"], js["save"]), (partslib.save_state(case["save"]), case["save"]))            # the same line from both
 
     def test_a_spell_draws_from_four_character_sets(self):
         """📜 Four alphabets: hiragana, kana, kana and A–Z, and the 128 alphabet plus JIS kanji.
@@ -7519,12 +7521,12 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         swapped is never read, and a long JSON saved as kanji is a fraction of its base64url line."""
         rng = random.Random(20261127)
         kana = re.search(r'const KANA="([^"]+)"', sourceslib.js_source("records.js"))[1]
-        full = ui._spell_kinds(4096)
-        kana_only = ui._spell_kinds("kana")
+        full = partslib._spell_kinds(4096)
+        kana_only = partslib._spell_kinds("kana")
         self.assertEqual(len(set(kana_only)), 128)
         self.assertTrue(all("ぁ" <= c <= "ゖ" or "ァ" <= c <= "ヶ" for c in kana_only))
         self.assertEqual(kana_only[:102], kana[:102])
-        self.assertEqual((len(kana), len(set(full)), ui._spell_kinds(64), ui._spell_kinds(128)), (128, 4096, kana[:64], kana))
+        self.assertEqual((len(kana), len(set(full)), partslib._spell_kinds(64), partslib._spell_kinds(128)), (128, 4096, kana[:64], kana))
         self.assertEqual(kana[:64], "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ")   # 64: as it was
         self.assertTrue(kana[64:66] == "をん" and all("ァ" <= c <= "ヶ" or "A" <= c <= "Z" for c in kana[66:]) and not set(kana) & set("ウカキセヘモヤリヲン"))   # no katakana a hiragana looks like
         self.assertEqual(full[:128], kana)
@@ -7533,56 +7535,56 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         self.assertEqual((kanji[:8], kanji[-1]), ("亜唖娃阿哀愛挨姶", "昊"))  # JIS X 0208 order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
         with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
-            ui.spell_text(b"", 256)
+            partslib.spell_text(b"", 256)
         layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
-        packed = ui.bits_pack(layout, state)
-        spells = {kinds: ui.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
+        packed = partslib.bits_pack(layout, state)
+        spells = {kinds: partslib.spell_text(packed, kinds) for kinds in (64, 128, 4096)}
         self.assertEqual(spells, {64: "ういむつむ ふあうぐえごあ あかるいび\nあび", 128: "けヨだあに ヨSああぬをみ あびちのを", 4096: "越碍わ擢あ ホみた唖搭"})   # 19, 17, 10
-        spells["kana"] = ui.spell_text(packed, "kana")
+        spells["kana"] = partslib.spell_text(packed, "kana")
         self.assertEqual(len(re.sub(r"\s", "", spells["kana"])), 17)
         self.assertLessEqual(set(spells["kana"]) - {" ", "\n"}, set(kana_only))
         for kinds, spell in spells.items():
-            self.assertEqual(ui.bits_unpack(layout, ui.spell_bytes(spell, kinds)), state)
-        self.assertEqual([ui.spell_bytes(ui.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096, "kana")], [b""] * 4)
+            self.assertEqual(partslib.bits_unpack(layout, partslib.spell_bytes(spell, kinds)), state)
+        self.assertEqual([partslib.spell_bytes(partslib.spell_text(b"", kinds), kinds) for kinds in (64, 128, 4096, "kana")], [b""] * 4)
         letters, chars = spells[128].replace(" ", ""), kana
         wrong = [letters[:i] + other + letters[i + 1:] for i in range(len(letters)) for other in chars if other != letters[i]]   # every one-character slip
         wrong += [letters[:i] + letters[i + 1] + letters[i] + letters[i + 2:] for i in range(len(letters) - 1) if letters[i] != letters[i + 1]]
         for size in range(48):                                                    # … and a slip at each place, and each swap, of spells of every length
-            other = ui.spell_text(rng.randbytes(size), 128).replace(" ", "").replace("\n", "")
+            other = partslib.spell_text(rng.randbytes(size), 128).replace(" ", "").replace("\n", "")
             wrong += [other[:i] + rng.choice(chars.replace(other[i], "")) + other[i + 1:] for i in range(len(other))]
             wrong += [other[:i] + other[i + 1] + other[i] + other[i + 2:] for i in range(len(other) - 1) if other[i] != other[i + 1]]
         wrong += [letters[:-1], letters + "あ", "", "abc", "ウ" + letters[1:], "亜" + letters[1:], spells[64].replace(" ", "").replace("\n", "")]
         for text in wrong:
             with self.assertRaisesRegex(ValueError, "^じゅもんが ちがいます$"):
-                ui.spell_bytes(text, 128)
+                partslib.spell_bytes(text, 128)
         for text, kinds in ((spells[128], 64), (spells[4096], 128), (spells[4096][:-1], 4096)):   # read as the kinds it was written in
             with self.assertRaisesRegex(ValueError, "じゅもんが ちがいます"):
-                ui.spell_bytes(text, kinds)
+                partslib.spell_bytes(text, kinds)
         values = [None, 0, -1.5, "", "🍠 やくそう \"x\"", [], {}, {"schema": "world-save/1", "level": 12, "bag": ["🍠", "やくそう"] * 40, "flags": {"a": True}}]
         for value in values:
             for kinds in (64, 128, 4096, "kana"):
-                self.assertEqual(ui.save_state(ui.save_text(value, kinds), kinds), value)
-        self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, "kana"), "kana"), b'\2{"a":1}')
-        self.assertEqual(ui.spell_bytes(ui.save_text(values[-1], "kana"), "kana")[0], 3)
+                self.assertEqual(partslib.save_state(partslib.save_text(value, kinds), kinds), value)
+        self.assertEqual(partslib.spell_bytes(partslib.save_text({"a": 1}, "kana"), "kana"), b'\2{"a":1}')
+        self.assertEqual(partslib.spell_bytes(partslib.save_text(values[-1], "kana"), "kana")[0], 3)
         for mode, tag in ((128, 2), ("kana", 0)):
             with self.assertRaisesRegex(ValueError, "cut or changed"):
-                ui.save_state(ui.spell_text(bytes([tag]) + b'{"a":1}', mode), mode)
-        line, kanji = ui.save_text(values[-1]), ui.save_text(values[-1], 4096)
+                partslib.save_state(partslib.spell_text(bytes([tag]) + b'{"a":1}', mode), mode)
+        line, kanji = partslib.save_text(values[-1]), partslib.save_text(values[-1], 4096)
         self.assertLess(len(re.sub(r"\s", "", kanji)), len(line) // 8)                            # 🈶 deflated, and 12 bits a character against 6
-        self.assertEqual(ui.spell_bytes(ui.save_text({"a": 1}, 128), 128), b'\0{"a":1}')          # too short to deflate: kept as it is
-        for text, kinds in ((kanji[:-1], 4096), (kanji, 128), (line, 4096), (ui.spell_text(b'\2{}', 128), 128), (ui.spell_text(b"\1not deflate", 128), 128), (ui.spell_text(b"", 4096), 4096)):
+        self.assertEqual(partslib.spell_bytes(partslib.save_text({"a": 1}, 128), 128), b'\0{"a":1}')          # too short to deflate: kept as it is
+        for text, kinds in ((kanji[:-1], 4096), (kanji, 128), (line, 4096), (partslib.spell_text(b'\2{}', 128), 128), (partslib.spell_text(b"\1not deflate", 128), 128), (partslib.spell_text(b"", 4096), 4096)):
             with self.assertRaisesRegex(ValueError, "cut or changed"):
-                ui.save_state(text, kinds)
+                partslib.save_state(text, kinds)
         cases = []                                                                # 🎲 random bytes and states through both languages
         for index in range(60):
             kinds, data = (64, 128, 4096, "kana")[index % 4], rng.randbytes(rng.randint(0, 40))
             saved = {"n": [rng.randrange(1 << 40) for _ in range(rng.randint(0, 6))], "t": "じゅもん🍠" * rng.randint(0, 12)}
-            cases.append({"kinds": kinds, "bytes": list(data), "spell": ui.spell_text(data, kinds), "state": saved, "save": ui.save_text(saved, kinds)})
+            cases.append({"kinds": kinds, "bytes": list(data), "spell": partslib.spell_text(data, kinds), "state": saved, "save": partslib.save_text(saved, kinds)})
         # A 4096-character-mode save produced before the kana mode was added.
         existing_save = "く愉娠眼窪 堝碩"
-        self.assertEqual(ui.save_text({"a": 1}, 4096), existing_save)
-        self.assertEqual(ui.save_state(existing_save, 4096), {"a": 1})
+        self.assertEqual(partslib.save_text({"a": 1}, 4096), existing_save)
+        self.assertEqual(partslib.save_state(existing_save, 4096), {"a": 1})
         cases.append({"kinds": 4096, "bytes": list(packed), "spell": spells[4096], "state": {"a": 1}, "save": existing_save})
         wrong = rng.sample(wrong[:-7], 300) + wrong[-7:]                          # Node takes a sample (an argument has a size)
         script = r"""import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
@@ -7598,7 +7600,7 @@ console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line
         self.assertEqual((got["refused"], got["cut"], got["fit"], got["sync"], got["promise"]), (len(wrong), 5, 2, ["string", {"a": 1}], True))   # the line stays synchronous
         for case, js in zip(cases, got["out"]):
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))    # the same spell; JavaScript reads Python's
-            self.assertEqual(ui.save_state(js["save"], case["kinds"]), case["state"])                                  # and Python JavaScript's
+            self.assertEqual(partslib.save_state(js["save"], case["kinds"]), case["state"])                                  # and Python JavaScript's
 
     def test_portable_save_refuses_numeric_rounding(self):
         import base64
@@ -7606,20 +7608,20 @@ console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line
 
         limit = 2**53 - 1
         good = {"numbers": [limit, -limit, 0.25], "exact_id": str(limit + 2)}
-        self.assertEqual(ui.save_state(ui.save_text(good)), good)
+        self.assertEqual(partslib.save_state(partslib.save_text(good)), good)
         for number in (limit + 1, -limit - 1, float("inf")):
             with self.assertRaises(ValueError):
-                ui.save_text({"nested": [number]})
+                partslib.save_text({"nested": [number]})
         unsafe = b'{"nested":[9007199254740993]}'
         token = base64.urlsafe_b64encode(binascii.crc_hqx(unsafe, 0xFFFF).to_bytes(2, "big") + unsafe).decode().rstrip("=")
         with self.assertRaises(ValueError):
-            ui.save_state(token)
+            partslib.save_state(token)
         script = """import {saveText,saveState} from './js/records.js';
 const [ok,bad]=process.argv.slice(2);
 const failures=[()=>saveState(bad),()=>saveText({nested:[9007199254740992]}),()=>saveText([Infinity])];
 const refused=failures.filter(f=>{try{f();return false}catch{return true}}).length;
 console.log(JSON.stringify([saveState(ok),refused]));"""
-        self.assertEqual(json.loads(node_js(script, ui.save_text(good), token).stdout), [good, 3])
+        self.assertEqual(json.loads(node_js(script, partslib.save_text(good), token).stdout), [good, 3])
 
     def test_records_css_uses_multiples_of_eight(self):
         css = sourceslib._CSS["records.css"]
@@ -7630,8 +7632,8 @@ console.log(JSON.stringify([saveState(ok),refused]));"""
 
 @pytest.mark.parametrize('component,tag', (('filter_input', 'input'), ('draft_textarea', 'textarea'), ('draft_select', 'select')))
 def test_records_control_observation_rejects_extra_controls(monkeypatch, component, tag):
-    render = getattr(ui, component)
-    monkeypatch.setattr(ui, component, lambda *args, **kwargs: render(*args, **kwargs) + f'<{tag}></{tag}>')
+    render = getattr(partslib, component)
+    monkeypatch.setattr(partslib, component, lambda *args, **kwargs: render(*args, **kwargs) + f'<{tag}></{tag}>')
     with pytest.raises(AssertionError):
         RecordsBoardTests().test_filter_and_drafts_declare_records_js_hooks()
 
@@ -7676,7 +7678,7 @@ class RunbookTests(unittest.TestCase):
 
     def test_five_states_are_shared_by_filter_and_record_and_old_tokens_still_work(self):
         html = runbooklib.steps_html(self.spec())
-        self.assertEqual([label for _, label in ui.STEP_STATUSES], ["調査中", "着手中", "完了", "保留", "ブロッカー"])
+        self.assertEqual([label for _, label in partslib.STEP_STATUSES], ["調査中", "着手中", "完了", "保留", "ブロッカー"])
         self.assertEqual(html.count('<option value="doing">着手中</option>'), 3)
         for token in ("todo", "pass", "hold", "block"):
             self.assertIn(f'value="{token}"', html)
@@ -7694,25 +7696,25 @@ class RunbookTests(unittest.TestCase):
                 runbooklib.steps_html(bad)
 
     def test_notice_code_block_draft_input_and_status_filter(self):
-        self.assertEqual(ui.notice("a < b", tone="block", title="止まる"), '<p class="ui-callout" data-tone="block"><b>止まる</b> a &lt; b</p>')
+        self.assertEqual(partslib.notice("a < b", tone="block", title="止まる"), '<p class="ui-callout" data-tone="block"><b>止まる</b> a &lt; b</p>')
         # 🏷 one name, one look: the callout (records.css) and notice_html's band (notice.css) never style each other's class (#627)
         records, band = sourceslib.css_source("records.css"), sourceslib.css_source("notice.css")
         self.assertIn(".ui-callout[data-tone=block]{", records)
         self.assertNotRegex(records, r"\.ui-notice\b")
         self.assertNotIn("ui-callout", band)
         with self.assertRaises(ValueError):
-            ui.notice("x", tone="red")
-        block = ui.code_block("rm -rf <x>")
+            partslib.notice("x", tone="red")
+        block = partslib.code_block("rm -rf <x>")
         self.assertIn('<pre class="ui-output">rm -rf &lt;x&gt;</pre>', block)
         self.assertIn('data-ui-copy aria-label="コピー" title="コピー" data-ui-copied="コピー済み"', block)
         self.assertIn('>📋</button>', block)
-        self.assertIn('data-ui-draft="k:date"', ui.draft_input(key="k:date", id="d", label="日", type="date"))
-        status = ui.status_filter("list", id="state")
+        self.assertIn('data-ui-draft="k:date"', partslib.draft_input(key="k:date", id="d", label="日", type="date"))
+        status = partslib.status_filter("list", id="state")
         self.assertIn('<select data-ui-filter-status="#list" class="ui-input" id="state"', status)
         self.assertIn('<option value="">すべて</option><option value="todo">調査中</option>', status)
-        self.assertIn('data-ui-records-source="v1.2"', ui.records_board("x", source="v1.2"))
+        self.assertIn('data-ui-records-source="v1.2"', partslib.records_board("x", source="v1.2"))
         with self.assertRaises(ValueError):
-            ui.records_board("x", source="<bad>")
+            partslib.records_board("x", source="<bad>")
 
     def test_a_showcase_section_holds_a_notice_stats_and_steps(self):
         spec = {"schema": showcaselib.SHOWCASE_SCHEMA, "id": "guide", "title": "Guide", "sections": [
@@ -7918,22 +7920,22 @@ class OperationsPageTests(unittest.TestCase):
     hostile = '"><script>alert(1)</script>&'
 
     def test_the_heading_escapes_and_links_chips(self):
-        html = ui.page_heading(self.hostile, eyebrow="OPS " + self.hostile, lead=self.hostile, chips=[self.hostile, ("親", "../"), ("GitHub", "https://github.com/x")],
+        html = partslib.page_heading(self.hostile, eyebrow="OPS " + self.hostile, lead=self.hostile, chips=[self.hostile, ("親", "../"), ("GitHub", "https://github.com/x")],
                                stamp={"label": "確認日", "value": "2026.11.11", "note": "README\n未実施"}, level=2, id="ops-title")
         self.assertNotIn("<script>alert", html)
         self.assertIn('<h2 id="ops-title">&quot;&gt;&lt;script&gt;', html)
         self.assertIn('<p class="ui-eyebrow">OPS &quot;', html)
         self.assertIn('<a href="../">親</a><a href="https://github.com/x">GitHub</a>', html)
         self.assertIn('<aside class="ui-stamp"><small>確認日</small><b>2026.11.11</b><small>README\n未実施</small></aside>', html)
-        self.assertEqual(ui.page_heading("T"), '<header class="ui-heading"><div><h1>T</h1></div></header>')
+        self.assertEqual(partslib.page_heading("T"), '<header class="ui-heading"><div><h1>T</h1></div></header>')
         for bad in ({"chips": [("x", "javascript:alert(1)")]}, {"chips": [1]}, {"stamp": {"label": "x"}}, {"stamp": {"value": "v", "extra": "e"}}, {"level": 4}):
             with self.assertRaises(ValueError):
-                ui.page_heading("T", **bad)
+                partslib.page_heading("T", **bad)
 
     def test_the_data_travels_in_the_page_and_cannot_close_its_tag(self):
         import json
         data = {"repo": "</script><script>alert(1)</script>", "note": "<!-- x", "n": 3}
-        html = ui.download_json(data, id="audit-data", filename="audit-2026-11-12.json", label="↓ 監査データ")
+        html = partslib.download_json(data, id="audit-data", filename="audit-2026-11-12.json", label="↓ 監査データ")
         self.assertEqual(html.count("</script>"), 1)                                   # only the tag's own end
         self.assertNotIn("<!--", html)
         source = html[html.index(">") + 1:html.index("</script>")]
@@ -7941,19 +7943,19 @@ class OperationsPageTests(unittest.TestCase):
         self.assertIn('data-ui-download="audit-2026-11-12.json" data-ui-download-source="#audit-data">↓ 監査データ</button>', html)
         for bad in ("audit.txt", "../a.json", "a b.json"):
             with self.assertRaises(ValueError):
-                ui.download_json(data, id="d", filename=bad)
+                partslib.download_json(data, id="d", filename=bad)
 
     def test_rows_carry_a_state_for_the_state_filter(self):
         rows = [("a", "失敗"), ("b", "成功"), ("c", "—")]
-        html = ui.table(("repo", "CI"), rows, id="audit", row_statuses=("fail", "pass", None))
+        html = partslib.table(("repo", "CI"), rows, id="audit", row_statuses=("fail", "pass", None))
         self.assertIn('<tr data-status="fail"><td>a</td>', html)
         self.assertIn("<tr><td>c</td>", html)
-        self.assertIn('<tr data-status="pass" class="ui-pass"><td>b</td>', ui.table(("repo", "CI"), rows, row_statuses=("fail", "pass", None), row_classes=(None, "ui-pass", None)))
-        self.assertEqual(ui.table(("a",), [("x",)]), '<table class="ui-table"><thead><tr><th scope="col">a</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>')
+        self.assertIn('<tr data-status="pass" class="ui-pass"><td>b</td>', partslib.table(("repo", "CI"), rows, row_statuses=("fail", "pass", None), row_classes=(None, "ui-pass", None)))
+        self.assertEqual(partslib.table(("a",), [("x",)]), '<table class="ui-table"><thead><tr><th scope="col">a</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>')
         for bad in (("fail",), ("Fail", "pass", None), ("x y", None, None)):
             with self.assertRaises(ValueError):
-                ui.table(("repo", "CI"), rows, id="audit", row_statuses=bad)
-        state = ui.status_filter("audit", (("fail", "失敗"), ("pass", "成功")), id="ci", all_label="すべての CI")
+                partslib.table(("repo", "CI"), rows, id="audit", row_statuses=bad)
+        state = partslib.status_filter("audit", (("fail", "失敗"), ("pass", "成功")), id="ci", all_label="すべての CI")
         self.assertIn('data-ui-filter-status="#audit"', state)
 
     def test_a_showcase_section_has_an_eyebrow_links_and_a_stamp(self):
@@ -8279,50 +8281,50 @@ assert.equal(pylabError("plain"), "⚠️ plain");
 
 
 def test_facet_filters_name_their_target_key_and_values():
-    select = ui.facet_filter("queue", "repo", ["Ironmate", ("PySaiyanWeBoo", "PSWB")], id="f-repo", label="📦")
+    select = partslib.facet_filter("queue", "repo", ["Ironmate", ("PySaiyanWeBoo", "PSWB")], id="f-repo", label="📦")
     assert 'data-ui-filter-facet="#queue" data-ui-facet="repo"' in select and '<option value="PySaiyanWeBoo">PSWB</option>' in select
-    toggle = ui.facet_toggle("queue", "now", id="f-now", label="🕰️", off="now")
+    toggle = partslib.facet_toggle("queue", "now", id="f-now", label="🕰️", off="now")
     assert 'type="checkbox"' in toggle and 'value="" data-ui-facet-off="now"' in toggle
-    assert ui.facet_value(["CI失敗", "競合"]) == "CI失敗|競合" and ui.facet_value(['"<x>']) == "&quot;&lt;x&gt;"
-    for bad in (lambda: ui.facet_value(["a|b"]), lambda: ui.facet_filter("q", "Repo", [], id="x", label="x"), lambda: ui.facet_toggle("q", "", id="x", label="x", off="a")):
+    assert partslib.facet_value(["CI失敗", "競合"]) == "CI失敗|競合" and partslib.facet_value(['"<x>']) == "&quot;&lt;x&gt;"
+    for bad in (lambda: partslib.facet_value(["a|b"]), lambda: partslib.facet_filter("q", "Repo", [], id="x", label="x"), lambda: partslib.facet_toggle("q", "", id="x", label="x", off="a")):
         with pytest.raises(ValueError):
             bad()
 
 
 def test_table_rows_carry_facets_and_badges_their_status():
-    html = ui.table(("a",), [("x",), ("y",)], row_statuses=("todo", None), row_facets=({"repo": ["Ironmate"], "risk": ["CI失敗", "競合"]}, {}))
+    html = partslib.table(("a",), [("x",), ("y",)], row_statuses=("todo", None), row_facets=({"repo": ["Ironmate"], "risk": ["CI失敗", "競合"]}, {}))
     assert '<tr data-status="todo" data-facet-repo="Ironmate" data-facet-risk="CI失敗|競合"><td>x</td>' in html and "<tr><td>y</td>" in html
-    assert 'data-facet-repo' in ui.table(("a",), [("x",)], id="t", row_facets=({"repo": ["r"]},))
-    assert ui.badge("失敗", status="fail") == '<span class="ui-tag ui-fail">失敗</span>' and ui.badge("<b>") == '<span class="ui-tag">&lt;b&gt;</span>'
-    for bad in (lambda: ui.table(("a",), [("x",)], row_facets=()), lambda: ui.table(("a",), [("x",)], row_facets=({"Bad": ["v"]},)),
-                lambda: ui.badge("x", status="warn")):
+    assert 'data-facet-repo' in partslib.table(("a",), [("x",)], id="t", row_facets=({"repo": ["r"]},))
+    assert partslib.badge("失敗", status="fail") == '<span class="ui-tag ui-fail">失敗</span>' and partslib.badge("<b>") == '<span class="ui-tag">&lt;b&gt;</span>'
+    for bad in (lambda: partslib.table(("a",), [("x",)], row_facets=()), lambda: partslib.table(("a",), [("x",)], row_facets=({"Bad": ["v"]},)),
+                lambda: partslib.badge("x", status="warn")):
         with pytest.raises(ValueError):
             bad()
 
 def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
     """🔔 count_badge_html (#269 投稿 2-13): the count as given (never rounded or capped); the accessible name is the label plus the count."""
-    assert ui.count_badge_html("🔔", 3, label="通知") == (
+    assert partslib.count_badge_html("🔔", 3, label="通知") == (
         '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
         '<span class="ui-visually-hidden">通知、3件</span>'
         '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
-    hostile = ui.count_badge_html("<b>", 0, label='"<x>"', id="news")
+    hostile = partslib.count_badge_html("<b>", 0, label='"<x>"', id="news")
     assert hostile.startswith('<span class="ui-count-badge" id="news">')
     assert 'aria-hidden="true">&lt;b&gt;</span>' in hostile
     assert '<span class="ui-visually-hidden">&quot;&lt;x&gt;&quot;、0件</span>' in hostile
     assert '<span class="ui-count-badge-count" aria-hidden="true">0</span>' in hostile
-    assert ui.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
-    assert ui.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
+    assert partslib.count_badge_html("📬", 1000, label="メール").count(">1000<") == 1          # not capped at 99+
+    assert partslib.count_badge_html("🔔", 3, label="Alerts", name="{label}, {count}") == (
         '<span class="ui-count-badge"><span class="ui-count-badge-icon" aria-hidden="true">🔔</span>'
         '<span class="ui-visually-hidden">Alerts, 3</span>'
         '<span class="ui-count-badge-count" aria-hidden="true">3</span></span>')
-    assert "<b>" not in ui.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
+    assert "<b>" not in partslib.count_badge_html("🔔", 1, label="x", name="<b>{label}、{count}件</b>")
     for args, kwargs in ((("🔔", -1), {"label": "x"}), (("🔔", True), {"label": "x"}), (("🔔", 1.5), {"label": "x"}),
                          (("🔔", 0), {"label": ""}), ((" ", 0), {"label": "x"}), (("🔔", 0), {"label": "x", "id": "a b"}),
                          (("", 0), {"label": "x"}), (("🔔", 0), {"label": 1}),
                          (("🔔", 0), {"label": "x", "name": ""}), (("🔔", 0), {"label": "x", "name": "{label}"}),
                          (("🔔", 0), {"label": "x", "name": "{count}件"}), (("🔔", 0), {"label": "x", "name": 1})):
         with pytest.raises(ValueError):
-            ui.count_badge_html(*args, **kwargs)
+            partslib.count_badge_html(*args, **kwargs)
     sheet = sourceslib.css_source("count-badge.css")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "clip-path:inset(50%)" in sourceslib.css_source("shared.css") and "min-width:44px;min-height:44px" in sheet   # 🙈 the spoken name: the shared sheet hides it
@@ -8330,26 +8332,26 @@ def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
 
 def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
-    assert ui.revision_html("100", "120") == (
+    assert partslib.revision_html("100", "120") == (
         '<span class="ui-revision"><del><span class="ui-visually-hidden">旧: </span>100</del>'
         ' <ins><span class="ui-visually-hidden">新: </span>120</ins></span>')
-    hostile = ui.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
+    hostile = partslib.revision_html("<b>10</b>", "20 &", old_label='"<old>"', new_label="<new>", id="price")
     assert hostile == (
         '<span class="ui-revision" id="price"><del><span class="ui-visually-hidden">&quot;&lt;old&gt;&quot;: </span>&lt;b&gt;10&lt;/b&gt;</del>'
         ' <ins><span class="ui-visually-hidden">&lt;new&gt;: </span>20 &amp;</ins></span>')
-    assert ui.revision_html("", "1") == (
+    assert partslib.revision_html("", "1") == (
         '<span class="ui-revision"><del><span class="ui-visually-hidden">旧: </span></del>'
         ' <ins><span class="ui-visually-hidden">新: </span>1</ins></span>')
     with pytest.raises(ValueError):
-        ui.revision_html(1, "2")
+        partslib.revision_html(1, "2")
     with pytest.raises(ValueError):
-        ui.revision_html("1", None)
+        partslib.revision_html("1", None)
     with pytest.raises(ValueError):
-        ui.revision_html("1", "2", old_label="")
+        partslib.revision_html("1", "2", old_label="")
     with pytest.raises(ValueError):
-        ui.revision_html("1", "2", new_label=" ")
+        partslib.revision_html("1", "2", new_label=" ")
     with pytest.raises(ValueError):
-        ui.revision_html("1", "2", id="a b")
+        partslib.revision_html("1", "2", id="a b")
     sheet = sourceslib.css_source("revision.css")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "line-through" in sheet and "clip-path:inset(50%)" in sourceslib.css_source("shared.css")
@@ -8721,10 +8723,10 @@ def test_right_dock_summaries_are_named_in_every_language():
 
 def test_filter_input_empty_note_and_clear_button():
     """🔍 filter_input can carry the 0件 note and a clear button records.js binds (#698)."""
-    html = ui.filter_input("t", empty="該当なし", clear="クリア")
+    html = partslib.filter_input("t", empty="該当なし", clear="クリア")
     assert 'data-ui-filter-empty="#t" hidden>該当なし</p>' in html
     assert 'data-ui-filter-clear="#t">クリア</button>' in html
-    assert "data-ui-filter-empty" not in ui.filter_input("t")
+    assert "data-ui-filter-empty" not in partslib.filter_input("t")
 
 
 def test_single_js_source_does_not_load_unrelated_optional_providers(tmp_path):
@@ -8736,7 +8738,7 @@ import pysaiyanweboo as p
 from pswlib import sources as sourceslib
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources', 'pswlib.parts'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert sourceslib.js_source(name)
