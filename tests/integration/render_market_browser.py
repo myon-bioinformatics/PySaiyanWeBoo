@@ -130,7 +130,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                             trusted_html='<main class="ui-page">' + fragment + '</main>',
                             title="Sections", theme=theme,
                             css=themelib.core_css(theme) + pagelib.page_fragment_css(fragment)))
-                        page.locator(".ui-nav-all > input").check()
+                        page.locator(".ui-nav-every").check()
                         target = page.locator("#end-2")
                         # A native scroll to a descendant, without first forcing
                         # the intermediary sections to render or warming geometry.

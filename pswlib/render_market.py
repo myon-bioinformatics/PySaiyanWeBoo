@@ -867,7 +867,7 @@ def nav_sections(fragment):
     name = "ui-nav-" + hashlib.sha256(nav[0].encode("utf-8")).hexdigest()[:8]
     ends = [cut[0] for cut in cuts[1:]] + [len(body)]
     return (fragment[:nav.start()] + '<div class="ui-nav-sections">' + nav[0]
-            + '<label class="ui-nav-all"><input type="checkbox">📖 全部開く</label>' + body[:cuts[0][0]]
+            + f'<input type="checkbox" class="ui-nav-every" id="{name}-all"><label class="ui-nav-all" for="{name}-all">📖 全部開く</label>' + body[:cuts[0][0]]
             + "".join(f'<details class="ui-nav-section" name="{name}" data-ui-nav-at="{at}"{"" if number else " open"}><summary>{label}</summary>'
                       f"{body[start:end]}</details>" for number, ((start, at, label), end) in enumerate(zip(cuts, ends)))
             + "</div>" + after)
