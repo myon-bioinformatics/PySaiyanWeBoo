@@ -17,6 +17,7 @@ from PIL import Image, ImageSequence
 
 import pysaiyanweboo
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 import pysaiyanweboo as ui
 from pswlib.browser import mount_html
 from pysaiyanweboo import classic_script
@@ -644,7 +645,7 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
         assert studio.studio_png_decode(png) == source
         decode.assert_called_once_with(png, max_pixels=4_194_304)
     with patch.object(cache, "resize_pixels", wraps=cache.resize_pixels) as resize:
-        assert studio.studio_png_decode(ui.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
+        assert studio.studio_png_decode(guidelib.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
         resize.assert_called_once_with(*source, 1, opaque=True, nearest=True)
     with patch.object(rgba, "tile", wraps=rgba.tile) as tile, patch.object(rgba, "metrics", wraps=rgba.metrics) as metrics:
         thumbnail = image_tools.image_thumbnail(source, 1, 2)

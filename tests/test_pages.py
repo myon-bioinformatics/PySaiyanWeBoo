@@ -51,6 +51,7 @@ from pswlib import showcase as showcaselib   # 🎨 #711 Phase 4: the showcase l
 from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3537,6 +3538,14 @@ def test_chrome_tools_labels_and_page_replaces_and_door_limit_stay_covered():
     doors = [{"label": f"📜 {i}", "href": f"https://example.org/{i}"} for i in range(40)]
     found = chromelib._site_chrome_doors({"doors": doors}, "<main></main>", "/", [])
     assert len(found) == 32
+    eight = ["🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓"]
+    accepted = chromelib.chrome_validate({"tools": {emoji: {"body": "x"} for emoji in eight}})
+    assert len(accepted["tools"]) == 8
+    skipped = chromelib._site_chrome_doors(
+        {"doors": ["not a door", {"label": "📜 known", "href": "/"}, {"label": "📜 other", "href": "https://example.org/other"}]},
+        "<main></main>", "/", [],
+    )
+    assert [door["href"] for door in skipped] == ["https://example.org/other"]
 
 
 def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
@@ -3557,6 +3566,74 @@ def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         chromelib._bound = saved_bound
+
+
+def test_chrome_bind_entry_reloads_an_entry_that_is_present_but_incomplete():
+    """🧰 #710: an entry already in sys.modules but still missing its helpers is imported again."""
+    import types
+    saved_bound = chromelib._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        chromelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            chromelib._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        chromelib._bound = saved_bound
+
+
+def test_page_bind_entry_imports_the_entry_and_reports_missing_names():
+    """📄 #710: pswlib.page._bind_entry loads pysaiyanweboo when it is absent, and refuses an entry that lacks its helpers."""
+    import types
+    saved_bound = pagelib._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        stub.tool_screen_html = lambda *a, **k: ""
+        sys.modules["pysaiyanweboo"] = stub
+        pagelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            pagelib._bind_entry()
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        pagelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            pagelib._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        pagelib._bound = saved_bound
+
+
+def _pswlib_bind_entry_modules():
+    """pswlib modules that bind helpers from the entry on first use."""
+    import importlib
+    import pkgutil
+    import pswlib
+    found = []
+    for info in pkgutil.iter_modules(pswlib.__path__):
+        module = importlib.import_module("pswlib." + info.name)
+        if callable(getattr(module, "_bind_entry", None)):
+            found.append(module)
+    return found
+
+
+@pytest.mark.parametrize("module", _pswlib_bind_entry_modules(), ids=lambda module: module.__name__)
+def test_pswlib_bind_entry_error_paths(module):
+    """#710: every pswlib _bind_entry imports an incomplete entry and refuses one that lacks its helpers."""
+    import types
+    saved_bound = module._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        module._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            module._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        module._bound = saved_bound
 
 
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
@@ -3615,15 +3692,15 @@ def test_one_name_for_each_page_from_one_definition():
         except (TypeError, ValueError):                                      # a part that needs its data is no page of its own
             continue
         if re.search(r"<h[12]\b", page):
-            assert part.get("title") and ui.name_overlay(part["title"], page) == [], name
-            assert ui.name_overlay("🧪 別の名前", ui.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
+            assert part.get("title") and guidelib.name_overlay(part["title"], page) == [], name
+            assert guidelib.name_overlay("🧪 別の名前", ui.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
     three = "<title>Ironmate — ブラウザツール</title><main><h1>画像ツール</h1></main>"
-    assert ui.name_overlay("🎨 ブラウザ道具", three) == ["🏷 <title>「Ironmate — ブラウザツール」≠「🎨 ブラウザ道具」",
+    assert guidelib.name_overlay("🎨 ブラウザ道具", three) == ["🏷 <title>「Ironmate — ブラウザツール」≠「🎨 ブラウザ道具」",
                                                          "🏷 見出し「画像ツール」≠「🎨 ブラウザ道具」"]
-    assert ui.name_overlay("ブラウザツール", three.replace("画像ツール", "🧰 ブラウザ・ツール")) == []
-    assert ui.name_overlay("x", "<h2>x</h2>") == ["🏷 <title>「」≠「x」"]
-    assert ui.name_overlay("x", "<title>x</title><section class=\"ui-panel ui-tool\"><h2>y</h2><h2>z</h2></section>") == ["🏷 見出し「y」≠「x」"]
-    assert ui.name_overlay("x", "<title>x</title><dialog><h2>help</h2></dialog>") == []           # a section's heading is not the page's
+    assert guidelib.name_overlay("ブラウザツール", three.replace("画像ツール", "🧰 ブラウザ・ツール")) == []
+    assert guidelib.name_overlay("x", "<h2>x</h2>") == ["🏷 <title>「」≠「x」"]
+    assert guidelib.name_overlay("x", "<title>x</title><section class=\"ui-panel ui-tool\"><h2>y</h2><h2>z</h2></section>") == ["🏷 見出し「y」≠「x」"]
+    assert guidelib.name_overlay("x", "<title>x</title><dialog><h2>help</h2></dialog>") == []           # a section's heading is not the page's
 
 
 def test_the_guide_model_places_every_guide_the_same_way():
@@ -3635,26 +3712,26 @@ def test_the_guide_model_places_every_guide_the_same_way():
         {"type": "text", "text": "上に置いた段落"}, {"type": "badges", "items": ["🐍 3.12+"]},
         {"type": "tabs", "id": "guide", "tabs": [tab("▶️ はじめに"), tab("🎞 GIF デモ"), tab("🔬 検証ガイド"), tab("📚 機能全一覧")]},
         {"type": "section", "title": "🔗 リンク", "blocks": [{"type": "links", "items": [{"label": "📖 README", "href": "https://example.com/"}]}]}]}
-    model = ui.guide_model(spec, "example/w")
+    model = guidelib.guide_model(spec, "example/w")
     labels = re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', model)
     assert labels == ["📚 機能全一覧", "🔬 検証ガイド", "🎞 GIF デモ", "▶️ はじめに"] and "の中身" not in model and "上に置いた段落" not in model
     main = model[model.index('<main class="ui-page">'):]
     assert main.index('class="ui-title"') < main.index("ui-muted") < main.index("ui-badges") < main.index("ui-tabs") < main.index("🔗 リンク")
-    assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in ui.guide_model(spec)
-    assert sorted(spec["blocks"][2]["tabs"], key=ui._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
+    assert "data-ui-back" in model and '<html lang="ja"' in model and "data-ui-back" not in guidelib.guide_model(spec)
+    assert sorted(spec["blocks"][2]["tabs"], key=guidelib._guide_rank) == [spec["blocks"][2]["tabs"][i] for i in (3, 2, 1, 0)]
     heads = lambda page: re.findall(r'<section class="ui-panel"><h2>([^<]+)</h2>', page[:page.index("🔗 リンク")])
     assert heads(model) == ["📥 取得", "▶️ 実行"]                                  # 🧩 opens with them even when the spec lacks them
     part = lambda title: {"type": "section", "title": title, "blocks": [{"type": "text", "text": f"{title} の中身"}]}
     own = [{"type": "image", "src": "a.png", "alt": "図"}, part("🐍 Python から呼ぶ"), part("▶️ 実行"), part("🧭 ほか")]
     spec["blocks"][2]["tabs"] = [{"label": "🧩 機能一覧", "blocks": own}, tab("🎞 GIF デモ")]
-    assert heads(ui.guide_model(spec)) == ["📥 取得", "▶️ 実行", "🐍 Python から呼ぶ", "🧭 ほか"]
-    assert sorted(own, key=ui._guide_rank) == [own[i] for i in (2, 0, 1, 3)]          # guide_site: ▶️ first, the rest in their order
+    assert heads(guidelib.guide_model(spec)) == ["📥 取得", "▶️ 実行", "🐍 Python から呼ぶ", "🧭 ほか"]
+    assert sorted(own, key=guidelib._guide_rank) == [own[i] for i in (2, 0, 1, 3)]          # guide_site: ▶️ first, the rest in their order
     spec["blocks"][2]["tabs"] = [tab("🚀 使い方"), tab("🎞 GIF デモ")]
-    assert re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', ui.guide_model(spec)) == ["🧩 機能一覧", "🎞 GIF デモ", "🚀 使い方"]
+    assert re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', guidelib.guide_model(spec)) == ["🧩 機能一覧", "🎞 GIF デモ", "🚀 使い方"]
     plain = {"schema": pagelib.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
-    assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
+    assert re.search(r"ui-badges.*本文", guidelib.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
     with pytest.raises(ValueError, match="pswb-page/1"):
-        ui.guide_model({"schema": "x", "blocks": []})
+        guidelib.guide_model({"schema": "x", "blocks": []})
 
 
 def test_a_guide_speaks_what_it_says_of_itself_not_its_tables():
@@ -3680,14 +3757,14 @@ def test_the_overlay_reads_two_frames_part_by_part():
                   slot("foot", "📌 W", (0, 752, 1280, 48)))
     nudge = lambda box: [v + rng.randint(1, 9) * 10 ** -rng.randint(1, 3) * rng.choice((-1, 1)) for v in box[:4]] + box[4:]
     same = {**model, "slots": [{**s, "box": nudge(s["box"])} for s in model["slots"]]}
-    assert ui._overlay_compare(model, same)[0] == [] and not any(bad for _, bad in ui._overlay_compare(model, same)[1])
+    assert guidelib._overlay_compare(model, same)[0] == [] and not any(bad for _, bad in guidelib._overlay_compare(model, same)[1])
     below = {**model, "slots": [*model["slots"][:3], {**model["slots"][3], "box": [176, 4000, 928, 640, False]}, model["slots"][4]]}
-    said, marks = ui._overlay_compare(model, below)
+    said, marks = guidelib._overlay_compare(model, below)
     assert said == [] and marks[3] == [[176, 4000, 928, 640, False], False]       # below the open tab: drawn where the 実物 has it
     off = frame(slot("header", "", (0, 0, 1280, 48)), slot("badges", "#🐍", (176, 120, 928, 32)), slot("heading", "W 利用ガイド", (176, 169, 928, 48)),
                 slot("tab", "🧩 Features", (176, 280, 115, 40)), slot("section.ui-panel", "🔗 リンク", (185, 900, 928, 96)),
                 slot("foot", "📌 W", (0, 752, 1280, 48)), lang="en", title="W")
-    said, marks = ui._overlay_compare(model, off)
+    said, marks = guidelib._overlay_compare(model, off)
     assert said == ["🌐 言語 型 ja · 実物 en",
                     "🧱 並び 型 header › heading › tab › section.ui-panel › foot · 実物 header › badges › heading › tab › section.ui-panel › foot",
                     "📐 heading W 利用ガイド 型 [176, 160, 928, 48] · 実物 [176, 169, 928, 48]",
@@ -3695,7 +3772,7 @@ def test_the_overlay_reads_two_frames_part_by_part():
                     "📐 section.ui-panel 🔗 リンク 型 [176, 400, 928, 96] · 実物 [185, 900, 928, 96]",
                     "🏷 <title>「W」≠「W 利用ガイド」"]
     assert [bad for _, bad in marks] == [False, True, True, True, False, True]     # the 型's five, then the 実物's own badges
-    assert ui._overlay_compare(model, frame(*model["slots"][:4]))[1][4] == [model["slots"][4]["box"], True]   # a part the 実物 lacks
+    assert guidelib._overlay_compare(model, frame(*model["slots"][:4]))[1][4] == [model["slots"][4]["box"], True]   # a part the 実物 lacks
 
 
 def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
@@ -3714,12 +3791,12 @@ def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
         return site
     argv = ["--page", str(spec), "--site", str(tmp_path / "site"), "--output-dir", str(tmp_path / "ov"), "--overlay"]
     for found, mode, code in (([], "strict", 0), (["360px 🌐 言語 型 ja · 実物 en"], "report", 0), (["360px 🌐 言語 型 ja · 実物 en"], "strict", 1)):
-        with mock.patch.object(ui, "guide_site", lay(found)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+        with mock.patch.object(guidelib, "guide_site", lay(found)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             assert ui.main([*argv, mode]) == code
         assert ("🌐 言語 型 ja · 実物 en" in err.getvalue()) == bool(found)
-    gone = mock.patch.object(ui, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'"))
+    gone = mock.patch.object(guidelib, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'"))
     with gone:                                                                # ⚠️ not laid at all is a finding: strict stops on it
-        written = ui.guide_site(spec, tmp_path / "site", root=tmp_path, features=["-"], overlay=tmp_path / "none")
+        written = guidelib.guide_site(spec, tmp_path / "site", root=tmp_path, features=["-"], overlay=tmp_path / "none")
     assert written[-1] == tmp_path / "none/overlay.md" and (tmp_path / "site/index.html").is_file()
     assert "- ⚠️ 重ねられない: ModuleNotFoundError: No module named 'playwright'\n" in written[-1].read_text(encoding="utf-8")
 
@@ -3734,13 +3811,13 @@ def test_the_guide_overlay_keeps_the_published_root_and_entry(tmp_path, nested, 
     public = tmp_path / "public root"
     site = public if nested else public / "nested guide"
     (tmp_path / "evidence").mkdir()
-    with mock.patch.object(ui, "page_overlay", return_value=[]) as overlay:
+    with mock.patch.object(guidelib, "page_overlay", return_value=[]) as overlay:
         if cli:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 assert ui.main(["--page", str(spec), "--site", str(site), "--guide-dir", "nested guide", "--features", "-",
                                 "--hosted-modules", "--overlay", "strict", "--output-dir", str(tmp_path / "evidence")]) == 0
         else:
-            ui.guide_site(spec, site, root=tmp_path, features=["-"], dir="nested guide" if nested else "", hosted_modules=True,
+            guidelib.guide_site(spec, site, root=tmp_path, features=["-"], dir="nested guide" if nested else "", hosted_modules=True,
                           overlay=tmp_path / "evidence", **({"overlay_root": public} if override else {}))
     assert overlay.call_args.args[1] == public / "nested guide" / "index.html"
     assert overlay.call_args.kwargs["site_root"] == public
@@ -3761,9 +3838,9 @@ def test_the_overlay_rejects_an_ambiguous_or_outside_asset_root_before_launching
     outside = tmp_path / "outside.html"
     outside.write_text("<html></html>", encoding="utf-8")
     with pytest.raises(ValueError, match="site_root requires actual to be a Path"):
-        ui.page_overlay("<html></html>", "<html></html>", site_root=root)
+        guidelib.page_overlay("<html></html>", "<html></html>", site_root=root)
     with pytest.raises(ValueError, match="actual must be inside site_root"):
-        ui.page_overlay("<html></html>", outside, site_root=root)
+        guidelib.page_overlay("<html></html>", outside, site_root=root)
 
 
 def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_browser(tmp_path, monkeypatch):
@@ -3787,7 +3864,7 @@ def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_
     public, model = tmp_path / "public root", tmp_path / "reference/model.html"
     argv = ["--page", str(source), "--site", str(public), "--guide-dir", "nested guide", "--features", str(module),
             "--repository", "example/widget", "--hosted-modules", "--model-output", str(model)]
-    with mock.patch.object(ui, "page_overlay", side_effect=AssertionError("generation must not open a browser")), \
+    with mock.patch.object(guidelib, "page_overlay", side_effect=AssertionError("generation must not open a browser")), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert ui.main(argv) == 0
     saved = model.read_text(encoding="utf-8")
@@ -3797,8 +3874,8 @@ def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_
     built = public / "nested guide"
     published = json.loads((built / "guide.page.json").read_text(encoding="utf-8"))
     assert source.read_text(encoding="utf-8") == original
-    assert saved == ui.guide_model(published, "example/widget", module_base="./vendor/pswb")
-    assert saved != ui.guide_model(spec, "example/widget", module_base="./vendor/pswb")
+    assert saved == guidelib.guide_model(published, "example/widget", module_base="./vendor/pswb")
+    assert saved != guidelib.guide_model(spec, "example/widget", module_base="./vendor/pswb")
     assert not list(public.rglob("overlay*")) and not (built / "model.html").exists()
 
 
@@ -3825,10 +3902,10 @@ def test_saved_model_overlay_reads_the_finished_tree_once_without_rebuilding(tmp
         Path(pictures, "overlay-360.png").write_bytes(b"test evidence")
         return findings
 
-    with mock.patch.object(ui, "guide_site", side_effect=AssertionError("must not rebuild")), \
-            mock.patch.object(ui, "guide_model", side_effect=AssertionError("must not reset the model")), \
+    with mock.patch.object(guidelib, "guide_site", side_effect=AssertionError("must not rebuild")), \
+            mock.patch.object(guidelib, "guide_model", side_effect=AssertionError("must not reset the model")), \
             mock.patch.object(ui, "run_steps", side_effect=AssertionError("must not rerun runbook")), \
-            mock.patch.object(ui, "page_overlay", side_effect=compare) as overlay, \
+            mock.patch.object(guidelib, "page_overlay", side_effect=compare) as overlay, \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert ui.main(["--overlay-model", str(model), "--site", str(site), "--overlay-root", str(public),
                         "--overlay", mode, "--output-dir", str(evidence)]) == code
@@ -3849,7 +3926,7 @@ def test_saved_model_overlay_records_unavailable_tooling(tmp_path, mode, code):
     (site / "index.html").write_text("<title>W</title>", encoding="utf-8")
     model, evidence = tmp_path / "model.html", tmp_path / "evidence"
     model.write_text("<title>W</title>", encoding="utf-8")
-    with mock.patch.object(ui, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'")), \
+    with mock.patch.object(guidelib, "page_overlay", side_effect=ModuleNotFoundError("No module named 'playwright'")), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert ui.main(["--overlay-model", str(model), "--site", str(site), "--overlay", mode,
                         "--output-dir", str(evidence)]) == code
@@ -3893,7 +3970,7 @@ def test_saved_model_overlay_rejects_incomplete_or_conflicting_requests(tmp_path
         model.unlink()
     else:
         index.unlink()
-    with mock.patch.object(ui, "page_overlay", side_effect=AssertionError("invalid request must not launch a browser")), \
+    with mock.patch.object(guidelib, "page_overlay", side_effect=AssertionError("invalid request must not launch a browser")), \
             contextlib.redirect_stderr(io.StringIO()), pytest.raises(SystemExit) as error:
         ui.main(argv)
     assert error.value.code == 2
@@ -3906,7 +3983,7 @@ def test_guide_model_output_cannot_overwrite_the_public_page(tmp_path, wrong_roo
     source.write_text('{"schema": "pswb-page/1", "title": "W", "blocks": []}', encoding="utf-8")
     site = tmp_path / "site"
     with pytest.raises(ValueError, match="site must be inside overlay_root" if wrong_root else "model_output must be outside"):
-        ui.guide_site(source, site, features=["-"], model_output=site / "index.html",
+        guidelib.guide_site(source, site, features=["-"], model_output=site / "index.html",
                       **({"overlay_root": tmp_path / "wrong-public-root"} if wrong_root else {}))
     assert not site.exists()
 
@@ -4808,7 +4885,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert ":scope>template[data-src]" in script and "far.innerHTML=text;far.removeAttribute('data-src')" in script and "uiViewLoading" in script
     missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
     assert "⏸ この道具は、このビルドでは作っていない。" in missing and "https://github.com/me/c" in missing   # ⏸ a tool this build did not make
-    assert ui.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
+    assert guidelib.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
     with pytest.raises(ValueError, match="no document"):
         ui.views_html([{"source": "tools/#a", "document": ""}])
     with pytest.raises(ValueError, match="distinct lowercase names"):
@@ -5708,7 +5785,7 @@ class FileCapacityTests(unittest.TestCase):
             root = Path(tmp)
             spec = root / "guide.json"
             spec.write_text(json.dumps(self.spec(), ensure_ascii=False), encoding="utf-8")
-            written = ui.guide_site(spec, root / "site", root=root, features=["-"], hosted_modules=True)
+            written = guidelib.guide_site(spec, root / "site", root=root, features=["-"], hosted_modules=True)
             module = root / "site/vendor/pswb/js/pixel-grid.js"
             self.assertIn(module, written)
             self.assertEqual(module.read_bytes(), ui.js_source("pixel-grid.js").encode("utf-8"))
@@ -7748,13 +7825,13 @@ class RunbookBlockTests(unittest.TestCase):
             root = Path(tmp)
             source, site = root / "source.json", root / "site"
             source.write_text(json.dumps(spec), encoding="utf-8")
-            ui.guide_site(source, site, root=root, features=["-"])
+            guidelib.guide_site(source, site, root=root, features=["-"])
             self.assertEqual((root / "count").read_text(), "x")
             self.assertEqual(json.loads(source.read_text(encoding="utf-8")), spec)
             effective = json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
             self.assertEqual([tab["label"] for tab in effective["blocks"][0]["tabs"]],
                              ["🧩 機能一覧", "🔬 検証結果", "🎞 GIF デモ"])
-            self.assertIn("🔬 検証結果", ui.guide_model(effective))
+            self.assertIn("🔬 検証結果", guidelib.guide_model(effective))
             html = (site / "index.html").read_text(encoding="utf-8")
             report, local = html.split('<details class="ui-reproduce">')
             self.assertEqual(report.count('data-ran="pass"'), 2)
@@ -7916,7 +7993,7 @@ class FeatureListTests(unittest.TestCase):
         return tabs[1]["blocks"][:-1]
 
     def test_the_full_list_tops_the_hand_written_tab(self):
-        out = ui.add_features(self.spec, self.module(self.MODULE))
+        out = guidelib.add_features(self.spec, self.module(self.MODULE))
         cli, api = self.full_list(out)
         self.assertEqual(cli["title"], "⌨️ demo.py · 全 2 コマンド")
         self.assertEqual(cli["blocks"][0]["rows"], [["（共通）", "⚙️ --quiet"], ["up", "📣 shout ⚙️ text --style {a,b}"], ["plain", ""]])
@@ -7927,59 +8004,59 @@ class FeatureListTests(unittest.TestCase):
         self.assertIn("全 2 コマンド", pagelib.page_document(out))
 
     def test_without_all_public_functions_and_classes_are_listed(self):
-        out = ui.add_features(self.spec, self.module('def run():\n    """Go."""\ndef _hidden():\n    pass\nVALUE = 1\n'))
+        out = guidelib.add_features(self.spec, self.module('def run():\n    """Go."""\ndef _hidden():\n    pass\nVALUE = 1\n'))
         (api,) = self.full_list(out)
         self.assertEqual((api["title"], api["blocks"][0]["rows"]), ("🐍 demo.py · 全 1 個（_ 以外の公開名）", [["🔧 run()", "Go."]]))
 
     def test_a_cli_without_subcommands_lists_its_options(self):
         text = 'import argparse\np = argparse.ArgumentParser(prog="one")\np.add_argument("--n", type=int, help="count")\np.parse_args()\n'
-        (cli,) = self.full_list(ui.add_features(self.spec, self.module(text)))
+        (cli,) = self.full_list(guidelib.add_features(self.spec, self.module(text)))
         self.assertEqual((cli["title"], cli["blocks"][0]["rows"]), ("⌨️ demo.py · 全 1 オプション", [["--n N", "count"]]))
 
     def test_a_cli_that_cannot_start_or_hangs_still_gets_its_python_list(self):
         for text, timeout in (('import not_installed_anywhere\ndef f():\n    """F."""\n', 30),
                               ('import time\ndef f():\n    """F."""\ntime.sleep(60)\n', 1)):
             with self.subTest(text=text.split("\n")[0]):
-                titles = [s["title"] for s in self.full_list(ui.add_features(self.spec, self.module(text), timeout=timeout))]
+                titles = [s["title"] for s in self.full_list(guidelib.add_features(self.spec, self.module(text), timeout=timeout))]
                 self.assertEqual(titles, ["🐍 demo.py · 全 1 個（_ 以外の公開名）"])
 
     def test_a_page_without_a_hand_written_list_or_without_tabs_still_gets_it(self):
         spec = {**self.spec, "blocks": [{"type": "tabs", "tabs": [{"label": "🎞 GIF デモ", "blocks": []}]}]}
-        tabs = ui.add_features(spec, self.module(self.MODULE))["blocks"][0]["tabs"]
+        tabs = guidelib.add_features(spec, self.module(self.MODULE))["blocks"][0]["tabs"]
         self.assertEqual([t["label"] for t in tabs], ["🎞 GIF デモ", "🧩 機能一覧"])
-        flat = ui.add_features({"schema": "pswb-page/1", "title": "t", "blocks": []}, self.module(self.MODULE))
+        flat = guidelib.add_features({"schema": "pswb-page/1", "title": "t", "blocks": []}, self.module(self.MODULE))
         self.assertEqual([b["title"] for b in flat["blocks"]],
                          ["🧩 機能一覧 · ⌨️ demo.py · 全 2 コマンド", "🧩 機能一覧 · 🐍 demo.py · 全 4 個（__all__）"])
         with self.assertRaises(ValueError):
-            ui.add_features({"title": "no blocks"}, self.module(self.MODULE))
+            guidelib.add_features({"title": "no blocks"}, self.module(self.MODULE))
 
     def test_a_hand_written_list_that_names_everything_needs_no_full_list(self):
         covered = json.loads(json.dumps(self.spec))
         covered["blocks"][0]["tabs"][1]["blocks"].append(
             {"type": "text", "text": "up · plain · shout() · Box · LIMIT · join"})
-        self.assertEqual(ui.add_features(covered, self.module(self.MODULE)), covered)
+        self.assertEqual(guidelib.add_features(covered, self.module(self.MODULE)), covered)
         covered["blocks"][0]["tabs"][1]["blocks"][-1]["text"] = "up · shout() · Box · LIMIT · join"       # plain is missing
-        tabs = ui.add_features(covered, self.module(self.MODULE))["blocks"][0]["tabs"]
+        tabs = guidelib.add_features(covered, self.module(self.MODULE))["blocks"][0]["tabs"]
         self.assertEqual((len(tabs), tabs[1]["blocks"][0]["title"]), (2, "⌨️ demo.py · 全 2 コマンド"))
 
     def test_a_second_run_replaces_the_full_list(self):
-        once = ui.add_features(self.spec, self.module(self.MODULE))
+        once = guidelib.add_features(self.spec, self.module(self.MODULE))
         self.module(self.MODULE.replace('"LIMIT", ', ''))
-        twice = ui.add_features(once, self.dir / "demo.py")
+        twice = guidelib.add_features(once, self.dir / "demo.py")
         self.assertEqual(len(self.full_list(twice)), 2)
         self.assertEqual(self.full_list(twice)[1]["title"], "🐍 demo.py · 全 3 個（__all__）")
 
     def test_several_files_each_keep_their_own_sections(self):
         other = self.module('def helper():\n    """Help."""\n', name="tools.py")
-        both = ui.add_features(ui.add_features(self.spec, self.module(self.MODULE)), other)
+        both = guidelib.add_features(guidelib.add_features(self.spec, self.module(self.MODULE)), other)
         self.assertEqual([s["title"] for s in self.full_list(both)],
                          ["⌨️ demo.py · 全 2 コマンド", "🐍 demo.py · 全 4 個（__all__）", "🐍 tools.py · 全 1 個（_ 以外の公開名）"])
         self.module(self.MODULE.replace('"LIMIT", ', ''))
-        again = ui.add_features(both, self.dir / "demo.py")              # 🔁 demo.py's sections are replaced in place, tools.py's stay
+        again = guidelib.add_features(both, self.dir / "demo.py")              # 🔁 demo.py's sections are replaced in place, tools.py's stay
         self.assertEqual([s["title"] for s in self.full_list(again)],
                          ["⌨️ demo.py · 全 2 コマンド", "🐍 demo.py · 全 3 個（__all__）", "🐍 tools.py · 全 1 個（_ 以外の公開名）"])
         flat = {"schema": "pswb-page/1", "title": "t", "blocks": []}
-        flat = ui.add_features(ui.add_features(ui.add_features(flat, self.dir / "demo.py"), other), self.dir / "demo.py")
+        flat = guidelib.add_features(guidelib.add_features(guidelib.add_features(flat, self.dir / "demo.py"), other), self.dir / "demo.py")
         self.assertEqual(len(flat["blocks"]), 3)
 
     def test_cli_keeps_modules_with_the_same_basename_separate(self):
@@ -8029,7 +8106,7 @@ class FeatureListTests(unittest.TestCase):
             'def public(): pass\n', name="library.py",
         )
         with contextlib.chdir(self.dir):
-            sections = ui._feature_config_sections([
+            sections = guidelib._feature_config_sections([
                 {"source": main.name, "cli": [[], ["extra"]], "namespaces": True},
                 {"source": library.name},
             ])
@@ -8059,7 +8136,7 @@ class FeatureListTests(unittest.TestCase):
         page.write_text(json.dumps(spec), encoding="utf-8")
         config.write_text(json.dumps([{"source": module.name, "cli": [[]]}]), encoding="utf-8")
         with contextlib.chdir(self.dir):
-            ui.guide_site(page, self.dir / "site", root=self.dir, features_config=config)
+            guidelib.guide_site(page, self.dir / "site", root=self.dir, features_config=config)
         built = (self.dir / "site/index.html").read_text(encoding="utf-8")
         heads = re.findall(r'<section class="ui-panel"><h2>([^<]+)</h2>', built)
         self.assertEqual(heads[:2], ["📥 取得", "▶️ 実行"])
@@ -8072,7 +8149,7 @@ class FeatureListTests(unittest.TestCase):
         toon_page.write_text(dump_toon(spec), encoding="utf-8")
         toon_config.write_text(dump_toon([{"source": module.name, "cli": [[]]}]), encoding="utf-8")
         with contextlib.chdir(self.dir):
-            ui.guide_site(toon_page, self.dir / "site-toon", root=self.dir, features_config=toon_config)
+            guidelib.guide_site(toon_page, self.dir / "site-toon", root=self.dir, features_config=toon_config)
         self.assertEqual((self.dir / "site-toon/index.html").read_text(encoding="utf-8").replace("guide.features.toon", "guide.features.json"), built)
         plain, plain_toon = self.dir / "plain.page.json", self.dir / "plain.page.toon"
         plain.write_text(json.dumps(self.spec), encoding="utf-8")
@@ -8085,8 +8162,8 @@ class FeatureListTests(unittest.TestCase):
         broken = self.dir / "broken.page.toon"
         broken.write_text("blocks[2]:\n  - a\n", encoding="utf-8")
         with self.assertRaises(ValueError):
-            ui._spec_file(broken)
-        twice = ui._put_features(ui._put_features(spec, [{"type": "section", "title": "⌨️ x", "blocks": []}], source_key="f.json"),
+            guidelib._spec_file(broken)
+        twice = guidelib._put_features(guidelib._put_features(spec, [{"type": "section", "title": "⌨️ x", "blocks": []}], source_key="f.json"),
                                  [{"type": "section", "title": "⌨️ y", "blocks": []}], source_key="f.json")
         self.assertEqual([b["title"] for b in twice["blocks"][0]["tabs"][0]["blocks"]], ["⌨️ y", "📄 ほか", "▶️ 実行", "📥 取得"])
 
@@ -8503,7 +8580,7 @@ def test_a_guide_sizes_its_images_and_says_itself_in_its_head(tmp_path, dir):
                                       {"type": "image", "src": "./demos/odd.gif", "alt": "odd"},
                                       {"type": "image", "src": "./demos/cut.gif", "alt": "cut"},
                                       {"type": "image", "src": "https://example.org/a.gif", "alt": "far"}]}]}]}]}), encoding="utf-8")
-    ui.guide_site(spec, site, repository="Owner/Repo", root=tmp_path, features=["-"], dir=dir)
+    guidelib.guide_site(spec, site, repository="Owner/Repo", root=tmp_path, features=["-"], dir=dir)
     page = (site / dir / "index.html").read_text(encoding="utf-8")
     images = dict(re.findall(r'<img src="[^"]*" alt="(\w+)"([^>]*)>', page))
     assert images == {"shot": ' width="720" height="448" loading="lazy" decoding="async"',
@@ -8638,7 +8715,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
