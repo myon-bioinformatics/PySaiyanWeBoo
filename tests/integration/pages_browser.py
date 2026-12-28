@@ -6,6 +6,7 @@ import atexit
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
+from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -4748,7 +4749,7 @@ class CoachmarkBrowserTests(unittest.TestCase):
     def single_html():
         """one coachmark by itself (open on load: the default with the dim)"""
         main = '<main class="ui-page"><p>本文</p><button type="button" id="save" class="ui-button">保存</button></main>'
-        return pagelib.render_document(trusted_html=main + ui.coachmark_html("#save", "ここで保存します。", id="hello", title="ようこそ")
+        return pagelib.render_document(trusted_html=main + overlaylib.coachmark_html("#save", "ここで保存します。", id="hello", title="ようこそ")
                                   + ui.module_script(ui.js_source("coachmark.js")), title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
 
     @staticmethod
@@ -4757,9 +4758,9 @@ class CoachmarkBrowserTests(unittest.TestCase):
                 '<button type="button" id="replay" class="ui-button">案内を見る</button>'
                 '<p style="height:700px">本文</p><button type="button" id="later" class="ui-button">あとで読む</button>'
                 '<p style="height:700px">本文</p><button type="button" id="share" class="ui-button">共有</button></main>')
-        marks = (ui.tour_html(CoachmarkBrowserTests.STEPS, id="tour")
-                 + ui.coachmark_html("#later", "あとで読む記事はここに集まります。", id="spot", title="あとで読む", dim=False)
-                 + ui.coachmark_html("#ghost", "見えない対象", id="ghostmark", title="見えない", dim=False))
+        marks = (overlaylib.tour_html(CoachmarkBrowserTests.STEPS, id="tour")
+                 + overlaylib.coachmark_html("#later", "あとで読む記事はここに集まります。", id="spot", title="あとで読む", dim=False)
+                 + overlaylib.coachmark_html("#ghost", "見えない対象", id="ghostmark", title="見えない", dim=False))
         js = (ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark,startTour,bindCoachmarks,bindTours};"
                                "document.getElementById('replay').addEventListener('click',()=>startTour(document.getElementById('tour')));"
                                "window.taps=0;document.getElementById('save').addEventListener('click',()=>taps++);"
@@ -4780,11 +4781,11 @@ class CoachmarkBrowserTests(unittest.TestCase):
                 f'<button type="button" id="edge" class="ui-button" style="{fixed}top:150px;right:0;width:44px;min-width:0;padding:0">e</button>'
                 f'<button type="button" id="wide" class="ui-button" style="{fixed}top:300px;left:0;width:100%">広い</button>'
                 '<button type="button" id="gone" style="display:none">隠れた</button><span id="flat" style="display:inline-block;width:40px;height:0"></span></main>')
-        spots = "".join(ui.coachmark_html(f"#{t}", "ここです。", id=f"{t}mark", title=t, dim=False) for t in ("top", "small", "edge", "wide"))
-        marks = (ui.coachmark_html("#a[", "壊れたセレクタ", id="badmark", title="壊れた", dim=False) + spots
-                 + ui.coachmark_html("#gone", "隠れた対象", id="gonemark", title="隠れた", open=False)
-                 + ui.coachmark_html("#flat", "高さ 0 の対象", id="flatmark", title="高さ 0", open=False)
-                 + ui.tour_html([{"target": "#a[", "title": "壊れた", "text": "壊れたセレクタの手順"},
+        spots = "".join(overlaylib.coachmark_html(f"#{t}", "ここです。", id=f"{t}mark", title=t, dim=False) for t in ("top", "small", "edge", "wide"))
+        marks = (overlaylib.coachmark_html("#a[", "壊れたセレクタ", id="badmark", title="壊れた", dim=False) + spots
+                 + overlaylib.coachmark_html("#gone", "隠れた対象", id="gonemark", title="隠れた", open=False)
+                 + overlaylib.coachmark_html("#flat", "高さ 0 の対象", id="flatmark", title="高さ 0", open=False)
+                 + overlaylib.tour_html([{"target": "#a[", "title": "壊れた", "text": "壊れたセレクタの手順"},
                                  {"target": "#small", "title": "小さい", "text": "小さいボタン"}], id="edgetour"))
         js = ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark};")
         return pagelib.render_document(trusted_html=main + marks + js, title="Coachmark edges", css=bundled_css() + ui.css_source("coachmark.css"))
@@ -5018,7 +5019,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     def test_the_overlay_on_both_sizes(self):
         from pysaiyanweboo import CANDIDATE_THEMES
         images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
-        page_html = ui.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
+        page_html = overlaylib.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
                                                 step=1, steps=4, elapsed_ms=1234, images=images)
         with serve_pages({"capture.html": page_html, "shot.svg": self.SVG}) as origin:
             with sync_playwright() as playwright:
@@ -5148,7 +5149,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
         """● LIVE is not a .ui-tag: no theme puts "#" (modern) or "[ ]" (terminal) around it, and it stays white on red; a .ui-tag on the same
         page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES
-        page_html = ui.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
+        page_html = overlaylib.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
         glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
             return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
                            rgb(look('[data-ui-capture-live]').color), rgb(look('[data-ui-capture-live]').backgroundColor),
@@ -5180,8 +5181,8 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_bind_capture_gives_controls_that_check_before_they_write(self):
-        overlay = ui.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
-        bare = ui.capture_overlay_html(id="bare", seed=False)
+        overlay = overlaylib.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
+        bare = overlaylib.capture_overlay_html(id="bare", seed=False)
         js = ui.js_source("theme.js") + ui.js_source("capture.js") + "window.captureApi = {bindCapture, bindSeed};"
         page_html = pagelib.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + ui.module_script(js), title="Capture",
                                        css=bundled_css() + ui.css_source("busy.css") + ui.css_source("capture.css"))
@@ -8501,11 +8502,11 @@ class ChromeHelpBrowserTests(unittest.TestCase):
         def view(key, label):
             steps = [{"target": f"#{key}-target", "title": label + " ヒント", "text": "操作対象"},
                      {"target": f"#{key}-target", "title": label + " 次の手順", "text": "確認"}]
-            guide = ui.tour_html(steps, id=key + "-hint", open=False, chrome_help=True)
+            guide = overlaylib.tour_html(steps, id=key + "-hint", open=False, chrome_help=True)
             # A tiny image fixture tests the sheet's display boundary, not BTK recording.
             image = ('<img width="960" height="480" alt="操作手順" src="data:image/gif;base64,'
                      'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">')
-            manual = ui.sheet_html(image, id=key + "-manual", title=label + " マニュアル",
+            manual = overlaylib.sheet_html(image, id=key + "-manual", title=label + " マニュアル",
                                    open_label="📖 マニュアル", chrome_help=True)
             return f'<button id="{key}-target">操作</button>' + guide + manual
 
