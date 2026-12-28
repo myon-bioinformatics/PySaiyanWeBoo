@@ -1,0 +1,1 @@
+@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}.ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}

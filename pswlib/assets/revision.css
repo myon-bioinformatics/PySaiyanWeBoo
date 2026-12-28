@@ -1,0 +1,1 @@
+@layer components{.ui-revision{display:inline;overflow-wrap:anywhere}.ui-revision del,.ui-revision ins{position:relative}.ui-revision del{text-decoration:line-through;color:var(--ui-muted)}.ui-revision ins{text-decoration:none;font-weight:600;margin-inline-start:.4em}@media(forced-colors:active){.ui-revision del,.ui-revision ins{color:CanvasText}}}
