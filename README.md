@@ -1038,7 +1038,7 @@ storage that is off, full or private keeps nothing and says ⚠️ (↓ JSON sti
 
 🔊 `chrome_html({"tools": {"🔊": {"label": "読み上げ", "label_en": "Read aloud", "read": "./voice.mjs"}}})` reads the page aloud. One press starts from the
 first text on the screen, marks the text being read and keeps it in view; ⏮ ⏯ ⏭ ⏹ are in its panel, 🙊 counts what could not be read, ⚠️ says a voice did not load or play
-(▶️ tries again). It reads what is shown, box by box, a `<ruby>` by its reading; code, `<small>`, buttons, `aria-hidden` and closed `<details>` are left out.
+(▶️ tries again). It reads what is shown, sentence by sentence, a `<ruby>` by its reading; code, `<small>`, buttons, `aria-hidden` and closed `<details>` are left out.
 `read` is an ES module with `speak(paragraphs, {skip})` (MAKIMONO's `voice_module()`: Japanese), fetched on the first press and not before. A page in another
 language is the browser's `speechSynthesis`, only with a voice on the device.
 

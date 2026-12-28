@@ -446,7 +446,8 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
 READ_ALOUD_CSS = """@layer components{.ui-read{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ui-read output:empty{display:none}
 [data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}.ui-world-menu[data-read-on]>summary{outline:2px solid var(--ui-accent);outline-offset:-2px}}"""
 READ_ALOUD_JS = r"""
-/** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each box that holds text. */
+/** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each sentence of each box that holds text
+ *  (a sentence is quick to make, so the first word comes soon and the page is not held while the next is made). */
 export function readAloudBlocks(root){
  const found=new Map(),skip='script,style,template,pre,svg,canvas,button,select,textarea,input,small,nav,[aria-hidden=true]',
   add=(box,words,reading=null)=>{if(!found.has(box))found.set(box,[]);found.get(box).push([words.replace(/\s+/g,' '),reading])},
@@ -461,19 +462,21 @@ export function readAloudBlocks(root){
     words.querySelectorAll('rt,rp').forEach(r=>r.remove());add(box,words.textContent,rt.trim()||null)}
    else walk(n,own)}};
  walk(root,root);
- return[...found].map(([el,runs])=>({el,runs,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()}))
+ const sentences=runs=>{const all=[[]];for(const[words,reading]of runs)for(const part of reading?[words]:words.split(/(?<=[\u3002\uff01\uff1f]|[.!?]\s)/)){
+   all.at(-1).push([part,reading]);if(!reading&&/(?:[\u3002\uff01\uff1f]|[.!?]\s)$/.test(part))all.push([])}return all};
+ return[...found].flatMap(([el,box])=>sentences(box).map(runs=>({el,runs,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
   .filter(b=>/[\p{L}\p{N}]/u.test(b.text))}
-/** Bind the 🔊 panels: the emoji starts, ⏮ ⏭ move by one text, ▶️ pauses and goes on, ⏹ stops. A voice that does not load says so, and ▶️ tries again. */
+/** Bind the 🔊 panels: the emoji starts, ⏮ ⏭ move by one sentence, ▶️ pauses and goes on, ⏹ stops. A voice that does not load says so, and ▶️ tries again. */
 export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const menu=el.closest('details'),act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
   word=key=>chromeWord(el.closest('[lang]')?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis;
- let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0;
+ let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null;
  const show=(glyph='')=>{menu.toggleAttribute('data-read-on',on);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
    for(const name of['back','next','stop'])act(name).disabled=!on;
    where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
   quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
-  stop=()=>{quiet();drop(now);ahead?.part.then(drop,()=>{});now=ahead=null;on=held=failed=false;said.textContent='';show()},
+  stop=()=>{quiet();drop(now);ahead?.part.then(drop,()=>{});now=ahead=marked=null;on=held=failed=false;said.textContent='';show()},
   fail=why=>{console.warn('read aloud:',why);quiet();failed=true;ahead=null;said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
   voices=synth?new Promise(done=>{const end=()=>done(synth.getVoices());if(synth.getVoices().length)end();else{synth.addEventListener('voiceschanged',end,{once:true});setTimeout(end,1000)}}):[],
   // One text as sound: {url} from the voice, {utter} from the browser, {} for one neither can read.
@@ -486,7 +489,7 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
   read=async i=>{quiet();failed=false;said.textContent='';drop(now);now=null;
    if(!list[i]?.el.isConnected){const none=!heard;stop();if(none)said.textContent='\ud83d\ude4a '+word('read-none');return}
    const mine=turn,{el:box}=list[at=i],{top,bottom}=box.getBoundingClientRect();
-   box.setAttribute('data-ui-reading','');if(top<96||bottom>innerHeight-96)box.scrollIntoView({block:bottom-top>innerHeight-192?'start':'center'});
+   box.setAttribute('data-ui-reading','');if(box!==marked&&(top<96||bottom>innerHeight-96))box.scrollIntoView({block:bottom-top>innerHeight-192?'start':'center'});marked=box;
    show('\ud83d\udd04');
    let part;const ready=ahead?.i===i?ahead.part:(ahead?.part.then(drop,()=>{}),make(list[i]));ahead=null;
    try{part=await ready}catch(error){if(mine===turn)fail(error);return}
