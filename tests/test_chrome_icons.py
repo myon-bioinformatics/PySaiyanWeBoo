@@ -6,6 +6,7 @@ from pswlib import chrome_icons as icons
 import pysaiyanweboo as ui
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 
 
 def test_pinned_inline_shapes_are_inert_and_keep_glyph_identity():
@@ -151,7 +152,7 @@ def test_footer_card_button_and_doorless_footer_notice():
 
 
 def test_add_site_chrome_passes_svg_icons_to_chrome_and_door():
-    page = ui.render_document("<h1>x</h1>", title="t")
+    page = pagelib.render_document("<h1>x</h1>", title="t")
     links = [{"label": "🏠 Home", "href": "/"}]
     site = {"door": DOOR["pages"], "foot": [CARD, LINK]}
 

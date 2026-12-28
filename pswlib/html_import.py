@@ -17,6 +17,7 @@ _HTML_IMPORT_JS = asset_text("html-import.mjs")
 _HTML_IMPORT_BODY = asset_text("html-import-body.txt")
 _HTML_IMPORT_CSS = asset_text("html-import.css")
 
+from pswlib.page import render_document  # 📄 #710: page documents live in pswlib/page.py
 from pysaiyanweboo import (
     _require_local_script_path,
     _spec_href,
@@ -24,7 +25,6 @@ from pysaiyanweboo import (
     bundled_css,
     core_css,
     js_source,
-    render_document,
     source_link,
 )
 

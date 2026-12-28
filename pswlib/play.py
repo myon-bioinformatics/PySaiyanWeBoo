@@ -148,7 +148,8 @@ def timeline_wall_to_utc(wall: str, zone: str, *, fold: int | None = None) -> in
 
 
 def play_document() -> str:
-    from pysaiyanweboo import _JS, bundled_css, module_script, render_document
+    from pysaiyanweboo import _JS, bundled_css, module_script
+    from pswlib.page import render_document
     body = ('<main class="ui-page" data-play><h1>Play studio</h1>'
             '<p>押して庭を育て、スタンプを集める。結果はシードと操作から再現できます。保存・送信はしません。</p>'
             '<label>Seed <input class="ui-input" data-seed type="number" min="0" max="4294967295" value="42"></label>'
@@ -168,7 +169,8 @@ def play_document() -> str:
 
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
-    from pysaiyanweboo import _JS, bundled_css, module_script, render_document, script_json
+    from pysaiyanweboo import _JS, bundled_css, module_script, script_json
+    from pswlib.page import render_document
     rows = timeline_events([] if entries is None else entries)
     data = script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
     body = ('<main class="ui-page" data-timeline><h1>Zoned timeline</h1><p>UTCの時点で並べ、各予定のタイムゾーンを明示します。予約送信・通知・保存は行いません。</p>'

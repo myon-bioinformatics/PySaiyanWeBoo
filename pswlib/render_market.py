@@ -700,9 +700,10 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     renderers = {"mathml": mathml_block_html}
     if blocks:
         import pysaiyanweboo as ui
+        from pswlib import page as pagelib
         inline = _sentences(markdown, "markdown_inline_to_html", prose_options(units, unit_si=unit_si))
-        renderers["pswb-blocks"] = ui.page_fence_html if moods is None and inline is None else (
-            lambda body: ui.page_fence_html(body if moods is None else _faces_by_mood(body, moods), inline=inline))
+        renderers["pswb-blocks"] = pagelib.page_fence_html if moods is None and inline is None else (
+            lambda body: pagelib.page_fence_html(body if moods is None else _faces_by_mood(body, moods), inline=inline))
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     charts = None
@@ -762,10 +763,11 @@ def terminal_fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None
     renderers = {"mathml": math}
     if blocks:
         import pysaiyanweboo as ui
+        from pswlib import page as pagelib
         inline = _sentences(markdown, "markdown_inline_to_terminal", {"color": color, **prose_options(units, terminal=True, unit_si=unit_si)})
 
         def page(body):
-            return ui.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width, inline=inline)
+            return pagelib.page_fence_text(body if moods is None else _faces_by_mood(body, moods), width=width, inline=inline)
         renderers["pswb-blocks"] = page
     if ascii_artist is not None:
         renderers["ascii-figure"] = ascii_artist.figure_fence_renderer(target, width=width)
@@ -811,7 +813,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     native width in a locally scrolling figure instead of shrinking labels.
     """
     import pysaiyanweboo as ui
-    css = ui.page_fragment_css(fragment)
+    from pswlib import page as pagelib
+    css = pagelib.page_fragment_css(fragment)
     if 'class="ui-caption"' in fragment:
         css += caption_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
@@ -843,6 +846,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional units(text) says whether a text is a unit (see fence_renderers).
     """
     import pysaiyanweboo as ui
+    from pswlib import page as pagelib
     if not isinstance(cards, (list, tuple)) or len(cards) > 8 or any(
         not isinstance(card, (list, tuple)) or len(card) != 2
         or not isinstance(card[0], str) or not card[0].strip()
@@ -878,7 +882,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         "main.ui-page pre{max-width:100%;overflow-x:auto}"
         "main.ui-page table{width:100%;max-width:100%;table-layout:fixed}"
     )
-    return ui.render_document(
+    return pagelib.render_document(
         title=title, theme=theme, css=css,
         trusted_html=tag("main", trusted_html(body), attrs={"class": "ui-page"}),
     )

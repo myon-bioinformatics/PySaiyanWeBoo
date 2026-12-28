@@ -12,6 +12,7 @@ from unittest.mock import Mock
 from support import cli_args
 
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from ironlib import mathml as m
 from pswlib import render_market as market
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -60,13 +61,13 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(set(bare), {"mathml", "pswb-blocks"})
         self.assertIs(bare["mathml"], market.mathml_text)
         blocks = '[{"type": "heading", "text": "見出し"}]'
-        self.assertEqual(bare["pswb-blocks"](blocks), ui.page_fence_text(blocks, width=40))
+        self.assertEqual(bare["pswb-blocks"](blocks), pagelib.page_fence_text(blocks, width=40))
         # 📜 A pswb-blocks body may be written in TOON too: the same blocks give the same page and terminal text.
         toon_blocks = "[1]{type,text}:\n  heading,見出し\n"
-        self.assertEqual(ui.page_fence_html(toon_blocks), ui.page_fence_html(blocks))
-        self.assertEqual(ui.page_fence_text(toon_blocks, width=40), ui.page_fence_text(blocks, width=40))
+        self.assertEqual(pagelib.page_fence_html(toon_blocks), pagelib.page_fence_html(blocks))
+        self.assertEqual(pagelib.page_fence_text(toon_blocks, width=40), pagelib.page_fence_text(blocks, width=40))
         with self.assertRaisesRegex(ValueError, "JSON or TOON text"):
-            ui.page_fence_html(None)
+            pagelib.page_fence_html(None)
         self.assertEqual(set(market.terminal_fence_renderers(blocks=False)), {"mathml"})
         drawn = Mock(return_value="drawn")
         ascii_artist = SimpleNamespace(figure_fence_renderer=Mock(return_value=drawn), figure_render=Mock(return_value="fig"),
@@ -83,7 +84,7 @@ class ToonBoundaryTests(unittest.TestCase):
         self.assertEqual(options["text_renderers"]["bar"]('{"labels": ["a"]}'), "chart")
         charts.figure_fence_text.assert_called_once_with('{"kind": "bar", "args": {"labels": ["a"]}}',
                                                          width=40, ascii_artist=ascii_artist)
-        self.assertEqual(options["text_renderers"]["blocks"](blocks), ui.page_fence_text(blocks, width=40))
+        self.assertEqual(options["text_renderers"]["blocks"](blocks), pagelib.page_fence_text(blocks, width=40))
         self.assertEqual(options["text_renderers"]["flow"]("{}"), "fig")
         ascii_artist.figure_render.assert_called_once_with(
             {"schema": "ascii-artist-figure/1", "kind": "flow", "data": {}}, "text", width=40)
@@ -329,7 +330,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         text = market.terminal_fence_renderers(moods=moods, color=False)["pswb-blocks"](body)
         self.assertIn("😭🎩", text)
         self.assertIn("🥳", text)
-        self.assertIs(market.fence_renderers()["pswb-blocks"], ui.page_fence_html)                # no vocabulary: the renderer as it is
+        self.assertIs(market.fence_renderers()["pswb-blocks"], pagelib.page_fence_html)                # no vocabulary: the renderer as it is
         with self.assertRaises(ValueError):
             market.fence_renderers()["pswb-blocks"](body)                                         # and a mood is an unknown field
         for bad in ([{"type": "face", "mood": "むずむず"}], [{"type": "face", "mood": "号泣", "emoji": "😭"}],

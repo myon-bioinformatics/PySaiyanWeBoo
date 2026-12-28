@@ -482,6 +482,7 @@ import pysaiyanweboo  # noqa: E402
 import pytest  # noqa: E402
 from support import node26, node_js  # noqa: E402
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 JS = pysaiyanweboo.js_source("repository-diagnostics.js")
 CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
 
@@ -700,7 +701,7 @@ def test_terminal_is_a_token_only_theme():
     assert all("--ui-font" not in palette for palette in pysaiyanweboo.theme_palettes().values())
     assert tokens.count("--ui-font:") == 1 and f"--ui-font:{pysaiyanweboo.UI_FONT.replace(', ', ',')}" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
-    assert '<body data-ui-theme="terminal">' in pysaiyanweboo.render_document("x", theme="terminal")
+    assert '<body data-ui-theme="terminal">' in pagelib.render_document("x", theme="terminal")
     glyphs = pysaiyanweboo.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
     assert "--ui-" not in glyphs.split("{", 1)[0] and 'body[data-ui-theme="terminal"] .ui-title::before{content:"# "' in glyphs
     assert "/* css/themes/terminal.css */" in pysaiyanweboo.core_css("terminal")
@@ -729,10 +730,10 @@ def test_theme_css_registers_a_consumer_palette():
     for name, tokens in (("Bad", {"--ui-bg": "#fff"}), ("x", {"--ui-fg": "#fff"}), ("x", {"--ui-bg": "#fff", "color": "red"})):
         with pytest.raises(ValueError):
             pysaiyanweboo.theme_css(name, tokens)
-    assert '<body data-ui-theme="ironmate">' in pysaiyanweboo.render_document("x", theme="ironmate")  # registered above
+    assert '<body data-ui-theme="ironmate">' in pagelib.render_document("x", theme="ironmate")  # registered above
     with pytest.raises(ValueError):
-        pysaiyanweboo.render_document("x", theme="never-registered")
-    assert '<body data-ui-theme="auto">' in pysaiyanweboo.render_document("x", theme="auto")
+        pagelib.render_document("x", theme="never-registered")
+    assert '<body data-ui-theme="auto">' in pagelib.render_document("x", theme="auto")
 
 
 def test_ui_elements_opt_in_styles_bare_form_elements():
@@ -797,7 +798,7 @@ def test_check_theme_reads_every_palette_we_ship_and_names_what_fails():
 
 
 def test_every_page_says_which_pswb_drew_it():
-    page = pysaiyanweboo.render_document("x")
+    page = pagelib.render_document("x")
     match = pysaiyanweboo.GENERATOR_META.search(page)
     assert match and match.group(1) == (pysaiyanweboo.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
     assert page.index('name="generator"') < page.index("<title>")
@@ -820,20 +821,20 @@ def test_page_document_tabs_switch_without_a_script():
     import pytest
     tabs = {"type": "tabs", "tabs": [{"label": "🎞 <GIF>", "blocks": [{"type": "image", "src": "demo.gif", "alt": "demo"}]},
                                      {"label": "🧩 機能一覧", "blocks": [{"type": "table", "headers": ["機能"], "rows": [["検索"]]}]}]}
-    page = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})
+    page = pagelib.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})
     name = re.search(r'name="(ui-tabs-[0-9a-f]{8})"', page).group(1)
     assert page.count(f'name="{name}"') == 2 and f'id="{name}-0" checked>' in page and f'id="{name}-1">' in page
     assert f'<label class="ui-tab" for="{name}-0">🎞 &lt;GIF&gt;</label>' in page and page.count('<div class="ui-tab-panel">') == 2
     assert "<script" not in page and ">.ui-tab-row>span:nth-child(2)>.ui-tab-input:checked," in page and ">.ui-tab-panel:nth-child(3){display:block}" in page
-    assert f'name="{name}"' in pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
-    named = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
+    assert f'name="{name}"' in pagelib.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [tabs]})   # stable
+    named = pagelib.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{**tabs, "id": "demo"}]})
     assert 'name="ui-tabs-demo"' in named
-    plain = pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
+    plain = pagelib.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [{"type": "text", "text": "x"}]})
     assert ".ui-tab-panel" not in plain   # the rules come only with a tabs block
     for bad in ({**tabs, "tabs": tabs["tabs"][:1]}, {**tabs, "tabs": tabs["tabs"] * 5}, {**tabs, "id": "Bad id"},
                 {**tabs, "tabs": [{"label": "x", "blocks": [], "extra": 1}, tabs["tabs"][1]]}, {**tabs, "extra": 1}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [bad]})
+            pagelib.page_document({"schema": "pswb-page/1", "title": "Guide", "blocks": [bad]})
 
 
 def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
@@ -855,7 +856,7 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
         assert pixels[:3] == b"\xff\xff\xff" and base64.b64decode(cached["home"]["icons"][str(size)]) == files[f"icon-{size}.png"]
     manifest = json.loads(files["manifest.webmanifest"])
     assert manifest["short_name"] == cached["home"]["short_name"] == "🧪 Demo" and manifest["icons"][2]["sizes"] == "512x512"
-    page = pysaiyanweboo.page_document(cached)
+    page = pagelib.page_document(cached)
     assert '<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">' in page and 'href="./icon.png">' not in page.split("</head>")[0]
     assert '<link rel="manifest" href="./manifest.webmanifest">' in page and 'content="🧪 Demo"' in page
     stale = {**cached, "home": {**cached["home"], "icons": {**cached["home"]["icons"], "180": "AAAA"}}}
@@ -867,7 +868,7 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     assert files["icon-512.png"] == given and kept["home"]["icons"]["180"] == cached["home"]["icons"]["180"]
     (tmp_path / "icon-512.png").unlink()
     with pytest.raises(ValueError):
-        pysaiyanweboo.page_document({**cached, "home": {"short_name": "x", "icons": {}}})
+        pagelib.page_document({**cached, "home": {"short_name": "x", "icons": {}}})
     (tmp_path / "page.json").write_text(json.dumps(spec), encoding="utf-8")
     page_result = cli_args.run_cli(ROOT / "pysaiyanweboo.py", "--page", str(tmp_path / "page.json"),
                                    "--home-screen", str(tmp_path), python_options=("-S",))
@@ -882,14 +883,14 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     import subprocess
     import sys
     spec = pysaiyanweboo.EXAMPLES["page"]
-    page = pysaiyanweboo.page_document(spec, layouts=pysaiyanweboo.EXAMPLES["page-layouts"])
+    page = pagelib.page_document(spec, layouts=pysaiyanweboo.EXAMPLES["page-layouts"])
     assert page.startswith("<!doctype html>") and '<h1 class="ui-title">Run report</h1>' in page
     assert '<span class="ui-tag ui-pass">12 pass</span>' in page and '<dl class="ui-kv"><dt>commit</dt><dd>abc1234</dd>' in page
     assert '<caption>per environment</caption>' in page and '<section class="ui-panel"><h2>Detail</h2><p class="ui-muted">Two paragraphs,</p><p class="ui-muted">separated' in page
     assert '<pre class="ui-output">$ run\nok</pre>' in page and '<a href="./receipt.json">receipt</a>' in page
     assert 'name="ui-layout"' in page and ":root{--ui-text:16px" in page and "/* css/components.css */" in page
     hostile = {"schema": "pswb-page/1", "title": "<b>", "blocks": [{"type": "text", "text": "<script>"}, {"type": "table", "headers": ["<h>", "n"], "rows": [["<c>", 1]]}]}
-    out = pysaiyanweboo.page_document(hostile)
+    out = pagelib.page_document(hostile)
     assert "<script>" not in out and "&lt;b&gt;" in out and "&lt;h&gt;" in out and "<td>1</td>" in out
     # ↔️ a spec table scrolls sideways in its own box, as a Markdown table does (named by its caption, else 表)
     assert '<div class="ui-shell-scroll" data-ui-scroll="table" data-scroll-label="per environment"><table' in page
@@ -901,13 +902,13 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
                 {**spec, "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": [{"type": "card", "blocks": []}]}]}]}]},
                 {**spec, "blocks": [{"type": "what"}]}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_document(bad)
+            pagelib.page_document(bad)
     pysaiyanweboo.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
-    branded = pysaiyanweboo.page_document({**spec, "theme": "acme"})
+    branded = pagelib.page_document({**spec, "theme": "acme"})
     assert '<body data-ui-theme="acme">' in branded and 'body[data-ui-theme="acme"]{--ui-bg:#ffffff' in branded
     (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
     done = pswb_cli("--page", tmp_path / "spec.json")
-    assert done.returncode == 0 and pysaiyanweboo.GENERATOR_META.sub("", done.stdout) == pysaiyanweboo.GENERATOR_META.sub("", pysaiyanweboo.page_document(spec))
+    assert done.returncode == 0 and pysaiyanweboo.GENERATOR_META.sub("", done.stdout) == pysaiyanweboo.GENERATOR_META.sub("", pagelib.page_document(spec))
 
 
 def test_parts_document_shows_every_theme_in_its_own_frame():
@@ -931,8 +932,8 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
     shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
-    code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
-            "assert 'hello' in u.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
+    code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nfrom pswlib import page as pagelib\nassert 'hello' in pagelib.render_document('hello')\n"
+            "assert 'hello' in pagelib.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
                           cwd=tmp_path, capture_output=True, text=True, timeout=20)
@@ -1277,7 +1278,7 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
     monkeypatch.setattr(pysaiyanweboo, "run_steps", no_run)
     model = pysaiyanweboo.guide_model(published, "example/widget")
     assert "widget.py" in model and "observed-once" in model
-    rebuilt = pysaiyanweboo.add_back_nav(pysaiyanweboo.page_document(published), "example/widget", chrome=True)
+    rebuilt = pagelib.add_back_nav(pagelib.page_document(published), "example/widget", chrome=True)
     assert rebuilt == (site / "index.html").read_text(encoding="utf-8")
     assert (tmp_path / "executions.txt").read_text() == "x"
 

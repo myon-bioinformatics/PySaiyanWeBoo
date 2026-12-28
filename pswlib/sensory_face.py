@@ -19,6 +19,7 @@ import math
 from collections.abc import Callable
 
 import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from ironlib.html_structure import tag, trusted_html
 from pswlib.object_part_colors import (
@@ -410,6 +411,6 @@ def render_sensory_face_page(
         attrs={"id": "sensory-root", "class": "lab"},
     )
 
-    return ui.render_document(title=title, theme=theme,
+    return pagelib.render_document(title=title, theme=theme,
                               trusted_html=body + ui.module_script(script),
                               css=ui.core_css(theme) + css)

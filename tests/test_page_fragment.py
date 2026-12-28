@@ -4,6 +4,7 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import json_structure
 from pswlib import round_face as rf   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -14,33 +15,33 @@ class PageFragmentTests(unittest.TestCase):
         block = {"type": "revision", "old": "scripts/<old>&.py", "new": "talklib/<new>&.py",
                  "old_label": "削除 <旧>", "new_label": "追加 <新>", "id": "path-change"}
         original = dict(block)
-        fragment = ui.page_fragment([block])
+        fragment = pagelib.page_fragment([block])
         self.assertEqual(fragment, ui.revision_html(
             block["old"], block["new"], old_label=block["old_label"],
             new_label=block["new_label"], id=block["id"]))
-        self.assertEqual(fragment, ui.page_fence_html(json.dumps([block], ensure_ascii=False)))
+        self.assertEqual(fragment, pagelib.page_fence_html(json.dumps([block], ensure_ascii=False)))
         self.assertIn("&lt;old&gt;&amp;", fragment)
         self.assertIn("&lt;new&gt;&amp;", fragment)
         self.assertIn("削除 &lt;旧&gt;", fragment)
         self.assertNotIn("<old>", fragment)
         self.assertEqual(block, original)
         nested = [{"type": "card", "title": "移設差分", "blocks": [block]}]
-        self.assertIn(fragment, ui.page_fragment(nested))
-        full = ui.page_document({"schema": "pswb-page/1", "title": "差分", "blocks": nested})
+        self.assertIn(fragment, pagelib.page_fragment(nested))
+        full = pagelib.page_document({"schema": "pswb-page/1", "title": "差分", "blocks": nested})
         self.assertIn(fragment, full)
         for name in ("shared.css", "revision.css"):
-            self.assertIn(ui.css_source(name), ui.page_fragment_css(fragment))
+            self.assertIn(ui.css_source(name), pagelib.page_fragment_css(fragment))
             self.assertIn(ui.css_source(name), full)
-            self.assertNotIn(ui.css_source(name), ui.page_fragment_css("<p>plain</p>"))
+            self.assertNotIn(ui.css_source(name), pagelib.page_fragment_css("<p>plain</p>"))
         self.assertNotIn("<script", full)
 
     def test_revision_empty_side_and_text_boundaries(self):
         for old, new in (("", "追加"), ("削除", ""), ("旧" * 4000, "新" * 4000)):
             with self.subTest(old_length=len(old), new_length=len(new)):
                 block = {"type": "revision", "old": old, "new": new}
-                self.assertEqual(ui.page_fragment([block]), ui.revision_html(old, new))
+                self.assertEqual(pagelib.page_fragment([block]), ui.revision_html(old, new))
         block = {"type": "revision", "old": "旧", "new": "新", "old_label": "削" * 100, "new_label": "追" * 100}
-        self.assertEqual(ui.page_fragment([block]), ui.revision_html(
+        self.assertEqual(pagelib.page_fragment([block]), ui.revision_html(
             "旧", "新", old_label=block["old_label"], new_label=block["new_label"]))
 
     def test_revision_rejects_invalid_fields_and_duplicate_json(self):
@@ -53,9 +54,9 @@ class PageFragmentTests(unittest.TestCase):
             invalid.extend(base | {field: value} for value in (None, 1, "", " ", "x" * 101, "\x00", "\ud800"))
         for block in invalid:
             with self.subTest(block=block), self.assertRaises(ValueError):
-                ui.page_fragment([block])
+                pagelib.page_fragment([block])
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            ui.page_fence_html('[{"type":"revision","old":"a","old":"b","new":"c"}]')
+            pagelib.page_fence_html('[{"type":"revision","old":"a","old":"b","new":"c"}]')
 
     def test_browser_media_timeline_contract(self):
         from support import node26, node_js
@@ -109,20 +110,20 @@ console.log(JSON.stringify(actual));
                 {"label": "結果", "blocks": [{"type": "text", "text": "結果A"}]},
                 {"label": "根拠", "blocks": [{"type": "table", "headers": ["項目"], "rows": [["例"]]}]}]},
         ]
-        fragment = ui.page_fragment(blocks)
-        self.assertEqual(fragment, ui.page_fence_html(json.dumps(blocks)))
+        fragment = pagelib.page_fragment(blocks)
+        self.assertEqual(fragment, pagelib.page_fence_html(json.dumps(blocks)))
         self.assertIn(ui.stat_tiles((("全体", "24"), ("成功", "21"), ("残り", "3", "未完了"))), fragment)
         self.assertIn(ui.progress_html("処理状況", id="done", value=21, maximum=24), fragment)
         self.assertIn("<details", fragment)
         self.assertIn("data-ui-tabs", fragment)
         self.assertIn("&lt;script&gt;", fragment)
         self.assertNotIn("<script", fragment)
-        css = ui.page_fragment_css(fragment)
+        css = pagelib.page_fragment_css(fragment)
         self.assertIn(ui.css_source("records.css"), css)
         self.assertIn(ui.css_source("busy.css"), css)
-        self.assertIn(ui.tabs_css(), css)
-        self.assertNotIn(ui.css_source("records.css"), ui.page_fragment_css("<p>x</p>"))
-        full = ui.page_document({"schema": "pswb-page/1", "title": "Example", "blocks": blocks})
+        self.assertIn(pagelib.tabs_css(), css)
+        self.assertNotIn(ui.css_source("records.css"), pagelib.page_fragment_css("<p>x</p>"))
+        full = pagelib.page_document({"schema": "pswb-page/1", "title": "Example", "blocks": blocks})
         self.assertIn(fragment, full)
         self.assertIn(css, full)
 
@@ -135,8 +136,8 @@ console.log(JSON.stringify(actual));
         original = copy.deepcopy(tracks)
         block = {"type": "media-timeline", "tracks": tracks, "duration_us": 1_000_000,
                  "position_us": 500_000}
-        html = ui.page_fragment([block])
-        self.assertEqual(html, ui.page_fence_html(json.dumps([block])))
+        html = pagelib.page_fragment([block])
+        self.assertEqual(html, pagelib.page_fence_html(json.dumps([block])))
         self.assertEqual(html, ui.media_timeline_html(tracks, duration_us=1_000_000,
                                                       position_us=500_000))
         self.assertEqual(tracks, original)
@@ -144,9 +145,9 @@ console.log(JSON.stringify(actual));
         self.assertEqual([n["start_us"] for n in video["clips"]], [0, 200000, 500000])
         self.assertIn('data-position-us="500000"', html)
         self.assertIn('data-duration-us="1000000"', html)
-        self.assertIn(ui.media_timeline_css(), ui.page_fragment_css(html))
-        self.assertNotIn(ui.media_timeline_css(), ui.page_fragment_css("<p>plain</p>"))
-        full = ui.page_document({"schema": "pswb-page/1", "title": "Timeline", "blocks": [block]})
+        self.assertIn(ui.media_timeline_css(), pagelib.page_fragment_css(html))
+        self.assertNotIn(ui.media_timeline_css(), pagelib.page_fragment_css("<p>plain</p>"))
+        full = pagelib.page_document({"schema": "pswb-page/1", "title": "Timeline", "blocks": [block]})
         self.assertIn(html, full)
         self.assertIn(ui.media_timeline_css(), full)
         self.assertNotIn("<script", html)
@@ -163,16 +164,16 @@ console.log(JSON.stringify(actual));
             with self.subTest(at=at):
                 self.assertEqual(ui.media_timeline_at(tracks, duration_us=10, position_us=at), expected)
                 source = json.dumps([dict(block, position_us=at)])
-                self.assertEqual(ui.page_fence_html(source).count('aria-current="time"'), len(expected))
-                self.assertEqual(ui.page_fence_text(source).count("* ["), len(expected))
-        text = ui.page_fence_text(json.dumps([dict(block, position_us=6)]), width=24)
+                self.assertEqual(pagelib.page_fence_html(source).count('aria-current="time"'), len(expected))
+                self.assertEqual(pagelib.page_fence_text(source).count("* ["), len(expected))
+        text = pagelib.page_fence_text(json.dumps([dict(block, position_us=6)]), width=24)
         self.assertIn("* [6,9) D4 (note-0)", text)
         self.assertIn("* [4,8) 接地 (on)", text)
         self.assertIn("空 (empty)", text)
         self.assertNotIn("\x1b", text)
         self.assertLess(text.index("C4"), text.index("D4"))
         unsafe = dict(block, label="位置\x9b31m\x7f")
-        self.assertIn("位置\ufffd31m\ufffd", ui.page_fence_text(json.dumps([unsafe])))
+        self.assertIn("位置\ufffd31m\ufffd", pagelib.page_fence_text(json.dumps([unsafe])))
         for at in (-1, True, None, 1.5, 11):
             with self.subTest(at=at), self.assertRaises(ValueError):
                 ui.media_timeline_at(tracks, duration_us=10, position_us=at)
@@ -211,14 +212,14 @@ console.log(JSON.stringify(actual));
                               {"label": "one", "blocks": [{"type": dynamic}]},
                               {"label": "two", "blocks": []}]}):
                 with self.subTest(dynamic=dynamic, block=block), self.assertRaisesRegex(ValueError, "static"):
-                    ui.page_fragment([block])
+                    pagelib.page_fragment([block])
 
     def test_both_fences_use_one_ironmate_decode_at_the_utf8_limit(self):
         blocks = [{"type": "text", "text": "日本語🍠"}]
         source = json.dumps(blocks, ensure_ascii=False)
         source += " " * (256 * 1024 - len(source.encode("utf-8")))
-        for render, expected in ((ui.page_fence_html, ui.page_fragment(blocks)),
-                                 (ui.page_fence_text, "日本語🍠\n")):
+        for render, expected in ((pagelib.page_fence_html, pagelib.page_fragment(blocks)),
+                                 (pagelib.page_fence_text, "日本語🍠\n")):
             with self.subTest(render=render.__name__), \
                  patch.object(json_structure, "parse_json", wraps=json_structure.parse_json) as parse, \
                  patch.object(ui, "json", wraps=json) as local:
@@ -237,16 +238,16 @@ console.log(JSON.stringify(actual));
                        '[{"type":"progress","id":"x","label":"x","value":9,"maximum":3}]',
                        '[{"type":"details","summary":"x","open":"yes"}]',
                        " " * (256 * 1024 + 1)):
-            for render in (ui.page_fence_html, ui.page_fence_text):
+            for render in (pagelib.page_fence_html, pagelib.page_fence_text):
                 with self.subTest(render=render.__name__, source=source[:120]), self.assertRaises(ValueError):
                     render(source)
-        self.assertIn("&lt;script&gt;", ui.page_fence_html('[{"type":"text","text":"<script>"}]'))
+        self.assertIn("&lt;script&gt;", pagelib.page_fence_html('[{"type":"text","text":"<script>"}]'))
 
     def test_indeterminate_ring_and_zero(self):
         for value in (None, 0):
             block = {"type":"progress", "id":"count", "label":"作業", "value":value,
                      "maximum":8, "shape":"ring"}
-            self.assertEqual(ui.page_fragment([block]),
+            self.assertEqual(pagelib.page_fragment([block]),
                              ui.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
 
     def test_parameter_controls_html_and_css(self):
@@ -278,9 +279,9 @@ console.log(JSON.stringify(actual));
         self.assertIn('data-ui-choice="porous" aria-pressed="true"', mode_panel)
         self.assertIn('data-ui-choice="impermeable" aria-pressed="false"', mode_panel)
         self.assertIn('<p class="ui-params-note" id="cell-note">', mode_panel)
-        css = ui.page_fragment_css(fragment)
+        css = pagelib.page_fragment_css(fragment)
         self.assertIn(ui.parameter_controls_css(), css)
-        self.assertNotIn(ui.parameter_controls_css(), ui.page_fragment_css("<p>x</p>"))
+        self.assertNotIn(ui.parameter_controls_css(), pagelib.page_fragment_css("<p>x</p>"))
         for bad in ([], [{"id": "a", "label": "", "min": 0, "max": 1, "step": 0.1, "value": 0.5}],
                     [{"id": "a", "label": "x", "min": 2, "max": 1, "step": 0.1, "value": 1.5}],
                     [{"id": "a", "label": "x", "min": 0, "max": 1, "step": 0, "value": 0.5}]):
@@ -333,10 +334,10 @@ console.log(JSON.stringify(actual));
         self.assertIn('data-ui-trackpad', tp)
         self.assertIn('data-ui-cursor', tp)
         self.assertIn('x: 25% · y: 75%', tp)
-        css = ui.page_fragment_css(kb + tp)
+        css = pagelib.page_fragment_css(kb + tp)
         self.assertIn(ui.keyboard_css(), css)
         self.assertIn(ui.trackpad_css(), css)
-        self.assertNotIn(ui.keyboard_css(), ui.page_fragment_css("<p>x</p>"))
+        self.assertNotIn(ui.keyboard_css(), pagelib.page_fragment_css("<p>x</p>"))
         self.assertIn("export function pressKey", ui.js_source("keyboard.js"))
         self.assertIn("export function moveCursor", ui.js_source("trackpad.js"))
         for bad in ([], [[]], [[{"label": "missing-key"}]]):
@@ -365,14 +366,14 @@ console.log(JSON.stringify(actual));
             ],
             "note": "エアレーションでろ材が循環し目詰まりを防ぎます。",
         }]
-        html = ui.page_fence_html(json.dumps(spec))
+        html = pagelib.page_fence_html(json.dumps(spec))
         self.assertIn('class="ui-params"', html)
         self.assertIn('data-ui-choice="fluidized" aria-pressed="true"', html)
         self.assertIn('id="air"', html)
         self.assertIn('id="clog"', html)
-        self.assertIn(ui.parameter_controls_css(), ui.page_fragment_css(html))
+        self.assertIn(ui.parameter_controls_css(), pagelib.page_fragment_css(html))
         with self.assertRaises(ValueError):
-            ui.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
+            pagelib.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
 
     def test_notice_stepper_and_list_blocks(self):
         """The parts first tried as ui-mock pictures (toast, stepper, rows), as real static blocks."""
@@ -380,21 +381,21 @@ console.log(JSON.stringify(actual));
                   {"type": "stepper", "steps": ["入力", "確認 <b>", "完了"], "current": 2},
                   {"type": "list", "items": [{"text": "見積もり <件>", "icon": "田", "note": "10:24", "href": "https://example.com/a?x=1&y=2"},
                                               {"text": "請求書"}]}]
-        fragment = ui.page_fragment(blocks)
+        fragment = pagelib.page_fragment(blocks)
         self.assertEqual(fragment, (
             ui.notice("保存 <済>", title="完了") + ui.notice("残りわずか", tone="warn")
             + '<ol class="ui-stepper" aria-label="手順"><li data-state="done">入力<span class="ui-visually-hidden">（済）</span></li>'
             '<li aria-current="step">確認 &lt;b&gt;</li><li>完了</li></ol>'
             '<ul class="ui-list"><li><a class="ui-list-row" href="https://example.com/a?x=1&amp;y=2"><b aria-hidden="true">田</b>'
             '<span>見積もり &lt;件&gt;</span><small>10:24</small></a></li><li><div class="ui-list-row"><span>請求書</span></div></li></ul>'))
-        self.assertEqual(fragment, ui.page_fence_html(json.dumps(blocks, ensure_ascii=False)))
+        self.assertEqual(fragment, pagelib.page_fence_html(json.dumps(blocks, ensure_ascii=False)))
         self.assertNotIn("<script", fragment)
-        css = ui.page_fragment_css(fragment)
+        css = pagelib.page_fragment_css(fragment)
         for rule in (".ui-callout{", ".ui-stepper{", ".ui-list-row{", ".ui-visually-hidden"):
             self.assertIn(rule, css)
-        self.assertNotIn(".ui-stepper{", ui.page_fragment_css("<p>plain</p>"))
-        self.assertIn('<li aria-current="step">a</li><li>b</li>', ui.page_fragment([{"type": "stepper", "steps": ["a", "b"]}]))
-        self.assertEqual(ui.page_fence_text(json.dumps(blocks, ensure_ascii=False)).rstrip("\n").split("\n"), [
+        self.assertNotIn(".ui-stepper{", pagelib.page_fragment_css("<p>plain</p>"))
+        self.assertIn('<li aria-current="step">a</li><li>b</li>', pagelib.page_fragment([{"type": "stepper", "steps": ["a", "b"]}]))
+        self.assertEqual(pagelib.page_fence_text(json.dumps(blocks, ensure_ascii=False)).rstrip("\n").split("\n"), [
             "ℹ️ 完了：保存 <済>", "", "⚠️ 残りわずか", "", "✓ 1 入力", "▶ 2 確認 <b>", "  3 完了", "",
             "田 見積もり <件> — 10:24 <https://example.com/a?x=1&y=2>", "• 請求書"])
         for bad in ({"type": "notice"}, {"type": "notice", "text": "t", "tone": "pink"}, {"type": "notice", "text": "t", "href": "x"},
@@ -406,7 +407,7 @@ console.log(JSON.stringify(actual));
                     {"type": "list", "items": [{"text": "a", "onclick": "x"}]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([bad])
+                    pagelib.page_fragment([bad])
 
     # 🧱 the parts that began as ui-mock pictures: (block, its exact HTML, its terminal lines, CSS it needs)
     PARTS = {
@@ -481,25 +482,25 @@ console.log(JSON.stringify(actual));
     }
 
     def test_ui_mock_parts_are_static_blocks_on_the_page_and_in_a_terminal(self):
-        self.assertLessEqual(set(self.PARTS), set(ui.PAGE_BLOCKS))
+        self.assertLessEqual(set(self.PARTS), set(pagelib.PAGE_BLOCKS))
         for kind, (fields, markup, lines, rules) in self.PARTS.items():
             block = {"type": kind, **fields}
             text, before = json.dumps([block], ensure_ascii=False), json.dumps(block)
             with self.subTest(kind=kind):
-                fragment = ui.page_fragment([block])
+                fragment = pagelib.page_fragment([block])
                 self.assertEqual(fragment, markup)
                 self.assertNotIn("<script", fragment)
-                self.assertEqual(ui.page_fence_html(text), fragment)
-                self.assertIn(fragment, ui.page_document({"schema": "pswb-page/1", "title": "部品", "blocks": [block]}))
-                self.assertEqual(ui.page_fence_text(text, width=40).rstrip("\n").split("\n"), lines)
+                self.assertEqual(pagelib.page_fence_html(text), fragment)
+                self.assertIn(fragment, pagelib.page_document({"schema": "pswb-page/1", "title": "部品", "blocks": [block]}))
+                self.assertEqual(pagelib.page_fence_text(text, width=40).rstrip("\n").split("\n"), lines)
                 self.assertEqual(json.dumps(block), before)
-                css = ui.page_fragment_css(fragment)
+                css = pagelib.page_fragment_css(fragment)
                 for rule in rules:
                     self.assertIn(rule, css)
-        self.assertEqual(ui.page_fragment([{"type": "divider"}]), '<hr class="ui-rule">')
-        self.assertIn('<span aria-hidden="true">●●●</span>', ui.page_fragment([{"type": "screen", "title": "窓"}]))       # a window by default
-        for plain in ("<p>plain</p>", ui.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
-            self.assertNotIn(ui.css_source("parts.css"), ui.page_fragment_css(plain))                                      # only for the parts
+        self.assertEqual(pagelib.page_fragment([{"type": "divider"}]), '<hr class="ui-rule">')
+        self.assertIn('<span aria-hidden="true">●●●</span>', pagelib.page_fragment([{"type": "screen", "title": "窓"}]))       # a window by default
+        for plain in ("<p>plain</p>", pagelib.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
+            self.assertNotIn(ui.css_source("parts.css"), pagelib.page_fragment_css(plain))                                      # only for the parts
 
     def test_ui_mock_parts_in_toon_read_as_the_same_json(self):
         source = """[8]:
@@ -544,56 +545,56 @@ console.log(JSON.stringify(actual));
                   {"type": "breadcrumb", "items": [{"label": "表紙", "href": "./"}, "紙"]}, {"type": "bubbles", "items": [{"text": "はい", "side": "right"}, {"text": "いいえ"}]},
                   {"type": "nav", "items": [{"icon": "🏠", "label": "表紙", "href": "./"}, {"label": "ここ", "here": True}]}, {"type": "menu", "id": "m", "items": [{"icon": "📄", "text": "紙", "href": "#pdf"}]},
                   {"type": "pager", "next": "紙", "next_href": "#pdf"}, {"type": "search", "action": "https://example.com/", "hidden": [{"name": "hl", "value": "ja"}]}]
-        self.assertEqual(ui.page_fence_html(source), ui.page_fragment(blocks))                                             # an empty cell = a field left out
-        self.assertEqual(ui.page_fence_text(source), ui.page_fence_text(json.dumps(blocks)))
-        self.assertIn('<li><a aria-current="page"><span>ここ</span></a></li>', ui.page_fragment(blocks))                      # the one that is here needs no link
-        self.assertIn('name="q" required', ui.page_fragment(blocks))
-        self.assertIn('<button class="ui-button" aria-label="検索">🔍</button>', ui.page_fragment(blocks))
+        self.assertEqual(pagelib.page_fence_html(source), pagelib.page_fragment(blocks))                                             # an empty cell = a field left out
+        self.assertEqual(pagelib.page_fence_text(source), pagelib.page_fence_text(json.dumps(blocks)))
+        self.assertIn('<li><a aria-current="page"><span>ここ</span></a></li>', pagelib.page_fragment(blocks))                      # the one that is here needs no link
+        self.assertIn('name="q" required', pagelib.page_fragment(blocks))
+        self.assertIn('<button class="ui-button" aria-label="検索">🔍</button>', pagelib.page_fragment(blocks))
 
     def test_a_gallery_card_may_hold_blocks(self):
         held = [{"type": "accordion", "items": [{"text": "Q", "note": "A"}]}]
         cards = {"type": "gallery", "look": "wide", "items": [
             {"title": "道具 <b>", "note": "印", "art": "🧰", "href": "#a?b&c", "blocks": held}, {"title": "表", "blocks": held}, {"title": "空", "href": "#d", "blocks": ""}]}
-        fragment, inner = ui.page_fragment([cards]), ui.page_fragment(held)
+        fragment, inner = pagelib.page_fragment([cards]), pagelib.page_fragment(held)
         self.assertEqual(fragment, '<section class="ui-gallery" tabindex="0" aria-label="一覧" data-ui-look="wide"><ul>'
                          '<li><div class="ui-gallery-card"><span class="ui-gallery-art" aria-hidden="true">🧰</span><b><a href="#a?b&amp;c">道具 &lt;b&gt;</a></b>'
                          f'<small>印</small><div>{inner}</div></div></li><li><div class="ui-gallery-card"><b>表</b><div>{inner}</div></div></li>'
                          '<li><a class="ui-gallery-card" href="#d"><b>空</b></a></li></ul></section>')                       # never a link round the parts
-        self.assertEqual(ui.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
+        self.assertEqual(pagelib.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
                          ["一覧", "🧰 道具 <b> — 印 <#a?b&c>", "  ▾ Q", "    A", "• 表", "  ▾ Q", "    A", "• 空 <#d>"])
-        self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", ui.page_fragment_css(fragment))
+        self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", pagelib.page_fragment_css(fragment))
         for bad in ("x", [{"type": "journal", "id": "j"}], [{"type": "nope"}]):
             with self.subTest(blocks=bad), self.assertRaises(ValueError):
-                ui.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
+                pagelib.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
 
     def test_a_filter_that_picks_one_has_an_all_chip_and_no_empty_state_it_cannot_reach(self):
         block = {"type": "filter", "one": True, "tags": ["春", "夏"], "items": [{"text": "桜", "tags": "春"}, {"text": "海", "tags": "夏"}]}
-        fragment = ui.page_fragment([block])
+        fragment = pagelib.page_fragment([block])
         self.assertRegex(fragment, r'<div class="ui-filter-chips" role="radiogroup" aria-label="絞り込み"><label><input type="radio" name="(ui-filter-[0-9a-f]{8})" value="0" checked>すべて</label>'
                                    r'<label><input type="radio" name="\1" value="1">春</label><label><input type="radio" name="\1" value="2">夏</label></div>')
         self.assertNotIn("🈳", fragment)                                                                                   # every tag has a row
-        self.assertIn('name="ui-filter-sea"', ui.page_fragment([{**block, "id": "sea"}]))
-        self.assertIn("🈳", ui.page_fragment([{**block, "tags": ["春", "夏", "秋"]}]))
-        css = ui.page_fragment_css(fragment)
+        self.assertIn('name="ui-filter-sea"', pagelib.page_fragment([{**block, "id": "sea"}]))
+        self.assertIn("🈳", pagelib.page_fragment([{**block, "tags": ["春", "夏", "秋"]}]))
+        css = pagelib.page_fragment_css(fragment)
         eight = {"type": "filter", "tags": list("abcdefgh"), "items": [{"text": t, "tags": t} for t in "abcdefgh"]}
-        self.assertEqual(ui.page_fragment_css(ui.page_fragment([eight])), css)                                             # one fixed sheet: a host's CSP lists one hash
+        self.assertEqual(pagelib.page_fragment_css(pagelib.page_fragment([eight])), css)                                             # one fixed sheet: a host's CSP lists one hash
         for n in range(1, 9):
             self.assertIn(f"[data-ui-tags~='{n}']{{visibility:visible;block-size:auto;overflow:visible;counter-increment:ui-shown}}", css)
-        self.assertNotIn("style=", ui.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
+        self.assertNotIn("style=", pagelib.page_fragment([eight, {"type": "switch", "label": "s", "blocks": [eight]}]))
 
     def test_tabs_as_a_pull_down(self):
         tabs = {"type": "tabs", "id": "t", "tabs": [{"label": "紙 <\">", "blocks": [{"type": "text", "text": "中"}]}, {"label": "絵"}]}
-        fragment, css = ui.page_fragment([{**tabs, "look": "select clear"}]), ui.tabs_css()
+        fragment, css = pagelib.page_fragment([{**tabs, "look": "select clear"}]), pagelib.tabs_css()
         self.assertEqual(fragment, '<div class="ui-tabs" data-ui-tabs data-ui-look="select clear"><label class="ui-tab-row"><span aria-hidden="true">🗂️</span>'
                          '<select id="ui-tabs-t" aria-label="表示の切り替え" autocomplete="off"><option>紙 &lt;&quot;&gt;</option><option>絵</option></select></label>'
                          '<div class="ui-tab-panel" data-ui-tab="紙 &lt;&quot;&gt;"><p>中</p></div><div class="ui-tab-panel" data-ui-tab="絵"></div></div>')
-        self.assertIn(css, ui.page_fragment_css(fragment))
+        self.assertIn(css, pagelib.page_fragment_css(fragment))
         self.assertIn("@supports selector(:has(*)){.ui-tab-panel{display:none}", css)                                      # no :has(): every panel is read
         self.assertRegex(css, r"@media print\{.*\.ui-tab-panel\[data-ui-tab\]\{display:block\}")                           # and on paper
-        self.assertEqual(ui.page_fence_text(json.dumps([{**tabs, "look": "select"}])), ui.page_fence_text(json.dumps([tabs])))
+        self.assertEqual(pagelib.page_fence_text(json.dumps([{**tabs, "look": "select"}])), pagelib.page_fence_text(json.dumps([tabs])))
         for count in (1, 9):
             with self.subTest(count=count), self.assertRaises(ValueError):
-                ui.page_fragment([{"type": "tabs", "look": "select", "tabs": [{"label": "a"}] * count}])
+                pagelib.page_fragment([{"type": "tabs", "look": "select", "tabs": [{"label": "a"}] * count}])
         self.assertIn(".ui-accordion summary{padding:16px!important;list-style-position:inside;", ui.css_source("parts.css"))   # ▶ keeps off the border in any host
 
     def test_look_dresses_the_box_like_blocks_only(self):
@@ -606,26 +607,26 @@ console.log(JSON.stringify(actual));
                 ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons"),
                 ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky shadow")]:
             with self.subTest(block=block["type"], look=look):
-                dressed = ui.page_fragment([{**block, "look": look}])
+                dressed = pagelib.page_fragment([{**block, "look": look}])
                 self.assertEqual(dressed.count(f' data-ui-look="{look}"'), 1)
-                self.assertEqual(dressed.replace(f' data-ui-look="{look}"', ""), ui.page_fragment([block]))
-                self.assertEqual(ui.page_fragment([{**block, "look": ""}]), ui.page_fragment([block]))
-                self.assertIn("[data-ui-look~=clear]", ui.page_fragment_css(dressed))
+                self.assertEqual(dressed.replace(f' data-ui-look="{look}"', ""), pagelib.page_fragment([block]))
+                self.assertEqual(pagelib.page_fragment([{**block, "look": ""}]), pagelib.page_fragment([block]))
+                self.assertIn("[data-ui-look~=clear]", pagelib.page_fragment_css(dressed))
                 for bad in ("pink", look + " " + look.split()[0], ["clear"], None):
                     with self.assertRaises(ValueError):
-                        ui.page_fragment([{**block, "look": bad}])
+                        pagelib.page_fragment([{**block, "look": bad}])
         for block in ({"type": "card", "look": "segments"}, {"type": "list", "items": rows, "look": "buttons"}, {"type": "rating", "items": [{"label": "a", "value": 1}], "look": "clear"},
                       {"type": "divider", "look": "clear"}, {"type": "breadcrumb", "items": ["a", "b"], "look": "clear"}, {"type": "bubbles", "items": rows, "look": "clear"},
                       {"type": "list", "items": rows, "look": "sticky"}, {"type": "menu", "items": [{"text": "a", "href": "#a"}], "look": "clear"}):
             with self.subTest(refused=block), self.assertRaises(ValueError):
-                ui.page_fragment([block])
+                pagelib.page_fragment([block])
 
     def test_card_action_and_blocks_that_name_themselves(self):
         card = {"type": "card", "title": "PDF", "text": "印刷", "note": "無料 <b>", "action": "開く <›>", "href": "#pdf"}
-        fragment = ui.page_fragment([card])
+        fragment = pagelib.page_fragment([card])
         self.assertTrue(fragment.startswith('<section class="ui-card"><h3>PDF</h3><p>印刷</p><small class="ui-muted">無料 &lt;b&gt;</small>'))
         self.assertIn('<p class="ui-links" data-ui-look="buttons"><a href="#pdf">開く &lt;›&gt;</a></p>', fragment)
-        self.assertEqual(ui.page_fence_text(json.dumps([card]), width=24).split("\n")[1:4], ["│ 印刷", "│ 無料 <b>", "│ [開く <›>] <#pdf>"])
+        self.assertEqual(pagelib.page_fence_text(json.dumps([card]), width=24).split("\n")[1:4], ["│ 印刷", "│ 無料 <b>", "│ [開く <›>] <#pdf>"])
         for kind, block, name in (("progress", {"label": "p", "value": 1}, r'id="(ui-progress-[0-9a-f]{8})"'), ("dialog", {"title": "t"}, r'id="(ui-dialog-[0-9a-f]{8})"'),
                                   ("menu", {"items": [{"text": "a", "href": "#x"}]}, r'id="(ui-menu-[0-9a-f]{8})"'),
                                   ("tabs", {"tabs": [{"label": "a"}, {"label": "b"}]}, r'name="(ui-tabs-[0-9a-f]{8})"'),
@@ -633,15 +634,15 @@ console.log(JSON.stringify(actual));
                                   ("switch", {"label": "a", "off": [{"type": "divider"}]}, r'id="(ui-switch-[0-9a-f]{8})"'),
                                   ("filter", {"one": True, "tags": ["x"], "items": [{"text": "a"}]}, r'name="(ui-filter-[0-9a-f]{8})"')):
             with self.subTest(kind=kind):                                                                                  # the same block, the same id
-                one, two = (ui.page_fragment([{"type": kind, **block}]) for _ in range(2))
+                one, two = (pagelib.page_fragment([{"type": kind, **block}]) for _ in range(2))
                 self.assertEqual(one, two)
                 self.assertRegex(one, name)
                 changed = json.loads(json.dumps(block).replace('"p"', '"q"').replace('"t"', '"u"').replace('"a"', '"c"'))
-                self.assertNotEqual(re.search(name, one)[1], re.search(name, ui.page_fragment([{"type": kind, **changed}]))[1])
+                self.assertNotEqual(re.search(name, one)[1], re.search(name, pagelib.page_fragment([{"type": kind, **changed}]))[1])
 
     def test_a_menu_in_two_views_has_two_ids_and_closes_on_a_link_to_the_same_page(self):
         menu = {"type": "menu", "items": [{"text": "a", "href": "#x"}]}
-        page = ui.page_document({"schema": "pswb-page/1", "title": "t", "blocks": [menu]})
+        page = pagelib.page_document({"schema": "pswb-page/1", "title": "t", "blocks": [menu]})
         views = [{"source": f"tools/#{name}", "document": page} for name in ("a", "b")]
         parts = ui.component_parts("views", views)
         ids = re.findall(r'id="(ui-menu-[^"]+)"', parts["html"])
@@ -656,7 +657,7 @@ console.log(JSON.stringify(actual));
         for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):
             with self.subTest(ids=ids):
                 blocks = [{"type": "dialog", "id": key, "title": f"説明 {n}"} for n, key in enumerate(ids)]
-                fragment = ui.page_fragment(blocks)
+                fragment = pagelib.page_fragment(blocks)
                 actual_ids = re.findall(r'\bid="([^"]+)"', fragment)
                 self.assertEqual(len(actual_ids), 4)
                 self.assertEqual(len(set(actual_ids)), 4)
@@ -671,7 +672,7 @@ console.log(JSON.stringify(actual));
         cases = [{"type": kind, **fields, "onclick": "x"} for kind, (fields, *_) in self.PARTS.items()]                    # a field no block has
         for kind, count in many.items():
             item = {"title": "a"} if kind == "gallery" else row
-            ui.page_fragment([{"type": kind, "items": [item] * (count - 1)}])                                              # the most it takes
+            pagelib.page_fragment([{"type": kind, "items": [item] * (count - 1)}])                                              # the most it takes
             cases += [{"type": kind, "items": items} for items in ([], [item] * count, None, item, [3], [{**item, "onclick": "x"}], [{"note": "a"}], [dict.fromkeys(item, "")])]
             cases.append({"type": kind})
         cases += [{"type": "list", "items": [{**row, "href": bad_link}]},
@@ -702,27 +703,27 @@ console.log(JSON.stringify(actual));
         for block in cases:
             with self.subTest(block=str(block)[:120]):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([block])
+                    pagelib.page_fragment([block])
                 with self.assertRaises(ValueError):
-                    ui.page_fence_text(json.dumps([block]))
+                    pagelib.page_fence_text(json.dumps([block]))
         for wrap in (lambda b: {"type": "gallery", "items": [{"title": "t", "blocks": b}]}, lambda b: {"type": "screen", "title": "t", "blocks": b}, lambda b: {"type": "dialog", "title": "t", "blocks": b},
                      lambda b: {"type": "accordion", "items": [{"text": "t", "blocks": b}]},
                      lambda b: {"type": "switch", "label": "t", "blocks": b}, lambda b: {"type": "switch", "label": "t", "off": b}):
             deep = [{"type": "rating", "items": [{"label": "a", "value": 1}]}]
             for _ in range(3):
                 deep = [wrap(deep)]
-            self.assertIn("★☆☆☆☆", ui.page_fragment(deep))
+            self.assertIn("★☆☆☆☆", pagelib.page_fragment(deep))
             with self.assertRaisesRegex(ValueError, "4 deep"):
-                ui.page_fragment([wrap(deep)])
+                pagelib.page_fragment([wrap(deep)])
         with self.assertRaises(ValueError):                                                                                # no script-driven block inside a static part
-            ui.page_fragment([{"type": "screen", "title": "t", "blocks": [{"type": "journal", "id": "j"}]}])
+            pagelib.page_fragment([{"type": "screen", "title": "t", "blocks": [{"type": "journal", "id": "j"}]}])
 
     def test_face_block_draws_the_round_face_with_what_it_wears(self):
-        plain = ui.page_fragment([{"type": "face"}])
+        plain = pagelib.page_fragment([{"type": "face"}])
         self.assertEqual(plain, '<svg class="ui-face" viewBox="16 36 228 188" width="96" height="79" aria-hidden="true" focusable="false">'
                          + rf.round_face_shapes() + "</svg>")
         self.assertEqual(rf.round_face_shapes(wear=[]), rf.round_face_shapes())          # nothing worn: the drawing as it was
-        worn = ui.page_fragment([{"type": "face", "wear": ["glasses", "hat"], "size": 160, "label": "案内 <役>",
+        worn = pagelib.page_fragment([{"type": "face", "wear": ["glasses", "hat"], "size": 160, "label": "案内 <役>",
                                   "colors": {"head": "#93c5fd", "glasses": "#be123c"}}])
         self.assertTrue(worn.startswith('<svg class="ui-face" viewBox="16 8 228 216" width="160" height="152" role="img" '
                                         'aria-label="案内 &lt;役&gt;" focusable="false">'))
@@ -750,20 +751,20 @@ console.log(JSON.stringify(actual));
         self.assertIn('viewBox="16 36 228 188"', hairy)                                  # none of them rises above the head
         self.assertEqual([hairy.count(f'data-wear="{name}">') for name in ("brows", "mustache", "beard")], [1, 1, 1])
         self.assertIn('Z" fill="#78350f"/>', hairy)
-        self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["brows", "mustache", "beard"]}]').strip(), "😃🤨🥸🧔")
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face", "wear": ["brows", "mustache", "beard"]}]').strip(), "😃🤨🥸🧔")
         with self.assertRaises(ValueError):
             rf.round_face_shapes(wear=["mustache-left"])                                 # only headwear takes a place
-        self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "wear": ["sunglasses", "cap"], "label": "案内役"}],
+        self.assertEqual(pagelib.page_fence_text(json.dumps([{"type": "face", "wear": ["sunglasses", "cap"], "label": "案内役"}],
                                                        ensure_ascii=False)).strip(), "😃🕶️🧢 案内役")
-        self.assertEqual(ui.page_fence_text('[{"type": "face", "wear": ["hat-eyes"]}]').strip(), "😃🎩")
-        self.assertEqual(ui.page_fence_text('[{"type": "face"}]').strip(), "😃")
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face", "wear": ["hat-eyes"]}]').strip(), "😃🎩")
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face"}]').strip(), "😃")
         for bad in ({"wear": ["scarf"]}, {"wear": ["hat", "hat"]}, {"wear": ["hat", "hat-left"]}, {"wear": ["glasses-left"]},
                     {"wear": ["hat-top"]}, {"wear": ["hat-"]}, {"wear": [3]}, {"wear": "hat"}, {"colors": {"hat": "#000000"}},
                     {"wear": ["hat"], "colors": {"hat": "black"}}, {"colors": ["#000000"]}, {"size": 16}, {"size": 300},
                     {"size": "96"}, {"href": "https://example.com"}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([{"type": "face", **bad}])
+                    pagelib.page_fragment([{"type": "face", **bad}])
 
     def test_face_block_takes_an_expression_or_eyes_and_mouth_or_an_emoji(self):
         looks, expressions = rf.round_face_looks(), rf.round_face_expressions()
@@ -776,7 +777,7 @@ console.log(JSON.stringify(actual));
                 drawn = rf.round_face_shapes(expression=name)
                 self.assertEqual(drawn, rf.round_face_shapes(eyes=eyes, mouth=mouth))
                 self.assertIsNone(re.search(r"\{[xem]", drawn))                                # every placeholder is filled
-                self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "expression": name}])).strip(), emoji)
+                self.assertEqual(pagelib.page_fence_text(json.dumps([{"type": "face", "expression": name}])).strip(), emoji)
         self.assertEqual(len({(eyes, mouth) for eyes, mouth, _ in expressions.values()}), len(expressions))
         self.assertEqual(len({rf.round_face_shapes(eyes=name) for name in looks["eyes"]}), len(looks["eyes"]))
         self.assertEqual(len({rf.round_face_shapes(mouth=name) for name in looks["mouth"]}), len(looks["mouth"]))
@@ -798,24 +799,24 @@ console.log(JSON.stringify(actual));
         self.assertEqual(rf.round_face_shapes(cheeks="round"), rf.round_face_shapes())
         old = {"type": "face", "shape": "blob", "style": "solid", "eyes": "oval", "mouth": "none", "cheeks": "none",
                "colors": {"head": "#83deed", "eyes": "#172f40"}}
-        drawn = ui.page_fragment([old])
+        drawn = pagelib.page_fragment([old])
         self.assertIn('<g class="ui-face-light">', drawn)
         self.assertIn('<ellipse cx="98" cy="112" rx="8" ry="16" fill="#172f40"/>', drawn)
         self.assertNotIn("ui-face-cheek", drawn)
-        self.assertEqual(ui.page_fence_text(json.dumps([old])).strip(), "😃")
+        self.assertEqual(pagelib.page_fence_text(json.dumps([old])).strip(), "😃")
         painted = rf.round_face_shapes(eyes="wide", mouth="frown", colors={"eyes": "#fde68a", "mouth": "#be123c"})
         self.assertIn('r="21" fill="#fde68a"', painted)
         self.assertIn('<path d="M 98 178 Q 130 156 162 178" fill="none" stroke="#be123c"', painted)
         block = {"type": "face", "expression": "sleepy", "mouth": "open", "wear": ["mask", "hat-left"], "label": "おやすみ"}
-        self.assertIn(rf.round_face_shapes(eyes="closed", mouth="open", wear=["mask", "hat-left"]), ui.page_fragment([block]))
-        self.assertEqual(ui.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "😃😷🎩 おやすみ")   # no emoji is this look
-        self.assertEqual(ui.page_fence_text('[{"type": "face", "eyes": "wide", "mouth": "open"}]').strip(), "😲")
+        self.assertIn(rf.round_face_shapes(eyes="closed", mouth="open", wear=["mask", "hat-left"]), pagelib.page_fragment([block]))
+        self.assertEqual(pagelib.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "😃😷🎩 おやすみ")   # no emoji is this look
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face", "eyes": "wide", "mouth": "open"}]').strip(), "😲")
         self.assertEqual([item["id"] for item in rf.round_face_wear()][:8],
                          ["glasses", "sunglasses", "brows", "mustache", "beard", "tear", "sweat", "mask"])
-        emoji = ui.page_fragment([{"type": "face", "emoji": "😵‍💫", "size": 64, "label": "目が回る"}])
+        emoji = pagelib.page_fragment([{"type": "face", "emoji": "😵‍💫", "size": 64, "label": "目が回る"}])
         self.assertEqual(emoji, '<span class="ui-face" role="img" aria-label="目が回る" style="display:inline-block;font-size:56px;'
                          'line-height:1">😵‍💫</span>')
-        self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "emoji": "🥳", "label": "祝"}], ensure_ascii=False)).strip(), "🥳 祝")
+        self.assertEqual(pagelib.page_fence_text(json.dumps([{"type": "face", "emoji": "🥳", "label": "祝"}], ensure_ascii=False)).strip(), "🥳 祝")
         with self.assertRaises(ValueError):
             rf.round_face_shapes(ids=True, expression="happy")                                   # the scripts drive the own look only
         with self.assertRaises(ValueError):
@@ -826,7 +827,7 @@ console.log(JSON.stringify(actual));
                     {"emoji": "🥳", "expression": "happy"}, {"emoji": "🥳", "colors": {"head": "#000000"}}, {"emoji": 1}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([{"type": "face", **bad}])
+                    pagelib.page_fragment([{"type": "face", **bad}])
 
     def test_face_block_draws_the_emoji_the_round_face_knows(self):
         drawn, expressions, wearable = rf.round_face_emoji(), rf.round_face_expressions(), [item["id"] for item in rf.round_face_wear()]
@@ -837,33 +838,33 @@ console.log(JSON.stringify(actual));
             with self.subTest(emoji=emoji):
                 self.assertTrue(all(name.split("-")[0] in wearable for name in wear))
                 self.assertEqual(rf.round_face_html(emoji=emoji), rf.round_face_html(expression=expression, wear=wear))
-                self.assertEqual(ui.page_fence_text(json.dumps([{"type": "face", "emoji": emoji}])).strip(), emoji)
+                self.assertEqual(pagelib.page_fence_text(json.dumps([{"type": "face", "emoji": emoji}])).strip(), emoji)
         self.assertEqual(drawn["😘"], ("kiss", ("heart",)))
         cry = rf.round_face_shapes(expression="cry")
         self.assertEqual(cry.count('fill="#38bdf8" opacity="0.85"'), 2)                          # a stream of tears under each eye
         self.assertIn('<g class="ui-face-mouth"><path d="M 104 190 Q 130 146 156 190 Z"', cry)
-        self.assertEqual(ui.page_fragment([{"type": "face", "emoji": "😢", "wear": ["hat"], "colors": {"head": "#93c5fd"}}]),
+        self.assertEqual(pagelib.page_fragment([{"type": "face", "emoji": "😢", "wear": ["hat"], "colors": {"head": "#93c5fd"}}]),
                          rf.round_face_html(expression="sad", wear=["tear", "hat"], colors={"head": "#93c5fd"}))   # its wear, then the block's
-        self.assertEqual(ui.page_fragment([{"type": "face", "emoji": "🙁", "mouth": "wavy"}]), rf.round_face_html(eyes="open", mouth="wavy"))
-        self.assertIn("<span", ui.page_fragment([{"type": "face", "emoji": "🥳"}]))                # not drawn yet: shown as text
+        self.assertEqual(pagelib.page_fragment([{"type": "face", "emoji": "🙁", "mouth": "wavy"}]), rf.round_face_html(eyes="open", mouth="wavy"))
+        self.assertIn("<span", pagelib.page_fragment([{"type": "face", "emoji": "🥳"}]))                # not drawn yet: shown as text
         self.assertFalse(hasattr(ui, "round_face_moods") or hasattr(ui, "round_face_mood"))       # the words live in TaxOntOy
         for bad in ({"mood": "悲しい"}, {"emoji": "😢", "expression": "sad"}, {"emoji": "🥳", "wear": ["hat"]},
                     {"emoji": "🥳", "eyes": "wide"}, {"emoji": "😢", "wear": ["tear"]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([{"type": "face", **bad}])
+                    pagelib.page_fragment([{"type": "face", **bad}])
 
     def test_face_block_takes_another_outline_and_more_to_wear(self):
         heads = rf.round_face_heads()
         self.assertEqual(list(heads), ["round", "blob", "cloud", "flower", "square", "triangle", "diamond", "heart", "drop"])
-        round_face = ui.page_fragment([{"type": "face"}])
-        self.assertEqual(ui.page_fragment([{"type": "face", "shape": "round"}]), round_face)               # the circle stays the circle
+        round_face = pagelib.page_fragment([{"type": "face"}])
+        self.assertEqual(pagelib.page_fragment([{"type": "face", "shape": "round"}]), round_face)               # the circle stays the circle
         features = round_face[round_face.index('<circle class="ui-face-cheek"'):]
         for name, head in heads.items():
             if name == "round":
                 continue
             with self.subTest(shape=name):
-                face = ui.page_fragment([{"type": "face", "shape": name}])
+                face = pagelib.page_fragment([{"type": "face", "shape": name}])
                 self.assertIn(f'<path class="ui-face-head" d="{head["path"]}" stroke-linejoin="round" fill="#fde68a"', face)
                 self.assertNotIn("<circle class=\"ui-face-head\"", face)
                 self.assertTrue(face.endswith(features))                                             # the same eyes, cheeks and mouth
@@ -871,39 +872,39 @@ console.log(JSON.stringify(actual));
                 numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"A \d+ \d+ 0 0 [01]", "", head["path"]))]
                 self.assertTrue(all(16 <= n <= 244 for n in numbers), name)                           # inside the view box
                 self.assertIn(f'viewBox="16 {head["top"]} 228 {224 - head["top"]}"', face)
-        solid = ui.page_fragment([{"type": "face", "shape": "heart", "style": "solid", "colors": {"head": "#C084FC"}}])
+        solid = pagelib.page_fragment([{"type": "face", "shape": "heart", "style": "solid", "colors": {"head": "#C084FC"}}])
         self.assertIn(f'<path class="ui-face-head" d="{heads["heart"]["path"]}" stroke-linejoin="round" fill="#', solid)
         self.assertEqual(solid.count(f'd="{heads["heart"]["path"]}"'), 3)                               # the outline and two steps of light
         worn = {item["id"]: item for item in rf.round_face_wear()}
         self.assertLessEqual({"monocle", "bowtie", "headphones", "beret"}, set(worn))
-        dressed = ui.page_fragment([{"type": "face", "shape": "blob", "wear": ["beret", "monocle", "bowtie", "headphones"]}])
+        dressed = pagelib.page_fragment([{"type": "face", "shape": "blob", "wear": ["beret", "monocle", "bowtie", "headphones"]}])
         for name in ("beret", "monocle", "bowtie", "headphones"):
             self.assertIn(f'class="ui-face-wear" data-wear="{name}"', dressed)
         self.assertIn('viewBox="16 8 228 236"', dressed)                                              # the beret above, the bow tie below
         self.assertIn('data-wear="beret" transform="translate(170 52) rotate(20) scale(.62)', dressed)
-        self.assertIn('data-wear="beret" transform="translate(0 50)"', ui.page_fragment([{"type": "face", "wear": ["beret-eyes"]}]))
-        self.assertIn('<g class="ui-face-wear" data-wear="beret"><path', ui.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
-        self.assertIn('viewBox="16 12 228 212"', ui.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
+        self.assertIn('data-wear="beret" transform="translate(0 50)"', pagelib.page_fragment([{"type": "face", "wear": ["beret-eyes"]}]))
+        self.assertIn('<g class="ui-face-wear" data-wear="beret"><path', pagelib.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
+        self.assertIn('viewBox="16 12 228 212"', pagelib.page_fragment([{"type": "face", "wear": ["beret-full"]}]))
         self.assertEqual(rf.round_face_kaomoji(wear=["monocle", "bowtie"]), "(・ω・)🧐🤵")
         for wrong in ({"shape": "star"}, {"shape": ""}, {"shape": 3}, {"shape": "heart", "style": "kaomoji"}):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
-                ui.page_fragment([{"type": "face", **wrong}])
+                pagelib.page_fragment([{"type": "face", **wrong}])
         with self.assertRaises(ValueError):
             rf.round_face_shapes(ids=True, shape="blob")
 
     def test_face_block_badge_and_kaomoji_colors_are_optional_extras(self):
-        plain = ui.page_fragment([{"type": "face"}])
-        self.assertEqual(ui.page_fragment([{"type": "face", "badge": ""}]), plain)                       # nothing asked, nothing added
-        badged = ui.page_fragment([{"type": "face", "badge": "💤"}])
+        plain = pagelib.page_fragment([{"type": "face"}])
+        self.assertEqual(pagelib.page_fragment([{"type": "face", "badge": ""}]), plain)                       # nothing asked, nothing added
+        badged = pagelib.page_fragment([{"type": "face", "badge": "💤"}])
         mark = '<text class="ui-face-badge" x="204" y="212" font-size="72" text-anchor="middle">💤</text>'
         self.assertEqual(badged, plain[:-len("</svg>")] + mark + "</svg>")                              # the face itself is untouched
-        self.assertIn('y="228"', ui.page_fragment([{"type": "face", "badge": "🔔", "style": "solid"}]))  # on the ground the shadow lies on
-        self.assertIn('<span class="ui-face-badge"', ui.page_fragment([{"type": "face", "emoji": "🤖", "badge": "⭐"}]))
-        text = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "sleepy", "badge": "💤"}])
+        self.assertIn('y="228"', pagelib.page_fragment([{"type": "face", "badge": "🔔", "style": "solid"}]))  # on the ground the shadow lies on
+        self.assertIn('<span class="ui-face-badge"', pagelib.page_fragment([{"type": "face", "emoji": "🤖", "badge": "⭐"}]))
+        text = pagelib.page_fragment([{"type": "face", "style": "kaomoji", "expression": "sleepy", "badge": "💤"}])
         self.assertTrue(text.endswith('<sup class="ui-face-badge" style="font-size:.75em">💤</sup></span>'))
-        uncolored = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry"}])
+        uncolored = pagelib.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry"}])
         self.assertIn(">(TДT)</span>", uncolored)
-        colored = ui.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry",
+        colored = pagelib.page_fragment([{"type": "face", "style": "kaomoji", "expression": "cry",
                                      "colors": {"head": "#E0E7FF", "eyes": "#2563EB", "mouth": "#1E3A8A"}}])
         self.assertIn(";background:#E0E7FF;padding:.25em .5em;border-radius:1em", colored)
         self.assertIn('(<span style="color:#2563EB">T</span><span style="color:#1E3A8A">Д</span><span style="color:#2563EB">T</span>)', colored)
@@ -911,7 +912,7 @@ console.log(JSON.stringify(actual));
 
     def test_face_block_styles_a_solid_ball_and_a_kaomoji(self):
         self.assertEqual(rf.round_face_shapes(style="flat"), rf.round_face_shapes())             # the drawing as it was
-        solid = ui.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
+        solid = pagelib.page_fragment([{"type": "face", "style": "solid", "expression": "happy", "wear": ["hat"], "colors": {"head": "#93C5FD"}}])
         self.assertTrue(solid.startswith('<svg class="ui-face" viewBox="16 8 228 232" width="96" height="98" aria-hidden="true"'))  # room for the shadow
         self.assertNotIn(" id=", solid)                                                          # nothing to share with another face on the page
         self.assertNotIn("url(#", solid)
@@ -939,19 +940,19 @@ console.log(JSON.stringify(actual));
         self.assertEqual(rf.round_face_kaomoji(expression="kiss", wear=["heart"]), "(・3＜)♡")
         self.assertEqual(rf.round_face_kaomoji(expression="smirk", wear=["glasses", "hat-left"]), "(￢ー￢)👓🎩")
         block = {"type": "face", "style": "kaomoji", "expression": "cry", "size": 128, "label": "号 <泣>"}
-        self.assertEqual(ui.page_fragment([block]), '<span class="ui-face" role="img" aria-label="号 &lt;泣&gt;" style="display:inline-block;'
+        self.assertEqual(pagelib.page_fragment([block]), '<span class="ui-face" role="img" aria-label="号 &lt;泣&gt;" style="display:inline-block;'
                          'font-size:32px;line-height:1;white-space:nowrap">(TДT)</span>')
-        self.assertEqual(ui.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "(TДT) 号 <泣>")
-        self.assertIn("(＾▽＾;)", ui.page_fragment([{"type": "face", "style": "kaomoji", "emoji": "😅"}]))       # a drawn emoji: its look and wear
-        self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "kaomoji", "emoji": "😅"}]').strip(), "(＾▽＾;)")
-        self.assertEqual(ui.page_fence_text('[{"type": "face", "style": "solid", "expression": "happy"}]').strip(), "😄")
+        self.assertEqual(pagelib.page_fence_text(json.dumps([block], ensure_ascii=False)).strip(), "(TДT) 号 <泣>")
+        self.assertIn("(＾▽＾;)", pagelib.page_fragment([{"type": "face", "style": "kaomoji", "emoji": "😅"}]))       # a drawn emoji: its look and wear
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face", "style": "kaomoji", "emoji": "😅"}]').strip(), "(＾▽＾;)")
+        self.assertEqual(pagelib.page_fence_text('[{"type": "face", "style": "solid", "expression": "happy"}]').strip(), "😄")
         with self.assertRaises(ValueError):
             rf.round_face_shapes(ids=True, style="solid")
         for bad in ({"style": "3d"}, {"style": 1}, {"style": "kaomoji", "colors": {"cheeks": "#000000"}}, {"style": "kaomoji", "colors": {"head": "red"}}, {"badge": "zz"}, {"badge": "💤💤"}, {"badge": 1}, {"style": "kaomoji", "wear": ["scarf"]},
                     {"style": "kaomoji", "emoji": "🥳", "wear": ["hat"]}):
             with self.subTest(block=bad):
                 with self.assertRaises(ValueError):
-                    ui.page_fragment([{"type": "face", **bad}])
+                    pagelib.page_fragment([{"type": "face", **bad}])
 
 
 class PageTextTests(unittest.TestCase):
@@ -968,7 +969,7 @@ class PageTextTests(unittest.TestCase):
             {"type": "details", "summary": "詳しく", "blocks": [{"type": "output", "text": "ok"}]},
             {"type": "revision", "old": "1.0", "new": "1.1"},
         ]
-        text = ui.page_fence_text(json.dumps(blocks, ensure_ascii=False), width=40)
+        text = pagelib.page_fence_text(json.dumps(blocks, ensure_ascii=False), width=40)
         for expected in ("記録\n════", "┌─ カード ", "│ 担当  myon", "│ 名前 │ 値 │", "│ α    │ 1  │",
                          "🔗 GitHub <https://github.com/>", "[新] ✅ [CI]", "進み ▕██████░░░░░░░░░░░░░░▏ 3 / 10",
                          "▾ 詳しく\n    ok", "✏️ 旧: 1.0 → 新: 1.1"):
@@ -980,7 +981,7 @@ class PageTextTests(unittest.TestCase):
         from pswlib.ascii_artist import _cell_width
         block = {"type": "table", "headers": ["コマンド", "説明・オプション"],
                  "rows": [["render", "ページを描く ⚙️ --out --theme"], ["check", "検査する"], ["🖼️ image", "画像"]]}
-        lines = ui.page_fence_text(json.dumps([block], ensure_ascii=False), width=80).splitlines()
+        lines = pagelib.page_fence_text(json.dumps([block], ensure_ascii=False), width=80).splitlines()
         self.assertEqual(lines[1], "│ コマンド │       説明・オプション        │")   # headers centred
         self.assertIn("│ render   │ ページを描く ⚙️ --out --theme │", lines)
         self.assertEqual(len({_cell_width(line) for line in lines}), 1, lines)   # every right border lines up
@@ -988,9 +989,9 @@ class PageTextTests(unittest.TestCase):
     def test_the_page_checks_come_first(self):
         for bad in ('[{"type": "raw_html", "text": "x"}]', '[{"type": "runbook"}]', "{", '[{"type": "text"}]'):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                ui.page_fence_text(bad)
+                pagelib.page_fence_text(bad)
         with self.assertRaises(ValueError):
-            ui.page_fence_text("[]", width=8)
+            pagelib.page_fence_text("[]", width=8)
 
     def test_a_gallery_without_blocks_stands_where_no_more_blocks_may_nest(self):
         """🖼 The depth limit counts blocks inside a card, not the card: a plain gallery sits four deep, one holding blocks does not."""
@@ -998,7 +999,7 @@ class PageTextTests(unittest.TestCase):
             block = {"type": "gallery", "items": [item]}
             for _ in range(3):
                 block = {"type": "card", "blocks": [block]}
-            return ui.page_fragment([block])
+            return pagelib.page_fragment([block])
         self.assertIn('class="ui-gallery"', deep({"title": "a"}))
         with self.assertRaisesRegex(ValueError, "4 deep"):
             deep({"title": "a", "blocks": [{"type": "text", "text": "x"}]})
