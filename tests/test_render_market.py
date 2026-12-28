@@ -336,9 +336,9 @@ def test_nav_sections_shows_one_named_section_at_a_time():
     assert len({name for name, *_ in sections}) == 1 and "<p>案内</p><details" in html
     css = pagelib.page_fragment_css(html)
     assert '[data-ui-nav-at="4"][open])>.ui-navbar li:nth-child(4)>a' in css and '[data-ui-nav-at="5"]' not in css
-    # Whole-document mode keeps each section in the document, but the browser can skip
-    # offscreen rendering. Print retains the full document and its original geometry.
-    assert "@media screen{.ui-nav-sections:has(>.ui-nav-all>:checked)>.ui-nav-section::details-content{content-visibility:auto;contain-intrinsic-size:auto 1000px}}" in css
+    # Whole-document mode needs exact descendant geometry for native scrolling, even before a section is visited.
+    assert ".ui-nav-sections:has(>.ui-nav-all>:checked)>.ui-nav-section::details-content{content-visibility:visible}" in css
+    assert "@media screen{.ui-nav-sections:has(>.ui-nav-all>:checked)>.ui-nav-section::details-content{content-visibility:auto;contain-intrinsic-size:auto 1000px}}" not in css
     assert "@media print{.ui-nav-all{display:none}.ui-nav-section::details-content{content-visibility:visible}}" in css
     # a scroll-driven figure in a closed section restyled the page every frame, and the manuscript beside it could not be typed
     assert "@media screen{.ui-nav-all:not(:has(:checked))~.ui-nav-section:not([open]) *{animation:none!important}}" in css

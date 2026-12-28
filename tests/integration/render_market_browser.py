@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from btklib.gif_recorder import launch_chromium
 from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
                                      horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
@@ -110,6 +110,39 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertEqual(table.count(), 1)
                         self.assertEqual(table.locator("td").last.inner_text(), name)
                         self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                    finally:
+                        page.close()
+
+    def test_all_nav_sections_preserve_deep_scroll_geometry(self):
+        """Whole-document mode must allow cold jumps into long, previously closed sections."""
+        nav = pagelib.page_fragment([{"type": "nav", "look": "sticky sections",
+                                     "items": [{"label": str(i), "href": f"#section-{i}"} for i in range(3)]}])
+        sections = "".join(f'<h2 id="section-{i}">Section {i}</h2>'
+                           '<div style="height:8000px">Long content</div>'
+                           f'<p id="end-{i}">Destination {i}</p>' for i in range(3))
+        fragment = market.nav_sections(nav + sections)
+        for width in (320, 1280):
+            for theme in ("terminal", "github-like"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width": width, "height": 848})
+                    try:
+                        page.set_content(pagelib.render_document(
+                            trusted_html='<main class="ui-page">' + fragment + '</main>',
+                            title="Sections", theme=theme,
+                            css=themelib.core_css(theme) + pagelib.page_fragment_css(fragment)))
+                        page.locator(".ui-nav-all > input").check()
+                        target = page.locator("#end-2")
+                        # A native scroll to a descendant, without first forcing
+                        # the intermediary sections to render or warming geometry.
+                        target.scroll_into_view_if_needed()
+                        expect(target).to_be_in_viewport()
+                        page.evaluate("scrollTo(0,0)")
+                        target.scroll_into_view_if_needed()
+                        expect(target).to_be_in_viewport()
+                        # Offline/print view still lays out the full document.
+                        page.emulate_media(media="print")
+                        target.scroll_into_view_if_needed()
+                        expect(target).to_be_in_viewport()
                     finally:
                         page.close()
 
