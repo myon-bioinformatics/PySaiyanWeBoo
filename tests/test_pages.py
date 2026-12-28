@@ -53,6 +53,7 @@ from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in ps
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
+from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3678,7 +3679,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -8346,42 +8347,42 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
 
 def test_tool_screen_patterns_compose_existing_parts_without_motion():
     """🖥 Twelve named internal-tool layouts from existing parts (no animation, no plotting engine)."""
-    assert ui.tool_screen_patterns() == (
+    assert toolslib.tool_screen_patterns() == (
         "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
         "inbox", "wizard", "dashboard", "facets", "bulk", "history",
     )
     ex = ui.example_data("tool-screens")
-    assert ex["schema"] == "pswb-tool-screens/1" and ex["patterns"] == list(ui.TOOL_SCREEN_PATTERNS)
-    kanban = ui.kanban_html(ex["kanban"]["columns"])
+    assert ex["schema"] == "pswb-tool-screens/1" and ex["patterns"] == list(toolslib.TOOL_SCREEN_PATTERNS)
+    kanban = toolslib.kanban_html(ex["kanban"]["columns"])
     assert 'data-ui-tool-screen="kanban"' in kanban and 'data-status="doing"' in kanban and "A社LP" in kanban
-    gantt = ui.gantt_html(ex["gantt"]["rows"], start=ex["gantt"]["start"], end=ex["gantt"]["end"], ticks=ex["gantt"]["ticks"])
+    gantt = toolslib.gantt_html(ex["gantt"]["rows"], start=ex["gantt"]["start"], end=ex["gantt"]["end"], ticks=ex["gantt"]["ticks"])
     assert 'data-ui-tool-screen="gantt"' in gantt and "ui-gantt-bar" in gantt and "grid-column:" in gantt
-    cal = ui.calendar_month_html(ex["calendar"]["year"], ex["calendar"]["month"], ex["calendar"]["events"])
+    cal = toolslib.calendar_month_html(ex["calendar"]["year"], ex["calendar"]["month"], ex["calendar"]["events"])
     assert 'data-ui-tool-screen="calendar"' in cal and "datetime=\"2026-12-16\"" in cal
-    timeline = ui.activity_timeline_html(ex["timeline"]["entries"])
+    timeline = toolslib.activity_timeline_html(ex["timeline"]["entries"])
     assert 'data-ui-tool-screen="timeline"' in timeline and "初稿を提出した" in timeline
-    master = ui.master_detail_html(ex["master-detail"]["items"], id="mdDemo")
+    master = toolslib.master_detail_html(ex["master-detail"]["items"], id="mdDemo")
     assert 'data-ui-tool-screen="master-detail"' in master and ":has(#mdDemo-" in master and "data-ui-md-for=" in master
-    inbox = ui.inbox_html(ex["inbox"]["items"])
+    inbox = toolslib.inbox_html(ex["inbox"]["items"])
     assert 'data-ui-inbox-act="approve"' in inbox and 'data-ui-inbox-act="reject"' in inbox
-    wizard = ui.wizard_html(ex["wizard"]["steps"], id="wizDemo")
+    wizard = toolslib.wizard_html(ex["wizard"]["steps"], id="wizDemo")
     assert 'data-ui-tool-screen="wizard"' in wizard and 'data-ui-wizard-step="1"' in wizard
-    dash = ui.dashboard_html(ex["dashboard"]["stats"])
+    dash = toolslib.dashboard_html(ex["dashboard"]["stats"])
     assert 'data-ui-tool-screen="dashboard"' in dash and "ui-stat-value" in dash
-    bulk = ui.bulk_html(ex["bulk"]["headers"], ex["bulk"]["rows"], id="bulkDemo")
+    bulk = toolslib.bulk_html(ex["bulk"]["headers"], ex["bulk"]["rows"], id="bulkDemo")
     assert 'data-ui-tool-screen="bulk"' in bulk and "ui-bulk-check" in bulk and ":has(.ui-bulk-check:checked)" in ui.css_source("tool-screens.css")
-    history = ui.history_html(ex["history"]["entries"])
+    history = toolslib.history_html(ex["history"]["entries"])
     assert 'data-ui-tool-screen="history"' in history and "ui-revision" in history and "12/16" in history
-    facets = ui.facet_checks("rows", "status", [("doing", "進行中", 2), ("todo", "未着手", 1)], id="fc", label="状態")
+    facets = toolslib.facet_checks("rows", "status", [("doing", "進行中", 2), ("todo", "未着手", 1)], id="fc", label="状態")
     assert 'data-ui-tool-screen="facets"' in facets and 'data-ui-facet="status"' in facets and "(2)" in facets
-    inline = ui.inline_table_html(
+    inline = toolslib.inline_table_html(
         ["案件", "担当"],
         [["A社LP", {"draft": "a:owner", "label": "担当", "value": "tanaka",
                     "options": [("tanaka", "田中"), ("sato", "佐藤")]}]],
         id="itDemo",
     )
     assert 'data-ui-tool-screen="inline-table"' in inline and 'data-ui-draft="a:owner"' in inline
-    assert ui.tool_screen_html("kanban", ex["kanban"]) == kanban
+    assert toolslib.tool_screen_html("kanban", ex["kanban"]) == kanban
     frag = pagelib.page_fragment([{"type": "tool-screen", "pattern": "dashboard", "stats": [["進行中", 2]]}])
     assert 'data-ui-tool-screen="dashboard"' in frag
     assert ".ui-kanban" in pagelib.page_fragment_css(kanban)
@@ -8389,17 +8390,17 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
     assert sheet in ui.bundled_css() and "animation" not in sheet and "transition" not in sheet
     assert "filterItems" in ui.js_source("records.js") and "Array.isArray(v)" in ui.js_source("records.js")
     for bad in (
-        lambda: ui.tool_screen_html("nope", {}),
-        lambda: ui.kanban_html([]),
-        lambda: ui.gantt_html([], start="2026-12-01", end="2026-12-02"),
-        lambda: ui.gantt_html([{"id": "a", "title": "x", "start": "2026-11-01", "end": "2026-12-02"}],
+        lambda: toolslib.tool_screen_html("nope", {}),
+        lambda: toolslib.kanban_html([]),
+        lambda: toolslib.gantt_html([], start="2026-12-01", end="2026-12-02"),
+        lambda: toolslib.gantt_html([{"id": "a", "title": "x", "start": "2026-11-01", "end": "2026-12-02"}],
                               start="2026-12-01", end="2026-12-31"),
-        lambda: ui.calendar_month_html(2026, 13),
-        lambda: ui.master_detail_html([], id="x"),
-        lambda: ui.wizard_html([{"title": "only", "html": ""}], id="w"),
-        lambda: ui.bulk_html(["a"], [{"id": "1", "cells": ["x", "y"]}], id="b"),
-        lambda: ui.history_html([{"id": "1", "when": "x", "who": "y", "field": "z"}]),
-        lambda: ui.facet_checks("t", "Bad", ["a"], id="f", label="x"),
+        lambda: toolslib.calendar_month_html(2026, 13),
+        lambda: toolslib.master_detail_html([], id="x"),
+        lambda: toolslib.wizard_html([{"title": "only", "html": ""}], id="w"),
+        lambda: toolslib.bulk_html(["a"], [{"id": "1", "cells": ["x", "y"]}], id="b"),
+        lambda: toolslib.history_html([{"id": "1", "when": "x", "who": "y", "field": "z"}]),
+        lambda: toolslib.facet_checks("t", "Bad", ["a"], id="f", label="x"),
     ):
         with pytest.raises(ValueError):
             bad()
@@ -8413,7 +8414,7 @@ def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
     # optional outer ID may be omitted; neither board owns a global status ID.
     for ids in ((None, None), ("firstBoard", "secondBoard")):
         fragments = [
-            ui.kanban_html([{"id": "todo", "title": title, "items": []}], id=identity)
+            toolslib.kanban_html([{"id": "todo", "title": title, "items": []}], id=identity)
             for title, identity in zip(('案件 A & <確認>', '案件 B "確認"'), ids)
         ]
         tree = blueprobe.HtmlTree("".join(fragments))
@@ -8430,7 +8431,7 @@ def test_tool_screen_kanban_composition_has_no_document_global_status_ids():
 def test_gantt_bars_use_inclusive_days_and_stay_inside_the_track():
     """gantt_html: start/end are inclusive calendar days; same-day and last-day bars terminate at the correct grid lines."""
     import re
-    html = ui.gantt_html([
+    html = toolslib.gantt_html([
         {"id": "first", "title": "初日", "start": "2026-12-01", "end": "2026-12-01"},
         {"id": "last", "title": "最終日", "start": "2026-12-31", "end": "2026-12-31"},
         {"id": "span", "title": "全期間", "start": "2026-12-01", "end": "2026-12-31"},
@@ -8438,23 +8439,23 @@ def test_gantt_bars_use_inclusive_days_and_stay_inside_the_track():
     assert '--ui-gantt-days:31' in html
     assert re.findall(r'grid-column:(\d+)/(\d+)', html) == [("1", "2"), ("31", "32"), ("1", "32")]
     assert "left:" not in html and "width:" not in html
-    one = ui.gantt_html([{"id": "d", "title": "一日", "start": "2026-06-15", "end": "2026-06-15"}],
+    one = toolslib.gantt_html([{"id": "d", "title": "一日", "start": "2026-06-15", "end": "2026-06-15"}],
                         start="2026-06-15", end="2026-06-15")
     assert '--ui-gantt-days:1' in one and 'grid-column:1/2' in one
     # 160 days: the previous four-significant-digit percentages summed to 100.01%.
-    long = ui.gantt_html([{"id": "edge", "title": "終端", "start": "2026-02-19", "end": "2026-06-09"}],
+    long = toolslib.gantt_html([{"id": "edge", "title": "終端", "start": "2026-02-19", "end": "2026-06-09"}],
                          start="2026-01-01", end="2026-06-09")
     assert '--ui-gantt-days:160' in long and 'grid-column:50/161' in long
-    leap = ui.gantt_html([{"id": "edge", "title": "閏年", "start": "2028-12-31", "end": "2028-12-31"}],
+    leap = toolslib.gantt_html([{"id": "edge", "title": "閏年", "start": "2028-12-31", "end": "2028-12-31"}],
                          start="2028-01-01", end="2028-12-31")
     assert '--ui-gantt-days:366' in leap and 'grid-column:366/367' in leap
     sheet = ui.css_source("tool-screens.css")
     assert "repeat(var(--ui-gantt-days),minmax(0,1fr))" in sheet
     with pytest.raises(ValueError, match="inclusive"):
-        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-01-01", "end": "2027-01-02"}],
+        toolslib.gantt_html([{"id": "x", "title": "x", "start": "2026-01-01", "end": "2027-01-02"}],
                       start="2026-01-01", end="2027-01-02")
     with pytest.raises(ValueError, match="on or after"):
-        ui.gantt_html([{"id": "x", "title": "x", "start": "2026-12-02", "end": "2026-12-02"}],
+        toolslib.gantt_html([{"id": "x", "title": "x", "start": "2026-12-02", "end": "2026-12-02"}],
                       start="2026-12-02", end="2026-12-01")
 
 
@@ -8723,7 +8724,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
