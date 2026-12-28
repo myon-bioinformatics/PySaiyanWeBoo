@@ -4,6 +4,7 @@ import copy
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from support import blueprobe
@@ -88,7 +89,7 @@ def test_study_coexists_with_static_blocks_without_entering_static_fences():
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Example",
                              "blocks": [summary, study]})
     assert fragment in page and studylib.study_html(SPEC) in page
-    assert page.count(ui.css_source("busy.css")) == 1
+    assert page.count(sourceslib.css_source("busy.css")) == 1
     assert page.count("function bindStudy(") == 1
     with pytest.raises(ValueError, match="static"):
         pagelib.page_fragment([{"type": "details", "summary": "確認", "blocks": [study]}])

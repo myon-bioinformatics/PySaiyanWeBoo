@@ -1,4 +1,5 @@
 from support import node_js
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 
 
 def test_browser_task_resolves_cancels_and_times_out():
@@ -84,6 +85,6 @@ def test_python_room_is_makimonos_source_byte_for_byte():
     """🐍 async-task.js = PSWB's workerClient + MAKIMONO's room (pswlib/makimono_pyodide.py); its lifecycle tests live in MAKIMONO."""
     import pysaiyanweboo
     from pswlib.makimono_pyodide import python_room_source
-    source = pysaiyanweboo.js_source("async-task.js")
+    source = sourceslib.js_source("async-task.js")
     assert source.endswith(python_room_source()) and "export function workerClient" in source
     assert source.count("export function pythonRoom") == 1

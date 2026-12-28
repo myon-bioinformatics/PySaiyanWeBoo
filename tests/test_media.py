@@ -16,6 +16,7 @@ import pytest
 from PIL import Image, ImageSequence
 
 import pysaiyanweboo
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
@@ -417,8 +418,8 @@ def test_recorder_page_is_one_blank_self_contained_page():
     page = pysaiyanweboo.gif_recorder_document()
     assert page.startswith("<!doctype html>") and "<main></main>" in page and "root.UiGif = api" in page
     assert "<link" not in page and "src=" not in page and "https://" not in page      # nothing to fetch
-    assert "gif.js" in pysaiyanweboo.js_modules() and pysaiyanweboo.js_source("gif.js").startswith("/* gif.js")
-    source = pysaiyanweboo.js_source("gif.js")
+    assert "gif.js" in sourceslib.js_modules() and sourceslib.js_source("gif.js").startswith("/* gif.js")
+    source = sourceslib.js_source("gif.js")
     assert "MIN_DELAY_CS = 2" in source and "createImageBitmap" in source and "NETSCAPE2.0" in source
 
 
@@ -518,7 +519,7 @@ def test_gif_maker_text_labels_preserve_native_control_contract():
 def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
     js_dir = tmp_path / "js"
     js_dir.mkdir()
-    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    (js_dir / "gif.js").write_text(sourceslib.js_source("gif.js"), encoding="utf-8")
     script = (
         "const G=require('./js/gif.js');"
         "const w=8,h=2,a=new Uint8ClampedArray(w*h*4),b=new Uint8ClampedArray(w*h*4);"
@@ -535,7 +536,7 @@ def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
 def test_gif_maker_smear_preserves_encoded_timeline(tmp_path):
     js_dir = tmp_path / "js"
     js_dir.mkdir()
-    (js_dir / "gif.js").write_text(pysaiyanweboo.js_source("gif.js"), encoding="utf-8")
+    (js_dir / "gif.js").write_text(sourceslib.js_source("gif.js"), encoding="utf-8")
     script = r"""
 const G = require('./js/gif.js');
 const width = 8, height = 1;
@@ -835,9 +836,10 @@ def _run_fresh(body):
     """A new interpreter, so no earlier read has filled pixel-grid.js."""
     code = "\n".join([
         "import json, pysaiyanweboo as u",
+        "from pswlib import sources as sourceslib",
         "from pswlib import pixel_grid",
         "want = 'export const PIXEL_GRID_SCHEMA=' + json.dumps(pixel_grid.PIXEL_GRID_SCHEMA) + ';'",
-        "assert '__PIXEL_GRID_SCHEMA__' in dict.get(u._JS, 'pixel-grid.js')",
+        "assert '__PIXEL_GRID_SCHEMA__' in dict.get(sourceslib._JS, 'pixel-grid.js')",
         body,
     ])
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
@@ -845,15 +847,15 @@ def _run_fresh(body):
 
 
 def test_js_modules_writes_the_pixel_grid_schema_in():
-    _run_fresh("modules = u.js_modules()\n"
+    _run_fresh("modules = sourceslib.js_modules()\n"
                "assert want in modules['pixel-grid.js'] and '__PIXEL_GRID_SCHEMA__' not in modules['pixel-grid.js']")
 
 
 def test_js_getitem_writes_the_pixel_grid_schema_in():
-    _run_fresh("direct = u._JS['pixel-grid.js']\n"
+    _run_fresh("direct = sourceslib._JS['pixel-grid.js']\n"
                "assert want in direct and '__PIXEL_GRID_SCHEMA__' not in direct\n"
-               "assert u._JS.get('pixel-grid.js') == direct and dict.items(u._JS) is not None")
+               "assert sourceslib._JS.get('pixel-grid.js') == direct and dict.items(sourceslib._JS) is not None")
 
 
 def test_js_modules_keeps_its_docstring():
-    assert pysaiyanweboo.js_modules.__doc__.startswith("Every browser module by file name")
+    assert sourceslib.js_modules.__doc__.startswith("Every browser module by file name")

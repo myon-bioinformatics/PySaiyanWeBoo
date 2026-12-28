@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'tests'))
 import pysaiyanweboo as u
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import play   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
@@ -20,7 +21,7 @@ class SuccessorBrowser(unittest.TestCase):
         u.write_site(site)
         # 🎹 studio-audio.js's createAudioPlayer (what the portfolio's composition screen plays through) on an explicit plan: four quarter notes.
         plan = [{'note': n, 'start_us': i * 500_000, 'duration_us': 500_000} for i, n in enumerate(('C4', 'E4', 'G4', 'C5'))]
-        (site / 'examples' / '_audio-fixture.html').write_text(pagelib.render_document(title='Audio', css=u.bundled_css(), trusted_html=(
+        (site / 'examples' / '_audio-fixture.html').write_text(pagelib.render_document(title='Audio', css=sourceslib.bundled_css(), trusted_html=(
             '<main class="ui-page"><button class="ui-button" type="button" data-audio-play>Play</button>'
             '<button class="ui-button" type="button" data-audio-stop>Stop</button><p data-audio-status></p></main>' + sharedlib.module_script(
                 'import {createAudioPlayer} from "../js/studio-audio.js";const plan=' + json.dumps(plan) + ';'

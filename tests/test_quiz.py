@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import quiz   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
@@ -36,7 +37,7 @@ def test_quiz_page_and_component_share_question_markup():
     parts = ui.component_parts("quiz", SPEC)
     assert parts["html"] == html and "function bindQuiz" in parts["js"]
     assert "function setProgress(" in parts["js"]
-    assert quiz.quiz_css() in parts["css"] and quiz.quiz_css() not in ui.bundled_css()
+    assert quiz.quiz_css() in parts["css"] and quiz.quiz_css() not in sourceslib.bundled_css()
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "quiz", **SPEC}]})
     assert html in page and page.count("function bindQuiz(") == 1
@@ -88,7 +89,7 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
     parts = ui.component_parts("mode-panels", {
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"}, id="lab")
     assert parts["js"] == "" and studylib.mode_panels_css() in parts["css"]
-    assert quiz.quiz_css() not in ui.bundled_css() and ".ui-mode-panels{" not in ui.bundled_css()
+    assert quiz.quiz_css() not in sourceslib.bundled_css() and ".ui-mode-panels{" not in sourceslib.bundled_css()
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Lab", "blocks": [{
         "type": "mode-panels", "id": "lab", "panels": [
             {"mode": "simulation", "blocks": [{"type": "text", "text": "run"}]},
@@ -119,10 +120,10 @@ def test_mode_panels_keep_direct_modes_when_tabs_are_nested(host):
 
 
 def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
-    studio = ui.css_source("studio.css")
+    studio = sourceslib.css_source("studio.css")
     assert ".ui-choice-nav{" in studio and "gap:8px" in studio
     assert ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px" in studio
-    assert "--ui-font:Meiryo" in ui.core_css() and "--ui-font:Meiryo" in ui.bundled_css()
+    assert "--ui-font:Meiryo" in ui.core_css() and "--ui-font:Meiryo" in sourceslib.bundled_css()
     assert ui.core_css().count("--ui-font:") == 1
     assert ".ui-choice-nav{" not in ui.core_css()
     assert len(ui.core_css()) < 6380   # with the terminal theme's light palette (tests/test_tooling.py)

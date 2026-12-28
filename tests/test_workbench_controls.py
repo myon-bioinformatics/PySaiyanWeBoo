@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import workbench as wb
 from support import blueprobe, pytest
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
@@ -23,7 +24,7 @@ def test_studio_stylesheets_match_the_generator():
     assert '.ui-elements button,' in text and 'cdn.' not in text
     assert ':where([data-page~="slides"])' in text    # 📽️ the one editor's layout is scoped, with zero added specificity
     assert 'data-page~="tools"' not in text and 'data-page="slides"' in slides_html
-    assert ui.css_source('studio-pages.css').strip('\n') in text  # the pages' layout is PySaiyanWeBoo's (first written here)
+    assert sourceslib.css_source('studio-pages.css').strip('\n') in text  # the pages' layout is PySaiyanWeBoo's (first written here)
     assert '#bdf06c' not in text and '#126fef' not in text
 
 

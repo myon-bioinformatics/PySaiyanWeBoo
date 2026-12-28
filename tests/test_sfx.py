@@ -2,11 +2,12 @@
 import pytest
 
 import pysaiyanweboo as u
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from support import node26, node_value
 
 
 def test_sfx_module_is_primitives_only():
-    js = u._JS["sfx.js"]
+    js = sourceslib._JS["sfx.js"]
     for name in ("export class Sfx", "export function prepareGlass",
                  "export function breakGlass", "dispose()", "napCheck()",
                  "overBudget(", "_impulse(", "_route(", "_clink("):
@@ -261,7 +262,7 @@ def test_one_web_audio_implementation():
 
     from support import ROOT
 
-    owners = {name for name, js in u._JS.items() if "createOscillator" in js or "AudioContext" in js}
+    owners = {name for name, js in sourceslib._JS.items() if "createOscillator" in js or "AudioContext" in js}
     assert owners == {"sfx.js"}
     for path in sorted((ROOT / "pswlib").glob("*.py")):
         text = path.read_text(encoding="utf-8")

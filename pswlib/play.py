@@ -148,7 +148,7 @@ def timeline_wall_to_utc(wall: str, zone: str, *, fold: int | None = None) -> in
 
 
 def play_document() -> str:
-    from pysaiyanweboo import _JS, bundled_css
+    from pswlib.sources import _JS, bundled_css
     from pswlib.shared import module_script
     from pswlib.page import render_document
     body = ('<main class="ui-page" data-play><h1>Play studio</h1>'
@@ -170,7 +170,7 @@ def play_document() -> str:
 
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
-    from pysaiyanweboo import _JS, bundled_css
+    from pswlib.sources import _JS, bundled_css
     from pswlib.shared import module_script, script_json
     from pswlib.page import render_document
     rows = timeline_events([] if entries is None else entries)

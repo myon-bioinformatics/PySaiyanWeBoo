@@ -32,171 +32,7 @@ from pswlib.shared import _PAGE_WORDS, _PART_HEX6, _SLUG40, _TOKEN_RE, _door_hre
 THEMES = ("modern", "github-like")
 # Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
 CANDIDATE_THEMES = ("green", "red", "blue", "purple", "terminal")
-# The browser modules, as data: Python is the only source (there are no js/ files). write_js()/--site writes them under DIR/js/.
-class _JSModules(dict):
-    """The browser modules by file name. 🖌️ #717: ``heatmap-color.js`` and ``imagestudio.js`` carry the studio's constants as
-    placeholders until they are read. Heatmap fills its palette without assembling the editor; ``pswlib.studio`` owns the deferred image-studio program, so this file alone does not need ``pswlib``.
-    🟦 #711 Phase 3: ``pixel-grid.js`` carries ``PIXEL_GRID_SCHEMA`` the same way, written in from ``pswlib.pixel_grid``."""
-
-    _ready = False
-
-    def _fill_heatmap(self) -> None:
-        if not self._ready or "__STUDIO_PALETTE__" not in dict.get(self, "heatmap-color.js", ""):
-            return
-        from pswlib.studio import STUDIO_PALETTE
-
-        dict.__setitem__(self, "heatmap-color.js", dict.__getitem__(self, "heatmap-color.js").replace(
-            "__STUDIO_PALETTE__", json.dumps(list(STUDIO_PALETTE)), 1))
-
-    def _fill_image_studio(self) -> None:
-        if not self._ready or dict.get(self, "imagestudio.js"):
-            return
-        from pswlib.studio import image_studio_js
-
-        self._fill_heatmap()
-        source = image_studio_js(dict.__getitem__(self, "heatmap-color.js"), dict.__getitem__(self, "image-effects.js"))
-        for code in _IMAGE_STUDIO_PREAMBLE:
-            source = _js_after_header(source, code)
-        dict.__setitem__(self, "imagestudio.js", source)
-
-    def _fill_pixel_grid(self) -> None:
-        if not self._ready or getattr(self, "_pixel_filled", False) or "__PIXEL_GRID_SCHEMA__" not in dict.get(self, "pixel-grid.js", ""):
-            return
-        from pswlib.pixel_grid import PIXEL_GRID_SCHEMA   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
-
-        dict.__setitem__(self, "pixel-grid.js", dict.__getitem__(self, "pixel-grid.js").replace(
-            "__PIXEL_GRID_SCHEMA__", json.dumps(PIXEL_GRID_SCHEMA), 1))
-        self._pixel_filled = True
-
-    def __getitem__(self, key):
-        if key == "heatmap-color.js":
-            self._fill_heatmap()
-        elif key == "imagestudio.js":
-            self._fill_image_studio()
-        elif key == "pixel-grid.js":
-            self._fill_pixel_grid()
-        return dict.__getitem__(self, key)
-
-    def items(self):
-        self._fill_heatmap()
-        self._fill_image_studio()
-        self._fill_pixel_grid()
-        return dict.items(self)
-
-
-
-_JS = _JSModules({   # 📦 #710: the core browser modules are package data in pswlib/assets/
-    "ui.js": asset_text("ui.js"),
-    "records.js": asset_text("records.js"),
-    "controls.js": asset_text("controls.js"),
-    "collection.js": asset_text("collection.js"),
-    "navigation.js": asset_text("navigation.js"),
-    "repository-diagnostics.js": asset_text("repository-diagnostics.js"),
-    "gif.js": asset_text("gif.js"),
-})
-
-
-def _js_take(module: str, name: str) -> str:
-    """🔗 One function of another module, its own lines (``export`` dropped), for a module that runs alone on its page: the first line,
-    the indented lines under it and a closing ``}``. One source, so the copies never drift (the loop after the last module says where each goes)."""
-    found = re.search(rf"^export (?:async )?function {re.escape(name)}\(.*(?:\n[ \t].*)*(?:\n\}})?", _JS[module], re.M)
-    if not found:
-        raise KeyError(f"{module} exports no function {name}")
-    return found[0].replace("export ", "", 1) + "\n"
-
-
-def _js_after_header(source: str, code: str) -> str:
-    """``code`` after a module's first comment (what it is), before its own lines."""
-    end = source.index("*/") + 2 if source.lstrip().startswith("/*") else 0
-    return source[:end] + "\n" + code + source[end:].lstrip("\n")
-EMBEDDED_UI_JS = _JS["ui.js"]
-
-SHARED_SCRIPT_NAMES = ("ui.js", "repository-diagnostics.js", "navigation.js", "controls.js", "records.js", "views.js")
 _REMOTE_ASSET_MAX_BYTES = 8 * 1024 * 1024
-
-
-# The stylesheets, as data: Python is the only source (there are no css/ files). Names are kept so the bundle order is stable.
-_CSS = {   # 📦 #710: the stylesheets are package data in pswlib/assets/
-    "shell.css": asset_text("shell.css"),
-    "tokens.css": asset_text("tokens.css"),
-    "base.css": asset_text("base.css"),
-    "components.css": asset_text("components.css"),
-    "shared.css": asset_text("shared.css"),
-    "matrix.css": asset_text("matrix.css"),
-    "repository-diagnostics.css": asset_text("repository-diagnostics.css"),
-    "stub.css": asset_text("stub.css"),
-    "themes/github-like.css": asset_text("themes__github-like.css"),
-    "themes/terminal.css": asset_text("themes__terminal.css"),
-    "themes/modern.css": asset_text("themes__modern.css"),
-}
-_CSS["parts.css"] = asset_text("parts.css")
-_CSS["records.css"] = asset_text("records.css")
-
-
-_CSS_CORE = ("tokens.css", "base.css", "components.css")
-
-
-def css_source(name: str) -> str:
-    """One stylesheet source by name, e.g. ``tokens.css`` or ``themes/modern.css`` (raw text).
-
-    ``tokens.css`` is the ``:root`` defaults plus one generated block per token-only theme (CANDIDATE_THEMES)."""
-    try:
-        text = _CSS[name]
-    except KeyError:
-        raise ValueError(f"unknown stylesheet: {name}") from None
-    return text.rstrip("\n") + "\n" + themelib._token_theme_css() if name == "tokens.css" else text
-
-
-class _PageStyles(HTMLParser):
-    """Read only ordinary, unconditional inline sheets in the head."""
-    def __init__(self, head: str):
-        super().__init__(convert_charrefs=False)
-        self.sheets: list[str] = []
-        self._inert = 0
-        self._style = False
-        self.feed(head)
-        self.close()
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("template", "noscript"):
-            self._inert += 1
-        self._style = tag == "style" and not attrs and not self._inert
-
-    def handle_endtag(self, tag):
-        if tag in ("template", "noscript") and self._inert:
-            self._inert -= 1
-        self._style = False
-
-    def handle_data(self, data):
-        if self._style:
-            self.sheets.append(data)
-
-
-def _css_once(css: str, held: Sequence[str] = ()) -> str:
-    """``css`` with each stylesheet source (``_CSS``, e.g. ``shared.css``) at most once: its first copy kept, or none where ``held``
-    (the page's ``<head>`` so far) already has it. Parts that each list ``shared.css`` then put it on a page once (#558, #559).
-    The sheets built from fixed text count as sources too: the token themes, ``tabs_css()`` and page_fragment_css's own rules (#689)."""
-    for text in (t.strip("\n") for t in (*_CSS.values(), themelib._token_theme_css(), pagelib._TABS_CSS, pagelib._PAGE_FRAGMENT_CSS)):
-        if text and text in css:
-            keep = 0 if any(text in sheet for sheet in held) else css.index(text) + len(text)
-            css = css[:keep] + css[keep:].replace(text, "")
-    return css
-
-
-def bundled_css() -> str:
-    """Every stylesheet as one string, built in memory (nothing is written, there are no css/ files).
-
-    ``render_document(css=bundled_css())`` gives a single-file page that works under every
-    ``data-ui-theme``, so switching themes needs no stylesheet swap and no reload. Order is part
-    of the contract: tokens, base and components, then the other top-level sources by name, then
-    the themes by name; the ``@layer`` line fixes layer order whichever source comes first.
-    """
-    order = [*_CSS_CORE, *(n for n in sorted(_CSS) if "/" not in n and n not in _CSS_CORE),
-             *(n for n in sorted(_CSS) if n.startswith("themes/"))]
-    parts = ["@layer base,components,theme;\n"]
-    for name in order:
-        parts.append(f"/* css/{name} */\n{css_source(name).replace(chr(13) + chr(10), chr(10)).strip(chr(10))}\n")
-    return "".join(parts)
 
 
 AUTO_THEME = "auto"  # the :root (modern) palette, or github-like when the browser prefers light; tokens.css carries it
@@ -218,12 +54,12 @@ def core_css(theme: str = "modern") -> str:
     ``CANDIDATE_THEMES`` palette (those live in tokens.css already); ``render_document(theme=...)`` must name
     the same theme for it to apply."""
     source = f"themes/{theme}.css"
-    if source not in _CSS and theme not in CANDIDATE_THEMES and theme != AUTO_THEME:
+    if source not in sourceslib._CSS and theme not in CANDIDATE_THEMES and theme != AUTO_THEME:
         raise ValueError(f"unknown theme: {theme!r}")
-    order = [*_CSS_CORE, *([source] if source in _CSS else [])]
+    order = [*sourceslib._CSS_CORE, *([source] if source in sourceslib._CSS else [])]
     parts = ["@layer base,components,theme;\n"]
     for name in order:
-        parts.append(f"/* css/{name} */\n{css_source(name).replace(chr(13) + chr(10), chr(10)).strip(chr(10))}\n")
+        parts.append(f"/* css/{name} */\n{sourceslib.css_source(name).replace(chr(13) + chr(10), chr(10)).strip(chr(10))}\n")
     return "".join(parts)
 
 
@@ -389,18 +225,10 @@ def shared_scripts(asset_base: str, *, names: tuple[str, ...] = ("ui.js",)) -> t
     _require_local_script_path(asset_base, label="asset_base")
     if not names:
         raise ValueError("names must not be empty")
-    unknown = sorted(set(names) - set(SHARED_SCRIPT_NAMES))
+    unknown = sorted(set(names) - set(sourceslib.SHARED_SCRIPT_NAMES))
     if unknown:
         raise ValueError(f"unknown shared script: {', '.join(unknown)}")
     return tuple(f'{asset_base.rstrip("/")}/js/{name}' for name in names)
-
-
-
-def module_asset(name: str = "ui.js") -> tuple[bytes, str]:
-    """Return immutable bundled module bytes and the JavaScript MIME type."""
-    if name != "ui.js":
-        raise ValueError("unknown embedded module")
-    return EMBEDDED_UI_JS.encode("utf-8"), "text/javascript; charset=utf-8"
 
 
 def gif_recorder_document(*, title: str = "pysaiyanweboo GIF recorder") -> str:
@@ -410,7 +238,7 @@ def gif_recorder_document(*, title: str = "pysaiyanweboo GIF recorder") -> str:
     caption})``, sends screenshots as base64 PNG with ``add([...])`` — the browser decodes, fits, zooms and captions
     them on a canvas — and reads the GIF back once with ``encodeBase64({colors, maxBytes, comment})``. Screenshots go
     in once each; pixels never come back. BrowserTestKit's ``evidence_gif.py`` is the reference driver."""
-    return pagelib.render_document(trusted_html="<main></main>" + classic_script(js_source("gif.js")), title=title, css="")
+    return pagelib.render_document(trusted_html="<main></main>" + classic_script(sourceslib.js_source("gif.js")), title=title, css="")
 
 
 GIF_ORDERS = {"forward": "▶ 順再生", "reverse": "◀ 逆再生", "pingpong": "🔁 往復"}
@@ -478,8 +306,8 @@ def gif_maker_document(*, title: str = "🎞 GIF工房", intro: str = "🖼 画�
     """🎞 A page of one ``gif_maker_html`` (``maker`` are its options) with gif.js; ``css`` defaults to ``bundled_css()``."""
     body = (f'<main class="ui-page"><h1 class="ui-title">{escape(title)}</h1>'
             + (f'<p class="ui-muted">{escape(intro)}</p>' if intro else "")
-            + gif_maker_html(**maker) + "</main>" + classic_script(js_source("gif.js")))
-    return pagelib.render_document(trusted_html=body, title=title, css=bundled_css() if css is None else css)
+            + gif_maker_html(**maker) + "</main>" + classic_script(sourceslib.js_source("gif.js")))
+    return pagelib.render_document(trusted_html=body, title=title, css=sourceslib.bundled_css() if css is None else css)
 
 
 def repository_diagnostics_page(
@@ -502,8 +330,8 @@ def repository_diagnostics_page(
     gh_identity / resolver data and call this for the HTML, so one renderer serves every repository.
     """
     body = ('<main class="ui-page">' + repository_diagnostics_body(repository, json_name=json_name, jsonl_name=jsonl_name, icon=icon, description=description)
-            + "</main>" + classic_script(js_source("repository-diagnostics.js")) + classic_script(f'RepositoryDiagnostics.mount(document, "./{json_name}");'))
-    return pagelib.render_document(trusted_html=body, title=f"{repository} repository diagnostics", theme=theme, css=bundled_css(),
+            + "</main>" + classic_script(sourceslib.js_source("repository-diagnostics.js")) + classic_script(f'RepositoryDiagnostics.mount(document, "./{json_name}");'))
+    return pagelib.render_document(trusted_html=body, title=f"{repository} repository diagnostics", theme=theme, css=sourceslib.bundled_css(),
                            favicon=favicon, touch_icon=icon)
 
 
@@ -597,9 +425,6 @@ def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accen
     return "".join(f"{tag}{escape(part)}</mark>" if i % 2 else escape(part) for i, part in enumerate(pattern.split(text)))
 
 
-_CSS["highlight.css"] = asset_text("highlight.css")
-
-
 # --- ✍️ Still annotations (#269 注釈): a leader line to a short note, corner brackets around a part, a still arrow; the circle is highlight_html(shape="circle") ---
 # All in the flow of the page (nothing laid over other content, so nothing takes a tap meant for it); the drawn parts are aria-hidden and
 # pointer-events:none, and the words (the note, an arrow's label) are ordinary text a screen reader reads. No script and no motion.
@@ -654,9 +479,6 @@ def arrow_html(direction: str = "right", *, label: str | None = None, id: str | 
     return f'<span class="ui-arrow" data-ui-arrow="{direction}"{hidden}{identity}>{svg}{words}</span>'
 
 
-_CSS["annotate.css"] = asset_text("annotate.css")
-
-
 def badge(text: str, *, status: str | None = None) -> str:
     """Escaped badge/tag using the stable v1 .ui-tag class; ``status`` (``pass``, ``fail`` or ``changed``) adds its ``ui-*`` colour."""
     if status not in (None, "pass", "fail", "changed"):
@@ -680,9 +502,6 @@ def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None
             f'<span class="ui-visually-hidden">{spoken}</span>'
             f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
 
-
-_CSS["count-badge.css"] = asset_text("count-badge.css")
-
 def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
     """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
     label on each so a screen reader tells them apart (browsers often do not announce del/ins themselves). Text is escaped. CSS only."""
@@ -695,56 +514,6 @@ def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str 
     return (f'<span class="ui-revision"{identity}>'
             f'<del><span class="ui-visually-hidden">{escape(old_label)}: </span>{escape(old)}</del>'
             f' <ins><span class="ui-visually-hidden">{escape(new_label)}: </span>{escape(new)}</ins></span>')
-
-
-_CSS["revision.css"] = asset_text("revision.css")
-
-
-# --- Tool-screen patterns (社内ツールの画面の型): named layouts from existing parts -----------------
-# Request by pattern name. Markup + CSS only (no animation, no plotting engine, no domain actions).
-# Kanban / master-detail / wizard / bulk use native radios or :has(:checked). Approve, save, drag and
-# dependency shifting stay with the consumer. Gantt uses native CSS Grid day tracks, not DRAgoWing charts.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-_CSS["tool-screens.css"] = asset_text("tool-screens.css")
 
 
 def card(
@@ -762,26 +531,6 @@ def card(
     heading = f"<h{heading_level}>{escape(title)}</h{heading_level}>" if title else ""
     body = escape(text) if trusted_html is None else trusted_html
     return f'<article class="ui-card">{heading}{body}</article>'
-
-
-
-
-
-
-
-
-
-
-_JS["study.js"] = asset_text("study.js")
-
-
-
-
-
-
-
-
-_JS["quiz.js"] = asset_text("quiz.js")
 
 
 
@@ -1058,7 +807,7 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
             f'<p class="ui-muted">Every block of <code>pswb-page/1</code> under every theme; the layout radios inside each frame '
             f'switch its presets. Screenshot this page to see a change before it reaches a consumer.</p><p>{nav}</p>'
             + "".join(frames) + "</main>")
-    css = (bundled_css() + ".ui-parts{--ui-max:1280px}.ui-parts-frame{margin:var(--ui-space) 0}.ui-parts-frame h2{margin:0 0 .25rem}"
+    css = (sourceslib.bundled_css() + ".ui-parts{--ui-max:1280px}.ui-parts-frame{margin:var(--ui-space) 0}.ui-parts-frame h2{margin:0 0 .25rem}"
            ".ui-parts-frame iframe{width:100%;height:720px;border:1px solid var(--ui-border);background:#fff}")
     return pagelib.render_document(trusted_html=body, title="PySaiyanWeBoo parts", css=css)
 
@@ -1157,9 +906,6 @@ def state_catalog() -> dict[str, Any]:
                       for sample in state_samples()]}
 
 
-_CSS["states.css"] = asset_text("states.css")
-
-
 def _catalog_mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
     if not isinstance(value, dict) or not required <= value.keys() or value.keys() - required - optional:
         raise ValueError(f"invalid {label} fields")
@@ -1234,10 +980,10 @@ def catalog_document(spec: Any, *, theme: str = "modern") -> str:
             + "".join(articles) + '</main>')
     # Only the three shared core sheets and selected theme, not every feature's
     # CSS or JavaScript. No images, remote fonts, fetches or storage are needed.
-    names = (*_CSS_CORE, f"themes/{theme}.css") if theme in THEMES else _CSS_CORE
-    css = "@layer base,components,theme;" + "".join(css_source(name) for name in names)
+    names = (*sourceslib._CSS_CORE, f"themes/{theme}.css") if theme in THEMES else sourceslib._CSS_CORE
+    css = "@layer base,components,theme;" + "".join(sourceslib.css_source(name) for name in names)
     css += ".ui-catalog{overflow-wrap:anywhere}.ui-catalog section{scroll-margin-top:1rem}"
-    css += css_source("states.css") if samples else ""
+    css += sourceslib.css_source("states.css") if samples else ""
     return pagelib.render_document(title=title, theme=theme, css=css, trusted_html=body)
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str | None = None, id: str | None = None,
@@ -1297,57 +1043,6 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str
     attrs = f' id="{_element_id(id)}"' if id else ""
     return (f'<table class="ui-table"{attrs}>' + (f"<caption>{escape(caption)}</caption>" if caption else "")
             + f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
-
-
-
-
-
-
-
-
-_CSS["file-capacity.css"] = asset_text("file-capacity.css")
-
-
-_JS["file-capacity.js"] = asset_text("file-capacity.js")
-
-
-
-
-
-
-_CSS["input.css"] = asset_text("input.css")
-
-_JS["input.js"] = asset_text("input.js")
-
-
-
-
-
-
-_CSS["bubble.css"] = asset_text("bubble.css")
-
-
-
-
-
-
-_CSS["switch.css"] = asset_text("switch.css")
-
-_JS["switch.js"] = asset_text("switch.js")
-
-
-
-
-_CSS["conclusion.css"] = asset_text("conclusion.css")
-
-
-
-
-
-
-
-
-_CSS["skeleton.css"] = asset_text("skeleton.css")
 
 
 def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list[str]:
@@ -1446,7 +1141,7 @@ def _spell_kinds(kinds: int | str) -> str:
     from pswlib.cacherecycle import spell_alphabet
 
     if kinds == "kana":
-        extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', _JS["records.js"])[1]
+        extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', sourceslib._JS["records.js"])[1]
         return spell_alphabet(128)[:102] + extra
     if kinds not in (64, 128, 4096):
         raise ValueError("kinds is 64, kana, 128 or 4096")
@@ -1774,10 +1469,6 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
     return (f'<nav aria-label="{escape(label)}">{links}</nav>'
             f'<script type="application/json" id="ui-route-table" data-ui-routing="{routing}">{payload}</script>')
 
-DIAL_CSS = asset_text("dial-css.css")
-
-DIAL_JS = asset_text("dial-js.js")
-
 _WALL_CSS = (
     ".ui-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}"
     ".ui-wall-cell{border:1px solid var(--ui-border);padding:16px;border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg)}"
@@ -1856,81 +1547,11 @@ def table_html(spec: Any) -> str:
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
-# random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
-_JS["theme.js"] = asset_text("theme.js")
-
-
-
-
-
-
-
-
 def output_palettes() -> dict[str, dict[str, str]]:
     """🖥️ The grounds an ``output`` block's ``theme`` names, as ``--ui-*`` tokens: the two of ``auto_theme_tokens()`` and three
     coloured dark ones from ``theme_palette`` (every text pair meets WCAG AA). ``auto`` is none of them: the page's own tokens."""
     grounds = {name: themelib.theme_palette(hue, dark=True, sat=0.6) for name, hue in (("green", 0.33), ("amber", 0.11), ("blue", 0.6))}
     return {**{scheme: themelib.auto_theme_tokens()[scheme] for scheme in ("dark", "light")}, **grounds}
-
-
-_CSS["output.css"] = asset_text("output.css")
-_CSS["dial.css"] = asset_text("dial.css")
-
-
-# --- Scroll regions: a row or a table wider than its place gets ‹ › buttons, edge fades and (tables) a second scrollbar on top.
-# Lifted from the parent repository's observatory (site/ui/scroll-controls.js and its rules), so no page keeps its own copy.
-_CSS["scroll.css"] = asset_text("scroll.css")
-
-_JS["scroll.js"] = asset_text("scroll.js")
 
 
 def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | None = None) -> str:
@@ -1960,98 +1581,9 @@ def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | Non
             '<ol class="ui-toast-list" data-ui-toast-list></ol></section>')
 
 
-_CSS["toast.css"] = asset_text("toast.css")
-
-_JS["toast.js"] = asset_text("toast.js")
-
-
-
-
-# --- 🗂️ Rows a person deletes (🗑️) and reorders (⬆️ ⬇️) with buttons (#269 09, 20): no swipe or drag needed, keys and taps reach every action ---
-
-
-
-
-
-
-_CSS["rows.css"] = asset_text("rows.css")
-
-_JS["rows.js"] = asset_text("rows.js")
-
-
-# --- 🖼️ A fixed display area and 🧭 page controls in variants: the slide-on-a-phone parts Ironmate's slide editor drew by hand ----------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-_CSS["busy.css"] = asset_text("busy.css")
-
-_JS["busy.js"] = asset_text("busy.js")
-
-
-
-
-_CSS["notice.css"] = asset_text("notice.css")
-
-
-# One row per part of a pager: (part, emoji, action, the variants that show it), in the order they stand. Every variant is in the markup and the
-# stylesheet shows one, so setting data-ui-pager switches it with no reload: ⬅️ 1/N ➡️ (arrows), ⏮️ ⬅️ 1/N ➡️ ⏭️ (ends), a cross-key with
-# ⬆️ first and ⬇️ last around 1/N (dpad), one ● per page (dots), a range (slider) or a rotary dial (dial, turned by dial.js). A new variant is a word.
-
-
-
-
-
-
-
-
-
-PAGER_JS = asset_text("pager-js.js")
-_CSS["stage.css"] = asset_text("stage.css")
-_CSS["status.css"] = asset_text("status.css")
-_CSS["pager.css"] = asset_text("pager.css")
-
-
-# --- 🎠 An image slider (#269 12): ⬅️ ➡️ and one dot per slide, a swipe on a touch screen and ←/→/Home/End; pager_index is the reference ---
-
-
-
-
-
-
-_CSS["carousel.css"] = asset_text("carousel.css")
-
-_JS["carousel.js"] = asset_text("carousel.js")
-
-
-# --- 🔀 Before and after: two images, one native range reveals the before image over the after one (still, no hover) ---
-
-
-
-
-_CSS["compare.css"] = asset_text("compare.css")
-
-
-_CSS["params.css"] = asset_text("params.css")
-
-
 def parameter_controls_css() -> str:
     """CSS for ``parameter_controls_html``."""
-    return css_source("params.css")
+    return sourceslib.css_source("params.css")
 
 
 def _native_parameter_fields(fields):
@@ -2195,12 +1727,10 @@ DEFAULT_KEYBOARD_ROWS = (
     ("Space", "Enter"),
 )
 
-_CSS["keyboard.css"] = asset_text("keyboard.css")
-
 
 def keyboard_css() -> str:
     """CSS for ``keyboard_html``."""
-    return css_source("keyboard.css")
+    return sourceslib.css_source("keyboard.css")
 
 
 def keyboard_html(
@@ -2248,12 +1778,9 @@ def keyboard_html(
     )
 
 
-_CSS["trackpad.css"] = asset_text("trackpad.css")
-
-
 def trackpad_css() -> str:
     """CSS for ``trackpad_html``."""
-    return css_source("trackpad.css")
+    return sourceslib.css_source("trackpad.css")
 
 
 def trackpad_html(
@@ -2280,12 +1807,6 @@ def trackpad_html(
         f'<button type="button" class="ui-button" data-ui-trackpad-click>Click</button>'
         f'</div></section>'
     )
-
-_JS["compare.js"] = asset_text("compare.js")
-
-_JS["keyboard.js"] = asset_text("keyboard.js")
-
-_JS["trackpad.js"] = asset_text("trackpad.js")
 
 
 # --- Repository diagnostics: the page ascii_artist, markdown and MAKIMONO each wrote by hand, as one builder ----------------------
@@ -2410,15 +1931,6 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
     return f'<div class="ui-toolbar"{ident} role="toolbar" aria-label="{escape(label, quote=True)}">' + "".join(parts) + "</div>"
 
 
-
-
-_CSS["toolbar.css"] = asset_text("toolbar.css")
-_CSS["current-item.css"] = asset_text("current-item.css")
-_JS["async-task.js"] = asset_text("async-task.js")
-
-_JS["current-item.js"] = asset_text("current-item.js")
-
-
 COMPONENTS: dict[str, dict[str, Any]] = {name: {**part, "css": tuple(part["css"]), "js": tuple(part["js"]), **({"imports": {module: tuple(bindings) for module, bindings in part["imports"].items()}} if "imports" in part else {})} for name, part in json.loads(asset_text("components.json")).items()}
 def _quiz_css(*_: Any, **__: Any) -> str:
     from pswlib.quiz import quiz_css   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
@@ -2480,7 +1992,7 @@ def _component_source(part: dict[str, Any], module_base: str | None) -> str:
     """Shared component sources for both component_parts() and a declarative page host."""
     imports = part.get("imports", {})
     return _js_join([_shared_module_import(module_base, name, imports[name])
-                     if module_base is not None and name in imports else js_source(name)
+                     if module_base is not None and name in imports else sourceslib.js_source(name)
                      for name in part["js"]])
 
 
@@ -2584,19 +2096,19 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     else:
         html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args, **({"shared_css": kwargs.get("shared_css", ())} if n == "views_css" else {}))
-                  if n in _COMPONENT_CSS else "" if bundled else css_source(n) for n in part["css"])
+                  if n in _COMPONENT_CSS else "" if bundled else sourceslib.css_source(n) for n in part["css"])
     imports = part.get("imports", {})
-    if _python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
+    if sourceslib._python_room() is None and ("pythonRoom" in imports.get("async-task.js", ()) or (name == "chrome" and "data-chat-python" in html)):
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
     if name == "views":                                               # 🪟 🔦 the joined views' sheets and coachmarks: sheet.js and coachmark.js once for all (_view_once)
-        js = _js_join([*(js_source(n) + "\n" for n, mark in (("sheet.js", r"data-ui-sheet>|\bui-menu-"), ("coachmark.js", "data-ui-coach")) if re.search(mark, html)), js])
+        js = _js_join([*(sourceslib.js_source(n) + "\n" for n, mark in (("sheet.js", r"data-ui-sheet>|\bui-menu-"), ("coachmark.js", "data-ui-coach")) if re.search(mark, html)), js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
-        css = css + ("" if bundled else "".join(css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
+        css = css + ("" if bundled else "".join(sourceslib.css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
-                else js_source("async-task.js") + "\n") if "data-chat-python" in html else ""   # 🐍 only a chat that Python answers needs the room
-        js = _js_join([room, js_source("chat.js") + "\n", js_source("sheet.js") + "\n", js])
-    return {"html": html, "css": _css_once(css), "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
+                else sourceslib.js_source("async-task.js") + "\n") if "data-chat-python" in html else ""   # 🐍 only a chat that Python answers needs the room
+        js = _js_join([room, sourceslib.js_source("chat.js") + "\n", sourceslib.js_source("sheet.js") + "\n", js])
+    return {"html": html, "css": sourceslib._css_once(css), "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 
 def components() -> dict[str, dict[str, Any]]:
@@ -2658,48 +2170,7 @@ def component_document(name: str, /, *args: Any, document_title: str | None = No
     html = re.sub(rf"(<h[12][^>]*>){re.escape(escape(own))}(</h[12]>)", lambda m: m[1] + escape(document_title) + m[2], parts["html"], count=1) \
         if document_title and own else parts["html"]
     return pagelib.render_document(trusted_html='<main class="ui-page">' + html + "</main>" + script,
-                           title=document_title or kwargs.get("title") or own or name, theme=theme, css=bundled_css() + parts["css"])
-
-
-# --- 🎬 A capture overlay (#269): what a recorder shows over the page while it shoots GIF demos and screenshots ---------------------------
-
-
-
-
-
-
-
-
-_CSS["capture.css"] = asset_text("capture.css")
-
-_JS["capture.js"] = asset_text("capture.js")
-
-
-# --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✖️, Esc and the backdrop close it ---
-
-
-
-
-_CSS["sheet.css"] = asset_text("sheet.css")
-
-_JS["sheet.js"] = asset_text("sheet.js")
-
-
-
-
-_CSS["confirm.css"] = asset_text("confirm.css")
-
-_JS["confirm.js"] = asset_text("confirm.js")
-
-
-# --- 🔦 Coachmarks and a tour (はじめての案内): one target lit at a time, the rest dimmed, nothing that moves ---
-
-
-
-
-_CSS["coachmark.css"] = asset_text("coachmark.css")
-
-_JS["coachmark.js"] = asset_text("coachmark.js")
+                           title=document_title or kwargs.get("title") or own or name, theme=theme, css=sourceslib.bundled_css() + parts["css"])
 
 
 def seed_dial_html(*, maximum: int = 99) -> str:
@@ -2711,13 +2182,6 @@ def seed_dial_html(*, maximum: int = 99) -> str:
             '<output class="ui-seed-out" data-ui-seed-out aria-live="polite">–</output>'
             + themelib.seed_roll_html("ui-button") +
             '<button class="ui-button" type="button" data-ui-seed-off aria-label="Back to the named theme" title="Back to the named theme">✖️</button></fieldset>')
-
-
-# --- Pages and examples as Python data: specs in, single-file pages out (no HTML files) ---------------
-# MCP/API stubs and mocks are one function call. The mock is declarative: a JSON template whose "$input"
-# is replaced by what was typed, evaluated the same way here (stub_response) and in the browser.
-
-_CSS["coordinates.css"] = asset_text("coordinates.css")
 
 
 # --- Platform adapters: where each page is checked on a real browser (BrowserTestKit's btk-platform-adapter/1) --------------------------------
@@ -2744,139 +2208,6 @@ def btk_adapter(adapter_id: str, url: str | None = None) -> dict[str, Any]:
     except KeyError:
         raise ValueError(f"unknown adapter: {adapter_id!r}; one of {', '.join(sorted(BTK_ADAPTERS))}") from None
     return {"schema": "btk-platform-adapter/1", "id": adapter_id, "url": url or btk_adapter_url(spec), "elements": list(spec["elements"]), "click": dict(spec["click"])}
-
-
-# 🎛️ studio.css: the shared row of controls (.ui-studio-row: the GIF maker, the play studio, the portfolio's tools and DRAgoWing's heatmap page).
-_CSS["studio.css"] = asset_text("studio.css")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-_CSS["chat.css"] = asset_text("chat.css")
-
-
-_JS["local-model.js"] = asset_text("local-model.js")
-
-_JS["nli-judge.js"] = asset_text("nli-judge.js")
-
-
-_JS["chat.js"] = asset_text("chat.js")
 
 
 # --- Counter orb readout (kept for myon-bioinformatics.github.io/scripts/world.py) ------------------
@@ -2932,20 +2263,6 @@ class _IconParser(argparse.ArgumentParser):
         self.exit(2, f"{_cli_glyph('⛔')}{self.prog}: error: {message}\n")
 
 
-_CSS["pylab.css"] = asset_text("pylab.css")
-_JS["pylab.js"] = asset_text("pylab.js")
-
-
-_CSS["journal.css"] = asset_text("journal.css")
-_JS["journal.js"] = asset_text("journal.js")
-
-
-
-
-
-_CSS["imagestudio.css"] = asset_text("imagestudio.css")
-
-
 
 
 
@@ -2976,7 +2293,7 @@ def slide_deck_validate(deck: Any) -> dict[str, Any]:
         slides.append(checked)
     _stu_need(all(scene["width"] == slides[0]["width"] and scene["height"] == slides[0]["height"] for scene in slides), "全スライドを同じ幅・高さにしてください。")
     title = deck["title"] if isinstance(deck.get("title"), str) else "Ironmate"
-    _stu_need(utf16_length(title) <= 200, "資料名は200文字以下です。")
+    _stu_need(sourceslib.utf16_length(title) <= 200, "資料名は200文字以下です。")
     return {"schema": SLIDE_DECK_SCHEMA, "title": title, "slides": slides}
 
 
@@ -3070,42 +2387,6 @@ def slide_deck_pptx(deck: Any, shell: dict[str, str], image_for_layer: Any = Non
         if isinstance(error, StudioError):
             raise
         raise StudioError(str(error)) from None
-
-# 🏭 The pages of Ironmate's studio as Ironmate draws them (image studio, browser tools, the one slide editor), by
-# ``<body data-page="studio">`` / ``"tools"`` / ``"slides"``: the three-column workspace, the
-# board and its handles, the shelf cards, the inspector, the tool sections, the slide controls and the pinned slide. Every
-# selector waits for its ``data-page`` (zero specificity, so the cascade is the page's), so the sheet does nothing anywhere else.
-# The colours are the theme's tokens only, so the pages read under every palette, light or dark; the one literal colours left are
-# the picture's (the board's, thumbnails' and pixel preview's transparency checker, the white slide and its shadow). Unlayered,
-# like the page CSS it was: a consumer loads it after core_css (``write_bundle(extra_css=css_source("studio-pages.css"))``).
-_CSS["studio-pages.css"] = asset_text("studio-pages.css")
-
-
-SESSION_CLIP_MAX_ENTRIES = 30
-SESSION_CLIP_MAX_CHARS = 100_000
-
-
-def utf16_length(text: str) -> int:
-    """The length JavaScript and Dart give a string: UTF-16 code units (an emoji counts 2)."""
-    return len(text.encode("utf-16-le", "surrogatepass")) // 2
-
-
-def session_clip_save(entries: list[str], text: str | None) -> tuple[list[str], str]:
-    """Save copied text: ``(entries, outcome)`` with outcome ``saved``, ``noText`` (nothing to read) or ``tooLarge`` (over 100,000 units). A repeated text moves to the front
-    instead of being listed twice, and at most 30 entries are kept."""
-    if not text:
-        return list(entries), "noText"
-    if utf16_length(text) > SESSION_CLIP_MAX_CHARS:
-        return list(entries), "tooLarge"
-    return [text, *(e for e in entries if e != text)][:SESSION_CLIP_MAX_ENTRIES], "saved"
-
-
-_CSS["door.css"] = asset_text("door.css")
-
-# 🧰 chrome_html(): the sheet (plain rules: a page's own label{…} or details{…} must not reshape the chrome) and the module.
-# Every rule waits for .ui-chrome (:where adds no specificity): the sheet is in bundled_css(), and a world's own ui-world-* rules
-# (the portfolio's worlds, in a layer) must not be outranked by these plain copies.
-_CSS["chrome.css"] = asset_text("chrome.css")
 
 
 
@@ -3223,19 +2504,6 @@ def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
         {**p, "targets": list(p["targets"])} for p in normalized
     ]
     return script_json(payload, ensure_ascii=True)
-
-
-_JS["chrome.js"] = asset_text("chrome.js")   # 📦 #710: chromelib.shell_js() + ⚙️ parts + bindChrome, as built before
-
-
-_JS["coordinates.js"] = asset_text("coordinates.js")
-
-_JS["views.js"] = asset_text("views.js")
-
-
-_JS["door.js"] = asset_text("door.js")
-
-_JS["curl.js"] = asset_text("curl.js")
 CURL_SAMPLE = ('curl -X POST https://api.example.com/items -H "Authorization: Bearer abc" -H "Content-Type: application/json" '
                '-d \'{"name":"demo"}\'')
 
@@ -3250,96 +2518,6 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
             'Python reads it the same way (MAKIMONO <code>makimono.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '
             '<button class="ui-button" type="button" data-curl-run>Parse</button><pre class="ui-output" data-curl-output aria-live="polite"></pre></section>')
-
-
-
-_CSS["source.css"] = asset_text("source.css")
-
-_JS["source.js"] = asset_text("source.js")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# A small standalone browser module for heatmap consumers that do not need the editor.
-_JS["heatmap-color.js"] = asset_text("heatmap-color.js")
-
-
-# 🟦 The pixel grid for a page (Ironmate's browser tools): the functions of pixel_grid_* and base64_length, the same values.
-_JS["pixel-grid.js"] = asset_text("pixel-grid.js")
-
-
-_JS["pixel-editor.js"] = asset_text("pixel-editor.js")
-
-
-# 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
-# ✂️ 🌫️ An image layer's crop and blur (pswlib.studio: studio_image_effects, studio_image_svg, studio_crop_rect, studio_crop_layer), once for
-# imagestudio.js (joined in below, like heatmap-color.js) and for the workbench's inspector (imageCropped; the slides' core, Ironmate's StudioCore, checks and draws crop and blur itself).
-_JS["image-effects.js"] = asset_text("image-effects.js")
-_JS["imagestudio.js"] = asset_text("imagestudio.js")
-
-# 🔗 Lines several modules share, written once. Each module runs alone on its page, so it carries its own copy right after its first
-# comment, in the order its row names them (a part that needs another comes after it): the Python str.strip whitespace and pyStrip,
-# and full-width ASCII folding.
-_JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
-""",
-             "pyStrip": r"""export const pyStrip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
-""",
-             "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
-"""}
-_IMAGE_STUDIO_PREAMBLE = []  # keep helper assembly order, without building the studio program for ordinary UI
-for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
-                        "imagestudio.js": ("space", "pyStrip")}.items():
-    _code = "".join(_JS_LINES[_part] for _part in _parts)
-    if _module == "imagestudio.js":
-        _IMAGE_STUDIO_PREAMBLE.append(_code)
-    else:
-        _JS[_module] = _js_after_header(_JS[_module], _code)
-
-# 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
-# and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
-for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "imagestudio.js"),
-                              ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
-                              ("records.js", "downloadText"): ("chat.js",),
-                              ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js"),
-                              ("confirm.js", "askConfirm"): ("imagestudio.js",)}.items():
-    for _module in _into:
-        _code = _js_take(_from, _name)
-        if _module == "imagestudio.js":
-            _IMAGE_STUDIO_PREAMBLE.append(_code)
-        else:
-            _JS[_module] = _js_after_header(_JS[_module], _code)
-# 📋 the chrome keeps its copies by the temporary clipboard's rules (session_clip_save): the same function, its limits from Python
-_JS["chrome.js"] = (chromelib.shell_js() + f"const SESSION_CLIP_MAX_ENTRIES={SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={SESSION_CLIP_MAX_CHARS};\n"
-                    + r"""function sessionClipSave(entries,text){if(!text)return[[...entries],"noText"];if(text.length>SESSION_CLIP_MAX_CHARS)return[[...entries],"tooLarge"];return[[text,...entries.filter(e=>e!==text)].slice(0,SESSION_CLIP_MAX_ENTRIES),"saved"]}
-""" + _JS["chrome.js"].removeprefix(chromelib.shell_js()))   # after the shell it shares with a world
-
-
-
-
-_JS["play.js"] = "const CARDS=" + json.dumps(IRONY_CARDS, ensure_ascii=False) + ";\n" + asset_text("play.js")
-
-_JS["timeline.js"] = asset_text("timeline.js")
-
-_JS["studio-audio.js"] = asset_text("studio-audio.js")
-
-_JS["sfx.js"] = asset_text("sfx.js")
 
 
 
@@ -3369,7 +2547,7 @@ def current_item_document() -> str:
             '<button id="clear-step" type="button">Clear current step</button></section>'
             '<section class="ui-panel"><h2>Preview queue</h2>' + preview
             + '<button id="next-preview" type="button">Next preview</button></section></main>')
-    script = _JS["current-item.js"] + """
+    script = sourceslib._JS["current-item.js"] + """
 for (const [listId, buttonId, initial] of [["process-steps", "next-step", 0], ["preview-items", "next-preview", -1]]) {
   const list = document.getElementById(listId);
   let index = initial;
@@ -3383,12 +2561,12 @@ for (const [listId, buttonId, initial] of [["process-steps", "next-step", 0], ["
   };
 }
 """
-    return pagelib.render_document(trusted_html=body + module_script(script), title="Current item", css=bundled_css())
+    return pagelib.render_document(trusted_html=body + module_script(script), title="Current item", css=sourceslib.bundled_css())
 
 
 def example_pages() -> dict[str, str]:
     """The pages that used to be examples/*.html and contract/v1/example.html, plus the front page, built in memory (path -> HTML)."""
-    css = bundled_css()
+    css = sourceslib.bundled_css()
     page = lambda body, title, theme="modern": pagelib.render_document(trusted_html=body, title=title, theme=theme, css=css)
     github_like = (
         '<main class="ui-page"><h1 class="ui-title">PSWB · GitHub-like</h1>'
@@ -3593,7 +2771,7 @@ def front_document(main: str, rooms: Any, *, title: str, lead: str = "", tags: A
         css += avatar["css"]
         scripts += module_script(avatar["js"])
     return pagelib.render_document(trusted_html=front_html(main, rooms, title=title, lead=lead, tags=tags, icon=icon, tools=tools, back=back) + scripts,
-                           title=document_title or title, theme=theme, css=bundled_css() + front_css() + css, favicon=favicon, touch_icon=icon)
+                           title=document_title or title, theme=theme, css=sourceslib.bundled_css() + front_css() + css, favicon=favicon, touch_icon=icon)
 
 
 def _index_page() -> str:
@@ -3626,75 +2804,11 @@ def _index_page() -> str:
                                            '<p class="ui-links"><a href="./">🧩 機能一覧</a></p></section>'},
     ]
     css = themelib.layout_presets_css(presets) + _WALL_CSS
-    scripts = (module_script(EMBEDDED_UI_JS + "bindTheme();\n") + module_script(_JS["theme.js"] + "bindSeed();\n") + module_script(_JS["curl.js"]))
+    scripts = (module_script(sourceslib.EMBEDDED_UI_JS + "bindTheme();\n") + module_script(sourceslib._JS["theme.js"] + "bindSeed();\n") + module_script(sourceslib._JS["curl.js"]))
     return front_document(main, rooms, title="PySaiyanWeBoo", lead="Shared static-first UI contract for myon-bioinformatics projects.",
                           tags=("v1", "build-free"), icon="./docs/brand/icon.png", tools=themelib.seed_roll_html(), gaze_label="Blink", css=css, scripts=scripts,
                           document_title="PySaiyanWeBoo — static UI contract", favicon="./docs/brand/favicon.png",
                           back="myon-bioinformatics/PySaiyanWeBoo")   # 🏠 first behind the 🚪 door
-
-
-# Publish the same scoped styles in the existing bundle; static page fragments still use
-# media_timeline_css() directly.
-_CSS["media-timeline.css"] = asset_text("media-timeline.css")
-
-# The browser clones the existing renderer's structure; no second HTML renderer or clock.
-_MEDIA_TIMELINE_TEMPLATE = studylib.media_timeline_html(
-    [{"id": "track", "label": "track", "clips": [
-        {"id": "clip", "label": "clip", "start_us": 0, "duration_us": 1}]}],
-    duration_us=1,
-)
-_JS["media-timeline.js"] = asset_text("media-timeline.js")
-
-
-def _python_room() -> str | None:
-    """🐍 MAKIMONO's Pyodide room (``pythonRoom``): pswlib/makimono_pyodide.py, its pyodide.py vendored byte-for-byte, loaded on first use.
-    None in a lone copied pysaiyanweboo.py, whose components that need the room then refuse."""
-    try:
-        from pswlib.makimono_pyodide import python_room_source
-    except ModuleNotFoundError:
-        return None
-    return python_room_source()
-
-
-_JS["element-appearance.js"] = asset_text("element-appearance.js")
-
-
-def js_modules() -> dict[str, str]:
-    """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
-    return {name: js_source(name) for name in dict.fromkeys((*_JS, "async-task.js", "dial.js", "pager.js",
-                                                            "gaze-avatar.js", "coordinate-route.js"))}
-
-
-def js_source(name: str) -> str:
-    """Read the requested module only; optional providers are loaded at their own entry points."""
-    if name == "async-task.js":
-        return _JS[name] + (_python_room() or "")
-    if name == "dial.js":
-        return DIAL_JS
-    if name == "pager.js":
-        return asset_text("pager-js.js")
-    if name == "gaze-avatar.js":
-        from pswlib.round_face import GAZE_AVATAR_JS
-        return GAZE_AVATAR_JS
-    if name == "coordinate-route.js":
-        from pswlib.coordinate_route import JS
-        return JS
-    try:
-        return _JS[name]
-    except KeyError:
-        raise ValueError(f"unknown module: {name}") from None
-
-
-def write_js(directory: str | Path) -> list[str]:
-    """Write the browser modules under ``directory/js/`` (for pages that link them, and for the Node tests); returns the paths."""
-    written = []
-    for name, source in js_modules().items():
-        target = Path(directory) / "js" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with open(target, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(source)
-        written.append(f"js/{name}")
-    return written
 
 
 def write_examples(directory: str | Path) -> list[str]:
@@ -3726,7 +2840,7 @@ def write_site(directory: str | Path) -> list[str]:
         if source.resolve() != target.resolve():
             shutil.copyfile(source, target)
         written.append(name)
-    return written + write_js(directory) + write_examples(directory)
+    return written + sourceslib.write_js(directory) + write_examples(directory)
 
 
 def _write_utf8_stdout(text: str) -> None:
@@ -4008,7 +3122,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--with-scripts requires --asset-base")
     try:
         content = sys.stdin.read()
-        css = (bundled_css() if args.css_bundle else "") + (args.css.read_text(encoding="utf-8") if args.css else "")
+        css = (sourceslib.bundled_css() if args.css_bundle else "") + (args.css.read_text(encoding="utf-8") if args.css else "")
         if args.with_scripts is None:
             scripts: tuple[str, ...] = ()
         else:
@@ -4030,7 +3144,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-_JS._ready = True   # 🖌️ #717: from here, reading heatmap-color.js or imagestudio.js writes the studio constants in
+from pswlib import sources as sourceslib  # 📦 #710: the browser modules and stylesheets live in pswlib/sources.py
 
 if __name__ == "__main__":
     raise SystemExit(main())

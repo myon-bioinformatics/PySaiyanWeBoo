@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import workbench as wb
 import pytest
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
@@ -281,7 +282,7 @@ def test_pixel_editor_resets_the_selected_slot():
             editedOriginal, restored, restoredReset, editedDuringImport, afterStale, other, latest, latestReset,
             generated, clean, reloaded, reloadedProtected, regenerated, undoImport, undoGrid, undoGenerate};
     '''
-    source = ui.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
+    source = sourceslib.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
     process = subprocess.run(
         [node, "--input-type=module"],
         input="const source = " + json.dumps(source)

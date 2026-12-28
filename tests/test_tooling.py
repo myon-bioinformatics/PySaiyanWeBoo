@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from support import cli_args, node_js, pswb_cli
@@ -490,8 +491,8 @@ from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in ps
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
-JS = pysaiyanweboo.js_source("repository-diagnostics.js")
-CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
+JS = sourceslib.js_source("repository-diagnostics.js")
+CSS = sourceslib.css_source("repository-diagnostics.css")
 
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
@@ -697,11 +698,11 @@ def test_table_escapes_and_classes():
         pysaiyanweboo.table(("a",), [("1", "2")])
     with pytest.raises(ValueError):
         pysaiyanweboo.table(("a",), [("1",)], row_classes=[])
-    assert ".ui-table,.ui-elements table{" in pysaiyanweboo.css_source("components.css")
+    assert ".ui-table,.ui-elements table{" in sourceslib.css_source("components.css")
 
 
 def test_terminal_is_a_token_only_theme():
-    tokens = pysaiyanweboo.css_source("tokens.css")
+    tokens = sourceslib.css_source("tokens.css")
     assert "terminal" in pysaiyanweboo.CANDIDATE_THEMES
     assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens
     # 🔤 one text face across themes (Meiryo, UI_FONT): no theme swaps --ui-font for the mono stack
@@ -709,7 +710,7 @@ def test_terminal_is_a_token_only_theme():
     assert tokens.count("--ui-font:") == 1 and f"--ui-font:{sharedlib.UI_FONT.replace(', ', ',')}" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
     assert '<body data-ui-theme="terminal">' in pagelib.render_document("x", theme="terminal")
-    glyphs = pysaiyanweboo.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
+    glyphs = sourceslib.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
     assert "--ui-" not in glyphs.split("{", 1)[0] and 'body[data-ui-theme="terminal"] .ui-title::before{content:"# "' in glyphs
     assert "/* css/themes/terminal.css */" in pysaiyanweboo.core_css("terminal")
 
@@ -722,11 +723,11 @@ def test_core_css_is_the_small_bundle():
     # 6150 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground) and the 28-byte
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
     # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
-    assert len(core) < 6380 < len(pysaiyanweboo.bundled_css())
+    assert len(core) < 6380 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in pysaiyanweboo.core_css("terminal") and 'body[data-ui-theme="green"]' in pysaiyanweboo.core_css("green")
     with pytest.raises(ValueError):
         pysaiyanweboo.core_css("nope")
-    assert ".ui-tag.ui-pass{" in pysaiyanweboo.css_source("components.css")
+    assert ".ui-tag.ui-pass{" in sourceslib.css_source("components.css")
 
 
 def test_theme_css_registers_a_consumer_palette():
@@ -744,7 +745,7 @@ def test_theme_css_registers_a_consumer_palette():
 
 
 def test_ui_elements_opt_in_styles_bare_form_elements():
-    css = pysaiyanweboo.css_source("components.css")
+    css = sourceslib.css_source("components.css")
     assert ".ui-elements button," in css and ".ui-elements textarea," in css and ".ui-elements table{" in css
     assert "[type=checkbox],[type=radio],[type=range],[type=color],[type=file])" in css
     assert ".ui-elements button:hover{border-color:var(--ui-accent)}" in css
@@ -813,10 +814,10 @@ def test_every_page_says_which_pswb_drew_it():
 
 
 def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
-    base = pysaiyanweboo.css_source("base.css")
+    base = sourceslib.css_source("base.css")
     assert "@media print{body{background:#fff;color:#000}" in base and ".ui-no-print{display:none}" in base
     assert ".ui-print-only{display:none}" in base and "@media(prefers-reduced-motion:reduce)" in base
-    tokens = pysaiyanweboo.css_source("tokens.css")
+    tokens = sourceslib.css_source("tokens.css")
     assert 'body[data-ui-theme="auto"]{color-scheme:dark light}' in tokens
     assert tokens.index("@layer theme{") < tokens.index('body[data-ui-theme="green"]')  # layered, not unlayered (#687)
     light = tokens.split('@media(prefers-color-scheme:light){body[data-ui-theme="auto"]{', 1)[1].split("}", 1)[0]
@@ -1237,7 +1238,7 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     hosted_page = (hosted / "index.html").read_text(encoding="utf-8")
     for name in ("ui.js", "records.js"):
         assert f'from "./vendor/pswb/js/{name}"' in hosted_page
-        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
+        assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == sourceslib.js_source(name)
     import pytest
     with pytest.raises(ValueError, match="not both"):
         guidelib.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")

@@ -22,7 +22,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
-                 "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
+                 "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
                  "pswlib/assets/coordinates.js", "pswlib/assets/coordinates.css", "pswlib/assets/door.js", "pswlib/assets/door.css",
                  "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/page-words.json",
@@ -146,10 +146,11 @@ from pathlib import Path
 base, provider = (Path(arg).resolve() for arg in sys.argv[1:])
 sys.path[:0] = [str(base), str(provider)]
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 assert "markdown" not in sys.modules
-assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome", "pswlib.page", "pswlib.guide", "pswlib.views", "pswlib.tool_screens", "pswlib.runbook", "pswlib.controls", "pswlib.study_media", "pswlib.overlays", "pswlib.theme", "pswlib.forms", "pswlib.shared"}   # 📦 #710: browser data and the chrome read at import
+assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome", "pswlib.page", "pswlib.guide", "pswlib.views", "pswlib.tool_screens", "pswlib.runbook", "pswlib.controls", "pswlib.study_media", "pswlib.overlays", "pswlib.theme", "pswlib.forms", "pswlib.shared", "pswlib.sources"}   # 📦 #710: browser data and the chrome read at import
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
     state = {"文字": "保存🍠" * 20}
@@ -266,7 +267,7 @@ screen = pagelib.add_part(screen, {"js": views["js"]})
 assert '<section id="report"' in screen and '<template>' in screen
 route = coordlib.coordinate_route_html({"id":"installed-route","point":{"lat":0,"lon":179},"end":{"lat":0,"lon":-179}})
 assert 'data-coordinate-route=' in route and 'data-route-map' in route and 'data-share' not in route
-assert "coordinate-route.js" in ui.js_modules() and ui.js_source("coordinate-route.js") == coordinate_route.JS
+assert "coordinate-route.js" in sourceslib.js_modules() and sourceslib.js_source("coordinate-route.js") == coordinate_route.JS
 record = {"schema": "aoi-rotor-replay/1", "models": [
     {"assumptions": {"id": shape, "inertia_kg_m2": 1},
      "cases": [{"id": case, "inertia_kg_m2": 1, "drag_b": int(case != "ideal"), "duration_s": 1,
@@ -286,7 +287,7 @@ print(json.dumps({
     "screen": hashlib.sha256(screen.encode("utf-8")).hexdigest(),
     "route": hashlib.sha256(route.encode("utf-8")).hexdigest(),
     "rotor": hashlib.sha256(rotor.encode("utf-8")).hexdigest(),
-    "route_js": hashlib.sha256(ui.js_source("coordinate-route.js").encode("utf-8")).hexdigest(),
+    "route_js": hashlib.sha256(sourceslib.js_source("coordinate-route.js").encode("utf-8")).hexdigest(),
 }, sort_keys=True))
 """
     # Isolated stdlib interpreter, cwd outside checkout, exact origin assertions.
