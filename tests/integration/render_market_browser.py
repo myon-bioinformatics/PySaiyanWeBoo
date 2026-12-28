@@ -13,7 +13,7 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
                                      horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
-import pysaiyanweboo as ui
+from pswlib import page as pagelib
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
 from pswlib import render_market as market
@@ -116,7 +116,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                   "blocks": [{"type": "stepper", "current": 2,
                               "steps": ["受付", "確認"]}]}
                  for index in range(1, 17)]
-        fragment = ui.page_fence_html(json.dumps(
+        fragment = pagelib.page_fence_html(json.dumps(
             [{"type": "gallery", "label": "見本", "items": cards}], ensure_ascii=False))
         css = ui.core_css("auto") + ui.page_fragment_css(fragment)
         selectors = [f":scope > ul > li:nth-child({index})"
