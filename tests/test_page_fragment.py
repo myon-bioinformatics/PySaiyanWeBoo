@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pysaiyanweboo as ui
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import json_structure
@@ -65,10 +66,10 @@ class PageFragmentTests(unittest.TestCase):
             self.skipTest("Node 26+ required")
         notes = [{"note": name, "start_us": start, "duration_us": 218978}
                  for name, start in zip(("A4", "C5", "E5"), (0, 218978, 437956), strict=True)]
-        audio = ui.media_audio_track(notes)
-        video = ui.media_frame_track([100, 200, 300], order="pingpong")
+        audio = studylib.media_audio_track(notes)
+        video = studylib.media_frame_track([100, 200, 300], order="pingpong")
         duration = 1_000_000
-        expected = ui.media_timeline_spec([audio, video], duration_us=duration)
+        expected = studylib.media_timeline_spec([audio, video], duration_us=duration)
         fixtures = {"notes": notes, "video": video, "duration": duration}
         script = r"""
 import assert from "node:assert/strict";
@@ -99,7 +100,7 @@ assert.equal(mediaTimelineSpec([{...audio,clips:[]}],duration).tracks[0].clips.l
 console.log(JSON.stringify(actual));
 """
         self.assertEqual(json.loads(node_js(script, json.dumps(fixtures)).stdout), expected)
-        self.assertIn(ui.media_timeline_css(), ui.bundled_css())
+        self.assertIn(studylib.media_timeline_css(), ui.bundled_css())
         self.assertIn('data-ui-media-timeline', ui.js_source("media-timeline.js"))
 
     def test_stats_progress_and_existing_components(self):
@@ -130,31 +131,31 @@ console.log(JSON.stringify(actual));
 
     def test_shared_relative_media_timeline(self):
         import copy
-        audio = ui.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000}
+        audio = studylib.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000}
                                       for name, start in zip(("A4", "C5", "D5", "E5"), (0, 250000, 500000, 750000), strict=True)])
-        video = ui.media_frame_track([200, 300, 500])
+        video = studylib.media_frame_track([200, 300, 500])
         tracks = [audio, video]
         original = copy.deepcopy(tracks)
         block = {"type": "media-timeline", "tracks": tracks, "duration_us": 1_000_000,
                  "position_us": 500_000}
         html = pagelib.page_fragment([block])
         self.assertEqual(html, pagelib.page_fence_html(json.dumps([block])))
-        self.assertEqual(html, ui.media_timeline_html(tracks, duration_us=1_000_000,
+        self.assertEqual(html, studylib.media_timeline_html(tracks, duration_us=1_000_000,
                                                       position_us=500_000))
         self.assertEqual(tracks, original)
         self.assertEqual([n["start_us"] for n in audio["clips"]], [0, 250000, 500000, 750000])
         self.assertEqual([n["start_us"] for n in video["clips"]], [0, 200000, 500000])
         self.assertIn('data-position-us="500000"', html)
         self.assertIn('data-duration-us="1000000"', html)
-        self.assertIn(ui.media_timeline_css(), pagelib.page_fragment_css(html))
-        self.assertNotIn(ui.media_timeline_css(), pagelib.page_fragment_css("<p>plain</p>"))
+        self.assertIn(studylib.media_timeline_css(), pagelib.page_fragment_css(html))
+        self.assertNotIn(studylib.media_timeline_css(), pagelib.page_fragment_css("<p>plain</p>"))
         full = pagelib.page_document({"schema": "pswb-page/1", "title": "Timeline", "blocks": [block]})
         self.assertIn(html, full)
-        self.assertIn(ui.media_timeline_css(), full)
+        self.assertIn(studylib.media_timeline_css(), full)
         self.assertNotIn("<script", html)
 
     def test_media_timeline_at_half_open_boundaries(self):
-        notes = ui.media_audio_track([{"note": "D4", "start_us": 6, "duration_us": 3},
+        notes = studylib.media_audio_track([{"note": "D4", "start_us": 6, "duration_us": 3},
                                       {"note": "C4", "start_us": 1, "duration_us": 5}])
         contact = {"id": "lf", "label": "左前", "clips": [
             {"id": "on", "label": "接地", "start_us": 4, "duration_us": 4}]}
@@ -163,7 +164,7 @@ console.log(JSON.stringify(actual));
         for at, expected in [(0, {}), (1, {"audio": "note-1"}), (5, {"audio": "note-1", "lf": "on"}),
                              (6, {"audio": "note-0", "lf": "on"}), (8, {"audio": "note-0"}), (10, {})]:
             with self.subTest(at=at):
-                self.assertEqual(ui.media_timeline_at(tracks, duration_us=10, position_us=at), expected)
+                self.assertEqual(studylib.media_timeline_at(tracks, duration_us=10, position_us=at), expected)
                 source = json.dumps([dict(block, position_us=at)])
                 self.assertEqual(pagelib.page_fence_html(source).count('aria-current="time"'), len(expected))
                 self.assertEqual(pagelib.page_fence_text(source).count("* ["), len(expected))
@@ -177,32 +178,32 @@ console.log(JSON.stringify(actual));
         self.assertIn("位置\ufffd31m\ufffd", pagelib.page_fence_text(json.dumps([unsafe])))
         for at in (-1, True, None, 1.5, 11):
             with self.subTest(at=at), self.assertRaises(ValueError):
-                ui.media_timeline_at(tracks, duration_us=10, position_us=at)
+                studylib.media_timeline_at(tracks, duration_us=10, position_us=at)
         with self.assertRaises(ValueError):
-            ui.media_timeline_at([contact, contact], duration_us=10, position_us=0)
+            studylib.media_timeline_at([contact, contact], duration_us=10, position_us=0)
 
     def test_media_timeline_boundaries_and_frame_order(self):
         import copy
-        track = ui.media_frame_track([100, 200, 300], order="pingpong")
+        track = studylib.media_frame_track([100, 200, 300], order="pingpong")
         self.assertEqual([n["label"] for n in track["clips"]], ["Frame 1", "Frame 2", "Frame 3", "Frame 2"])
         self.assertEqual([n["start_us"] for n in track["clips"]], [0, 100000, 300000, 600000])
         self.assertEqual(sum(n["duration_us"] for n in track["clips"]), 800000)
         clip = {"id": "a", "label": "<script>&", "start_us": 5, "duration_us": 5}
         row = {"id": "a", "label": "字幕", "clips": [clip]}
         original = copy.deepcopy(row)
-        self.assertIn("&lt;script&gt;&amp;", ui.media_timeline_html([row], duration_us=10, position_us=10))
-        self.assertEqual(ui.media_timeline_spec([row], duration_us=10)["tracks"][0], row)
+        self.assertIn("&lt;script&gt;&amp;", studylib.media_timeline_html([row], duration_us=10, position_us=10))
+        self.assertEqual(studylib.media_timeline_spec([row], duration_us=10)["tracks"][0], row)
         for changed in ({"start_us": -1}, {"start_us": True}, {"duration_us": 0},
                         {"duration_us": 6}, {"duration_us": 1.0}, {"extra": 1}):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
-                ui.media_timeline_spec([{**row, "clips": [{**clip, **changed}]}], duration_us=10)
+                studylib.media_timeline_spec([{**row, "clips": [{**clip, **changed}]}], duration_us=10)
         for bad in ([row, row], [{**row, "clips": [clip, {**clip, "id": "b"}]}],
                     [{**row, "clips": [clip, {**clip, "start_us": 0}]}]):
             with self.assertRaises(ValueError):
-                ui.media_timeline_spec(bad, duration_us=10)
-        self.assertEqual(ui.media_timeline_spec([{**row, "clips": []}], duration_us=10)["tracks"][0]["clips"], [])
+                studylib.media_timeline_spec(bad, duration_us=10)
+        self.assertEqual(studylib.media_timeline_spec([{**row, "clips": []}], duration_us=10)["tracks"][0]["clips"], [])
         with self.assertRaises(ValueError):
-            ui.media_timeline_html([row], duration_us=10, position_us=11)
+            studylib.media_timeline_html([row], duration_us=10, position_us=11)
         self.assertEqual(row, original)
 
     def test_static_only_is_recursive(self):

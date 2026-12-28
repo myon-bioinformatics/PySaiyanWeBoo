@@ -51,6 +51,7 @@ from pswlib import showcase as showcaselib   # 🎨 #711 Phase 4: the showcase l
 from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
@@ -3570,7 +3571,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -8608,7 +8609,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)

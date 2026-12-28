@@ -5,6 +5,7 @@ import pytest
 
 import pysaiyanweboo as ui
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from support import blueprobe
 
 
@@ -20,7 +21,7 @@ SPEC = {"id": "affine", "title": "計算演習", "questions": [
 
 def test_study_page_and_component_share_question_markup():
     original = copy.deepcopy(SPEC)
-    html = ui.study_html(SPEC)
+    html = studylib.study_html(SPEC)
     assert SPEC == original
     assert html.count('data-study-answer=') == 2
     assert html.count('type="radio"') == 5
@@ -58,12 +59,12 @@ def test_study_rejects_invalid_spec(change):
     spec = copy.deepcopy(SPEC)
     change(spec)
     with pytest.raises(ValueError):
-        ui.study_html(spec)
+        studylib.study_html(spec)
 
 
 def test_study_page_size_is_optional_and_does_not_hide_static_questions():
-    assert ui.study_validate(SPEC)["page_size"] == 10
-    html = ui.study_html({**SPEC, "page_size": 1})
+    assert studylib.study_validate(SPEC)["page_size"] == 10
+    html = studylib.study_html({**SPEC, "page_size": 1})
     assert 'data-study-page-size="1"' in html
     assert html.count('class="ui-card ui-study-card"') == 2
     assert 'data-study-nav hidden' in html
@@ -86,7 +87,7 @@ def test_study_coexists_with_static_blocks_without_entering_static_fences():
     fragment = pagelib.page_fragment([summary])
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Example",
                              "blocks": [summary, study]})
-    assert fragment in page and ui.study_html(SPEC) in page
+    assert fragment in page and studylib.study_html(SPEC) in page
     assert page.count(ui.css_source("busy.css")) == 1
     assert page.count("function bindStudy(") == 1
     with pytest.raises(ValueError, match="static"):

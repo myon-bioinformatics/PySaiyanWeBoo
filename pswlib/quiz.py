@@ -12,7 +12,8 @@ import math
 from html import escape
 from typing import Any
 
-from pysaiyanweboo import _SLUG40, _spec_text, _study_paragraphs
+from pysaiyanweboo import _SLUG40, _spec_text
+from pswlib.study_media import _study_paragraphs  # 📖 #710: study cards live in pswlib/study_media.py
 from pswlib.controls import progress_html  # 🎛️ #710: page controls live in pswlib/controls.py
 
 def _quiz_number(value: Any, label: str) -> float:
