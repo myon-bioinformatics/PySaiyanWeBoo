@@ -131,7 +131,7 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         ("ui-smoke.yml", "screenshot", "scripts/ci_checks.py capture-ui"),
         ("platform-matrix.yml", "lane", "scripts/ci_checks.py platform-probe"),
         ("platform-matrix.yml", "report", "btklib.platform_probe merge"),
-        ("platform-matrix.yml", "report", "scripts/btk_platform_render.py render"),   # 📄 #710: binds pswlib.page.render_document for the pinned BrowserTestKit
+        ("platform-matrix.yml", "report", "btklib.platform_probe render"),
         ("successor-studios.yml", "successor", "tests/integration/flutter_browser.py"),
     ):
         if filename not in workflows:
@@ -140,6 +140,8 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         steps = lane["steps"]
         checkout, = [step for step in steps if step.get("with", {}).get("repository") == "myon-bioinformatics/BrowserTestKit"]
         run, = [step for step in steps if command in step.get("run", "")]
+        if command.startswith("btklib.platform_probe "):
+            assert shlex.split(run["run"])[:5] == ["python3", "-S", "-m", *command.split()]
         assert steps.index(checkout) < steps.index(run)
         ref = checkout["with"]["ref"]
         assert re.fullmatch(r"[0-9a-f]{40}", ref)
@@ -148,6 +150,7 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         assert env["PYTHONPATH"] == "${{ github.workspace }}/" + checkout["with"]["path"]
         assert checkout["with"]["persist-credentials"] is False
     assert len(pins) == 1
+    assert not (ROOT / "scripts/btk_platform_render.py").exists()
     # Compile without importing Playwright; a missing old fixture import must not
     # pass the offline tooling lane simply because browser files are not collected.
     for path in [ROOT / "scripts/ci_checks.py", ROOT / "tests/support.py",
