@@ -337,5 +337,7 @@ def test_nav_sections_shows_one_named_section_at_a_time():
     css = pagelib.page_fragment_css(html)
     assert '[data-ui-nav-at="4"][open])>.ui-navbar li:nth-child(4)>a' in css and '[data-ui-nav-at="5"]' not in css
     assert "@media print{.ui-nav-all{display:none}.ui-nav-section::details-content{content-visibility:visible}}" in css
+    # a scroll-driven figure in a closed section restyled the page every frame, and the manuscript beside it could not be typed
+    assert "@media screen{.ui-nav-all:not(:has(:checked))~.ui-nav-section:not([open]) *{animation:none!important}}" in css
     for left in (before + figure + table, before + nav.replace(" sections", "") + figure + table, before + nav + figure):
         assert market.nav_sections(left) == left
