@@ -7,6 +7,7 @@ import pytest
 
 import pysaiyanweboo as ui
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import quiz   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 from support import blueprobe
 
@@ -77,7 +78,7 @@ def test_quiz_rejects_invalid_spec(change):
 
 
 def test_mode_panels_mount_the_three_regions_without_a_script():
-    html = ui.mode_panels_html({
+    html = studylib.mode_panels_html({
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": quiz.quiz_html(SPEC),
     }, id="lab")
     assert 'data-ui-mode-panels' in html
@@ -86,7 +87,7 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
     assert "シミュレーション" in html and "解説" in html and "クイズ" in html
     parts = ui.component_parts("mode-panels", {
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"}, id="lab")
-    assert parts["js"] == "" and ui.mode_panels_css() in parts["css"]
+    assert parts["js"] == "" and studylib.mode_panels_css() in parts["css"]
     assert quiz.quiz_css() not in ui.bundled_css() and ".ui-mode-panels{" not in ui.bundled_css()
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Lab", "blocks": [{
         "type": "mode-panels", "id": "lab", "panels": [
@@ -97,7 +98,7 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
     assert 'data-ui-mode="quiz"' in page and "function bindQuiz(" in page
     assert page.count(pagelib.tabs_css()) == 1
     with pytest.raises(ValueError):
-        ui.mode_panels_html({"simulation": "", "quiz": ""}, id="lab")
+        studylib.mode_panels_html({"simulation": "", "quiz": ""}, id="lab")
     with pytest.raises(ValueError):
         pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Lab", "blocks": [{
             "type": "mode-panels", "id": "lab", "panels": [
@@ -109,7 +110,7 @@ def test_mode_panels_keep_direct_modes_when_tabs_are_nested(host):
     nested = pagelib.tabs_html([("A", "<p>A</p>"), ("B", "<p>B</p>")], id="nested")
     panels = {"simulation": "<p>S</p>", "explanation": "<p>E</p>", "quiz": "<p>Q</p>"}
     panels[host] = nested
-    html = ui.mode_panels_html(panels, id="lab")
+    html = studylib.mode_panels_html(panels, id="lab")
     tree = blueprobe.HtmlTree(html)
     outer = tree.css("[data-ui-mode-panels] > .ui-tab-panel")
     assert [panel.attributes.get("data-ui-mode") for panel in outer] == ["simulation", "explanation", "quiz"]

@@ -5,6 +5,7 @@ Controls, layout presets, the route table, the source panel and MAKIMONO's Plotl
 import atexit
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -404,8 +405,8 @@ class UiHelpersBrowserTests(unittest.TestCase):
     )
 
     def test_media_position_selects_every_lane_and_clears_without_a_clock(self):
-        tracks = [ui.media_frame_track([200, 300, 500]),
-                  ui.media_audio_track([{"note": "C4", "start_us": 200000, "duration_us": 300000}]),
+        tracks = [studylib.media_frame_track([200, 300, 500]),
+                  studylib.media_audio_track([{"note": "C4", "start_us": 200000, "duration_us": 300000}]),
                   {"id": "lf", "label": "左前", "clips": [
                       {"id": "on", "label": "接地", "start_us": 0, "duration_us": 350000}]}]
         times = [0, 199999, 200000, 349999, 350000, 500000, 999999, 1000000, 1000001, None, 0, 200000]
@@ -418,7 +419,7 @@ class UiHelpersBrowserTests(unittest.TestCase):
             page.evaluate("tracks => timeline.render(tracks, 1000000)", tracks)
             for at in times:
                 with self.subTest(at=at):
-                    expected = {} if at is None else ui.media_timeline_at(
+                    expected = {} if at is None else studylib.media_timeline_at(
                         tracks, duration_us=1000000, position_us=min(at, 1000000))
                     self.assertEqual(page.evaluate("t => timeline.position(t)", at), expected)
                     self.assertEqual(page.locator('[aria-current=time]').count(), len(expected))
