@@ -3523,6 +3523,41 @@ def test_the_chrome_refuses(spec, word):
         chromelib.chrome_validate(spec)
 
 
+def test_chrome_tools_labels_and_page_replaces_and_door_limit_stay_covered():
+    """🧰 #710: paths in pswlib/chrome.py that the unit suite should still execute after the move."""
+    emojis = ["🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🍒"]
+    with pytest.raises(ValueError, match="tools maps up to 8 emoji"):
+        chromelib.chrome_validate({"tools": {emoji: {"body": "x"} for emoji in emojis}})
+    checked = chromelib.chrome_validate({"tools": {"🗼": {"body": "x", "labels": {"fr": "Tour"}}}})
+    assert checked["tools"]["🗼"]["labels"] == {"fr": "Tour"}
+    framed = "<main>studio</main>" + chromelib.chrome_rows_script({"replaces": "#studio-head"})
+    hosted = chromelib.chrome_hosting({}, framed)
+    assert hosted["replaces"] == "#studio-head"
+    doors = [{"label": f"📜 {i}", "href": f"https://example.org/{i}"} for i in range(40)]
+    found = chromelib._site_chrome_doors({"doors": doors}, "<main></main>", "/", [])
+    assert len(found) == 32
+
+
+def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
+    """🧰 #710: _bind_entry loads pysaiyanweboo when it is absent, and refuses an entry that lacks its helpers."""
+    import types
+    saved_bound = chromelib._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        chromelib._bound = False
+        sys.modules.pop("pysaiyanweboo", None)
+        chromelib._bind_entry()
+        assert chromelib._bound
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        chromelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            chromelib._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        chromelib._bound = saved_bound
+
+
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
     """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
     html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
