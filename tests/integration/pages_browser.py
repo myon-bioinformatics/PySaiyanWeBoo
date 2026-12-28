@@ -6,6 +6,7 @@ import atexit
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
+from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 import base64
 import contextlib
 import hashlib
@@ -7564,7 +7565,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(sorted(heard), ['blocks', 'key', 'markdown', 'saved', 'title'])
                     told = markdown[len('# P / "save"?\n\n'):-1].replace(re.search(r' · (\S+)', markdown)[1], heard['saved'], 1)
                     self.assertEqual((heard['title'], heard['markdown']), ('P / "save"?', told))         # the Markdown file, without its title line
-                    self.assertEqual(heard['blocks'], ui.markdown_blocks(told))                          # read as Python reads it
+                    self.assertEqual(heard['blocks'], viewslib.markdown_blocks(told))                          # read as Python reads it
                     self.assertEqual([b['kind'] for b in heard['blocks']][:4], ['quote', 'heading', 'text', 'item'])
                     gif = gif_recorder.encode_gif(cam.shots)
                     self.assertTrue(gif.startswith(b'GIF89a'))
@@ -8083,7 +8084,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         page_html = pagelib.add_part(pagelib.render_document(title='Host', trusted_html=door, css=ui.bundled_css()),
                                 ui.component_parts('chrome', {}), at='top', scope='.ui-chrome')
         page_html = pagelib.add_part(page_html, ui.component_parts('views', views, at='index.html', deferred=deferred))
-        files = ui.view_files(views, at='index.html', deferred=deferred)
+        files = viewslib.view_files(views, at='index.html', deferred=deferred)
         with serve_pages({'index.html': page_html, **files}) as origin, sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
@@ -8293,7 +8294,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         directory = tempfile.mkdtemp()
         (Path(directory) / 'js').mkdir()
         (Path(directory) / 'js' / 'views.js').write_text(ui.js_source('views.js'), encoding='utf-8')
-        body = (ui.view_tabs((('queue', '📥 Queue'), ('done', '✅ Done'), ('rules', '📏 Rules')))
+        body = (viewslib.view_tabs((('queue', '📥 Queue'), ('done', '✅ Done'), ('rules', '📏 Rules')))
                 + '<section id="queue" data-ui-view><h2>📥</h2><p id="queue-text">open items</p></section>'
                 + '<section id="done" data-ui-view hidden><h2>✅</h2><p id="deep">finished</p></section>'
                 + '<section id="rules" data-ui-view data-title="📏 Rules" hidden><h2>📏</h2></section>')

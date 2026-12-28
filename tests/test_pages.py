@@ -52,6 +52,7 @@ from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool li
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
+from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3677,7 +3678,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4618,7 +4619,7 @@ def test_a_save_row_hears_what_is_shown_as_blocks():
         "| 名前 | 値 |\n| --- | --- |\n| a\\|b | 1 |\n| c |   |\n" + "\n".join(f"| {text} | -2.50 |" for text in numbers),
         '````python\ndef f():\n\n    return "```"\n````', "---", "## 第2節 <&> 𝄞", "tail\n# a heading right after", "| x |\n| --- |\n| y |", "![絵](p.png) [図]",
         "---\n\n📜 復活の呪文\n\n```\nく愉悒 眼遅技\n軌枢孩 績嚔惣\n```"))
-    blocks = ui.markdown_blocks(markdown)
+    blocks = viewslib.markdown_blocks(markdown)
     assert [b["kind"] for b in blocks] == ["quote", "heading", "text", "item", "item", "item", "item", "item", "table", "code", "rule", "heading", "text", "heading",
                                            "table", "text", "rule", "text", "code"]
     assert blocks[0]["text"] == "https://example.test/p · 2026-12-09T02:30:00.123Z" and blocks[1] == {"kind": "heading", "level": 1, "text": "巻物 & Scroll"}
@@ -4626,10 +4627,10 @@ def test_a_save_row_hears_what_is_shown_as_blocks():
     assert blocks[4] == {"kind": "item", "depth": 1, "mark": "•", "text": "inner"} and blocks[5]["text"] == "[x] done" and blocks[7]["mark"] == "2."
     assert blocks[8]["rows"] == [["名前", "値"], ["a|b", "1"], ["c", ""], *([text, "-2.50"] for text in numbers)]
     assert blocks[9] == {"kind": "code", "lang": "python", "text": 'def f():\n\n    return "```"'} and blocks[18]["text"] == "く愉悒 眼遅技\n軌枢孩 績嚔惣"
-    assert ui.markdown_blocks("") == [] and ui.markdown_blocks("a\r\nb") == [{"kind": "text", "text": "a\nb"}]
-    assert ui.markdown_blocks("```\nopen to the end") == [{"kind": "code", "lang": "", "text": "open to the end"}]
+    assert viewslib.markdown_blocks("") == [] and viewslib.markdown_blocks("a\r\nb") == [{"kind": "text", "text": "a\nb"}]
+    assert viewslib.markdown_blocks("```\nopen to the end") == [{"kind": "code", "lang": "", "text": "open to the end"}]
     with pytest.raises(ValueError):
-        ui.markdown_blocks(None)
+        viewslib.markdown_blocks(None)
     assert node_value('import {markdownBlocks} from "./js/chrome.js";', "data.map(markdownBlocks)", [markdown, "", "a\r\nb", "```\nopen to the end"]) == [
         blocks, [], [{"kind": "text", "text": "a\nb"}], [{"kind": "code", "lang": "", "text": "open to the end"}]]
     js = ui.js_source("chrome.js")
@@ -4839,10 +4840,10 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
            + head_script + '</head><body>'
            '<a href="#part">part</a><section id="part">p</section><a href="../#gif">🎞</a><a href="https://me.example/tools/#gif">abs</a>'
            '<a href="https://other.example/">↗</a><a href="./other.html">file</a><script src="app.js"></script></body></html>')
-    page = ui.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
+    page = viewslib.views_html([{"source": "tools/#gif", "document": gif, "about": "画像を並べて GIF に。端末の中で。"},
                           {"source": "tools/app/index.html", "document": app, "title": "🖼️ 工房"}],   # 🔒 its own CSP: framed
                          site="https://me.example/", home={"title": "🧰 Tools", "heading": "🧰 Tools", "about": "ひとつの画面。"}, reserved=("door",))
-    told = ui.views_html([{"source": "tools/app/index.html", "document": app, "framed": False}, {"source": "tools/#gif", "document": gif, "framed": True}])
+    told = viewslib.views_html([{"source": "tools/app/index.html", "document": app, "framed": False}, {"source": "tools/#gif", "document": gif, "framed": True}])
     assert "<iframe" in told[told.index('<section id="gif"'):] and "<iframe" not in told[told.index('<section id="app"'):told.index('<section id="gif"')]
     assert page.startswith('<section id="home" data-ui-view data-title="🧰 Tools" data-about="[&quot;ひとつの画面。&quot;]">')
     assert '<ul class="ui-view-index"><li><a href="#gif">🎞 GIF工房</a></li><li><a href="#app">🖼️ 工房</a></li></ul>' in page
@@ -4856,41 +4857,48 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert framed.index('<base href="./app/">') < framed.index("Content-Security-Policy")         # before its own CSP, which governs what follows
     assert '<a href="#part">' in framed and '<a target="_top" href="/tools/#gif">🎞</a><a target="_top" href="/tools/#gif">abs</a>' in framed
     assert '<a target="_top" href="https://other.example/">' in framed and '<a target="_top" href="/tools/app/other.html">' in framed
+    linked = viewslib.views_html([
+        {"source": "tools/app/index.html", "document": app.replace('<a href="./other.html">file</a>', '<a href="../other/index.html">other</a>'), "framed": True},
+        {"source": "tools/other/index.html", "document": "<!doctype html><html><head><title>Other</title></head><body><p>o</p></body></html>"},
+        {"source": "tools/#gif", "document": gif, "framed": True},
+    ])
+    linked_frame = unescape(linked[linked.index('srcdoc="') + 8:linked.index('"></iframe>')])
+    assert '<a target="_top" href="/tools/#other">other</a>' in linked_frame
     assert '<script src="/tools/app/app.js"></script>' in framed
     with pytest.raises(ValueError, match="the b view shares ids"):
-        ui.views_html([{"source": "tools/#a", "document": '<p id="x"></p>'}, {"source": "tools/#b", "document": '<p id="x"></p>'}])
+        viewslib.views_html([{"source": "tools/#a", "document": '<p id="x"></p>'}, {"source": "tools/#b", "document": '<p id="x"></p>'}])
     ball = round_face.round_face_html(style="solid", shape="blob", eyes="oval", mouth="none", cheeks="none",
                               colors={"head": "#83deed", "eyes": "#172f40"}, label="旧い丸顔")
     assert " id=" not in ball                             # 🔮 a solid face shares no id, however many of it a page or its views draw
-    joined = ui.views_html([{"source": "tools/#a", "document": ball + ball}, {"source": "tools/#b", "document": ball}])
+    joined = viewslib.views_html([{"source": "tools/#a", "document": ball + ball}, {"source": "tools/#b", "document": ball}])
     assert joined.count('class="ui-face-light"') == 3
     with pytest.raises(ValueError, match="shares ids"):
-        ui.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
-    other = ui.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])
+        viewslib.views_html([{"source": "tools/#a", "document": '<p id="door"></p>'}], reserved=("door",))
+    other = viewslib.views_html([{"source": "tools/b/index.html", "document": '<p id="x"></p>', "repository": "me/b"}, {"source": "tools/#a", "document": '<p id="x"></p>'}])
     assert "⏸ この道具は id がほかとぶつかる" in other and "https://github.com/me/b" in other    # another repository's (listed first): ⏸, not a broken page
     # 🪶 a deferred view: an empty <template data-src>, its markup a file for the host to publish, its ids kept as routes
     doc = lambda body: f"<!doctype html><html><head><title>t</title></head><body>{body}</body></html>"  # noqa: E731
     pair = [{"source": "tools/#a", "document": doc('<h2 id="a-top">A</h2><p id="deep">x</p>')}, {"source": "tools/#b", "document": doc('<p id="bb">B</p>')}]
-    whole = ui.views_html(pair)
-    assert ui.views_html(pair, deferred={}) == whole and ui.view_files(pair) == {}
-    light, files = ui.views_html(pair, deferred={"a": "views/a.html"}), ui.view_files(pair, deferred={"a": "views/a.html"})
+    whole = viewslib.views_html(pair)
+    assert viewslib.views_html(pair, deferred={}) == whole and viewslib.view_files(pair) == {}
+    light, files = viewslib.views_html(pair, deferred={"a": "views/a.html"}), viewslib.view_files(pair, deferred={"a": "views/a.html"})
     far = '<section id="a" data-ui-view data-title="t" data-routes="a-top deep" hidden><template data-src="views/a.html"></template></section>'
     assert far in light and files == {"views/a.html": '<h2 id="a-top">A</h2><p id="deep">x</p>'}
     assert light.replace(far, f'<section id="a" data-ui-view data-title="t" hidden><template>{files["views/a.html"]}</template></section>') == whole
     assert ui.component_parts("views", pair, deferred={"a": "views/a.html"})["html"] == light
     for bad in ({"z": "x.html"}, {"a": "../x.html"}, {"a": "/x.html"}, {"a": "x.html", "b": "x.html"}, {"a": 1}, {"a": "x y.html"}):
         with pytest.raises(ValueError):
-            ui.views_html(pair, deferred=bad)
+            viewslib.views_html(pair, deferred=bad)
     script = ui.js_source("views.js")
     assert ":scope>template[data-src]" in script and "far.innerHTML=text;far.removeAttribute('data-src')" in script and "uiViewLoading" in script
-    missing = ui.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
+    missing = viewslib.views_html([{"source": "tools/c/index.html", "document": None, "repository": "me/c", "title": "🧪 道具"}])
     assert "⏸ この道具は、このビルドでは作っていない。" in missing and "https://github.com/me/c" in missing   # ⏸ a tool this build did not make
     assert guidelib.name_overlay("🧪 道具", "<title>🧪 道具</title>" + missing[missing.index('<section id="c"'):]) == []   # 🏷 under its one name
     with pytest.raises(ValueError, match="no document"):
-        ui.views_html([{"source": "tools/#a", "document": ""}])
+        viewslib.views_html([{"source": "tools/#a", "document": ""}])
     with pytest.raises(ValueError, match="distinct lowercase names"):
-        ui.views_html([{"source": "tools/#a", "document": ""}, {"source": "tools/#a", "document": ""}])
-    assert ui.view_name("tools/a/b/index.html") == "a-b" and ui.view_name("guide/x.html", at="guide/index.html") == "x"
+        viewslib.views_html([{"source": "tools/#a", "document": ""}, {"source": "tools/#a", "document": ""}])
+    assert viewslib.view_name("tools/a/b/index.html") == "a-b" and viewslib.view_name("guide/x.html", at="guide/index.html") == "x"
     parts = ui.component_parts("views", [{"source": "tools/#a", "document": "<p>a</p>"}])
     assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
     assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
@@ -4999,7 +5007,7 @@ def test_joined_views_keep_literal_script_metadata_and_only_strip_document_metad
     page = ('<!doctype html><html><head><title>Host</title><meta charset="utf-8">'
             '<link rel="icon" href="host.png">' + head_script + '</head><body>'
             '<iframe id="preview" sandbox="allow-same-origin"></iframe>' + body_script + '</body></html>')
-    result = ui.views_html([{"source": "tools/#preview-host", "document": page}])
+    result = viewslib.views_html([{"source": "tools/#preview-host", "document": page}])
     assert 'class="ui-view-frame"' not in result
     assert 'data-title="Host"' in result
     assert head_script in result and body_script in result
@@ -6007,12 +6015,12 @@ def test_source_link_is_escaped_and_explicit():
     assert '&lt;script&gt;bad&lt;/script&gt;' in html
     with pytest.raises(ValueError):ui.source_link('bad" onclick="bad')
 def test_view_tabs_escape_labels_and_reject_ambiguous_views():
-    html=ui.view_tabs((('queue','Queue'),('wiki','<Wiki>')))
+    html=viewslib.view_tabs((('queue','Queue'),('wiki','<Wiki>')))
     assert html.startswith('<nav aria-label="Views"><a class="ui-button" href="#queue" data-ui-nav="queue">')
     assert 'data-ui-nav="wiki"' in html and '&lt;Wiki&gt;' in html and 'data-ui-default-view' not in html
-    with pytest.raises(ValueError):ui.view_tabs((('home','A'),('home','B')))
-    with pytest.raises(ValueError):ui.view_tabs(())
-    with pytest.raises(TypeError):ui.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
+    with pytest.raises(ValueError):viewslib.view_tabs((('home','A'),('home','B')))
+    with pytest.raises(ValueError):viewslib.view_tabs(())
+    with pytest.raises(TypeError):viewslib.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
     assert ui.shared_scripts('.',names=('views.js',))==('./js/views.js',)
 def test_navigation_module_remains_opt_in():
     assert 'navigation.js' not in pagelib.render_document('A')
@@ -8539,11 +8547,11 @@ def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
     assert re.findall(r'<a href="#([^"]+)">([^<]+)</a>', home) == [
         ("document", "文書 &amp; 作成"), ("image", "画像工房"), ("map", "地図")]
     assert 'data-title="文書"' in markup and 'data-title="変換"' in markup
-    default_home = ui.views_html(entries, groups=groups).split('class="ui-view-index">', 1)[1].split('</ul>', 1)[0]
+    default_home = viewslib.views_html(entries, groups=groups).split('class="ui-view-index">', 1)[1].split('</ul>', 1)[0]
     assert re.findall(r'<a href="#([^"]+)">', default_home) == ["document", "image", "map"]
     for bad in ({"convert": "子"}, {"missing": "無"}, {"map": " "}, {"map": None}, ["文書"]):
         with pytest.raises(ValueError, match="entry_titles"):
-            ui.views_html(entries, groups=groups, home={"entry_titles": bad})
+            viewslib.views_html(entries, groups=groups, home={"entry_titles": bad})
     assert re.findall(r'data-ui-view-group="([^"]+)" hidden', markup) == ["document", "image"]
     for group in groups:
         for name in group:
@@ -8556,7 +8564,7 @@ def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
     for bad in ([("document",)], [("document", "unknown")], [("document", "convert"), ("image", "convert")],
                 [("document", "document")], ["document"]):
         with pytest.raises(ValueError, match="group"):
-            ui.views_html(entries, groups=bad)
+            viewslib.views_html(entries, groups=bad)
 
 
 @pytest.mark.parametrize("dir", ["", "nested guide"])
@@ -8625,7 +8633,7 @@ def test_a_joined_views_header_declaration_is_read_at_build_and_not_repeated_in_
               "document": f'<body><main id="{name}-main"><p>{name}</p></main>{rows}{inner if name == "one" else ""}</body>'}
              for name in ("one", "two", "three")]
     assert all(chromelib.chrome_rows_of(view["document"])["settings"] for view in views)      # the host can still read each
-    screen = ui.views_html(views)
+    screen = viewslib.views_html(views)
     assert screen.count('id="ui-chrome-rows"') == 1 and "📋 シェルフ" in screen        # only the nested panel's own
     assert 'id="ui-chrome-rows"' not in screen.replace(inner, "")
     assert all(f'id="{name}-main"' in screen for name in ("one", "two", "three"))
@@ -8670,7 +8678,7 @@ def test_views_carry_a_shared_stylesheet_once_instead_of_in_every_view():
     assert figure not in shared["html"] and shared["css"].count(figure) == 1                  # once, in the views' sheet
     assert shared["html"].count(own) == 1 and "<style></style>" not in shared["html"]
     assert len(shared["html"]) + len(shared["css"]) < len(plain["html"]) + len(plain["css"])
-    assert ui.view_files(views, shared_css=(figure,)) == {}                                    # the same answer for the deferred files
+    assert viewslib.view_files(views, shared_css=(figure,)) == {}                                    # the same answer for the deferred files
     unused = ui.component_parts("views", views, shared_css=(".never{top:0}",))
     assert ".never" not in unused["css"] and unused["html"] == plain["html"]                   # a sheet no view holds is not added
 
@@ -8715,7 +8723,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
