@@ -4068,7 +4068,7 @@ export async function speak([runs], {skip}) {
         """🔊 #chrome read: nothing is asked for before the press; what is read is what is shown, a <ruby> with its reading; ⏸ ⏭ ⏮ ⏹ work, a text the
         voice refuses is passed over and counted, and a voice that does not load says so and is tried again."""
         def built(voice):
-            head = ui.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'label_en': 'Read aloud', 'read': voice}}})
+            head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'label_en': 'Read aloud', 'read': voice}}})
             body = ('<main class="ui-page"><h1>見出し</h1><p>とても<ruby>辛<rt>から</rt></ruby>い<b>カレー</b>と<ruby>Python<rt>/ˈpaɪθən/</rt></ruby>。<small>（脇の注）</small></p>'
                     '<pre>code()</pre><p hidden>隠れた文</p><details><summary>開く前</summary><p>閉じた中身</p></details><p>Привет</p>'
                     '<ul><li>外側<ul><li>内側</li></ul></li></ul><p>式は<math><mi>x</mi></math>で、一部だけ読めます。</p><p aria-hidden="true">飾り</p><button type="button">押す</button>'
