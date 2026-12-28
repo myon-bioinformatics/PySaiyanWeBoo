@@ -7962,6 +7962,10 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
                     self.assertEqual(page.get_attribute('body', 'data-paused'), 'a')                # 🔇 its audio and video pause as it leaves
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
+                    for width in (390, 968, 1000, 1280):                                             # 📏 a view as wide as the window ends before the side bar, which stands on it from 961px
+                        page.set_viewport_size({'width': width, 'height': 720})
+                        self.assertEqual(page.evaluate("() => { const box = document.querySelector('#app iframe').getBoundingClientRect(); return [box.left, document.body.clientWidth - box.right] }"),
+                                         [0, 72 if width > 960 else 0], width)
                     frame, before = page.frame_locator('#app iframe'), page.evaluate('location.hash')
                     frame.locator('#go').click()
                     self.assertEqual(page.evaluate('location.hash'), before)                        # 🖼️ its #link stayed in its frame
