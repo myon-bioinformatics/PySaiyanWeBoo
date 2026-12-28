@@ -4,6 +4,7 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
+from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -114,7 +115,7 @@ console.log(JSON.stringify(actual));
         ]
         fragment = pagelib.page_fragment(blocks)
         self.assertEqual(fragment, pagelib.page_fence_html(json.dumps(blocks)))
-        self.assertIn(ui.stat_tiles((("全体", "24"), ("成功", "21"), ("残り", "3", "未完了"))), fragment)
+        self.assertIn(formslib.stat_tiles((("全体", "24"), ("成功", "21"), ("残り", "3", "未完了"))), fragment)
         self.assertIn(controlslib.progress_html("処理状況", id="done", value=21, maximum=24), fragment)
         self.assertIn("<details", fragment)
         self.assertIn("data-ui-tabs", fragment)

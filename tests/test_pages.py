@@ -54,6 +54,7 @@ from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/p
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
@@ -3452,13 +3453,13 @@ def test_the_carousel_steps_like_the_pager():
 
 def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
     """💬 bubble_html (#269 投稿3-15): escaped text or trusted HTML (a card, an image ...) in one ``data-ui-slot``; the speaker is escaped."""
-    assert ui.bubble_html("Hi <you>") == (
+    assert formslib.bubble_html("Hi <you>") == (
         '<div class="ui-bubble" role="note" data-ui-side="end"><div class="ui-bubble-slot" data-ui-slot>Hi &lt;you&gt;</div></div>')
     card = ui.card("Inside", title="Card")
-    assert ui.bubble_html(trusted_html=card, speaker='Ren "R" <3', side="start", id="say") == (
+    assert formslib.bubble_html(trusted_html=card, speaker='Ren "R" <3', side="start", id="say") == (
         '<div class="ui-bubble" role="note" data-ui-side="start" id="say" aria-label="Ren &quot;R&quot; &lt;3">'
         f'<p class="ui-bubble-who">Ren &quot;R&quot; &lt;3</p><div class="ui-bubble-slot" data-ui-slot>{card}</div></div>')
-    assert ui.bubble_html(trusted_html="").endswith("data-ui-slot></div></div>")
+    assert formslib.bubble_html(trusted_html="").endswith("data-ui-slot></div></div>")
     parts = ui.component_parts("bubble", "x")
     assert parts["css"] == ui.css_source("bubble.css") and parts["js"] == "" and "animation" not in parts["css"] and "transition" not in parts["css"]
 
@@ -3469,7 +3470,7 @@ def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
 ])
 def test_a_bubble_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.bubble_html(*args, **kwargs)
+        formslib.bubble_html(*args, **kwargs)
 
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
@@ -3573,7 +3574,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4227,10 +4228,10 @@ def test_the_capture_overlay_is_a_component_and_a_page():
 
 def test_a_conclusion_box_has_a_title_and_a_body():
     """📌 conclusion_html (#269 投稿3-16): a bold title line and an escaped paragraph or trusted HTML, a note named by its title."""
-    assert ui.conclusion_html("Ship <it>.") == (
+    assert formslib.conclusion_html("Ship <it>.") == (
         '<div class="ui-conclusion" role="note" aria-label="Conclusion"><p class="ui-conclusion-title"><strong>Conclusion</strong></p>'
         '<p>Ship &lt;it&gt;.</p></div>')
-    assert ui.conclusion_html(trusted_html="<ul><li>a</li></ul>", title='まとめ "1" <b>', tone="warn") == (
+    assert formslib.conclusion_html(trusted_html="<ul><li>a</li></ul>", title='まとめ "1" <b>', tone="warn") == (
         '<div class="ui-conclusion" role="note" aria-label="まとめ &quot;1&quot; &lt;b&gt;" data-ui-tone="warn">'
         '<p class="ui-conclusion-title"><strong>まとめ &quot;1&quot; &lt;b&gt;</strong></p><ul><li>a</li></ul></div>')
     parts = ui.component_parts("conclusion", "x")
@@ -4243,7 +4244,7 @@ def test_a_conclusion_box_has_a_title_and_a_body():
 ])
 def test_a_conclusion_box_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.conclusion_html(*args, **kwargs)
+        formslib.conclusion_html(*args, **kwargs)
 
 
 def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_only_then():
@@ -5339,16 +5340,16 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
 
 def test_skeleton_keeps_the_outline_of_what_is_coming():
     """🦴 skeleton_html (#269 06): an aria-busy box that says its label, aria-hidden bars of text height, an optional 16:9 block; CSS only."""
-    assert ui.skeleton_html() == (
+    assert formslib.skeleton_html() == (
         '<div class="ui-skeleton" aria-busy="true"><span class="ui-visually-hidden">読み込み中…</span>'
         + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * 3 + '</div>')
-    card = ui.skeleton_html(lines=1, media=True, label="<b>写真</b>", id="photo")
+    card = formslib.skeleton_html(lines=1, media=True, label="<b>写真</b>", id="photo")
     assert card == ('<div class="ui-skeleton" aria-busy="true" id="photo"><span class="ui-visually-hidden">&lt;b&gt;写真&lt;/b&gt;</span>'
                     '<span class="ui-skeleton-media" aria-hidden="true"></span><span class="ui-skeleton-line" aria-hidden="true"></span></div>')
-    assert ui.skeleton_html(lines=20).count("ui-skeleton-line") == 20
+    assert formslib.skeleton_html(lines=20).count("ui-skeleton-line") == 20
     for kwargs in ({"lines": 0}, {"lines": 21}, {"lines": True}, {"lines": 2.0}, {"media": 1}, {"label": " "}, {"label": None}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.skeleton_html(**kwargs)
+            formslib.skeleton_html(**kwargs)
     sheet = ui.css_source("skeleton.css")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation" not in sheet and "aspect-ratio:16/9" in sheet   # tokens only, nothing moves
     assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("shared.css", "skeleton.css"), "js": ()}
@@ -5633,7 +5634,7 @@ class FileCapacityTests(unittest.TestCase):
                 {"type": "file-capacity", "id": "second", "label": "比較するファイル"}]}]}
 
     def test_file_capacity_uses_native_labeled_input_and_text_output(self):
-        fragment = ui.file_capacity_html(id="capacity", label='<script>&"')
+        fragment = formslib.file_capacity_html(id="capacity", label='<script>&"')
         tree = blueprobe.HtmlTree(fragment)
         self.assertFalse(tree.css("script"))
         self.assertIn("&lt;script&gt;&amp;&quot;", fragment)
@@ -5647,7 +5648,7 @@ class FileCapacityTests(unittest.TestCase):
         for kwargs in ({"id": ""}, {"id": "x y"}, {"id": 'x" onclick="x'}, {"id": None},
                        {"id": "x", "label": ""}, {"id": "x", "label": None}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
-                ui.file_capacity_html(**kwargs)
+                formslib.file_capacity_html(**kwargs)
         block = {"type": "file-capacity", "id": "capacity"}
         with self.assertRaisesRegex(ValueError, "requires a page host"):
             pagelib.page_fragment([block])
@@ -5734,10 +5735,10 @@ for(const size of [-1,1.5,2**53])assert.throws(()=>base64Length(size));
 class ControlsTests(unittest.TestCase):
     def test_controls_escape_text_and_attributes(self):
         hostile = '\"><script>alert(1)</script>&'
-        source = ui.button(hostile) + ui.select(((hostile, hostile),), id='choice', label=hostile)
-        source += ui.input_field(id='text', label=hostile, value=hostile)
-        source += ui.textarea(id='body', label=hostile, value='</textarea>' + hostile)
-        source += ui.checkbox(hostile, id='flag') + ui.details(hostile, hostile)
+        source = formslib.button(hostile) + formslib.select(((hostile, hostile),), id='choice', label=hostile)
+        source += formslib.input_field(id='text', label=hostile, value=hostile)
+        source += formslib.textarea(id='body', label=hostile, value='</textarea>' + hostile)
+        source += formslib.checkbox(hostile, id='flag') + formslib.details(hostile, hostile)
         tree = blueprobe.HtmlTree(source)
         self.assertFalse(tree.css('script'))
         self.assertEqual([node.attributes['value'] for node in tree.css('option')], [hostile])
@@ -5748,28 +5749,28 @@ class ControlsTests(unittest.TestCase):
 
     def test_invalid_configurations_fail(self):
         for operation in (
-            lambda: ui.button('x', type='onclick'), lambda: ui.input_field(id='x', label='x', type='file'),
-            lambda: ui.select((('a', 'a'), ('a', 'b')), id='x', label='x'),
-            lambda: ui.select((('a', 'a'),), id='x', label='x', selected='b'),
-            lambda: ui.textarea(id='x', label='x', rows=0), lambda: ui.checkbox('x', id='x" onclick="x'),
+            lambda: formslib.button('x', type='onclick'), lambda: formslib.input_field(id='x', label='x', type='file'),
+            lambda: formslib.select((('a', 'a'), ('a', 'b')), id='x', label='x'),
+            lambda: formslib.select((('a', 'a'),), id='x', label='x', selected='b'),
+            lambda: formslib.textarea(id='x', label='x', rows=0), lambda: formslib.checkbox('x', id='x" onclick="x'),
         ):
             with self.assertRaises(ValueError): operation()
 
     def test_input_field_error_is_on_the_field_and_described_by_the_message(self):
         """⚠️ input_field(..., error=) (#269 投稿 2-12): aria-invalid and a message next to the field, linked with aria-describedby; no shake."""
-        self.assertEqual(ui.input_field(id="query", label="検索"), (
+        self.assertEqual(formslib.input_field(id="query", label="検索"), (
             '<label for="query">検索</label> <input class="ui-input" id="query" name="query" type="text" value="">'))
-        html = ui.input_field(id="mail", label="メール <x>", value="ng", type="email", error="形式が違います <b>")
+        html = formslib.input_field(id="mail", label="メール <x>", value="ng", type="email", error="形式が違います <b>")
         self.assertEqual(html, (
             '<div class="ui-field"><label for="mail">メール &lt;x&gt;</label> '
             '<input class="ui-input" id="mail" name="mail" type="email" value="ng" aria-invalid="true" aria-describedby="mail-error">'
             '<p class="ui-field-error" id="mail-error">形式が違います &lt;b&gt;</p></div>'))
-        self.assertNotIn("aria-invalid", ui.input_field(id="x", label="x", required=True))
-        self.assertIn(" required>", ui.input_field(id="x", label="x", required=True))
-        self.assertIn(' required aria-invalid="true"', ui.input_field(id="x", label="x", required=True, error="必須です"))
+        self.assertNotIn("aria-invalid", formslib.input_field(id="x", label="x", required=True))
+        self.assertIn(" required>", formslib.input_field(id="x", label="x", required=True))
+        self.assertIn(' required aria-invalid="true"', formslib.input_field(id="x", label="x", required=True, error="必須です"))
         for kwargs in ({"error": ""}, {"error": " "}, {"error": 1}, {"error": True}):
             with self.assertRaises(ValueError):
-                ui.input_field(id="x", label="x", **kwargs)
+                formslib.input_field(id="x", label="x", **kwargs)
         sheet, module = ui.css_source("input.css"), ui.js_source("input.js")
         self.assertIn(sheet, ui.bundled_css())
         self.assertNotIn("#", sheet)
@@ -5785,11 +5786,11 @@ class ControlsTests(unittest.TestCase):
 
     def test_switch_is_a_native_checkbox_with_the_switch_role(self):
         """🔘 switch_html (#269 02): role="switch" on a native checkbox (its checked state is the aria-checked), on/off words beside it, Enter from switch.js."""
-        self.assertEqual(ui.switch_html('通知', id='notify'), (
+        self.assertEqual(formslib.switch_html('通知', id='notify'), (
             '<label class="ui-switch" for="notify"><input class="ui-switch-input" type="checkbox" role="switch" id="notify" name="notify">'
             '<span>通知</span><span class="ui-switch-state" aria-hidden="true" data-on="オン" data-off="オフ"></span></label>'))
         hostile = '"><script>x</script>'
-        source = ui.switch_html(hostile, id='dark', checked=True, disabled=True, on=hostile, off='Off')
+        source = formslib.switch_html(hostile, id='dark', checked=True, disabled=True, on=hostile, off='Off')
         tree = blueprobe.HtmlTree(source)
         self.assertFalse(tree.css('script'))
         self.assertEqual([node.attributes for node in tree.css('input')], [
@@ -5801,9 +5802,9 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(state.attributes['data-on'], hostile)
         for kwargs in ({'id': 'a b'}, {'id': 'x', 'checked': 1}, {'id': 'x', 'disabled': 'yes'}, {'id': 'x', 'on': ''}, {'id': 'x', 'off': ' '}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
-                ui.switch_html('x', **kwargs)
+                formslib.switch_html('x', **kwargs)
         with self.assertRaises(ValueError):
-            ui.switch_html('', id='x')
+            formslib.switch_html('', id='x')
         sheet, module = ui.css_source('switch.css'), ui.js_source('switch.js')
         self.assertIn(sheet, ui.bundled_css())
         self.assertNotIn('#', sheet)                                                 # colours are tokens only
@@ -5835,8 +5836,8 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('type="module" src="./js/controls.js"', run.stdout)
 
     def test_explicit_markdown_renderer_output_is_composable(self):
-        self.assertIn('<table>', ui.details('Table', trusted_html='<table><tr><td>value</td></tr></table>'))
-        self.assertNotIn('<table>', ui.details('Table', '<table>'))
+        self.assertIn('<table>', formslib.details('Table', trusted_html='<table><tr><td>value</td></tr></table>'))
+        self.assertNotIn('<table>', formslib.details('Table', '<table>'))
 
     def test_badge_and_card_helpers(self):
         hostile = '\"><script>alert(1)</script>&'
@@ -7276,12 +7277,12 @@ class RecordsBoardTests(unittest.TestCase):
             ui.table(("A",), [], id="bad id")
 
     def test_stat_tiles_render_text_values(self):
-        html = ui.stat_tiles((("PR", 12), ("CI失敗", 2, self.hostile)))
+        html = formslib.stat_tiles((("PR", 12), ("CI失敗", 2, self.hostile)))
         self.assertEqual(html.count('class="ui-card ui-stat"'), 2)
         self.assertIn('<b class="ui-stat-value">12</b>', html)
         self.assertIn("&lt;script&gt;", html)
         with self.assertRaises(ValueError):
-            ui.stat_tiles((("too", "many", "parts", "here"),))
+            formslib.stat_tiles((("too", "many", "parts", "here"),))
 
     def test_filter_and_drafts_declare_records_js_hooks(self):
         inputs = blueprobe.HtmlTree(ui.filter_input("t", id="q", count_id="n")).css("input")
@@ -8611,7 +8612,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
