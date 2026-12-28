@@ -16,6 +16,7 @@ from btklib.svg_text import evaluate_svg_text, observe_svg_text
 import pysaiyanweboo as ui
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
+from pswlib import page as pagelib
 from pswlib import render_market as market
 from scripts.pswb_support import cli_args
 
@@ -116,9 +117,9 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                   "blocks": [{"type": "stepper", "current": 2,
                               "steps": ["受付", "確認"]}]}
                  for index in range(1, 17)]
-        fragment = ui.page_fence_html(json.dumps(
+        fragment = pagelib.page_fence_html(json.dumps(
             [{"type": "gallery", "label": "見本", "items": cards}], ensure_ascii=False))
-        css = ui.core_css("auto") + ui.page_fragment_css(fragment)
+        css = ui.core_css("auto") + pagelib.page_fragment_css(fragment)
         selectors = [f":scope > ul > li:nth-child({index})"
                      for index in range(1, len(cards) + 1)]
         for width in (320, 1280):
@@ -133,7 +134,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page = browser.new_page(viewport={"width": width, "height": 900},
                                                 color_scheme=scheme)
                         try:
-                            page.set_content(ui.render_document(
+                            page.set_content(pagelib.render_document(
                                 trusted_html='<main class="ui-page">' + fragment + '</main>',
                                 title="Gallery", theme="auto", css=css + extra))
                             page.evaluate("document.fonts.ready")
