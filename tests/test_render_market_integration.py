@@ -395,6 +395,7 @@ import dragowing as dw
 import markdown as md
 import blueprobe
 from pswlib import render_market as market
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 
 providers = {
     topology: staged / "TopOntoLogy/topontology.py",
@@ -551,6 +552,7 @@ import markdown as md
 import pysaiyanweboo as ui
 from pswlib import page as pagelib
 from pswlib import render_market as market
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import study_media as studylib  # 📖 #710: media timeline tracks live in pswlib/study_media.py
 from functools import partial
 import queryu
