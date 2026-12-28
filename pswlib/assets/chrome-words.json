@@ -1027,17 +1027,17 @@
 "Acha kusoma"
 ],
 "read-fail": [
-"声を読み込めませんでした",
-"The voice did not load",
-"La voix n’a pas été chargée",
-"No se pudo cargar la voz",
-"Não foi possível carregar a voz",
-"تعذر تحميل الصوت",
-"无法加载语音",
-"Не удалось загрузить голос",
-"Suara tidak dapat dimuat",
-"Die Stimme wurde nicht geladen",
-"Sauti haikupakiwa"
+"声を出せませんでした",
+"The voice could not be played",
+"Impossible de lire la voix",
+"No se pudo reproducir la voz",
+"Não foi possível reproduzir a voz",
+"تعذر تشغيل الصوت",
+"无法播放语音",
+"Не удалось воспроизвести голос",
+"Suara tidak dapat diputar",
+"Die Stimme konnte nicht abgespielt werden",
+"Sauti haikuweza kuchezwa"
 ],
 "read-none": [
 "読める文がありません",

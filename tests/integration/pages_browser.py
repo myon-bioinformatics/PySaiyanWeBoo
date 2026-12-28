@@ -4088,6 +4088,10 @@ export async function speak([runs], {skip}) {
                         page.on('request', lambda request: asked.append(request.url.removeprefix(origin)))
                         page.on('console', lambda message: print('\n🔊', engine, size, message.text) if 'read aloud' in message.text else None)
                         press = (lambda target: target.tap()) if size == 'phone' else (lambda target: target.click())
+                        if engine == 'firefox':                                                       # CI has no sound output and Firefox then refuses to play: a clock stands in
+                            page.add_init_script('''let clock; HTMLMediaElement.prototype.play = function () { clearTimeout(clock);
+                                clock = setTimeout(() => this.onended?.(), 1600); this.onplaying?.(); return Promise.resolve() };
+                                HTMLMediaElement.prototype.pause = () => clearTimeout(clock)''')
                         page.goto(origin + '/read.html')
                         panel, button = page.locator('[data-ui-read]'), page.locator('[data-menu=read] > summary')
                         state = lambda name: expect(panel).to_have_attribute('data-state', name, timeout=15000)
@@ -4097,9 +4101,6 @@ export async function speak([runs], {skip}) {
                         press(button)
                         state('reading')
                         self.assertIn('/voice.mjs', asked)
-                        for _ in range(30 if engine == 'firefox' else 0):
-                            print('🔊 DEBUG', size, page.evaluate("[document.querySelector('[data-ui-read]').dataset.state, document.querySelector('[data-read-at]').textContent, given.length, performance.now()]"), errors)
-                            page.wait_for_timeout(100)
                         expect(reading).to_have_text(re.compile('^とても'))                           # it goes on by itself, one text at a time
                         press(panel.locator('[data-read=play]'))
                         state('held')
@@ -4133,7 +4134,7 @@ export async function speak([runs], {skip}) {
                         page.goto(origin + '/gone.html')
                         press(button)
                         state('failed')
-                        expect(panel.locator('[data-read-said]')).to_have_text('⚠️ 声を読み込めませんでした')
+                        expect(panel.locator('[data-read-said]')).to_have_text('⚠️ 声を出せませんでした')
                         page.route('**/gone.mjs*', lambda route: route.fulfill(body=self.READ_VOICE, content_type='text/javascript'))
                         press(panel.locator('[data-read=play]'))
                         state('reading')
