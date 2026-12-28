@@ -1036,6 +1036,12 @@ moment as `toISOString` writes it (`chat_message` in Python, `chatMessage` in ch
 records.js's `downloadText`, and 🗑️ (pressed twice) forgets it (an answer still on its way is dropped). A stored value that cannot be read says ⚠️ and is written over by the next message;
 storage that is off, full or private keeps nothing and says ⚠️ (↓ JSON still works). Off by default.
 
+🔊 `chrome_html({"tools": {"🔊": {"label": "読み上げ", "label_en": "Read aloud", "read": "./voice.mjs"}}})` reads the page aloud. One press starts from the
+first text on the screen, marks the text being read and keeps it in view; ⏮ ⏯ ⏭ ⏹ are in its panel, 🙊 counts what could not be read, ⚠️ says a voice did not load
+(▶️ tries again). It reads what is shown, box by box, a `<ruby>` by its reading; code, `<small>`, buttons, `aria-hidden` and closed `<details>` are left out.
+`read` is an ES module with `speak(paragraphs, {skip})` (MAKIMONO's `voice_module()`: Japanese), fetched on the first press and not before. A page in another
+language is the browser's `speechSynthesis`, only with a voice on the device.
+
 🐍 `chat_html(python={"runtime", "sources", "module", "setup", "reply", "warm"})`: a Python module answers, in the shared room, with no script
 on the page. Each message goes to `reply` (default `"reply"`), with `chat.context()` as keyword arguments when the page sets one; `chat.python(name,
 args, kwargs)` calls any other function (a page with its own `respond`, `reply: None`, routes with it). `setup` runs once after the import, a

@@ -3532,6 +3532,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
     ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
     ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
+    ({"tools": {"🔊": {"read": "voice.mjs"}}}, "href is"), ({"tools": {"🔊": {"read": "./a.mjs"}, "📢": {"read": "./b.mjs"}}}, "one read"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
