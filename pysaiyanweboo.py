@@ -1358,7 +1358,7 @@ _CSS["parts.css"] = (
     ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all);content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
     ".ui-checklist li{counter-increment:ui-all}.ui-checklist li:has(:checked){counter-increment:ui-all ui-done}"
     ".ui-checklist label{cursor:pointer}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
-    ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
+    ".ui-gallery{position:relative;margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
     ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery>ul>li{display:flex;flex:0 0 min(208px,80%);min-inline-size:0;scroll-snap-align:center}.ui-gallery[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}"
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
     ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}.ui-gallery[data-ui-look~=wide]>ul>li>.ui-gallery-card>img{aspect-ratio:auto;height:auto;max-block-size:80dvh}"
@@ -3381,8 +3381,8 @@ def _is_timeline(block: Mapping[str, Any]) -> bool:
 
 def _page_stepper_block(block: Mapping[str, Any]) -> str:
     tall = _is_timeline(block)
-    steps, current = _stepper_steps(block.get("steps"), tall=tall), block.get("current", 1)
-    if type(current) is not int or not 1 <= current <= len(steps) + 1:   # one past the last step: every step is done
+    steps, current = _stepper_steps(block.get("steps"), tall=tall), block.get("current", 0 if tall else 1)
+    if type(current) is not int or not (0 if tall else 1) <= current <= len(steps) + 1:   # 0: a plan, nothing under way; one past the last step: every step is done
         raise ValueError("stepper current is a step number from 1")
     label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
     return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}"{' data-ui-look="timeline"' if tall else ""}>' + "".join(
@@ -4317,7 +4317,7 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
     if kind == "face":
         return _terminal_face_block(block)
     if kind == "stepper":
-        current = block.get("current", 1)
+        current = block.get("current", 0 if _is_timeline(block) else 1)
         return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" + (f" — {note}" if note else "")
                 for n, (step, note) in enumerate(((f"{time} {step}" if time else step, note)
                                                   for step, note, time in _stepper_steps(block["steps"], tall=_is_timeline(block))), 1)]

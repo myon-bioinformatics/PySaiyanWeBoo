@@ -170,6 +170,14 @@ class StepperAndListExtensionTests(unittest.TestCase):
             with self.subTest(bad=str(bad)[:60]), self.assertRaises(ValueError):
                 ui.page_fragment([{"type": "stepper", "steps": ["a", "b"], **bad}])
 
+    def test_a_timeline_without_current_is_a_plan_and_marks_no_step(self):
+        for given in ({}, {"current": 0}):
+            block = {"type": "stepper", "look": "timeline", "steps": [{"label": "出発", "time": "9:00"}, "到着"], **given}
+            fragment = ui.page_fragment([block])
+            self.assertNotIn("aria-current", fragment)
+            self.assertNotIn("data-state", fragment)
+            self.assertNotIn("▶", "".join(text_lines([block])))
+
     def test_current_one_past_the_last_step_means_all_done(self):
         block = {"type": "stepper", "steps": ["a", {"label": "b", "note": "n"}], "current": 3}
         fragment = ui.page_fragment([block])

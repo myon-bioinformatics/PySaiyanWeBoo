@@ -588,7 +588,7 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | --- | --- | --- | --- |
 | `output` | `text, theme?` (`auto`, `dark`, `light`, `green`, `amber`, `blue`) | a terminal's text; `auto` takes the page's own colours, the others keep their ground on any page | the text, indented |
 | `notice` | `text, title?, tone?` (`info`, `warn`, `block`) | the `notice()` callout | `ℹ️ title：text` |
-| `stepper` | `steps, current?, label?` (a step: text or `{label, note?}`)`, look?` (`timeline`: up to 30 from top to bottom, each with an optional `time`) | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓; one past the last means all done | `✓ 1 入力` / `▶ 2 確認 — note` |
+| `stepper` | `steps, current?, label?` (a step: text or `{label, note?}`)`, look?` (`timeline`: up to 30 from top to bottom, each with an optional `time`; without `current` no step is marked) | an ordered list; the current step, counted from 1, carries `aria-current="step"`, earlier ones show ✓; one past the last means all done | `✓ 1 入力` / `▶ 2 確認 — note` |
 | `list` | `items{text, icon?, note?, value?, href?}` | rows; one with `href` is one link at least 48px tall; `value` is a short text or number at the end | `• text — note  value <href>` |
 | `checklist` | `title?, items{text, checked?, note?}` | checkboxes a reader ticks; CSS counts them, nothing is stored | `title 1 / 3`, `☑ text — note` / `☐ text` |
 | `accordion` | `items{text, note?, open?, blocks?}, one?, id?` | `<details>` rows; `one: true` keeps one open | `▾ text`, its content indented |

@@ -250,7 +250,7 @@ blocks[3]:
               checklist,☑️,"title, items{text, checked, note}",👆 押す
               switch,🔘,"label, on, note, blocks, off, id",👆 押す|📦 入れる
               filter,🏷️,"label, one, tags, items{text, icon, note, value, href, tags}, id",👆 押す
-              tally,🧮,"label, unit, items{text, icon, note, value, most, count, off}, choices{text, value}, one, look: cells, columns, note, id",👆 押す
+              tally,🧮,"label, unit, items{text, icon, note, value, most, count, off}, choices, one, look, columns, id",👆 押す
               stepper,🕘,"steps{label, note, time}, current, label, look: timeline",👀 見せる
               accordion,🪗,"items{text, note, open, blocks}, one, id",👆 押す|📦 入れる
               dialog,🪟,"title, label, note, id, blocks",👆 押す|📦 入れる
