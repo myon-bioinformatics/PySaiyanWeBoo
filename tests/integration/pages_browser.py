@@ -3816,7 +3816,7 @@ class PartsBrowserTests(unittest.TestCase):
     PAGE = """schema: pswb-page/1
 title: 部品
 theme: github-like
-blocks[19]:
+blocks[23]:
   - type: nav
     look: sticky
     items[9]{label,href,here}:
@@ -3893,6 +3893,39 @@ blocks[19]:
     items[2]{text,tags}:
       飴,甘い
       唐辛子,辛い
+  - type: tally
+    label: 注文
+    unit: 円
+    items[4]{text,value,most,count,off}:
+      弁当,680,3,1,
+      茶,120,,,
+      割引,-50,,,
+      売り切れ,900,,,true
+  - type: tally
+    label: 席
+    look: cells
+    columns: 4
+    one: true
+    items[4]{text,value}:
+      A1,1900
+      "",""
+      A2,1700
+      A3,1500
+  - type: tally
+    label: 答え
+    choices[2]{text,value}:
+      はい,2
+      少し,1
+    items[2]{text}:
+      一問目
+      二問目
+  - type: stepper
+    look: timeline
+    current: 2
+    steps[3]{time,label,note}:
+      "9:10",受付,窓口
+      "12:40",配達中,""
+      "14:00",到着,""
   - type: gallery
     label: 広い札
     look: wide
@@ -4155,6 +4188,41 @@ blocks[19]:
             keys.press('ArrowRight')
             expect(single.locator('.ui-list > li').filter(visible=True)).to_have_text(['飴'])
 
+        # 🧮 what is chosen adds up: a number of one row, a tick, a discount; one seat of several; points of shared answers
+        order, seats, answers = (page.get_by_role('form', name=name, exact=True) for name in ('注文', '席', '答え'))
+        summed = ".ui-tally-sum>b>i::before{{content:'{0}'!important}}"
+
+        def adds_up(form, total):
+            self.assert_count(page, form.locator('.ui-tally-sum > b'), total, summed)
+        adds_up(order, 680)
+        order.get_by_role('combobox').select_option('3')
+        press(order.locator('label', has_text='茶'))
+        press(order.locator('label', has_text='割引'))
+        expect(order.get_by_role('checkbox', name='売り切れ')).to_be_disabled()
+        adds_up(order, 2110)
+        self.assert_count(page, order.locator('.ui-tally-sum > span'), 5, ".ui-tally-sum>span>i::before{{content:'{0}'!important}}")
+        if not touch:
+            self.reach(page, order.get_by_role('checkbox', name='茶'))
+            keys.press('Enter')   # sends nothing, goes nowhere
+            keys.press('Space')
+            adds_up(order, 1990)
+        press(order.get_by_role('button', name='最初に戻す'))
+        adds_up(order, 680)
+        for seat, price in (('A1', 1900), ('A3', 1500)):
+            press(seats.locator('label', has_text=seat))
+            adds_up(seats, price)
+        adds_up(answers, 0)
+        for question, answer in (('一問目', 'はい'), ('二問目', '少し')):
+            answers.get_by_role('combobox', name=question).select_option(answer)
+        adds_up(answers, 3)
+        for target in page.locator('.ui-tally label').all():
+            self.assertGreaterEqual(target.bounding_box()['height'], 48)
+
+        # 🕘 the steps from top to bottom, each beside its mark
+        steps = page.locator('.ui-stepper[data-ui-look=timeline] > li')
+        self.assertEqual(sorted({round(step.bounding_box()['x']) for step in steps.all()}), [round(steps.first.bounding_box()['x'])])
+        expect(steps.nth(1)).to_have_attribute('aria-current', 'step')
+
         # 🧩 a real part inside a wide card
         wide = page.get_by_role('region', name='広い札')
         inner = wide.locator('.ui-checklist')
@@ -4260,6 +4328,7 @@ blocks[19]:
         look = lambda part, name: page.locator(part).last.evaluate('(e, name) => getComputedStyle(e)[name]', name)  # noqa: E731
         self.assertEqual(look('.ui-accordion', 'borderTopWidth'), '4px')
         self.assertNotEqual(look('.ui-gallery-card', 'boxShadow'), 'none')
+        self.assertEqual(look('.ui-gallery', 'position'), 'relative')   # 📏 hidden text inside a card scrolls with the row, never widening the page
         self.assertNotEqual(look('.ui-screen', 'boxShadow'), 'none')
         self.assertEqual(look('.ui-screen', 'backgroundColor'), 'rgba(0, 0, 0, 0)')
 
@@ -7977,6 +8046,10 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.wait_for_function("() => document.body.dataset.frame === 'app'")
                     self.assertEqual(page.get_attribute('body', 'data-paused'), 'a')                # 🔇 its audio and video pause as it leaves
                     self.assertEqual((page.title(), page.get_attribute('body', 'data-chrome')), ('🖼️ App', 'app'))
+                    for width in (390, 968, 1000, 1280):                                             # 📏 a view as wide as the window ends before the side bar, which stands on it from 961px
+                        page.set_viewport_size({'width': width, 'height': 720})
+                        self.assertEqual(page.evaluate("() => { const box = document.querySelector('#app iframe').getBoundingClientRect(); return [box.left, document.body.clientWidth - box.right] }"),
+                                         [0, 72 if width > 960 else 0], width)
                     frame, before = page.frame_locator('#app iframe'), page.evaluate('location.hash')
                     frame.locator('#go').click()
                     self.assertEqual(page.evaluate('location.hash'), before)                        # 🖼️ its #link stayed in its frame

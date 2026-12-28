@@ -480,7 +480,30 @@ console.log(JSON.stringify(actual));
                    '<small>↗ 入力した言葉を example.com へ送り、新しいタブで開きます</small><button class="ui-button">探す &lt;›&gt;</button>'
                    '<input type="hidden" name="lang" value="ja &lt;&quot;&gt;"><input type="hidden" name="all" value=""></form>',
                    ["🔍 論文 <件> <https://example.com/find?lang=ja+%3C%22%3E&all=&term=a%26b>"], (".ui-search{",)),
+        "tally": ({"label": "注文 <\">", "unit": "円", "note": "税 <込>", "items": [
+                       {"text": "弁当 <b>", "icon": "🍱", "note": "茶つき", "value": 680, "most": 2, "count": 2, "off": ""},
+                       {"text": "割引", "icon": "", "note": "", "value": -50, "most": "", "count": 1, "off": ""}, {"text": "品切れ", "value": 0, "off": True}]},
+                  '<form class="ui-tally" method="dialog" aria-label="注文 &lt;&quot;&gt;"><p><b>注文 &lt;&quot;&gt;</b></p><ul class="ui-list">'
+                  '<li style="--v:680"><label class="ui-list-row"><b aria-hidden="true">🍱</b><span>弁当 &lt;b&gt;</span><small>茶つき</small><span class="ui-list-value">680 円</span>'
+                  '<select autocomplete="off"><option>0</option><option>1</option><option selected>2</option></select></label></li>'
+                  '<li style="--v:-50"><label class="ui-list-row"><input type="checkbox" autocomplete="off" checked><span>割引</span><span class="ui-list-value">-50 円</span></label></li>'
+                  '<li><label class="ui-list-row"><input type="checkbox" autocomplete="off" disabled><span>品切れ</span><span class="ui-list-value">0 円</span></label></li></ul>'
+                  '<p class="ui-tally-sum"><button type="reset" class="ui-button" aria-label="最初に戻す">↺</button><span>計 <i></i></span><b>合計 <i></i> 円</b></p><small>税 &lt;込&gt;</small></form>',
+                  ['🧮 注文 <">', "[2] 🍱 弁当 <b> — 茶つき  680 円", "☑ 割引  -50 円", "× 品切れ  0 円", "計 3  合計 1310 円", "税 <込>"], (".ui-tally{", ".ui-list-row{")),
     }
+
+    def test_a_tally_of_cells_and_of_shared_choices(self):
+        seats = {"type": "tally", "id": "seat", "label": "席", "look": "cells", "columns": 3, "one": True, "items": [
+            {"text": "A1"}, {"text": "", "count": ""}, {"text": "A2", "count": 1}, {"text": "B10", "off": True}]}
+        fragment = pagelib.page_fragment([seats])
+        self.assertIn('<ul class="ui-tally-cells" style="--n:3"><li><label><input type="radio" name="ui-tally-seat" autocomplete="off"><span>A1</span></label></li><li aria-hidden="true"></li>', fragment)
+        self.assertNotIn("合計", fragment)                                                                               # nothing to add up without a value
+        self.assertEqual(pagelib.page_fence_text(json.dumps([seats])).rstrip("\n").split("\n"), ["🧮 席", " A1       [A2]", "×B10", "計 1"])
+        asked = {"type": "tally", "label": "答え", "choices": [{"text": "はい", "value": 2}, {"text": "少し", "value": 1}], "items": [{"text": "一", "count": 2}, {"text": "二"}]}
+        fragment = pagelib.page_fragment([asked])
+        self.assertIn('data-ui-answers style="--c1:2;--c2:1;"', fragment)
+        self.assertIn('<span>一</span><select autocomplete="off"><option>—</option><option>はい</option><option selected>少し</option></select>', fragment)
+        self.assertEqual(pagelib.page_fence_text(json.dumps([asked])).rstrip("\n").split("\n"), ["🧮 答え", "[少し] 一", "[—] 二", "計 1  合計 1"])
 
     def test_ui_mock_parts_are_static_blocks_on_the_page_and_in_a_terminal(self):
         self.assertLessEqual(set(self.PARTS), set(pagelib.PAGE_BLOCKS))
@@ -564,6 +587,9 @@ console.log(JSON.stringify(actual));
         self.assertEqual(pagelib.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
                          ["一覧", "🧰 道具 <b> — 印 <#a?b&c>", "  ▾ Q", "    A", "• 表", "  ▾ Q", "    A", "• 空 <#d>"])
         self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", pagelib.page_fragment_css(fragment))
+        # 📏 the row is the containing block of what its cards hold: a part's visually hidden text (a stepper's ✓) is absolute, and
+        # without this it sits outside the row's own scrolling and widens the whole page by the row's length
+        self.assertIn(".ui-gallery{position:relative;margin:16px 0;overflow-x:auto;", pagelib.page_fragment_css(fragment))
         for bad in ("x", [{"type": "journal", "id": "j"}], [{"type": "nope"}]):
             with self.subTest(blocks=bad), self.assertRaises(ValueError):
                 pagelib.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
@@ -689,6 +715,12 @@ console.log(JSON.stringify(actual));
                       {"label": ""}, {"items": [{**row, "tags": "z"}]}, {"items": [{**row, "tags": "x|x"}]}, {"items": [{**row, "tags": "x|"}]}, {"items": [{**row, "tags": ["x"]}]},
                       {"items": [{**row, "href": bad_link}]}, {"one": True, "id": "A b"})),
                   {"type": "dialog"}, {"type": "dialog", "label": "l"}, {"type": "dialog", "title": " "}, {"type": "dialog", "title": "t", "id": "a_b"}, {"type": "dialog", "title": "t", "blocks": "x"},
+                  *({"type": "tally", "items": [row], **bad} for bad in (
+                      {"items": []}, {"items": ["a"]}, {"items": [{"value": 1}]}, {"items": [{**row, "value": 1.5}]}, {"items": [{**row, "value": True}]}, {"items": [{**row, "value": 10 ** 7}]},
+                      {"items": [{**row, "most": 10}]}, {"items": [{**row, "count": 2}]}, {"items": [{**row, "off": True, "count": 1}]}, {"items": [{**row, "href": "#a"}]}, {"items": [row] * 121},
+                      {"one": True, "items": [{**row, "count": 1}] * 2}, {"one": True, "items": [{**row, "most": 2}]}, {"look": "cells", "items": [{**row, "most": 2}]}, {"columns": 13},
+                      {"choices": [{"text": "a", "value": 1}]}, {"choices": [{"text": "a"}, {"text": "b"}]}, {"choices": [{"text": "a", "value": 1}] * 2, "one": True},
+                      {"choices": [{"text": "a", "value": 1}] * 2, "items": [{**row, "value": 1}]}, {"label": ""}, {"unit": 3}, {"look": "round"})),
                   {"type": "screen"}, {"type": "screen", "title": "t", "chrome": "tablet"}, {"type": "divider", "text": 3},
                   {"type": "card", "action": "go"}, {"type": "card", "href": "#a"}, {"type": "card", "action": "go", "href": bad_link}, {"type": "card", "action": "", "href": "#a"}]
         link, find = {"href": "#a"}, {"type": "search", "action": "https://example.com/"}
