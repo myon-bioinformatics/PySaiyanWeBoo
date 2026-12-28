@@ -550,6 +550,7 @@ import markdown as md
 import pysaiyanweboo as ui
 from pswlib import page as pagelib
 from pswlib import render_market as market
+from pswlib import study_media as studylib  # 📖 #710: media timeline tracks live in pswlib/study_media.py
 from functools import partial
 import queryu
 import queryulib
@@ -820,8 +821,8 @@ def sample_markdown(*, interactive=False):
         "## 音楽・映像の共通タイムライン（架空データ）",
         ui_fence([{"type": "media-timeline", "duration_us": 1_000_000,
                    "position_us": 500_000,
-                   "tracks": [ui.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000} for name, start in zip(("A4", "C5", "D5", "E5"), (0, 250000, 500000, 750000), strict=True)]),
-                              ui.media_frame_track([200, 300, 500])]}]),
+                   "tracks": [studylib.media_audio_track([{"note": name, "start_us": start, "duration_us": 250000} for name, start in zip(("A4", "C5", "D5", "E5"), (0, 250000, 500000, 750000), strict=True)]),
+                              studylib.media_frame_track([200, 300, 500])]}]),
         "## 処理時間の比較",
         dw.figure_markdown("bar", labels=["改善前", "改善後"], values=[12.8, 3.2],
                            orientation="h", value_suffix=" 秒"),
