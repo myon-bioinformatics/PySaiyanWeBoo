@@ -8,10 +8,8 @@ from __future__ import annotations
 import json
 import math
 
-from pysaiyanweboo import (
-    UI_FONT, _attr_labels, _attr_text, _design_regions, _refuse_style_end,
-    _validate_part_scope, classic_script, design_label_attrs, script_json,
-)
+from pysaiyanweboo import UI_FONT, _refuse_style_end, _validate_part_scope, classic_script, script_json
+from pswlib.theme import _attr_labels, _attr_text, _design_regions, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = ["rotor_replay_html"]
 

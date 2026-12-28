@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from support import cli_args, node_js, pswb_cli
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
@@ -700,7 +701,7 @@ def test_terminal_is_a_token_only_theme():
     assert "terminal" in pysaiyanweboo.CANDIDATE_THEMES
     assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens
     # 🔤 one text face across themes (Meiryo, UI_FONT): no theme swaps --ui-font for the mono stack
-    assert all("--ui-font" not in palette for palette in pysaiyanweboo.theme_palettes().values())
+    assert all("--ui-font" not in palette for palette in themelib.theme_palettes().values())
     assert tokens.count("--ui-font:") == 1 and f"--ui-font:{pysaiyanweboo.UI_FONT.replace(', ', ',')}" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
     assert '<body data-ui-theme="terminal">' in pagelib.render_document("x", theme="terminal")
@@ -726,12 +727,12 @@ def test_core_css_is_the_small_bundle():
 
 def test_theme_css_registers_a_consumer_palette():
     import pytest
-    css = pysaiyanweboo.theme_css("ironmate", {"--ui-bg": "#edf0ec", "--ui-fg": "#213a3c", "--ui-accent": "#087d79"})
+    css = themelib.theme_css("ironmate", {"--ui-bg": "#edf0ec", "--ui-fg": "#213a3c", "--ui-accent": "#087d79"})
     assert css == '@layer theme{body[data-ui-theme="ironmate"]{--ui-bg:#edf0ec;--ui-fg:#213a3c;--ui-accent:#087d79;color-scheme:light}}\n'
-    assert "color-scheme:dark" in pysaiyanweboo.theme_css("night", {"--ui-bg": "#000000"})
+    assert "color-scheme:dark" in themelib.theme_css("night", {"--ui-bg": "#000000"})
     for name, tokens in (("Bad", {"--ui-bg": "#fff"}), ("x", {"--ui-fg": "#fff"}), ("x", {"--ui-bg": "#fff", "color": "red"})):
         with pytest.raises(ValueError):
-            pysaiyanweboo.theme_css(name, tokens)
+            themelib.theme_css(name, tokens)
     assert '<body data-ui-theme="ironmate">' in pagelib.render_document("x", theme="ironmate")  # registered above
     with pytest.raises(ValueError):
         pagelib.render_document("x", theme="never-registered")
@@ -755,7 +756,7 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
     head, body = text.split("\n", 1)
     assert head == f"/* pswb-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
     assert fields["commit"] == (pysaiyanweboo.source_commit() or "unknown")
-    assert body == pysaiyanweboo.core_css("terminal") + pysaiyanweboo.theme_css(*brand) + ".x{}"
+    assert body == pysaiyanweboo.core_css("terminal") + themelib.theme_css(*brand) + ".x{}"
     assert pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
     assert "stale" in pysaiyanweboo.check_bundle(target, theme="terminal")[0]
     target.write_text(text + "/*hand*/", encoding="utf-8")
@@ -785,18 +786,18 @@ def test_source_commit_is_the_checkout_head_or_the_install_record():
 
 
 def test_check_theme_reads_every_palette_we_ship_and_names_what_fails():
-    for name, tokens in pysaiyanweboo.theme_palettes().items():
-        assert pysaiyanweboo.check_theme(tokens) == [], name
+    for name, tokens in themelib.theme_palettes().items():
+        assert themelib.check_theme(tokens) == [], name
     for hue in (0.0, 0.17, 0.5, 0.83):
         for dark in (False, True):
-            assert pysaiyanweboo.check_theme(pysaiyanweboo.theme_palette(hue, dark=dark)) == [], (hue, dark)
+            assert themelib.check_theme(themelib.theme_palette(hue, dark=dark)) == [], (hue, dark)
     pale = {"--ui-bg": "#edf0ec", "--ui-panel": "#ffffff", "--ui-fg": "#213a3c", "--ui-muted": "#657970",
             "--ui-border": "#d9e0d9", "--ui-accent": "#087d79", "--ui-danger": "#bc4e40"}
-    problems = pysaiyanweboo.check_theme(pale)
+    problems = themelib.check_theme(pale)
     assert any(p.startswith("--ui-muted #657970 on --ui-bg #edf0ec: contrast 4.04 < 4.5") for p in problems)
     assert any(p.startswith("--ui-border") for p in problems) and not any("--ui-fg" in p for p in problems)
-    assert pysaiyanweboo.check_theme(pale, minimum=4.0, border_minimum=1.1) == []
-    assert pysaiyanweboo.check_theme({"--ui-bg": "#fff"})[0] == "--ui-bg: '#fff' is not #rrggbb"
+    assert themelib.check_theme(pale, minimum=4.0, border_minimum=1.1) == []
+    assert themelib.check_theme({"--ui-bg": "#fff"})[0] == "--ui-bg: '#fff' is not #rrggbb"
 
 
 def test_every_page_says_which_pswb_drew_it():
@@ -905,7 +906,7 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
                 {**spec, "blocks": [{"type": "what"}]}):
         with pytest.raises(ValueError):
             pagelib.page_document(bad)
-    pysaiyanweboo.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
+    themelib.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
     branded = pagelib.page_document({**spec, "theme": "acme"})
     assert '<body data-ui-theme="acme">' in branded and 'body[data-ui-theme="acme"]{--ui-bg:#ffffff' in branded
     (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
@@ -920,7 +921,7 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
     for theme in pysaiyanweboo.PARTS_THEMES:
         assert f'id="theme-{theme}"' in page and f'data-ui-theme=&quot;{theme}&quot;' in page
     assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(pysaiyanweboo.PARTS_THEMES) * 4
-    pysaiyanweboo.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
+    themelib.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
     assert pysaiyanweboo.parts_document(themes=("modern", "acme")).count("<iframe") == 2
     with pytest.raises(ValueError):
         pysaiyanweboo.parts_document(themes=("never",))

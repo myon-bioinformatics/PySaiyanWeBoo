@@ -11,7 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 import json
 
-from pysaiyanweboo import _attr_labels, _attr_text, _design_regions, _game_stage_css, _refuse_style_end, script_json, _validate_part_scope, design_label_attrs
+from pysaiyanweboo import _refuse_style_end, script_json, _validate_part_scope
+from pswlib.theme import _attr_labels, _attr_text, _design_regions, _game_stage_css, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = ["tetris_board_html"]
 
