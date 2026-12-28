@@ -54,6 +54,7 @@ from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/p
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
+from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3679,7 +3680,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -3906,7 +3907,7 @@ def test_saved_model_overlay_reads_the_finished_tree_once_without_rebuilding(tmp
 
     with mock.patch.object(guidelib, "guide_site", side_effect=AssertionError("must not rebuild")), \
             mock.patch.object(guidelib, "guide_model", side_effect=AssertionError("must not reset the model")), \
-            mock.patch.object(ui, "run_steps", side_effect=AssertionError("must not rerun runbook")), \
+            mock.patch.object(runbooklib, "run_steps", side_effect=AssertionError("must not rerun runbook")), \
             mock.patch.object(guidelib, "page_overlay", side_effect=compare) as overlay, \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         assert ui.main(["--overlay-model", str(model), "--site", str(site), "--overlay-root", str(public),
@@ -7635,7 +7636,7 @@ class RunbookTests(unittest.TestCase):
         return {"key": "olnm/uvfile", "source": "8f8932e", "steps": [step, {"id": "two", "title": "Two", "command": "true"}], **extra}
 
     def test_cards_carry_the_command_the_facts_and_a_record_tied_to_drafts(self):
-        html = ui.steps_html(self.spec())
+        html = runbooklib.steps_html(self.spec())
         self.assertNotIn("<script>alert", html)
         self.assertIn('<section class="ui-records" id="steps-olnm-uvfile" data-ui-records data-ui-records-source="8f8932e">', html)
         self.assertEqual(html.count('class="ui-card ui-step"'), 2)
@@ -7655,21 +7656,21 @@ class RunbookTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), len(ids))   # ids are unique
 
     def test_labels_statuses_and_switches(self):
-        html = ui.steps_html(self.spec(statuses=[["todo", "未移管"], ["pass", "移管済み"], ["block", "ブロッカー"]], labels={"record": "判断"}))
+        html = runbooklib.steps_html(self.spec(statuses=[["todo", "未移管"], ["pass", "移管済み"], ["block", "ブロッカー"]], labels={"record": "判断"}))
         self.assertIn(">未移管</span>", html)
         self.assertIn("<h4>判断</h4>", html)
         self.assertNotIn('value="hold"', html)
-        bare = ui.steps_html(self.spec(record=False, toolbar=False))
+        bare = runbooklib.steps_html(self.spec(record=False, toolbar=False))
         self.assertNotIn("data-ui-draft", bare)
         self.assertNotIn("ui-records-bar", bare)
 
     def test_five_states_are_shared_by_filter_and_record_and_old_tokens_still_work(self):
-        html = ui.steps_html(self.spec())
+        html = runbooklib.steps_html(self.spec())
         self.assertEqual([label for _, label in ui.STEP_STATUSES], ["調査中", "着手中", "完了", "保留", "ブロッカー"])
         self.assertEqual(html.count('<option value="doing">着手中</option>'), 3)
         for token in ("todo", "pass", "hold", "block"):
             self.assertIn(f'value="{token}"', html)
-        reduced = ui.steps_html(self.spec(statuses=[["todo", "調査中"], ["doing", "着手中"], ["pass", "完了"]]))
+        reduced = runbooklib.steps_html(self.spec(statuses=[["todo", "調査中"], ["doing", "着手中"], ["pass", "完了"]]))
         self.assertNotIn('value="hold"', reduced)
 
     def test_bad_runbooks_are_refused(self):
@@ -7680,7 +7681,7 @@ class RunbookTests(unittest.TestCase):
                     {**good, "steps": [{"id": "x", "title": "t", "command": ""}]}, {**good, "record": "yes"},
                     {**good, "steps": [{"id": "search", "title": "t", "command": "c"}]}):   # the toolbar's id
             with self.assertRaises(ValueError):
-                ui.steps_html(bad)
+                runbooklib.steps_html(bad)
 
     def test_notice_code_block_draft_input_and_status_filter(self):
         self.assertEqual(ui.notice("a < b", tone="block", title="止まる"), '<p class="ui-callout" data-tone="block"><b>止まる</b> a &lt; b</p>')
@@ -7783,7 +7784,7 @@ class RunbookBlockTests(unittest.TestCase):
 
     def test_run_steps_records_real_output_and_failures_without_raising(self):
         spec = self.page()
-        ran = ui.run_steps(spec, cwd=".")
+        ran = runbooklib.run_steps(spec, cwd=".")
         self.assertNotIn("ran", json.dumps(spec))                                       # the input is not changed
         steps = ran["blocks"][0]["tabs"][1]["blocks"][0]["books"][0]["runbook"]["steps"]
         self.assertEqual((steps[0]["ran"]["exit"], steps[0]["ran"]["output"]), (0, "v<1>"))
@@ -7794,7 +7795,7 @@ class RunbookBlockTests(unittest.TestCase):
         self.assertIn("✅ exit 0", page)
         self.assertIn("❌ exit 3", page)
         self.assertIn("<pre class=\"ui-output\">v&lt;1&gt;</pre>", page)
-        slow = ui.run_steps({**spec, "blocks": [{"type": "runbook", "books": [{"label": "a", "runbook": {"key": "t", "steps": [
+        slow = runbooklib.run_steps({**spec, "blocks": [{"type": "runbook", "books": [{"label": "a", "runbook": {"key": "t", "steps": [
             {"id": "s", "title": "s", "command": "sleep 5", "run": True}]}}]}]}, timeout=0.2)
         self.assertEqual(slow["blocks"][0]["books"][0]["runbook"]["steps"][0]["ran"]["exit"], "timeout")
 
@@ -7812,7 +7813,7 @@ class RunbookBlockTests(unittest.TestCase):
                  for key, command, expected, _, _ in commands]
         spec = self.page(books=[{"label": "Shell", "runbook": {"key": "shell", "steps": steps}}])
         log = io.StringIO()
-        ran = ui.run_steps(spec, log=log, timeout=10)
+        ran = runbooklib.run_steps(spec, log=log, timeout=10)
         results = ran["blocks"][0]["tabs"][1]["blocks"][0]["books"][0]["runbook"]["steps"]
         for step, (key, _, _, exit_code, matches) in zip(results, commands):
             with self.subTest(step=key):
@@ -7864,7 +7865,7 @@ class RunbookBlockTests(unittest.TestCase):
                  step("empty", ran={"exit": 0})]
         book = {"key": "t", "steps": steps, "record": False}
         block = {"books": [{"label": "<shell>", "runbook": book}]}
-        html = ui.runbook_html(block)
+        html = runbooklib.runbook_html(block)
         self.assertEqual(html.count('data-ran="missing"'), 2)
         self.assertEqual(html.count('data-ran="pass"'), 1)
         self.assertEqual(html.count('data-ran="fail"'), 1)
@@ -7873,12 +7874,12 @@ class RunbookBlockTests(unittest.TestCase):
         for value in ("<script>", "data-ui-filter", "ui-records-bar", "data-ui-status-tag"):
             self.assertNotIn(value, html)
         book["steps"] = [step("manual", run=False)]
-        local = ui.runbook_html(block)
+        local = runbooklib.runbook_html(block)
         self.assertIn("echo test", local)
         self.assertNotIn("ui-results", local)
         self.assertNotIn("ui-reproduce", local)
         self.assertNotIn("data-ui-filter", local)
-        self.assertIn("data-ui-filter", ui.steps_html(book))
+        self.assertIn("data-ui-filter", runbooklib.steps_html(book))
 
     def test_bad_runbooks_are_refused(self):
         book = self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][0]
@@ -8724,7 +8725,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)

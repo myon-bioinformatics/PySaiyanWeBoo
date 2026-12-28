@@ -40,12 +40,14 @@ def _bind_entry() -> None:
     if _bound:
         return
     entry = sys.modules.get("pysaiyanweboo")
-    if entry is None or not hasattr(entry, "run_steps"):
+    if entry is None or not hasattr(entry, "platform_name"):
         import pysaiyanweboo as entry  # noqa: F811
-    missing = [name for name in _ENTRY_NAMES if not hasattr(entry, name)]
+    from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
+    sources = {name: (runbooklib if hasattr(runbooklib, name) else entry) for name in _ENTRY_NAMES}
+    missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
-    globals().update({name: getattr(entry, name) for name in _ENTRY_NAMES})
+    globals().update({name: getattr(src, name) for name, src in sources.items()})
     _bound = True
 
 
