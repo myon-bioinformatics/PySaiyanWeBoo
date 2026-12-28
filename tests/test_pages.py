@@ -32,6 +32,7 @@ import pysaiyanweboo
 import pysaiyanweboo as ui
 from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
+from pswlib import pylab   # 🐍 #710: the Python lab lives in pswlib/pylab.py
 from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
     shared_scripts,
@@ -3560,7 +3561,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4483,7 +4484,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert marked(html_import.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     # the shared parts that take or save files say so too: a records board and the Python lab
     assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
-    lab = ui.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
+    lab = pylab.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
     assert marked(lab) == [("input", "📜 TTL（定義）")]
     assert "if(src.parentElement?.closest('[hidden],[aria-hidden=\"true\"]'))continue;" in js   # one choice's input, not every choice's
 
@@ -8090,22 +8091,22 @@ def test_pylab_is_one_component_its_config_says_what_to_run():
     assert 'aria-busy="true"' in parts["html"] and 'accept=".ttl,text/turtle"' in parts["html"] and ' id="' not in parts["html"]
     for action in ("run", "step", "reset", "pick", "stimulate", "dims", "load"):
         assert f"data-pylab-{action} disabled" in parts["html"].replace(' aria-pressed="false"', "")   # ⏳ until the module answered
-    lean = ui.pylab_html(actions=("step", "reset"), **PYLAB)
+    lean = pylab.pylab_html(actions=("step", "reset"), **PYLAB)
     assert "data-pylab-step" in lean and "data-pylab-run" not in lean and "data-pylab-seed" not in lean and "data-pylab-preset" not in lean
-    idle = ui.pylab_html(**{**PYLAB, "sources": ""})
+    idle = pylab.pylab_html(**{**PYLAB, "sources": ""})
     assert 'aria-busy="false"' in idle and "⏸" in idle and "<h2>🐍 Python の実験台</h2>" in idle
-    assert "<h2" not in ui.pylab_html(title="", **PYLAB)                                     # the page around it names the lab
+    assert "<h2" not in pylab.pylab_html(title="", **PYLAB)                                     # the page around it names the lab
     for bad in ({"module": "flow-lab"}, {"pyodide": "http://x.test/py/"}, {"pyodide": "https://x.test/py"}, {"sources": "javascript:1"},
                 {"actions": ("run", "run")}, {"actions": ("fly",)}, {"interval_ms": 50}, {"presets": [{"label": "", "text": "x"}]},
                 {"presets": [{"label": "a"}]}, {"renderer": "javascript:1"}, {"renderer_options": []},
                 {"renderer_options": {"invalid": float("nan")}}):
         with pytest.raises(ValueError):
-            ui.pylab_html(**{**PYLAB, **bad})
+            pylab.pylab_html(**{**PYLAB, **bad})
 
 
 def test_pylab_draws_its_displays_and_knobs_on_one_grid():
     """📊 🎛 pylab: the displays (one per item that says what it holds) and the knobs (one per coefficient) are one grid of equal cells."""
-    html = ui.pylab_html(**PYLAB)
+    html = pylab.pylab_html(**PYLAB)
     assert '<div class="ui-pylab-grid" data-pylab-gauges aria-label="📊"></div><div class="ui-pylab-grid" data-pylab-knobs aria-label="🎛"></div>' in html
     css, js = ui.css_source("pylab.css"), ui.js_source("pylab.js")
     assert "grid-template-columns:repeat(auto-fill,minmax(144px,1fr))" in css and ".ui-pylab-grid:empty{display:none}" in css
