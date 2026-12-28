@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pysaiyanweboo as ui
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import render_market as market
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
@@ -260,8 +261,8 @@ class RenderMarketTests(unittest.TestCase):
         self.assertTrue(all(call.kwargs["fence_renderers"] is calls[0].kwargs["fence_renderers"]
                             for call in calls))
         self.assertIn('<div class="ui-grid">', page)
-        self.assertIn(ui.card(title="A < B", trusted_html="<p>first</p>"), page)
-        self.assertIn(ui.card(title="B & C", trusted_html="<p>second</p>"), page)
+        self.assertIn(partslib.card(title="A < B", trusted_html="<p>first</p>"), page)
+        self.assertIn(partslib.card(title="B & C", trusted_html="<p>second</p>"), page)
         self.assertLess(page.index("<p>second</p>"), page.index("<p>footer</p>"))
         self.assertNotIn("<script", page)
         for bad in (None, "x", [(" ", "x")], [("a", 1)], [("a",)], [("a", "b")]*9):

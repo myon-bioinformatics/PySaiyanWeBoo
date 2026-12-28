@@ -12,7 +12,8 @@ from html import escape
 from typing import Any
 
 from pswlib.chrome import chrome_rows_script
-from pysaiyanweboo import COMPONENTS, bundle_css, toolbar_html
+from pysaiyanweboo import COMPONENTS, bundle_css
+from pswlib.parts import toolbar_html
 from pswlib.theme import THEMES
 from pswlib.sources import css_source, js_source
 from pswlib.shared import script_json

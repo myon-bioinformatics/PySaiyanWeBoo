@@ -4,6 +4,7 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -20,7 +21,7 @@ class PageFragmentTests(unittest.TestCase):
                  "old_label": "削除 <旧>", "new_label": "追加 <新>", "id": "path-change"}
         original = dict(block)
         fragment = pagelib.page_fragment([block])
-        self.assertEqual(fragment, ui.revision_html(
+        self.assertEqual(fragment, partslib.revision_html(
             block["old"], block["new"], old_label=block["old_label"],
             new_label=block["new_label"], id=block["id"]))
         self.assertEqual(fragment, pagelib.page_fence_html(json.dumps([block], ensure_ascii=False)))
@@ -43,9 +44,9 @@ class PageFragmentTests(unittest.TestCase):
         for old, new in (("", "追加"), ("削除", ""), ("旧" * 4000, "新" * 4000)):
             with self.subTest(old_length=len(old), new_length=len(new)):
                 block = {"type": "revision", "old": old, "new": new}
-                self.assertEqual(pagelib.page_fragment([block]), ui.revision_html(old, new))
+                self.assertEqual(pagelib.page_fragment([block]), partslib.revision_html(old, new))
         block = {"type": "revision", "old": "旧", "new": "新", "old_label": "削" * 100, "new_label": "追" * 100}
-        self.assertEqual(pagelib.page_fragment([block]), ui.revision_html(
+        self.assertEqual(pagelib.page_fragment([block]), partslib.revision_html(
             "旧", "新", old_label=block["old_label"], new_label=block["new_label"]))
 
     def test_revision_rejects_invalid_fields_and_duplicate_json(self):
@@ -255,7 +256,7 @@ console.log(JSON.stringify(actual));
                              controlslib.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
 
     def test_parameter_controls_html_and_css(self):
-        fragment = ui.parameter_controls_html(
+        fragment = partslib.parameter_controls_html(
             [
                 {"id": "ma", "label": "球 A の質量 m_A", "unit": "[kg]", "min": 0.5, "max": 3.0, "step": 0.1, "value": 1.0},
                 {"id": "th0", "label": "初期角 θ0", "unit": "[deg]", "min": 1, "max": 30, "step": 1, "value": 3, "value_text": "3°"},
@@ -270,7 +271,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('<output class="ui-params-value" id="th0-value" for="th0">3°</output>', fragment)
         self.assertIn('class="ui-button ui-button-primary" id="toggle"', fragment)
         self.assertIn('<dl class="ui-params-metrics">', fragment)
-        mode_panel = ui.parameter_controls_html(
+        mode_panel = partslib.parameter_controls_html(
             choices=[
                 {"label": "素焼き板", "value": "porous", "selected": True},
                 {"label": "イオンを通さない壁", "value": "impermeable"},
@@ -284,13 +285,13 @@ console.log(JSON.stringify(actual));
         self.assertIn('data-ui-choice="impermeable" aria-pressed="false"', mode_panel)
         self.assertIn('<p class="ui-params-note" id="cell-note">', mode_panel)
         css = pagelib.page_fragment_css(fragment)
-        self.assertIn(ui.parameter_controls_css(), css)
-        self.assertNotIn(ui.parameter_controls_css(), pagelib.page_fragment_css("<p>x</p>"))
+        self.assertIn(partslib.parameter_controls_css(), css)
+        self.assertNotIn(partslib.parameter_controls_css(), pagelib.page_fragment_css("<p>x</p>"))
         for bad in ([], [{"id": "a", "label": "", "min": 0, "max": 1, "step": 0.1, "value": 0.5}],
                     [{"id": "a", "label": "x", "min": 2, "max": 1, "step": 0.1, "value": 1.5}],
                     [{"id": "a", "label": "x", "min": 0, "max": 1, "step": 0, "value": 0.5}]):
             with self.assertRaises(ValueError):
-                ui.parameter_controls_html(bad)
+                partslib.parameter_controls_html(bad)
 
 
     def test_parameter_controls_reject_ambiguous_dom_ids_and_out_of_range_value(self):
@@ -314,9 +315,9 @@ console.log(JSON.stringify(actual));
             ([{**control, "value": 1.1}], {}),
         ):
             with self.subTest(controls=controls, kwargs=kwargs), self.assertRaises(ValueError):
-                ui.parameter_controls_html(controls, **kwargs)
+                partslib.parameter_controls_html(controls, **kwargs)
         for value in (0, 1):
-            fragment = ui.parameter_controls_html(
+            fragment = partslib.parameter_controls_html(
                 [{**control, "id": "renamed", "value": value, "value_id": "readout"}, other],
                 id="panel", buttons=[{"id": "go", "label": "開始"}],
                 choices=[{"id": "mode", "label": "選択"}], note_id="note",
@@ -328,27 +329,27 @@ console.log(JSON.stringify(actual));
             self.assertIn(f'value="{value}"', fragment)
 
     def test_keyboard_and_trackpad_components(self):
-        kb = ui.keyboard_html(target_id="prompt-box", id="kb")
+        kb = partslib.keyboard_html(target_id="prompt-box", id="kb")
         self.assertIn('data-ui-keyboard', kb)
         self.assertIn('data-ui-keyboard-target="prompt-box"', kb)
         self.assertIn('data-ui-key="Backspace"', kb)
-        custom = ui.keyboard_html([[{"key": "a", "label": "A", "wide": True}]])
+        custom = partslib.keyboard_html([[{"key": "a", "label": "A", "wide": True}]])
         self.assertIn('data-ui-wide="true"', custom)
-        tp = ui.trackpad_html(x=25, y=75, id="tp")
+        tp = partslib.trackpad_html(x=25, y=75, id="tp")
         self.assertIn('data-ui-trackpad', tp)
         self.assertIn('data-ui-cursor', tp)
         self.assertIn('x: 25% · y: 75%', tp)
         css = pagelib.page_fragment_css(kb + tp)
-        self.assertIn(ui.keyboard_css(), css)
-        self.assertIn(ui.trackpad_css(), css)
-        self.assertNotIn(ui.keyboard_css(), pagelib.page_fragment_css("<p>x</p>"))
+        self.assertIn(partslib.keyboard_css(), css)
+        self.assertIn(partslib.trackpad_css(), css)
+        self.assertNotIn(partslib.keyboard_css(), pagelib.page_fragment_css("<p>x</p>"))
         self.assertIn("export function pressKey", sourceslib.js_source("keyboard.js"))
         self.assertIn("export function moveCursor", sourceslib.js_source("trackpad.js"))
         for bad in ([], [[]], [[{"label": "missing-key"}]]):
             with self.assertRaises(ValueError):
-                ui.keyboard_html(bad)
+                partslib.keyboard_html(bad)
         with self.assertRaises(ValueError):
-            ui.trackpad_html(x=101, y=50)
+            partslib.trackpad_html(x=101, y=50)
 
     def test_page_fence_params_block(self):
         import json
@@ -375,7 +376,7 @@ console.log(JSON.stringify(actual));
         self.assertIn('data-ui-choice="fluidized" aria-pressed="true"', html)
         self.assertIn('id="air"', html)
         self.assertIn('id="clog"', html)
-        self.assertIn(ui.parameter_controls_css(), pagelib.page_fragment_css(html))
+        self.assertIn(partslib.parameter_controls_css(), pagelib.page_fragment_css(html))
         with self.assertRaises(ValueError):
             pagelib.page_fence_html(json.dumps([{"type": "params", "unknown": 1}]))
 
@@ -387,7 +388,7 @@ console.log(JSON.stringify(actual));
                                               {"text": "請求書"}]}]
         fragment = pagelib.page_fragment(blocks)
         self.assertEqual(fragment, (
-            ui.notice("保存 <済>", title="完了") + ui.notice("残りわずか", tone="warn")
+            partslib.notice("保存 <済>", title="完了") + partslib.notice("残りわずか", tone="warn")
             + '<ol class="ui-stepper" aria-label="手順"><li data-state="done">入力<span class="ui-visually-hidden">（済）</span></li>'
             '<li aria-current="step">確認 &lt;b&gt;</li><li>完了</li></ol>'
             '<ul class="ui-list"><li><a class="ui-list-row" href="https://example.com/a?x=1&amp;y=2"><b aria-hidden="true">田</b>'

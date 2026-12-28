@@ -3,6 +3,7 @@ import json
 import unittest
 
 import pysaiyanweboo as ui
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 
@@ -37,6 +38,6 @@ class FieldProgression(unittest.TestCase):
             field = {"id": "bpm", "label": "BPM", "type": "number", "value": value}
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
-                    ui.parameter_controls_html(fields=[field])
+                    partslib.parameter_controls_html(fields=[field])
                 with self.assertRaises(ValueError):
                     pagelib.page_fence_text(json.dumps([{"type": "params", "fields": [field]}]))

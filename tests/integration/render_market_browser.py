@@ -14,6 +14,7 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
+from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
@@ -1138,7 +1139,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復元済み'")
                         self.assertEqual(current(second), "0")
                         self.assertEqual(second.locator("[data-seed]").input_value(), "3")
-                        self.assertEqual(ui.save_state(spell, 64)["frame"], 0)
+                        self.assertEqual(partslib.save_state(spell, 64)["frame"], 0)
                         second.locator("[data-spell]").fill("壊れた")
                         press(second.locator("[data-import]"))
                         page.wait_for_function("document.querySelectorAll('[data-spell-status]')[1].textContent==='復活の呪文が違います'")

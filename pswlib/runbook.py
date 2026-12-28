@@ -39,7 +39,8 @@ def _bind_entry() -> None:
     from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
     from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
-    sources = {name: (formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
+    sources = {name: (formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
