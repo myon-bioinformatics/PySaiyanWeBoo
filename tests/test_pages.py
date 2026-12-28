@@ -3546,6 +3546,14 @@ def test_chrome_tools_labels_and_page_replaces_and_door_limit_stay_covered():
     doors = [{"label": f"📜 {i}", "href": f"https://example.org/{i}"} for i in range(40)]
     found = chromelib._site_chrome_doors({"doors": doors}, "<main></main>", "/", [])
     assert len(found) == 32
+    eight = ["🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓"]
+    accepted = chromelib.chrome_validate({"tools": {emoji: {"body": "x"} for emoji in eight}})
+    assert len(accepted["tools"]) == 8
+    skipped = chromelib._site_chrome_doors(
+        {"doors": ["not a door", {"label": "📜 known", "href": "/"}, {"label": "📜 other", "href": "https://example.org/other"}]},
+        "<main></main>", "/", [],
+    )
+    assert [door["href"] for door in skipped] == ["https://example.org/other"]
 
 
 def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
@@ -3566,6 +3574,74 @@ def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         chromelib._bound = saved_bound
+
+
+def test_chrome_bind_entry_reloads_an_entry_that_is_present_but_incomplete():
+    """🧰 #710: an entry already in sys.modules but still missing its helpers is imported again."""
+    import types
+    saved_bound = chromelib._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        chromelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            chromelib._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        chromelib._bound = saved_bound
+
+
+def test_page_bind_entry_imports_the_entry_and_reports_missing_names():
+    """📄 #710: pswlib.page._bind_entry loads pysaiyanweboo when it is absent, and refuses an entry that lacks its helpers."""
+    import types
+    saved_bound = pagelib._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        stub.tool_screen_html = lambda *a, **k: ""
+        sys.modules["pysaiyanweboo"] = stub
+        pagelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            pagelib._bind_entry()
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        pagelib._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            pagelib._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        pagelib._bound = saved_bound
+
+
+def _pswlib_bind_entry_modules():
+    """pswlib modules that bind helpers from the entry on first use."""
+    import importlib
+    import pkgutil
+    import pswlib
+    found = []
+    for info in pkgutil.iter_modules(pswlib.__path__):
+        module = importlib.import_module("pswlib." + info.name)
+        if callable(getattr(module, "_bind_entry", None)):
+            found.append(module)
+    return found
+
+
+@pytest.mark.parametrize("module", _pswlib_bind_entry_modules(), ids=lambda module: module.__name__)
+def test_pswlib_bind_entry_error_paths(module):
+    """#710: every pswlib _bind_entry imports an incomplete entry and refuses one that lacks its helpers."""
+    import types
+    saved_bound = module._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        module._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            module._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        module._bound = saved_bound
 
 
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
