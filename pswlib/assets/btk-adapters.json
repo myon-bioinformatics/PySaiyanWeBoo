@@ -1,0 +1,96 @@
+{
+"pswb-showcase": {
+"page": "showcase.html",
+"elements": [
+"#showcase .ui-shell-title",
+"#showcase [data-ui-theme-switch]",
+"#showcase [data-ui-toggle]"
+],
+"click": {
+"target": "#showcase [data-ui-toggle]",
+"observe": "#showcase [data-ui-toggle]",
+"attribute": "aria-label",
+"before": "Favorite this page",
+"after": "Remove from favorites"
+}
+},
+"pswb-door": {
+"page": "door.html",
+"elements": [
+"#door h2",
+"#door label[for=\"door-select\"]",
+"#door [data-door-draw]"
+],
+"click": {
+"target": "#door [data-door-draw]",
+"observe": "#door",
+"attribute": "data-door-draws",
+"before": "0",
+"after": "1"
+}
+},
+"pswb-current-item": {
+"page": "current-item.html",
+"elements": [
+"#process-steps",
+"#next-step",
+"#clear-step"
+],
+"click": {
+"target": "#next-step",
+"observe": "#process-steps > li:nth-child(2)",
+"attribute": "aria-current",
+"before": null,
+"after": "step"
+}
+},
+"pswb-coordinates": {
+"page": "coordinates.html",
+"elements": [
+"#coord h2",
+"#coord-lat",
+"#coord-lon",
+"#coord-url",
+"#coord [data-use-url]"
+],
+"click": {
+"target": "#coord [data-use-url]",
+"observe": "#coord [data-status]",
+"attribute": "textContent",
+"before": "Valid.",
+"after": "Could not find latitude/longitude in that Maps URL."
+}
+},
+"pswb-image-studio": {
+"page": "image-studio.html",
+"elements": [
+"#imagestudio h2",
+"#imagestudio [data-is=\"board\"]",
+"#imagestudio [data-is=\"undo\"]",
+"#imagestudio [data-is=\"blank\"]"
+],
+"click": {
+"target": "#imagestudio [data-is=\"blank\"]",
+"observe": "#imagestudio",
+"attribute": "data-layers",
+"before": "8",
+"after": "0"
+}
+},
+"pswb-image-stamp": {
+"page": "image-studio.html",
+"fragment": "is-tools-title",
+"elements": [
+"#is-tools-title",
+"#imagestudio [data-is=\"text\"]",
+"#imagestudio [data-stamp=\"🌱\"]"
+],
+"click": {
+"target": "#imagestudio [data-stamp=\"🌱\"]",
+"observe": "#imagestudio",
+"attribute": "data-tool",
+"before": "select",
+"after": "stamp"
+}
+}
+}

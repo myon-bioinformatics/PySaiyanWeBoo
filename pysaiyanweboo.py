@@ -1695,18 +1695,7 @@ def media_frame_track(delays_ms: Any, *, order: str = "forward",
                                duration_us=MEDIA_MAX_US)["tracks"][0]
 
 
-_MEDIA_TIMELINE_CSS = (
-    ".ui-media-timeline{--ui-media-position:0%;margin:var(--ui-space) 0;min-width:0}"
-    ".ui-media-track{display:grid;grid-template-columns:minmax(0,7rem) minmax(0,1fr);gap:.5rem;align-items:center;margin:.3rem 0}"
-    ".ui-media-label{overflow-wrap:anywhere}"
-    ".ui-media-lane{position:relative;min-width:0;height:2rem;margin:0;padding:0;list-style:none;background:var(--ui-panel);border:1px solid var(--ui-border)}"
-    ".ui-media-clip{position:absolute;inset-block:.15rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;"
-    "border:1px solid var(--ui-accent);background:var(--ui-panel);color:var(--ui-fg);border-radius:.25rem;box-sizing:border-box}"
-    ".ui-media-clip[aria-current=time]{box-shadow:inset 0 -3px var(--ui-accent);font-weight:700}"
-    ".ui-media-lane::after{content:'';position:absolute;inset-block:0;left:var(--ui-media-position);border-left:2px solid var(--ui-danger);pointer-events:none}"
-    ".ui-media-axis{display:flex;justify-content:space-between;gap:1rem;margin-left:7.5rem;font-size:.8em;color:var(--ui-muted)}"
-    "@media(max-width:600px){.ui-media-track{grid-template-columns:minmax(0,4.5rem) minmax(0,1fr)}.ui-media-axis{margin-left:5rem}}"
-)
+_MEDIA_TIMELINE_CSS = asset_text("media-timeline-css.css")
 
 
 def media_timeline_css() -> str:
@@ -1753,30 +1742,7 @@ _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "
                                  "nav", "menu", "pager", "search"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
-_TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}"
-             # ↔️ the heads: one row that scrolls sideways; contain: its width never widens the page round it. A picked label is the
-             # row's only snap point for a moment, so the row brings it to the middle and then scrolls freely again
-             ".ui-tab-row{box-sizing:border-box;flex:0 0 100%;contain:inline-size;overflow-x:auto;overflow-y:hidden;"
-             "overscroll-behavior-x:contain;scrollbar-width:thin;scroll-snap-type:x mandatory;white-space:nowrap}"
-             ".ui-tab-row>span:has(:checked){animation:ui-tab-pick .1s}@keyframes ui-tab-pick{from,to{scroll-snap-align:center}}"
-             # its far edge fades while more follow (a row that fits has no scroll timeline, so no fade)
-             "@supports(animation-timeline:scroll()){@media not print{.ui-tab-row{animation:ui-tab-more linear both;animation-timeline:scroll(self inline);"
-             "mask-image:linear-gradient(90deg,#000 calc(100% - var(--ui-tab-more,0px)),transparent)}}}@keyframes ui-tab-more{0%,96%{--ui-tab-more:48px}to{--ui-tab-more:0px}}"
-             ".ui-tab-row>span{display:inline-block;position:relative;max-inline-size:88%;vertical-align:bottom}"
-             ".ui-tab-input{position:absolute;inset:0;box-sizing:border-box;inline-size:100%;block-size:100%;margin:0;opacity:0;pointer-events:none}"
-             ".ui-tab{display:flex;align-items:center;box-sizing:border-box;min-block-size:48px;padding:8px 16px;margin:0 8px 8px 0;"
-             "white-space:break-spaces;overflow-wrap:anywhere;border:1px solid var(--ui-border);"
-             "border-radius:var(--ui-radius);cursor:pointer;color:var(--ui-muted)}.ui-tab-input:checked+.ui-tab{color:var(--ui-fg);"
-             "border-color:var(--ui-accent);background:var(--ui-panel)}.ui-tab-input:focus-visible+.ui-tab{outline:2px solid var(--ui-accent);"
-             "outline-offset:-2px}.ui-tab-panel img{max-width:100%;height:auto}"
-             # 🔽 look: select. Its panels carry their names, read where they are all shown: on paper, or without :has()
-             ".ui-tab-row>select{box-sizing:border-box;min-inline-size:0;max-inline-size:100%;min-block-size:48px;padding:8px 16px;font:inherit;color:var(--ui-fg);"
-             "background:var(--ui-panel);border:1px solid var(--ui-accent);border-radius:var(--ui-radius);cursor:pointer}.ui-tab-row>select:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-             ".ui-tabs>label.ui-tab-row{display:none}.ui-tab-panel[data-ui-tab]::before{content:attr(data-ui-tab);display:block;margin-block:16px 8px;font-weight:700}"
-             "@supports selector(:has(*)){.ui-tab-panel{display:none}"
-             "@media not print{.ui-tabs>label.ui-tab-row{display:flex;align-items:center;gap:8px;margin-block-end:8px}.ui-tab-panel[data-ui-tab]::before{content:none}}}"
-             + "".join(f".ui-tabs:has(>.ui-tab-row>span:nth-child({k})>.ui-tab-input:checked,>.ui-tab-row>select>option:nth-child({k}):checked)>.ui-tab-panel:nth-child({k + 1}){{display:block}}" for k in range(1, _TABS_MAX + 1))
-             + "@media print{.ui-tab-row{overflow:visible;white-space:normal}.ui-tab-panel[data-ui-tab]{display:block}}")
+_TABS_CSS = asset_text("tabs-css.css")
 
 
 def tabs_css() -> str:
@@ -3099,18 +3065,7 @@ def _runbook_module() -> str:
     return _js_join([EMBEDDED_UI_JS + "\nbindCopy();\n", js_source("records.js")])
 
 
-_RUNBOOK_PAGE_CSS = (
-    ".ui-ran summary,.ui-runbook summary,.ui-reproduce>summary{cursor:pointer}"
-    ".ui-ran pre{max-height:24rem;overflow:auto}.ui-results .ui-ran pre{max-height:12rem}"
-    ".ui-tab-panel:has(.ui-runbook),.ui-results,.ui-runbook{overflow-wrap:anywhere}.ui-results .ui-ran{margin:8px 0 16px}"
-    ".ui-results .ui-tag{max-width:100%;white-space:normal}.ui-results summary b{margin-right:8px}"
-    ".ui-runbook .ui-records-io{flex-wrap:wrap}.ui-runbook .ui-step{min-width:0}"
-    # 🧭 layout side (olnm's guide): the pulldowns in a sticky column beside the steps; one column on a phone
-    ".ui-runbook[data-layout=side]{display:grid;grid-template-columns:272px minmax(0,1fr);gap:24px;align-items:start}"
-    ".ui-runbook-side{position:sticky;top:16px}.ui-runbook-side .ui-card{margin:0}.ui-runbook-side label{display:block;margin-top:8px}"
-    ".ui-runbook-side select{width:100%}.ui-runbook-main>.ui-choice-panel>h3:first-child{margin-top:0}"
-    "@media(max-width:960px){.ui-runbook[data-layout=side]{grid-template-columns:1fr}.ui-runbook-side{position:static}}"
-)
+_RUNBOOK_PAGE_CSS = asset_text("runbook-page-css.css")
 
 
 def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = None, url: str | None = None) -> str:
@@ -3266,65 +3221,7 @@ def home_screen(spec: Any, root: Path | str) -> tuple[dict[str, Any], dict[str, 
     return {**spec, "home": home}, files
 
 
-_FEATURES_SHIM = r'''
-import argparse, json, runpy, sys
-from pathlib import Path
-
-class _Parsed(BaseException):
-    pass
-
-def _stop(self, args=None, namespace=None):
-    raise _Parsed(self)
-
-argparse.ArgumentParser.parse_known_args = _stop
-argparse.ArgumentParser.parse_known_intermixed_args = _stop
-path = Path(sys.argv[1]).resolve()
-sys.argv = [str(path), *sys.argv[2:]]
-sys.path.insert(0, str(path.parent))
-parser = None
-try:
-    runpy.run_path(str(path), run_name="__main__")
-except _Parsed as stopped:
-    parser = stopped.args[0]
-except SystemExit:
-    pass
-
-def options(p):
-    fmt, out = p._get_formatter(), []
-    for a in p._actions:
-        if isinstance(a, (argparse._HelpAction, argparse._SubParsersAction)) or a.help == argparse.SUPPRESS:
-            continue
-        try:
-            text = " ".join(fmt._expand_help(a).split()) if a.help else ""
-        except (KeyError, TypeError, ValueError):
-            text = " ".join(str(a.help).split())
-        if a.option_strings:   # 🏷 the longest flag, with its choices: --format {text,json}
-            short = max(a.option_strings, key=len) + (" {" + ",".join(map(str, a.choices)) + "}" if a.choices and a.nargs != 0 else "")
-        else:
-            short = fmt._format_action_invocation(a)
-        out.append([fmt._format_action_invocation(a), text, short])
-    return out
-
-def walk(p, prefix, out):
-    subs = [a for a in p._actions if isinstance(a, argparse._SubParsersAction)]
-    if not subs:
-        return
-    helps = {c.dest: " ".join((c.help or "").split()) for c in subs[0]._choices_actions}
-    by_parser = {}
-    for name, sub in subs[0].choices.items():
-        by_parser.setdefault(sub, []).append(name)
-    for sub, (name, *aliases) in by_parser.items():
-        text = helps.get(name) or " ".join((sub.description or "").strip().split("\n")[0].split())
-        out.append([" ".join(prefix + [name]), text, options(sub), aliases])
-        walk(sub, prefix + [name], out)
-
-result = None
-if parser is not None:
-    found = []
-    walk(parser, [], found)
-    result = {"prog": Path(parser.prog).name, "options": options(parser), "commands": found}
-print(json.dumps(result, ensure_ascii=False))
-'''
+_FEATURES_SHIM = asset_text("features-shim.js")
 
 
 def _features_api(source: str, *, namespaces: bool = False) -> tuple[str, list[list[str]]]:
@@ -3831,46 +3728,7 @@ def overlay_frame(page: Any) -> dict:
     return page.evaluate(_OVERLAY_READ)
 
 
-_OVERLAY_READ = r"""() => {
-      const shown = e => e && getComputedStyle(e).display !== "none" && e.getClientRects().length > 0;
-      const said = e => e ? (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
-      const box = e => { const r = e.getBoundingClientRect(), fixed = ["fixed", "sticky"].includes(getComputedStyle(e).position);
-        return [r.left, r.top + (fixed ? 0 : scrollY), r.width, r.height, fixed]; };
-      const slots = [], add = (key, e, name = "") => { if (shown(e)) slots.push({key, name, box: box(e)}); };
-      add("header", document.querySelector("body > [data-ui-chrome]"));
-      let panel = null;
-      for (const e of document.querySelector("main")?.children || []) {
-        const tag = e.tagName.toLowerCase();
-        if (["script", "style", "template", "input"].includes(tag) || !shown(e)) continue;
-        if (e.matches(".ui-tabs")) {
-          for (const label of e.querySelectorAll(":scope > .ui-tab-row > span > .ui-tab")) add("tab", label, said(label));
-          const open = [...e.querySelectorAll(":scope > .ui-tab-panel")].find(shown);
-          if (open && panel === null) {
-            panel = open.getBoundingClientRect().top + scrollY;
-            for (const h of open.querySelectorAll(":scope > section.ui-panel > h2")) add("section", h.parentElement, said(h));
-          }
-          continue;
-        }
-        const key = tag === "img" ? "icon" : tag === "h1" ? "heading" : e.matches(".ui-badges") ? "badges" : e.matches(".ui-links") ? "links"
-          : e.matches(".ui-muted") && e.previousElementSibling?.tagName === "H1" ? "description" : tag + (e.classList[0] ? "." + e.classList[0] : "");
-        add(key, e, ["heading", "description", "badges"].includes(key) ? said(e) : said(e.querySelector("h2")));
-      }
-      const foot = document.querySelector(".ui-door-foot");
-      add("foot", foot, said(foot?.querySelector("select option:checked")));
-      // 💥 every box that sits beside others: the children of one parent in the flow (block, flex and grid items; not inline text, not
-      // what a page places over the rest itself: position absolute, fixed or sticky — a bar that floats over the page is #321's hit test —
-      // nor the inside of a drawing: SVG places every mark by its own coordinates, and the <svg> itself is the box in the flow)
-      const name = e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList[0] ? "." + e.classList[0] : "")
-        + (said(e) ? " 「" + said(e).slice(0, 24) + "」" : "");
-      const flow = e => { const c = getComputedStyle(e); return shown(e) && !e.ownerSVGElement && !["absolute", "fixed", "sticky"].includes(c.position)
-        && !["inline", "contents", "none"].includes(c.display) && !["SCRIPT", "STYLE", "TEMPLATE"].includes(e.tagName); };
-      const groups = [];
-      for (const parent of [document.body, ...document.body.querySelectorAll("*")]) {
-        const kids = [...parent.children].filter(flow).map(e => [name(e), box(e)]).filter(([, b]) => b[2] > 0 && b[3] > 0);
-        if (kids.length > 1) groups.push(kids);
-      }
-      return {lang: document.documentElement.lang, title: document.title, panel, slots, groups};
-    }"""
+_OVERLAY_READ = asset_text("overlay-read.js")
 
 
 def _overlay_compare(model: dict, actual: dict) -> tuple[list[str], list]:
@@ -5352,31 +5210,9 @@ def _bounded_int(value: Any, label: str, low: int, high: int) -> int:
         raise ValueError(f"{label} must be an integer from {low} to {high}")
     return value
 
-DIAL_CSS = (
-    # A rotary dial over a range input: the input keeps the value, the keys, the form and the accessibility; the dial is the drawing and the drag.
-    ".ui-dial{position:relative;display:inline-block;width:48px;height:48px;border-radius:50%;border:2px solid var(--ui-border);background:var(--ui-panel);"
-    "box-sizing:border-box;touch-action:none;cursor:grab;vertical-align:middle}.ui-dial[data-ui-dial-drag]{cursor:grabbing}"
-    ".ui-dial::after{content:\"\";position:absolute;left:50%;top:4px;width:4px;height:16px;border-radius:2px;background:var(--ui-accent);"
-    "transform-origin:50% 18px;transform:translateX(-50%) rotate(var(--ui-dial-angle,-135deg))}"
-    ".ui-dial>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}"
-    ".ui-dial:focus-within{outline:2px solid var(--ui-accent);outline-offset:2px}")
+DIAL_CSS = asset_text("dial-css.css")
 
-DIAL_JS = r"""/* A rotary dial over a range input (dial_html): drag around its centre, turn the wheel, or use the range's own keys. Value and events stay the input's. */
-export function dialAngle(value,min,max){const span=max-min;const t=span>0?(Number(value)-min)/span:0;return -135+270*Math.min(1,Math.max(0,t))}
-export function dialValue(angle,min,max,step){const t=(Math.min(135,Math.max(-135,angle))+135)/270,raw=min+t*(max-min),s=step>0?step:1;
- const v=min+Math.round((raw-min)/s)*s;return Math.min(max,Math.max(min,Number(v.toFixed(6))))}
-export function bindDial(root=document){
- for(const dial of root.querySelectorAll("[data-ui-dial]")){const input=dial.querySelector('input[type="range"]');if(!input||dial.dataset.uiDialBound)continue;dial.dataset.uiDialBound="";
-  const num=k=>Number(input[k])||0,paint=()=>dial.style.setProperty("--ui-dial-angle",dialAngle(input.value,num("min"),num("max"))+"deg");
-  const turn=(x,y)=>{const r=dial.getBoundingClientRect(),a=Math.atan2(x-(r.left+r.width/2),(r.top+r.height/2)-y)*180/Math.PI;
-   const v=dialValue(a,num("min"),num("max"),Number(input.step)||0);if(String(v)===input.value)return;input.value=v;input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}))};
-  dial.addEventListener("pointerdown",e=>{if(e.button)return;e.preventDefault();dial.setPointerCapture(e.pointerId);dial.dataset.uiDialDrag="";input.focus({preventScroll:true});turn(e.clientX,e.clientY)});
-  dial.addEventListener("pointermove",e=>{if("uiDialDrag"in dial.dataset)turn(e.clientX,e.clientY)});
-  for(const t of["pointerup","pointercancel","lostpointercapture"])dial.addEventListener(t,()=>{delete dial.dataset.uiDialDrag});
-  dial.addEventListener("wheel",e=>{e.preventDefault();e.deltaY<0?input.stepUp():input.stepDown();input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}))},{passive:false});
-  input.addEventListener("input",paint);paint()}}
-if(typeof document!=="undefined")bindDial();
-"""
+DIAL_JS = asset_text("dial-js.js")
 
 _WALL_CSS = (
     ".ui-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}"
@@ -5977,17 +5813,7 @@ _JS["rows.js"] = asset_text("rows.js")
 
 
 # --- 🖼️ A fixed display area and 🧭 page controls in variants: the slide-on-a-phone parts Ironmate's slide editor drew by hand ----------------
-STAGE_CSS = (
-    # A stage keeps its ratio (--ui-stage-w / --ui-stage-h, which stage_html sets) and is never taller than --ui-stage-room, so the controls under
-    # it stay in reach; data-ui-stage=pinned keeps it at the top while what is under it scrolls. svg, img, canvas and video children (or any child
-    # marked data-ui-fill) fill it; any other child is an overlay the page places itself (a selection box in %, a badge).
-    ".ui-stage{--ui-stage-w:16;--ui-stage-h:9;--ui-stage-room:64dvh;position:relative;flex:none;align-self:center;box-sizing:border-box;margin:0 auto;"
-    "width:min(100%,calc(var(--ui-stage-room) * var(--ui-stage-w) / var(--ui-stage-h)));aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h);"
-    "overflow:hidden;background:var(--ui-panel);border:1px solid var(--ui-border)}"
-    ".ui-stage[data-ui-stage=pinned]{position:sticky;top:0;z-index:1}"
-    ".ui-stage>:is(svg,img,canvas,video,[data-ui-fill]){position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}"
-    # A phone on its side: the stage may take the whole height, and the page puts its controls beside it.
-    "@media(orientation:landscape) and (max-height:560px){.ui-stage{--ui-stage-room:100dvh}}")
+STAGE_CSS = asset_text("stage-css.css")
 
 
 def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9), pin: bool = True, id: str | None = None) -> str:
@@ -6006,11 +5832,7 @@ def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9
             f'{shape}{identity}>{trusted_html}</div>')
 
 
-STATUS_CSS = (
-    # One line of news about what the page just did (pinned, copied, saved) or what went wrong: it keeps one line of height
-    # while empty, so what stands under it does not jump when a message lands or clears. data-ui-tone=error is the alert.
-    ".ui-status{margin:.5rem 0;min-height:1.5em;color:var(--ui-fg)}"
-    ".ui-status[data-ui-tone=error]{color:var(--ui-danger)}")
+STATUS_CSS = asset_text("status-css.css")
 
 
 def status_html(text: str = "", *, tone: str = "info", id: str | None = None) -> str:
@@ -6217,53 +6039,9 @@ def pager_html(count: int, *, variant: str = "arrows", index: int = 0, label: st
             f'data-ui-pager-count="{count}"{flags}{identity}>' + "".join(part(*row) for row in PAGER_PARTS) + "</div>")
 
 
-PAGER_CSS = (
-    ".ui-pager{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%}"
-    ".ui-pager button{box-sizing:border-box;min-width:48px;min-height:48px;padding:0 8px;font-size:24px;line-height:1;color:var(--ui-fg);"
-    "background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer;touch-action:manipulation}"
-    ".ui-pager button:disabled{opacity:.32;cursor:default}"
-    ".ui-pager output{min-width:48px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}"
-    ".ui-pager>[data-ui-pager-part=dots]{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%}"
-    ".ui-pager>[data-ui-pager-part=dots] button{min-width:32px;min-height:32px;padding:0;font-size:16px;color:var(--ui-accent)}"
-    ".ui-pager>input[type=range]{width:160px;max-width:100%;min-height:48px;margin:0;accent-color:var(--ui-accent)}"
-    # The cross-key: a 3×3 grid with n/N in the middle.
-    ".ui-pager[data-ui-pager=dpad]{display:inline-grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}"
-    "[data-ui-pager=dpad]>[data-ui-pager-part=up]{grid-area:1/2}[data-ui-pager=dpad]>[data-ui-pager-part=prev]{grid-area:2/1}"
-    "[data-ui-pager=dpad]>[data-ui-pager-part=page]{grid-area:2/2;place-self:center}[data-ui-pager=dpad]>[data-ui-pager-part=next]{grid-area:2/3}"
-    "[data-ui-pager=dpad]>[data-ui-pager-part=down]{grid-area:3/2}"
-    # Each variant hides the parts it does not show (one selector per word in PAGER_PARTS).
-    + ",".join(f".ui-pager[data-ui-pager={v}]>:not([data-ui-pager-in~={v}])" for v in pager_variants()) + "{display:none}")
+PAGER_CSS = asset_text("pager-css.css")
 
-PAGER_JS = r"""/* 🧭 Page controls (pager_html): every variant is in the markup and the stylesheet shows one, so data-ui-pager switches it with no reload.
- pagerIndex takes pager_index's steps; a change sends ui-pager {index, count}; pagerSet(el, index, count) follows a change the page made itself. */
-export function pagerIndex(index,count,action,wrap=false){const last=Math.max(0,count-1);
- if(typeof action==="number")return Math.min(last,Math.max(0,Math.trunc(action)));
- if(action==="first"||action==="last")return action==="first"?0:last;
- if(action!=="prev"&&action!=="next")throw Error("unknown pager action: "+action);
- const target=index+(action==="next"?1:-1);return wrap&&count>0?((target%count)+count)%count:Math.min(last,Math.max(0,target))}
-export function pagerSet(el,index=Number(el.dataset.uiPagerIndex)||0,count=Number(el.dataset.uiPagerCount)||1){
- count=Math.max(1,Math.trunc(count));index=pagerIndex(0,count,index);const wrap="uiPagerWrap"in el.dataset;el.dataset.uiPagerIndex=index;el.dataset.uiPagerCount=count;
- for(const b of el.querySelectorAll("[data-ui-pager-go]"))b.disabled=pagerIndex(index,count,b.dataset.uiPagerGo,wrap)===index;
- for(const o of el.querySelectorAll('output[data-ui-pager-part="page"]'))o.textContent=`${index+1}/${count}`;
- for(const dots of el.querySelectorAll('[data-ui-pager-part="dots"]')){const word=dots.dataset.uiPagerWord||"Page";
-  while(dots.children.length<count)dots.append(Object.assign(document.createElement("button"),{type:"button"}));
-  while(dots.children.length>count)dots.lastElementChild.remove();
-  [...dots.children].forEach((d,i)=>{d.dataset.uiPagerTo=i;d.textContent=i===index?"●":"○";d.title=`${word} ${i+1}`;d.setAttribute("aria-label",d.title);
-   i===index?d.setAttribute("aria-current","page"):d.removeAttribute("aria-current")})}
- for(const r of el.querySelectorAll('input[type="range"]')){r.max=Math.max(2,count);r.disabled=count<2;
-  if(r.value!==String(index+1)){r.value=index+1;r.dispatchEvent(new Event("input"))}}}
-export function bindPager(root=document){
- for(const el of root.querySelectorAll("[data-ui-pager]")){if("uiPagerBound"in el.dataset)continue;el.dataset.uiPagerBound="";
-  const go=action=>{const index=Number(el.dataset.uiPagerIndex)||0,count=Number(el.dataset.uiPagerCount)||1,next=pagerIndex(index,count,action,"uiPagerWrap"in el.dataset);
-   pagerSet(el,next,count);if(next!==index)el.dispatchEvent(new CustomEvent("ui-pager",{bubbles:true,detail:{index:next,count}}))};
-  el.addEventListener("pointerdown",e=>{if(e.target.closest("button"))e.preventDefault()});
-  el.addEventListener("click",e=>{const b=e.target.closest("[data-ui-pager-go],[data-ui-pager-to]");if(b&&!b.disabled)go(b.dataset.uiPagerGo??Number(b.dataset.uiPagerTo))});
-  el.addEventListener("input",e=>{if(e.target.type==="range")go(Number(e.target.value)-1)});
-  if("uiPagerKeys"in el.dataset)document.addEventListener("keydown",e=>{const action={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"}[e.key];
-   if(!action||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||!el.isConnected||e.target.closest?.("input,textarea,select,[contenteditable]"))return;e.preventDefault();go(action)});
-  pagerSet(el)}}
-if(typeof document!=="undefined")bindPager();
-"""
+PAGER_JS = asset_text("pager-js.js")
 _CSS["stage.css"] = asset_text("stage.css")
 _CSS["status.css"] = asset_text("status.css")
 _CSS["pager.css"] = asset_text("pager.css")
@@ -6761,86 +6539,7 @@ _JS["async-task.js"] = asset_text("async-task.js")
 _JS["current-item.js"] = asset_text("current-item.js")
 
 
-COMPONENTS: dict[str, dict[str, Any]] = {
-    "current-item": {"html": "current_items_html", "css": ("current-item.css",), "js": ("current-item.js",)},
-    # name: html builder, stylesheets (a css_source name, or a builder in _COMPONENT_CSS), module names (js_source), "mount" when the module
-    # does not bind itself on load, "spec" when the builder wants a checked spec, "classic" for a classic script (not an ES module), and "title" for
-    # the tab of component_document()'s page (else the component's name).
-    # Specs and keyword arguments pass through to the builder.
-    "dial": {"html": "dial_html", "css": ("dial.css",), "js": ("dial.js",)},
-    "skeleton": {"html": "skeleton_html", "css": ("shared.css", "skeleton.css",), "js": ()},
-    "count-badge": {"html": "count_badge_html", "css": ("shared.css", "count-badge.css",), "js": ()},
-    "revision": {"html": "revision_html", "css": ("shared.css", "revision.css",), "js": ()},
-    "tool-screen": {"html": "tool_screen_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ("records.js",)},
-    "kanban": {"html": "kanban_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "gantt": {"html": "gantt_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "calendar": {"html": "calendar_month_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "activity-timeline": {"html": "activity_timeline_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "master-detail": {"html": "master_detail_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
-    "inbox": {"html": "inbox_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "wizard": {"html": "wizard_html", "css": ("shared.css", "tool-screens.css",), "js": ()},
-    "dashboard": {"html": "dashboard_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
-    "bulk": {"html": "bulk_html", "css": ("shared.css", "records.css", "tool-screens.css",), "js": ()},
-    "history": {"html": "history_html", "css": ("shared.css", "revision.css", "tool-screens.css",), "js": ()},
-    "gaze-avatar": {"html": "gaze_avatar_html", "css": ("gaze_avatar_css",), "js": ("gaze-avatar.js",)},
-    "stage": {"html": "stage_html", "css": ("stage.css",), "js": ()},
-    "status": {"html": "status_html", "css": ("status.css",), "js": ()},
-    "busy": {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)},
-    "progress": {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)},
-    "waffle": {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)},
-    "pager": {"html": "pager_html", "css": ("shared.css", "pager.css", "dial.css"), "js": ("dial.js", "pager.js")},
-    "carousel": {"html": "carousel_html", "css": ("shared.css", "carousel.css",), "js": ("carousel.js",)},
-    "scroll": {"html": "scroll_html", "css": ("scroll.css",), "js": ("scroll.js",)},
-    "highlight": {"html": "highlight_html", "css": ("highlight.css",), "js": ()},
-    "leader": {"html": "leader_html", "css": ("annotate.css",), "js": ()},
-    "brackets": {"html": "brackets_html", "css": ("annotate.css",), "js": ()},
-    "arrow": {"html": "arrow_html", "css": ("annotate.css",), "js": ()},
-    "seed-dial": {"html": "seed_dial_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
-    "capture-overlay": {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"), "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"},
-    "theme-switch": {"html": "theme_switch_html", "css": (), "js": ("theme.js",), "mount": "bindTheme();"},
-    "labels-switch": {"html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"},
-    "switch": {"html": "switch_html", "css": ("shared.css", "switch.css",), "js": ("switch.js",)},
-    "input": {"html": "input_field", "css": ("input.css",), "js": ("input.js",)},
-    "file-capacity": {"html": "file_capacity_html", "css": ("file-capacity.css",),
-                      "js": ("pixel-grid.js", "file-capacity.js"),
-                      "imports": {"pixel-grid.js": ("base64Length",)},
-                      "mount": "bindFileCapacity(document, base64Length);"},
-    "toolbar": {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"},
-    "coordinates": {"html": "coordinates_html", "title": "Coordinates", "css": ("coordinates.css",), "js": ("coordinates.js",)},
-    "door": {"html": "door_html", "title": "Door-to-Door", "css": ("shared.css", "door.css",), "js": ("door.js",)},
-    "toast": {"html": "toast_html", "css": ("shared.css", "toast.css",), "js": ("toast.js",)},
-    "sheet": {"html": "sheet_html", "css": ("shared.css", "sheet.css",), "js": ("sheet.js",)},
-    "confirm": {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")},
-    "tabs": {"html": "tabs_html", "css": ("tabs_css",), "js": ()},
-    "mode-panels": {"html": "mode_panels_html", "css": ("mode_panels_css",), "js": ()},
-    "chrome": {"html": "chrome_html", "css": ("chrome.css",), "js": ("chrome.js",), "mount": "bindChrome();"},
-    "views": {"html": "views_html", "css": ("views_css",), "js": ("views.js",)},   # views.js binds the page when it loads
-    "bubble": {"html": "bubble_html", "css": ("bubble.css",), "js": ()},
-    "pylab": {"html": "pylab_html", "title": "🐍 Python の実験台", "css": ("pylab.css",), "js": ("async-task.js", "pylab.js"),
-              "imports": {"async-task.js": ("pythonRoom", "startTask")},
-              "mount": 'for (const root of document.querySelectorAll("[data-ui-pylab]:not([data-pylab-mounted])")) {'
-                       'bindPylab(root, {pythonRoom, startTask}); root.dataset.pylabMounted = "";}'},
-    "journal": {"html": "journal_html", "css": ("journal.css",), "js": ("journal.js",)},
-    "study": {"html": "study_html", "css": ("busy.css", "pager.css", "study_css"), "js": ("busy.js", "pager.js", "study.js")},
-    "quiz": {"html": "quiz_html", "css": ("busy.css", "quiz_css"), "js": ("busy.js", "quiz.js")},
-    "rows": {"html": "rows_html", "css": ("shared.css", "rows.css",), "js": ("rows.js",)},
-    "conclusion": {"html": "conclusion_html", "css": ("conclusion.css",), "js": ()},
-    "imagestudio": {"html": "imagestudio_html", "title": "Image studio", "css": ("shared.css", "imagestudio.css",), "js": ("imagestudio.js",)},
-    "notice": {"html": "notice_html", "css": ("notice.css",), "js": ()},
-    "source": {"html": "source_panel_html", "css": ("source.css",), "js": ("source.js",)},
-    "chat": {"html": "chat_html", "css": ("chat.css", "busy.css"), "js": ("async-task.js", "chat.js"), "imports": {"async-task.js": ("pythonRoom",)}},   # busy.css: its gauge is the shared progress bar
-    "showcase": {"html": "showcase_html", "css": ("shared.css", "showcase_css"), "js": ("ui.js", "records.js"), "mount": "bindTheme();bindToggles();bindCopy();", "spec": "showcase_validate"},
-    "curl": {"html": "curl_panel_html", "title": "📋 Request draft (curl)", "css": (), "js": ("curl.js",)},
-    "repository-diagnostics": {"html": "repository_diagnostics_body", "css": ("repository-diagnostics.css",), "js": ("repository-diagnostics.js",),
-                               "mount": 'RepositoryDiagnostics.mount(document, "./repository-diagnostics.json");', "classic": True},
-    "front": {"html": "front_html", "css": ("front_css",), "js": ()},
-    "table": {"html": "table_html", "css": (), "js": (), "spec": "table_validate"},
-    "steps": {"html": "steps_html", "css": (), "js": ("ui.js", "records.js"), "mount": "bindCopy();", "spec": "steps_validate"},
-    "seed-roll": {"html": "seed_roll_html", "css": (), "js": ("theme.js",), "mount": "bindSeed();"},
-    "coachmark": {"html": "coachmark_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
-    "tour": {"html": "tour_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)},
-    "compare-slider": {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)},
-}
+COMPONENTS: dict[str, dict[str, Any]] = {name: {**part, "css": tuple(part["css"]), "js": tuple(part["js"]), **({"imports": {module: tuple(bindings) for module, bindings in part["imports"].items()}} if "imports" in part else {})} for name, part in json.loads(asset_text("components.json")).items()}
 def _quiz_css(*_: Any, **__: Any) -> str:
     from pswlib.quiz import quiz_css   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 
@@ -7275,23 +6974,7 @@ def _math_round(value: float) -> int:
 # so a select is covered through its label.
 
 BTK_ADAPTER_BASE = "http://127.0.0.1:8000/examples/"
-BTK_ADAPTERS: dict[str, dict[str, Any]] = {
-    "pswb-showcase": {"page": "showcase.html", "elements": ["#showcase .ui-shell-title", "#showcase [data-ui-theme-switch]", "#showcase [data-ui-toggle]"],
-                        "click": {"target": "#showcase [data-ui-toggle]", "observe": "#showcase [data-ui-toggle]", "attribute": "aria-label", "before": "Favorite this page", "after": "Remove from favorites"}},
-    "pswb-door": {"page": "door.html", "elements": ["#door h2", "#door label[for=\"door-select\"]", "#door [data-door-draw]"],
-                    "click": {"target": "#door [data-door-draw]", "observe": "#door", "attribute": "data-door-draws", "before": "0", "after": "1"}},
-    "pswb-current-item": {"page": "current-item.html", "elements": ["#process-steps", "#next-step", "#clear-step"],
-                            "click": {"target": "#next-step", "observe": "#process-steps > li:nth-child(2)",
-                                      "attribute": "aria-current", "before": None, "after": "step"}},
-    "pswb-coordinates": {"page": "coordinates.html", "elements": ["#coord h2", "#coord-lat", "#coord-lon", "#coord-url", "#coord [data-use-url]"],
-                           "click": {"target": "#coord [data-use-url]", "observe": "#coord [data-status]", "attribute": "textContent", "before": "Valid.",
-                                     "after": "Could not find latitude/longitude in that Maps URL."}},
-    "pswb-image-studio": {"page": "image-studio.html", "elements": ["#imagestudio h2", "#imagestudio [data-is=\"board\"]", "#imagestudio [data-is=\"undo\"]", "#imagestudio [data-is=\"blank\"]"],
-                            "click": {"target": "#imagestudio [data-is=\"blank\"]", "observe": "#imagestudio", "attribute": "data-layers", "before": "8", "after": "0"}},
-    # The tools are lower on the page, so this one opens at their heading (#is-tools-title) to keep everything on the first screen.
-    "pswb-image-stamp": {"page": "image-studio.html", "fragment": "is-tools-title", "elements": ["#is-tools-title", "#imagestudio [data-is=\"text\"]", "#imagestudio [data-stamp=\"🌱\"]"],
-                           "click": {"target": "#imagestudio [data-stamp=\"🌱\"]", "observe": "#imagestudio", "attribute": "data-tool", "before": "select", "after": "stamp"}},
-}
+BTK_ADAPTERS: dict[str, dict[str, Any]] = json.loads(asset_text("btk-adapters.json"))
 
 
 def btk_adapter_url(spec: dict[str, Any], base: str = BTK_ADAPTER_BASE) -> str:
@@ -7362,84 +7045,7 @@ def _chrome_icon_notice(svg_icons: bool = False) -> str:
 # ⋯ this screen (🔝 🔚 ↔️) and the emoji a page adds, key → feature. The classes are those of the portfolio world's shell
 # (ui-world-*), so a world and a tool page look alike. Nothing is sent; ⭐ and 🌐 are kept in this browser, under the chrome's id.
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
-_CHROME_WORDS = {
-    "field-hint": ("入力してください", "Enter a value", "Saisissez une valeur", "Introduce un valor", "Digite um valor", "أدخل قيمة", "请输入内容", "Введите значение", "Masukkan nilai", "Wert eingeben", "Weka thamani"),
-    "home": ("ホーム", "Home", "Accueil", "Inicio", "Início", "الرئيسية", "首页", "Главная", "Beranda", "Startseite", "Mwanzo"),
-    "favorites": ("お気に入り", "Favorites", "Favoris", "Favoritos", "Favoritos", "المفضلة", "收藏", "Избранное", "Favorit", "Favoriten", "Vipendwa"),
-    "text_like": ("テキスト風", "Text-like", "Style texte", "Estilo texto", "Estilo texto", "نمط نصي", "文字风格", "Текстовый вид", "Gaya teks", "Textstil", "Mtindo wa maandishi"),   # 🔤 🔘's words-or-icons switch
-    "switches": ("オン・オフ", "On / off", "Activer / désactiver", "Activar / desactivar", "Ligar / desligar", "تشغيل / إيقاف", "开关", "Вкл / выкл", "Hidup / mati", "Ein / aus", "Washa / zima"),
-    "settings": ("全体設定", "Settings", "Réglages", "Ajustes", "Configurações", "الإعدادات", "设置", "Настройки", "Pengaturan", "Einstellungen", "Mipangilio"),
-    "save": ("このページを保存", "Save this page", "Enregistrer cette page", "Guardar esta página", "Salvar esta página", "حفظ هذه الصفحة", "保存此页", "Сохранить эту страницу", "Simpan halaman ini", "Diese Seite speichern", "Hifadhi ukurasa huu"),
-    "open": ("ファイルを開く", "Open a file", "Ouvrir un fichier", "Abrir un archivo", "Abrir um arquivo", "فتح ملف", "打开文件", "Открыть файл", "Buka berkas", "Datei öffnen", "Fungua faili"),
-    "save-load": ("保存した JSON から戻す", "Restore from a saved JSON", "Restaurer depuis un JSON enregistré", "Restaurar desde un JSON guardado", "Restaurar de um JSON salvo", "الاستعادة من JSON محفوظ", "从保存的 JSON 恢复", "Восстановить из сохранённого JSON", "Pulihkan dari JSON tersimpan", "Aus gespeichertem JSON wiederherstellen", "Rejesha kutoka JSON iliyohifadhiwa"),
-    "fav-empty": ("お気に入りはまだありません", "No favorites yet", "Aucun favori pour le moment", "Aún no hay favoritos", "Ainda não há favoritos", "لا توجد مفضلة بعد", "还没有收藏", "Избранного пока нет", "Belum ada favorit", "Noch keine Favoriten", "Bado hakuna vipendwa"),
-    "clip-clear": ("コピー履歴を消す", "Clear the copies", "Effacer les copies", "Borrar las copias", "Apagar as cópias", "مسح النسخ", "清除复制记录", "Очистить копии", "Hapus salinan", "Kopien löschen", "Futa nakala"),
-    "places": ("行き先の一覧", "Places", "Lieux", "Lugares", "Lugares", "الأماكن", "地点", "Места", "Tempat", "Orte", "Maeneo"),
-    "help": ("使い方", "How to use", "Mode d'emploi", "Cómo se usa", "Como usar", "طريقة الاستخدام", "使用方法", "Как пользоваться", "Cara pakai", "Bedienung", "Jinsi ya kutumia"),
-    "hint": ("ヒント", "Hints", "Astuces", "Pistas", "Dicas", "تلميحات", "提示", "Подсказки", "Petunjuk", "Tipps", "Vidokezo"),
-    "screen": ("この画面の操作", "This screen", "Cet écran", "Esta pantalla", "Esta tela", "هذه الشاشة", "本屏幕", "Этот экран", "Layar ini", "Dieser Bildschirm", "Skrini hii"),
-    "pause": ("動きを止める", "Pause motion", "Arrêter le mouvement", "Pausar el movimiento", "Pausar o movimento", "إيقاف الحركة", "暂停动态", "Остановить движение", "Jeda gerakan", "Bewegung anhalten", "Simamisha mwendo"),
-    "language": ("言語", "Language", "Langue", "Idioma", "Idioma", "اللغة", "语言", "Язык", "Bahasa", "Sprache", "Lugha"),
-    "star": ("お気に入り", "Favorite", "Favori", "Favorito", "Favorito", "مفضلة", "收藏", "В избранное", "Favorit", "Favorit", "Pendwa"),
-    "up": ("上へ", "Up", "Haut", "Arriba", "Cima", "أعلى", "上", "Вверх", "Atas", "Hoch", "Juu"),
-    "down": ("下へ", "Down", "Bas", "Abajo", "Baixo", "أسفل", "下", "Вниз", "Bawah", "Runter", "Chini"),
-    "scroll-region": ("横スクロール領域へ", "Go to horizontal scroll region", "Aller à la zone de défilement horizontal", "Ir a la zona de desplazamiento horizontal", "Ir à área de rolagem horizontal", "انتقل إلى منطقة التمرير الأفقي", "转到横向滚动区域", "Перейти к области горизонтальной прокрутки", "Ke area gulir horizontal", "Zum horizontalen Scrollbereich", "Nenda kwenye eneo la kusogeza kwa mlalo"),
-    "close": ("閉じる", "Close", "Fermer", "Cerrar", "Fechar", "إغلاق", "关闭", "Закрыть", "Tutup", "Schließen", "Funga"),
-    "theme": ("配色", "Colors", "Couleurs", "Colores", "Cores", "الألوان", "颜色", "Цвета", "Warna", "Farben", "Rangi"),
-    "own": ("このページの色", "This page's own", "Couleurs de la page", "Colores de la página", "Cores da página", "ألوان الصفحة", "页面自带的颜色", "Цвета страницы", "Warna halaman ini", "Farben der Seite", "Rangi za ukurasa"),
-    # 🎨 the palettes by name (⚙️'s 🎨 list): a Japanese page reads them in Japanese, 🌐 switches them (#627)
-    "theme-modern": ("モダン", "Modern", "Moderne", "Moderno", "Moderno", "عصري", "现代", "Современная", "Modern", "Modern", "Kisasa"),
-    "theme-github-like": ("GitHub風", "GitHub-like", "Style GitHub", "Estilo GitHub", "Estilo GitHub", "نمط GitHub", "GitHub 风格", "Как GitHub", "Gaya GitHub", "GitHub-Stil", "Mtindo wa GitHub"),
-    "theme-green": ("緑", "Green", "Vert", "Verde", "Verde", "أخضر", "绿色", "Зелёная", "Hijau", "Grün", "Kijani"),
-    "theme-red": ("赤", "Red", "Rouge", "Rojo", "Vermelho", "أحمر", "红色", "Красная", "Merah", "Rot", "Nyekundu"),
-    "theme-blue": ("青", "Blue", "Bleu", "Azul", "Azul", "أزرق", "蓝色", "Синяя", "Biru", "Blau", "Bluu"),
-    "theme-purple": ("紫", "Purple", "Violet", "Morado", "Roxo", "بنفسجي", "紫色", "Фиолетовая", "Ungu", "Lila", "Zambarau"),
-    "theme-terminal": ("端末", "Terminal", "Terminal", "Terminal", "Terminal", "طرفية", "终端", "Терминал", "Terminal", "Terminal", "Kituo"),
-    "face-style": ("顔のスタイル", "Face style", "Style du visage", "Estilo de cara", "Estilo do rosto", "نمط الوجه", "面部样式", "Стиль лица", "Gaya wajah", "Gesichtsstil", "Mtindo wa uso"),
-    "face-style-flat": ("平面", "Flat", "Plat", "Plano", "Plano", "مسطّح", "平面风格", "Плоское", "Datar", "Flach", "Bapa"),
-    "face-style-solid": ("立体", "Solid", "En relief", "En relieve", "Em relevo", "مجسّم", "立体风格", "Объёмное", "Timbul", "Räumlich", "Yenye ujazo"),
-    "face": ("🫧 の部位", "🫧 parts", "🫧 parties", "🫧 partes", "🫧 partes", "🫧 الأجزاء", "🫧 部分", "🫧 части", "🫧 bagian", "🫧 Teile", "🫧 sehemu"),
-    "part": ("部位", "Part", "Partie", "Parte", "Parte", "الجزء", "部分", "Часть", "Bagian", "Teil", "Sehemu"),
-    "part-color": ("部位の色", "Part color", "Couleur de la partie", "Color de la parte", "Cor da parte", "لون الجزء", "部分颜色", "Цвет части", "Warna bagian", "Teilfarbe", "Rangi ya sehemu"),
-    "part-reset": ("既定に戻す", "Back to default", "Par défaut", "Por defecto", "Voltar ao padrão", "الافتراضي", "恢复默认", "По умолчанию", "Kembali ke bawaan", "Standard", "Rudisha chaguo-msingi"),
-    "parts-reset": ("すべて既定に", "All to default", "Tout par défaut", "Todo por defecto", "Tudo ao padrão", "الكل إلى الافتراضي", "全部恢复默认", "Всё по умолчанию", "Semua ke bawaan", "Alles auf Standard", "Zote kwa chaguo-msingi"),
-    "head": ("頭", "Head", "Tête", "Cabeza", "Cabeça", "الرأس", "头", "Голова", "Kepala", "Kopf", "Kichwa"),
-    "eyes": ("目", "Eyes", "Yeux", "Ojos", "Olhos", "العينان", "眼睛", "Глаза", "Mata", "Augen", "Macho"),
-    "cheeks": ("頬", "Cheeks", "Joues", "Mejillas", "Bochechas", "الخدان", "脸颊", "Щёки", "Pipi", "Wangen", "Mashavu"),
-    "mouth": ("口", "Mouth", "Bouche", "Boca", "Boca", "الفم", "嘴", "Рот", "Mulut", "Mund", "Mdomo"),
-    "blink": ("まばたき", "Blink", "Cligner des yeux", "Parpadear", "Piscar", "رمش", "眨眼", "Моргнуть", "Berkedip", "Blinzeln", "Pepesa"),
-    "links": ("関連リンク", "Related links", "Liens associés", "Enlaces relacionados", "Links relacionados", "روابط ذات صلة", "相关链接", "Связанные ссылки", "Tautan terkait", "Verwandte Links", "Viungo vinavyohusiana"),
-    "portfolio": ("ポートフォリオ", "Portfolio", "Portfolio", "Portafolio", "Portfólio", "معرض الأعمال", "作品集", "Портфолио", "Portofolio", "Portfolio", "Mkusanyiko wa kazi"),
-    "repository": ("GitHub リポジトリ", "GitHub repository", "Dépôt GitHub", "Repositorio de GitHub", "Repositório no GitHub", "مستودع GitHub", "GitHub 仓库", "Репозиторий GitHub", "Repositori GitHub", "GitHub-Repository", "Hazina ya GitHub"),
-    "door": ("ドア to ドア", "Door-to-Door", "De porte à porte", "De puerta en puerta", "De porta em porta", "من باب إلى باب", "门到门", "От двери к двери", "Dari pintu ke pintu", "Von Tür zu Tür", "Mlango kwa mlango"),
-    "current": ("（いまのページ）", " (current)", " (actuelle)", " (actual)", " (atual)", " (الحالية)", "（当前）", " (текущая)", " (saat ini)", " (aktuell)", " (ya sasa)"),
-    "size": ("このページの大きさ（HTML）", "Size of this page (HTML)", "Taille de cette page (HTML)", "Tamaño de esta página (HTML)", "Tamanho desta página (HTML)", "حجم هذه الصفحة (HTML)", "本页大小（HTML）", "Размер этой страницы (HTML)", "Ukuran halaman ini (HTML)", "Größe dieser Seite (HTML)", "Ukubwa wa ukurasa huu (HTML)"),
-    "now": ("いま", "now", "maintenant", "ahora", "agora", "الآن", "现在", "сейчас", "sekarang", "jetzt", "sasa"),
-    "in": ("あと{0}分", "in {0} min", "dans {0} min", "en {0} min", "em {0} min", "بعد {0} د", "{0} 分钟后", "через {0} мин", "{0} mnt lagi", "in {0} Min.", "baada ya dak. {0}"),
-    "about": ("{0}：このページの案内。", "{0}: a guide to this page.", "{0} : le guide de cette page.", "{0}: la guía de esta página.", "{0}: o guia desta página.", "{0}: دليل هذه الصفحة.", "{0}：本页指南。", "{0}: путеводитель по этой странице.", "{0}: panduan halaman ini.", "{0}: Wegweiser dieser Seite.", "{0}: mwongozo wa ukurasa huu."),
-    "spell": ("復活の呪文", "Restore spell", "Formule de reprise", "Hechizo de reanudación", "Feitiço de retomada", "تعويذة الاستئناف", "复活咒语", "Заклинание возврата", "Mantra pemulihan", "Wiederherstellungsformel", "Uchawi wa kurejesha"),
-    "spell-write": ("いまの状態を呪文に", "Spell out this browser's state", "Écrire l'état de ce navigateur", "Escribir el estado de este navegador", "Escrever o estado deste navegador", "اكتب حالة هذا المتصفح", "把当前状态写成咒语", "Записать состояние браузера", "Tulis keadaan peramban ini", "Zustand dieses Browsers aufschreiben", "Andika hali ya kivinjari hiki"),
-    "spell-cast": ("呪文を唱えて戻す", "Cast it to restore", "Lancer pour restaurer", "Lanzarlo para restaurar", "Lançar para restaurar", "ألقِها للاستعادة", "念咒恢复", "Произнести и восстановить", "Rapalkan untuk memulihkan", "Sprechen und wiederherstellen", "Tamka ili kurejesha"),
-    "spell-hiragana": ("ひらがな", "Hiragana", "Hiragana", "Hiragana", "Hiragana", "هيراغانا", "平假名", "Хирагана", "Hiragana", "Hiragana", "Hiragana"),
-    "spell-kana": ("ひらがな＋カタカナ", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana", "هيراغانا + كاتاكانا", "平假名 + 片假名", "Хирагана + Катакана", "Hiragana + Katakana", "Hiragana + Katakana", "Hiragana + Katakana"),
-    "spell-latin": ("ひらがな＋カタカナ＋英字", "Hiragana + Katakana + Latin letters", "Hiragana + Katakana + lettres latines", "Hiragana + Katakana + letras latinas", "Hiragana + Katakana + letras latinas", "هيراغانا + كاتاكانا + حروف لاتينية", "平假名 + 片假名 + 拉丁字母", "Хирагана + Катакана + латиница", "Hiragana + Katakana + huruf Latin", "Hiragana + Katakana + lateinische Buchstaben", "Hiragana + Katakana + herufi za Kilatini"),
-    "spell-all": ("all（＋漢字）", "All (+ Kanji)", "Tout (+ Kanji)", "Todo (+ Kanji)", "Tudo (+ Kanji)", "الكل (+ كانجي)", "全部（加汉字）", "Все (+ Кандзи)", "Semua (+ Kanji)", "Alle (+ Kanji)", "Zote (+ Kanji)"),
-    "spell-kinds": ("呪文の文字", "Spell characters", "Caractères de la formule", "Caracteres del hechizo", "Caracteres do feitiço", "حروف التعويذة", "咒语的字符", "Символы заклинания", "Huruf mantra", "Zeichen der Formel", "Herufi za uchawi"),
-    "spell-wrong": ("じゅもんが ちがいます", "That spell is not right", "Cette formule n'est pas la bonne", "Ese hechizo no es correcto", "Esse feitiço não está certo", "هذه التعويذة غير صحيحة", "咒语不对", "Заклинание неверное", "Mantra itu salah", "Die Formel stimmt nicht", "Uchawi huo si sahihi"),
-    "spell-failed": ("復元できませんでした。元のデータは残っています", "Restore failed. Original data was kept", "Restauration impossible. Les données d’origine sont conservées", "No se pudo restaurar. Se conservaron los datos originales", "Não foi possível restaurar. Os dados originais foram mantidos", "تعذرت الاستعادة. تم الاحتفاظ بالبيانات الأصلية", "恢复失败。原有数据已保留", "Не удалось восстановить. Исходные данные сохранены", "Pemulihan gagal. Data asli tetap tersimpan", "Wiederherstellung fehlgeschlagen. Die ursprünglichen Daten blieben erhalten", "Urejeshaji umeshindwa. Data ya awali imehifadhiwa"),
-    "spell-partial": ("一部の値を元に戻せませんでした", "Some values could not be rolled back", "Certaines valeurs n’ont pas pu être rétablies", "No se pudieron revertir algunos valores", "Alguns valores não puderam ser revertidos", "تعذّر التراجع عن بعض القيم", "部分值无法回滚", "Не удалось откатить некоторые значения", "Beberapa nilai tidak dapat dikembalikan", "Einige Werte konnten nicht zurückgesetzt werden", "Baadhi ya thamani hazikuweza kurejeshwa"),
-    "about2": ("🏠 で戻れます。", "🏠 takes you back home.", "🏠 ramène à l'accueil.", "🏠 vuelve al inicio.", "🏠 volta ao início.", "🏠 للعودة.", "🏠 返回首页。", "🏠 — обратно.", "🏠 kembali ke beranda.", "🏠 zurück.", "🏠 kurudi mwanzo."),
-    "doors": ("出典・参考リンク", "Sources and references", "Sources et références", "Fuentes y referencias", "Fontes e referências", "المصادر والمراجع", "出处与参考", "Источники и ссылки", "Sumber dan rujukan", "Quellen und Verweise", "Vyanzo na marejeo"),
-    "share": ("共有", "Share", "Partager", "Compartir", "Compartilhar", "مشاركة", "分享", "Поделиться", "Bagikan", "Teilen", "Shiriki"),
-    "share-quote": ("引用文をコピー", "Copy quote", "Copier la citation", "Copiar cita", "Copiar citação", "نسخ الاقتباس", "复制引用", "Копировать цитату", "Salin kutipan", "Zitat kopieren", "Nakili nukuu"),
-    "clip": ("クリップボード", "Clipboard", "Presse-papiers", "Portapapeles", "Área de transferência", "الحافظة", "剪贴板", "Буфер обмена", "Papan klip", "Zwischenablage", "Ubao wa kunakili"),
-    "pin": ("このページをピン留め", "Pin this page", "Épingler cette page", "Fijar esta página", "Fixar esta página", "تثبيت هذه الصفحة", "固定此页", "Закрепить эту страницу", "Sematkan halaman ini", "Diese Seite anheften", "Bandika ukurasa huu"),
-    "print": ("印刷", "Print", "Imprimer", "Imprimir", "Imprimir", "طباعة", "打印", "Печать", "Cetak", "Drucken", "Chapisha"),
-    "fullscreen": ("全画面", "Full screen", "Plein écran", "Pantalla completa", "Tela cheia", "ملء الشاشة", "全屏", "Во весь экран", "Layar penuh", "Vollbild", "Skrini nzima"),
-    "share-native": ("端末の共有メニュー", "Share from this device", "Partager depuis cet appareil", "Compartir desde este dispositivo", "Compartilhar deste dispositivo", "المشاركة من هذا الجهاز", "用本设备分享", "Поделиться с устройства", "Bagikan dari perangkat ini", "Von diesem Gerät teilen", "Shiriki kutoka kifaa hiki"),
-    "share-link": ("アドレスをコピー", "Copy the address", "Copier l'adresse", "Copiar la dirección", "Copiar o endereço", "نسخ العنوان", "复制地址", "Копировать адрес", "Salin alamat", "Adresse kopieren", "Nakili anwani"),
-    "share-x": ("X で共有", "Share on X", "Partager sur X", "Compartir en X", "Compartilhar no X", "مشاركة على X", "分享到 X", "Поделиться в X", "Bagikan di X", "Auf X teilen", "Shiriki kwenye X"),
-}
+_CHROME_WORDS = {key: tuple(words) for key, words in json.loads(asset_text("chrome-words.json")).items()}
 def board_clock(now: float, offset_minutes: int) -> dict[str, Any]:
     """Project observed Unix seconds and UTC-offset minutes as a digital clock.
 
@@ -8480,13 +8086,7 @@ def _json_finite_float(raw: str) -> float:
 
 # The command line speaks in icons first (like the pages): a glyph leads each option's help and each human line on stderr.
 # Machine output (stdout JSON/HTML, the `listening` line) is untouched, and a stream that cannot show a glyph (an old code page) gets the plain words.
-CLI_ICONS = {
-    "title": "🏷️", "theme": "🎨", "css": "💅", "catalog": "📚", "world": "🌍", "example": "🧪", "btk_adapter": "🔌", "url": "🔗",
-    "site": "🏗️", "theme_wall": "🎭", "css_bundle": "📦", "asset_base": "📁",
-    "with_scripts": "📜", "embed_ui": "🧱", "module_mode": "⚙️", "trusted_html": "🔓", "sri": "🔐",
-    "overlay": "🧪", "model_output": "🧱", "overlay_model": "🧪", "output_dir": "📂",
-    "studio_render": "🖌️", "studio_base64": "🔡", "format": "📐", "scale": "🔍", "data_uri": "📎", "output": "💾", "force": "♻️",
-}
+CLI_ICONS = json.loads(asset_text("cli-icons.json"))
 
 
 def _cli_glyph(glyph: str, stream: Any = None) -> str:
@@ -8886,35 +8486,7 @@ def object_part_color_controls_html(
 # (``{id: "#rrggbb"}`` to start from) and ``onChange`` (called with the changed colors, a fresh ``{id: "#rrggbb"}`` holding only
 # the parts that differ from their default). Returns ``{sync, changed, set, load}`` (``load(colors)`` starts over from other kept
 # colors, as a restored file or spell brings them, without onChange).
-OBJECT_PART_COLORS_JS = r"""function bindObjectPartColors(scope, parts, {root = document, paint, saved = {}, onChange} = {}) {
-  const $ = suffix => root.querySelector(`[id="${scope}-${suffix}"]`);
-  const partSel = $('part'), partColor = $('part-color');
-  const partById = id => parts.find(p => p.id === id);
-  const changed = Object.create(null);
-  const draw = paint || ((spec, hex) => {
-    for (const id of spec.targets) document.getElementById(id)?.setAttribute(spec.paint, hex || spec.default);
-  });
-  const put = (spec, hex) => {
-    const value = typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : null;
-    if (value && value !== spec.default) changed[spec.id] = value; else delete changed[spec.id];
-    draw(spec, changed[spec.id] || null);
-  };
-  const sync = () => {
-    const spec = partById(partSel.value);
-    if (spec) partColor.value = changed[spec.id] || spec.default;
-  };
-  const tell = () => { sync(); onChange?.({...changed}); };
-  const set = (id, hex) => { const spec = partById(id); if (spec) { put(spec, hex); tell(); } };
-  const load = colors => { for (const spec of parts) put(spec, colors != null && Object.hasOwn(colors, spec.id) ? colors[spec.id] : null); sync(); };
-  load(saved);
-  partSel.addEventListener('change', sync);
-  partColor.addEventListener('input', () => set(partSel.value, partColor.value));
-  $('reset-part').addEventListener('click', () => set(partSel.value, null));
-  $('reset-parts').addEventListener('click', () => { for (const spec of parts) put(spec, null); tell(); });
-  sync();
-  return {sync, set, load, changed: () => ({...changed})};
-}
-"""
+OBJECT_PART_COLORS_JS = asset_text("object-part-colors-js.js")
 
 
 def object_part_colors_parts_json(parts: Sequence[Mapping[str, Any]]) -> str:
@@ -9127,162 +8699,7 @@ def example_pages() -> dict[str, str]:
 
 # --- Example data as Python (no examples/ files): specs the tools and pages use; `--example NAME` prints one as JSON ----------
 
-EXAMPLES: dict[str, Any] = {'flutter-pages': {'schema': 'pswb-flutter-pages/1',
-                   'base_url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/',
-                   'source': 'flutter_navigation_basic lib/shared/navigation/page_identities.g.dart',
-                   'pages': [{'route': '/',
-                              'key': '🏠',
-                              'label': 'Home',
-                              'adapter': 'flutter-home',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/'},
-                             {'route': '/hub',
-                              'key': '🗺️',
-                              'label': 'Navigation Hub',
-                              'adapter': 'flutter-hub',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/hub'},
-                             {'route': '/core/clipboard-shelf',
-                              'key': '📋',
-                              'label': 'Clipboard Shelf',
-                              'adapter': 'flutter-clipboard-shelf',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/core/clipboard-shelf'},
-                             {'route': '/tools/time/now-timeline',
-                              'key': '🕒',
-                              'label': 'Now Timeline',
-                              'adapter': 'flutter-now-timeline',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/time/now-timeline'},
-                             {'route': '/tools/media/photo-studio',
-                              'key': '🖼️',
-                              'label': 'Photo Studio',
-                              'adapter': 'flutter-photo-studio',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/media/photo-studio'},
-                             {'route': '/tools/http/request-draft',
-                              'key': '🌐',
-                              'label': 'HTTP Request Draft',
-                              'adapter': 'flutter-http-request-draft',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/http/request-draft'},
-                             {'route': '/examples/ui-showcase',
-                              'key': '🎨',
-                              'label': 'UI Showcase',
-                              'adapter': 'flutter-ui-showcase',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/examples/ui-showcase'},
-                             {'route': '/examples/counter-playground',
-                              'key': '👾',
-                              'label': 'Counter Playground',
-                              'adapter': 'flutter-counter',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/examples/counter-playground'},
-                             {'route': '/screen1',
-                              'key': '🌍',
-                              'label': 'Screen 1',
-                              'adapter': 'flutter-screen1',
-                              'url': 'https://myon-bioinformatics.github.io/flutter_navigation_basic/#/screen1'}]},
- 'page': {'schema': 'pswb-page/1',
-          'title': 'Run report',
-          'description': 'A page built from data: the consumer owns the JSON, pysaiyanweboo the HTML and CSS.',
-          'blocks': [{'type': 'badges', 'items': ['chromium', {'text': '12 pass', 'status': 'pass'}, {'text': '1 fail', 'status': 'fail'}]},
-                     {'type': 'kv', 'rows': [['commit', 'abc1234'], ['recorded', '2026-11-08']]},
-                     {'type': 'table', 'headers': ['environment', 'verdict'], 'caption': 'per environment',
-                      'rows': [['Linux-chromium-desktop', 'pass'], ['Linux-chromium-pixel', 'fail']]},
-                     {'type': 'section', 'title': 'Detail',
-                      'blocks': [{'type': 'text', 'text': 'Two paragraphs,\n\nseparated by a blank line.', 'muted': True},
-                                 {'type': 'output', 'text': '$ run\nok'},
-                                 {'type': 'links', 'items': [{'label': 'receipt', 'href': './receipt.json'}]}]},
-                     {'type': 'tabs', 'tabs': [{'label': '🎞 Demo', 'blocks': [{'type': 'text', 'text': 'A GIF or image goes here.'}]},
-                                               {'label': '🧩 Features', 'blocks': [{'type': 'table', 'headers': ['feature', 'how'],
-                                                                                    'rows': [['report', 'one page from JSON']]}]}]}]},
- 'page-layouts': {'schema': 'pswb-layout-presets/1',
-                  'default': 'comfortable',
-                  'presets': [{'id': 'comfortable', 'label': 'Comfortable', 'note': 'default: 16px text, 16px spacing, 960px page',
-                               'vars': {'--ui-text': '16px', '--ui-space': '16px', '--ui-max': '960px'}},
-                              {'id': 'compact', 'label': 'Compact', 'note': '14px text, 8px spacing: dense tables and tools',
-                               'vars': {'--ui-text': '14px', '--ui-space': '8px', '--ui-max': '960px'}},
-                              {'id': 'wide', 'label': 'Wide', 'note': '1280px page for side-by-side panels',
-                               'vars': {'--ui-text': '16px', '--ui-space': '16px', '--ui-max': '1280px'}},
-                              {'id': 'device', 'label': 'Device width', 'note': 'full width, 8px spacing: phones and embedded frames',
-                               'vars': {'--ui-text': '15px', '--ui-space': '8px', '--ui-max': '100%'}}]},
- 'layout-presets': {'schema': 'pswb-layout-presets/1',
-                    'default': 'grid8',
-                    'presets': [{'id': 'grid8',
-                                 'label': '8px grid',
-                                 'note': 'default: 160px tiles, 8px spacing',
-                                 'vars': {'--ui-matrix-col': '160px',
-                                          '--ui-matrix-gap': '8px',
-                                          '--ui-matrix-pad': '8px'}},
-                                {'id': 'compact',
-                                 'label': 'Compact',
-                                 'note': 'more tiles per row on small screens',
-                                 'vars': {'--ui-matrix-col': '120px',
-                                          '--ui-matrix-gap': '4px',
-                                          '--ui-matrix-pad': '4px'}},
-                                {'id': 'device',
-                                 'label': 'Device width',
-                                 'note': '195px = half an iPhone (390px)',
-                                 'vars': {'--ui-matrix-col': '195px',
-                                          '--ui-matrix-gap': '6px',
-                                          '--ui-matrix-pad': '6px'}},
-                                {'id': 'wide',
-                                 'label': 'Wide',
-                                 'note': 'larger tiles for detail',
-                                 'vars': {'--ui-matrix-col': '240px',
-                                          '--ui-matrix-gap': '16px',
-                                          '--ui-matrix-pad': '8px'}}]},
-
- 'door': {'schema': 'pswb-door/1',
-          'current': './door.html',
-          'k': 3,
-          'seed': 20261103,
-          'pages': [{'emoji': '🏠', 'label': 'Home', 'href': '../index.html'},
-                    {'emoji': '🧭', 'label': 'Examples', 'href': './index.html'},
-                    {'emoji': '🎨', 'label': 'App shell showcase', 'href': './showcase.html'},
-                    {'emoji': '🕸️', 'label': 'MCP stub', 'href': './mcp-stub.html'},
-                    {'emoji': '🌐', 'label': 'API stub', 'href': './api-stub.html'},
-                    {'emoji': '🐙', 'label': 'GitHub-like theme', 'href': './github-like.html'},
-                    {'emoji': '🚪', 'label': 'Door-to-Door', 'href': './door.html'},
-                    {'emoji': '🗺️', 'label': 'World', 'href': '../index.html#world', 'group': 'discover'},
-                    {'emoji': '🔗', 'label': 'Request draft', 'href': '../index.html#curl', 'group': 'discover'},
-                    {'emoji': '🌈', 'label': 'Random themes', 'href': '../index.html#wall', 'group': 'discover'},
-                    {'emoji': '🎛️', 'label': 'Try it', 'href': '../index.html#try', 'group': 'discover'},
-                    {'emoji': '🧪', 'label': 'MCP on the front page', 'href': '../index.html#mcp', 'group': 'discover'},
-                    {'emoji': '📡', 'label': 'API on the front page', 'href': '../index.html#api', 'group': 'discover'}]}, 'showcase': {'schema': 'pswb-showcase/1',
-              'id': 'showcase',
-              'title': 'UI Showcase',
-              'emoji': '🎨',
-              'favorite': True,
-              'themes': True,
-              'sections': [{'id': 'overview',
-                            'label': 'Overview',
-                            'icon': 'overview',
-                            'heading': 'One shell, any content',
-                            'lead': 'Python builds this page from one spec. Pick a section on the rail (wide screens) or the bottom bar (narrow ones).',
-                            'tags': ['Python builds it', 'No reload', 'No script to switch', 'Any theme'],
-                            'cards': [{'icon': 'responsive',
-                                       'title': 'Responsive navigation',
-                                       'body': 'A rail on wide screens and a bottom bar on narrow ones; both choose the same section.'},
-                                      {'icon': 'tune',
-                                       'title': 'Data in, page out',
-                                       'body': 'Labels, icons and sections come from data, so another repository only supplies its own spec.'},
-                                      {'icon': 'layers',
-                                       'title': 'Low coupling',
-                                       'body': 'Plain ui-* classes and tokens only: every theme, including random ones, applies.'}]},
-                           {'id': 'components',
-                            'label': 'Components',
-                            'icon': 'components',
-                            'heading': 'Components',
-                            'lead': 'The shared controls, as the current theme draws them.',
-                            'controls': True},
-                           {'id': 'data',
-                            'label': 'Data',
-                            'icon': 'data',
-                            'heading': 'Data',
-                            'table': {'columns': ['Piece', 'Written in', 'Checked by'],
-                                      'rows': [['Rules', 'Python', 'unit tests'],
-                                               ['Page script', 'JavaScript', 'Chromium, against Python'],
-                                               ['Styles', 'CSS, from Python', 'contrast and layout sweeps']]}},
-                           {'id': 'media',
-                            'label': 'Media',
-                            'icon': 'media',
-                            'heading': 'Media',
-                            'lead': 'Images are plain img elements with alt text; data-ui-lightbox opens them larger.',
-                            'tags': ['img', 'alt text', 'lightbox']}]}}
+EXAMPLES: dict[str, Any] = json.loads(asset_text("examples.json"))
 
 
 # Synthetic consumer data, not fetched research results or a second source of
@@ -9385,25 +8802,7 @@ FRONT_RESERVED = "rooms"
 
 
 
-_FRONT_CSS = (
-    ".ui-front{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;background:var(--ui-bg);color:var(--ui-fg)}"
-    ".ui-front-bar,.ui-room-bar{display:flex;align-items:center;gap:8px;box-sizing:border-box;height:48px;padding:0 8px;border-bottom:1px solid var(--ui-border);"
-    "background:var(--ui-panel)}.ui-front-bar{flex:none}.ui-room-bar{position:sticky;top:0;z-index:2;justify-content:flex-end}"
-    ".ui-front-bar:has(>.ui-gaze){position:relative}.ui-front-bar>.ui-gaze{position:absolute;left:50%;transform:translateX(-50%)}"
-    ".ui-front-bar:has(>.ui-gaze) .ui-front-title{max-width:calc(50% - 72px);margin-right:auto}"
-    ".ui-front-bar img{flex:none;width:32px;height:32px;border-radius:var(--ui-radius)}"
-    ".ui-front-title{flex:1;min-width:0;margin:0;font-size:1rem;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-    ".ui-front-bar a,.ui-front-bar button,.ui-room-bar a{display:flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;box-sizing:border-box;"
-    "padding:0;font:inherit;font-size:1.25rem;line-height:1;text-decoration:none;color:var(--ui-fg);border:1px solid var(--ui-border);background:var(--ui-bg);"
-    "border-radius:var(--ui-radius);cursor:pointer}"
-    ".ui-front>.ui-world{flex:1;min-height:0;display:flex;flex-direction:column;margin:0;border:0;border-radius:0}"
-    ".ui-front>.ui-world .ui-world-body{flex:1;min-height:0}.ui-front>.ui-world .ui-world-view{height:auto}"
-    ".ui-front>.ui-front-view{flex:1;min-height:0;overflow:auto}"
-    ".ui-room{position:fixed;inset:0;z-index:20;overflow:auto;scroll-padding-top:56px;visibility:hidden;background:var(--ui-bg);color:var(--ui-fg)}"
-    ".ui-room:is(:target,:has(:target)){visibility:visible}"
-    ".ui-seed{align-items:center}.ui-seed-dial{flex:1;min-width:8rem;accent-color:var(--ui-accent)}.ui-seed-out{min-width:3ch;text-align:center}"
-    ".ui-wall-cell[data-seed]{cursor:pointer}.ui-wall-cell[data-picked]{outline:2px solid var(--ui-accent);outline-offset:2px}"
-)
+_FRONT_CSS = asset_text("front-css.css")
 
 
 def front_css() -> str:
@@ -9509,7 +8908,7 @@ def _index_page() -> str:
 
 # Publish the same scoped styles in the existing bundle; static page fragments still use
 # media_timeline_css() directly.
-_CSS["media-timeline.css"] = "@layer components{" + media_timeline_css() + "}"
+_CSS["media-timeline.css"] = asset_text("media-timeline.css")
 
 # The browser clones the existing renderer's structure; no second HTML renderer or clock.
 _MEDIA_TIMELINE_TEMPLATE = media_timeline_html(

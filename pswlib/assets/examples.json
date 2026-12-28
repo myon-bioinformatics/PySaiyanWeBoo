@@ -1,0 +1,901 @@
+{
+"flutter-pages": {
+"schema": "pswb-flutter-pages/1",
+"base_url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/",
+"source": "flutter_navigation_basic lib/shared/navigation/page_identities.g.dart",
+"pages": [
+{
+"route": "/",
+"key": "🏠",
+"label": "Home",
+"adapter": "flutter-home",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/"
+},
+{
+"route": "/hub",
+"key": "🗺️",
+"label": "Navigation Hub",
+"adapter": "flutter-hub",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/hub"
+},
+{
+"route": "/core/clipboard-shelf",
+"key": "📋",
+"label": "Clipboard Shelf",
+"adapter": "flutter-clipboard-shelf",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/core/clipboard-shelf"
+},
+{
+"route": "/tools/time/now-timeline",
+"key": "🕒",
+"label": "Now Timeline",
+"adapter": "flutter-now-timeline",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/time/now-timeline"
+},
+{
+"route": "/tools/media/photo-studio",
+"key": "🖼️",
+"label": "Photo Studio",
+"adapter": "flutter-photo-studio",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/media/photo-studio"
+},
+{
+"route": "/tools/http/request-draft",
+"key": "🌐",
+"label": "HTTP Request Draft",
+"adapter": "flutter-http-request-draft",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/tools/http/request-draft"
+},
+{
+"route": "/examples/ui-showcase",
+"key": "🎨",
+"label": "UI Showcase",
+"adapter": "flutter-ui-showcase",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/examples/ui-showcase"
+},
+{
+"route": "/examples/counter-playground",
+"key": "👾",
+"label": "Counter Playground",
+"adapter": "flutter-counter",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/examples/counter-playground"
+},
+{
+"route": "/screen1",
+"key": "🌍",
+"label": "Screen 1",
+"adapter": "flutter-screen1",
+"url": "https://myon-bioinformatics.github.io/flutter_navigation_basic/#/screen1"
+}
+]
+},
+"page": {
+"schema": "pswb-page/1",
+"title": "Run report",
+"description": "A page built from data: the consumer owns the JSON, pysaiyanweboo the HTML and CSS.",
+"blocks": [
+{
+"type": "badges",
+"items": [
+"chromium",
+{
+"text": "12 pass",
+"status": "pass"
+},
+{
+"text": "1 fail",
+"status": "fail"
+}
+]
+},
+{
+"type": "kv",
+"rows": [
+[
+"commit",
+"abc1234"
+],
+[
+"recorded",
+"2026-11-08"
+]
+]
+},
+{
+"type": "table",
+"headers": [
+"environment",
+"verdict"
+],
+"caption": "per environment",
+"rows": [
+[
+"Linux-chromium-desktop",
+"pass"
+],
+[
+"Linux-chromium-pixel",
+"fail"
+]
+]
+},
+{
+"type": "section",
+"title": "Detail",
+"blocks": [
+{
+"type": "text",
+"text": "Two paragraphs,\n\nseparated by a blank line.",
+"muted": true
+},
+{
+"type": "output",
+"text": "$ run\nok"
+},
+{
+"type": "links",
+"items": [
+{
+"label": "receipt",
+"href": "./receipt.json"
+}
+]
+}
+]
+},
+{
+"type": "tabs",
+"tabs": [
+{
+"label": "🎞 Demo",
+"blocks": [
+{
+"type": "text",
+"text": "A GIF or image goes here."
+}
+]
+},
+{
+"label": "🧩 Features",
+"blocks": [
+{
+"type": "table",
+"headers": [
+"feature",
+"how"
+],
+"rows": [
+[
+"report",
+"one page from JSON"
+]
+]
+}
+]
+}
+]
+}
+]
+},
+"page-layouts": {
+"schema": "pswb-layout-presets/1",
+"default": "comfortable",
+"presets": [
+{
+"id": "comfortable",
+"label": "Comfortable",
+"note": "default: 16px text, 16px spacing, 960px page",
+"vars": {
+"--ui-text": "16px",
+"--ui-space": "16px",
+"--ui-max": "960px"
+}
+},
+{
+"id": "compact",
+"label": "Compact",
+"note": "14px text, 8px spacing: dense tables and tools",
+"vars": {
+"--ui-text": "14px",
+"--ui-space": "8px",
+"--ui-max": "960px"
+}
+},
+{
+"id": "wide",
+"label": "Wide",
+"note": "1280px page for side-by-side panels",
+"vars": {
+"--ui-text": "16px",
+"--ui-space": "16px",
+"--ui-max": "1280px"
+}
+},
+{
+"id": "device",
+"label": "Device width",
+"note": "full width, 8px spacing: phones and embedded frames",
+"vars": {
+"--ui-text": "15px",
+"--ui-space": "8px",
+"--ui-max": "100%"
+}
+}
+]
+},
+"layout-presets": {
+"schema": "pswb-layout-presets/1",
+"default": "grid8",
+"presets": [
+{
+"id": "grid8",
+"label": "8px grid",
+"note": "default: 160px tiles, 8px spacing",
+"vars": {
+"--ui-matrix-col": "160px",
+"--ui-matrix-gap": "8px",
+"--ui-matrix-pad": "8px"
+}
+},
+{
+"id": "compact",
+"label": "Compact",
+"note": "more tiles per row on small screens",
+"vars": {
+"--ui-matrix-col": "120px",
+"--ui-matrix-gap": "4px",
+"--ui-matrix-pad": "4px"
+}
+},
+{
+"id": "device",
+"label": "Device width",
+"note": "195px = half an iPhone (390px)",
+"vars": {
+"--ui-matrix-col": "195px",
+"--ui-matrix-gap": "6px",
+"--ui-matrix-pad": "6px"
+}
+},
+{
+"id": "wide",
+"label": "Wide",
+"note": "larger tiles for detail",
+"vars": {
+"--ui-matrix-col": "240px",
+"--ui-matrix-gap": "16px",
+"--ui-matrix-pad": "8px"
+}
+}
+]
+},
+"door": {
+"schema": "pswb-door/1",
+"current": "./door.html",
+"k": 3,
+"seed": 20261103,
+"pages": [
+{
+"emoji": "🏠",
+"label": "Home",
+"href": "../index.html"
+},
+{
+"emoji": "🧭",
+"label": "Examples",
+"href": "./index.html"
+},
+{
+"emoji": "🎨",
+"label": "App shell showcase",
+"href": "./showcase.html"
+},
+{
+"emoji": "🕸️",
+"label": "MCP stub",
+"href": "./mcp-stub.html"
+},
+{
+"emoji": "🌐",
+"label": "API stub",
+"href": "./api-stub.html"
+},
+{
+"emoji": "🐙",
+"label": "GitHub-like theme",
+"href": "./github-like.html"
+},
+{
+"emoji": "🚪",
+"label": "Door-to-Door",
+"href": "./door.html"
+},
+{
+"emoji": "🗺️",
+"label": "World",
+"href": "../index.html#world",
+"group": "discover"
+},
+{
+"emoji": "🔗",
+"label": "Request draft",
+"href": "../index.html#curl",
+"group": "discover"
+},
+{
+"emoji": "🌈",
+"label": "Random themes",
+"href": "../index.html#wall",
+"group": "discover"
+},
+{
+"emoji": "🎛️",
+"label": "Try it",
+"href": "../index.html#try",
+"group": "discover"
+},
+{
+"emoji": "🧪",
+"label": "MCP on the front page",
+"href": "../index.html#mcp",
+"group": "discover"
+},
+{
+"emoji": "📡",
+"label": "API on the front page",
+"href": "../index.html#api",
+"group": "discover"
+}
+]
+},
+"showcase": {
+"schema": "pswb-showcase/1",
+"id": "showcase",
+"title": "UI Showcase",
+"emoji": "🎨",
+"favorite": true,
+"themes": true,
+"sections": [
+{
+"id": "overview",
+"label": "Overview",
+"icon": "overview",
+"heading": "One shell, any content",
+"lead": "Python builds this page from one spec. Pick a section on the rail (wide screens) or the bottom bar (narrow ones).",
+"tags": [
+"Python builds it",
+"No reload",
+"No script to switch",
+"Any theme"
+],
+"cards": [
+{
+"icon": "responsive",
+"title": "Responsive navigation",
+"body": "A rail on wide screens and a bottom bar on narrow ones; both choose the same section."
+},
+{
+"icon": "tune",
+"title": "Data in, page out",
+"body": "Labels, icons and sections come from data, so another repository only supplies its own spec."
+},
+{
+"icon": "layers",
+"title": "Low coupling",
+"body": "Plain ui-* classes and tokens only: every theme, including random ones, applies."
+}
+]
+},
+{
+"id": "components",
+"label": "Components",
+"icon": "components",
+"heading": "Components",
+"lead": "The shared controls, as the current theme draws them.",
+"controls": true
+},
+{
+"id": "data",
+"label": "Data",
+"icon": "data",
+"heading": "Data",
+"table": {
+"columns": [
+"Piece",
+"Written in",
+"Checked by"
+],
+"rows": [
+[
+"Rules",
+"Python",
+"unit tests"
+],
+[
+"Page script",
+"JavaScript",
+"Chromium, against Python"
+],
+[
+"Styles",
+"CSS, from Python",
+"contrast and layout sweeps"
+]
+]
+}
+},
+{
+"id": "media",
+"label": "Media",
+"icon": "media",
+"heading": "Media",
+"lead": "Images are plain img elements with alt text; data-ui-lightbox opens them larger.",
+"tags": [
+"img",
+"alt text",
+"lightbox"
+]
+}
+]
+},
+"catalog-report": {
+"schema": "pswb-catalog/1",
+"title": "Analysis report",
+"description": "Synthetic example: compare observations and inspect their evidence.",
+"items": [
+{
+"id": "comparison",
+"title": "Output comparison",
+"category": "Verification",
+"summary": "The sample outputs match.",
+"details": "Fixture only; no performance claim.",
+"links": [
+{
+"label": "Comparison data",
+"href": "./evidence/comparison.json"
+}
+]
+},
+{
+"id": "timing",
+"title": "Installation time",
+"category": "Measurement",
+"summary": "Not measured.",
+"details": "Do not replace unknown values with zero.",
+"links": [
+{
+"label": "Method",
+"href": "./evidence/method.txt"
+}
+]
+}
+]
+},
+"catalog-states": {
+"schema": "pswb-catalog/1",
+"title": "Component states",
+"description": "Each component empty, in error, with a very long title and in a 320px frame.",
+"items": [
+{
+"id": "state-card-empty",
+"title": "card · empty",
+"category": "card",
+"summary": "Nothing to show yet: the sample says so and offers the first action.",
+"component": "card",
+"state": "empty"
+},
+{
+"id": "state-card-error",
+"title": "card · error",
+"category": "card",
+"summary": "Something failed: the sample says what and offers a retry.",
+"component": "card",
+"state": "error"
+},
+{
+"id": "state-card-long-title",
+"title": "card · long-title",
+"category": "card",
+"summary": "A very long title, Japanese included, wraps instead of overflowing.",
+"component": "card",
+"state": "long-title"
+},
+{
+"id": "state-card-narrow",
+"title": "card · narrow",
+"category": "card",
+"summary": "A 320px frame: nothing is wider than the frame.",
+"component": "card",
+"state": "narrow"
+},
+{
+"id": "state-field-empty",
+"title": "field · empty",
+"category": "field",
+"summary": "Nothing to show yet: the sample says so and offers the first action.",
+"component": "field",
+"state": "empty"
+},
+{
+"id": "state-field-error",
+"title": "field · error",
+"category": "field",
+"summary": "Something failed: the sample says what and offers a retry.",
+"component": "field",
+"state": "error"
+},
+{
+"id": "state-field-long-title",
+"title": "field · long-title",
+"category": "field",
+"summary": "A very long title, Japanese included, wraps instead of overflowing.",
+"component": "field",
+"state": "long-title"
+},
+{
+"id": "state-field-narrow",
+"title": "field · narrow",
+"category": "field",
+"summary": "A 320px frame: nothing is wider than the frame.",
+"component": "field",
+"state": "narrow"
+},
+{
+"id": "state-list-empty",
+"title": "list · empty",
+"category": "list",
+"summary": "Nothing to show yet: the sample says so and offers the first action.",
+"component": "list",
+"state": "empty"
+},
+{
+"id": "state-list-error",
+"title": "list · error",
+"category": "list",
+"summary": "Something failed: the sample says what and offers a retry.",
+"component": "list",
+"state": "error"
+},
+{
+"id": "state-list-long-title",
+"title": "list · long-title",
+"category": "list",
+"summary": "A very long title, Japanese included, wraps instead of overflowing.",
+"component": "list",
+"state": "long-title"
+},
+{
+"id": "state-list-narrow",
+"title": "list · narrow",
+"category": "list",
+"summary": "A 320px frame: nothing is wider than the frame.",
+"component": "list",
+"state": "narrow"
+}
+]
+},
+"catalog-projects": {
+"schema": "pswb-catalog/1",
+"title": "Project directory",
+"description": "Synthetic example: repository-owned metadata, shared presentation.",
+"items": [
+{
+"id": "viewer",
+"title": "資料ビューア 📚",
+"category": "Tools",
+"summary": "Browse local documents.",
+"details": "Python generates the page; no runtime server is required.",
+"links": [
+{
+"label": "Documentation",
+"href": "./guide.html"
+}
+]
+},
+{
+"id": "reports",
+"title": "Research reports",
+"category": "Research",
+"summary": "Inspect results and limitations.",
+"links": [
+{
+"label": "Reports",
+"href": "./reports/index.html"
+}
+]
+}
+]
+},
+"tool-screens": {
+"schema": "pswb-tool-screens/1",
+"patterns": [
+"kanban",
+"gantt",
+"calendar",
+"timeline",
+"master-detail",
+"inline-table",
+"inbox",
+"wizard",
+"dashboard",
+"facets",
+"bulk",
+"history"
+],
+"kanban": {
+"columns": [
+{
+"id": "todo",
+"title": "未着手",
+"items": [
+{
+"id": "p1",
+"title": "B社動画",
+"meta": "佐藤"
+}
+]
+},
+{
+"id": "doing",
+"title": "進行中",
+"items": [
+{
+"id": "p2",
+"title": "A社LP",
+"meta": "田中"
+},
+{
+"id": "p3",
+"title": "C社バナー",
+"meta": "鈴木"
+}
+]
+},
+{
+"id": "pass",
+"title": "完了",
+"items": [
+{
+"id": "p4",
+"title": "D社チラシ",
+"meta": "高橋"
+}
+]
+}
+]
+},
+"gantt": {
+"start": "2026-12-01",
+"end": "2026-12-31",
+"ticks": [
+"12/1",
+"12/15",
+"12/31"
+],
+"rows": [
+{
+"id": "g1",
+"title": "A社LP",
+"start": "2026-12-01",
+"end": "2026-12-12",
+"status": "doing"
+},
+{
+"id": "g2",
+"title": "B社動画",
+"start": "2026-12-08",
+"end": "2026-12-20",
+"status": "todo"
+},
+{
+"id": "g3",
+"title": "C社バナー",
+"start": "2026-12-14",
+"end": "2026-12-24",
+"status": "doing"
+}
+]
+},
+"calendar": {
+"year": 2026,
+"month": 12,
+"events": [
+{
+"day": 12,
+"title": "A社LP",
+"id": "c1"
+},
+{
+"day": 16,
+"title": "C社バナー",
+"id": "c2"
+},
+{
+"day": 20,
+"title": "B社動画",
+"id": "c3"
+}
+]
+},
+"timeline": {
+"entries": [
+{
+"id": "t1",
+"when": "12/14",
+"title": "修正依頼を受けた"
+},
+{
+"id": "t2",
+"when": "12/11",
+"title": "初稿を提出した"
+},
+{
+"id": "t3",
+"when": "12/09",
+"title": "要件を確定した"
+}
+]
+},
+"master-detail": {
+"id": "mdDemo",
+"items": [
+{
+"id": "m1",
+"title": "A社LP",
+"summary": "進行中",
+"facts": [
+[
+"担当",
+"田中"
+],
+[
+"締切",
+"12/12"
+],
+[
+"予算",
+"480,000円"
+]
+]
+},
+{
+"id": "m2",
+"title": "C社バナー",
+"summary": "進行中",
+"facts": [
+[
+"担当",
+"鈴木"
+],
+[
+"締切",
+"12/16"
+],
+[
+"予算",
+"300,000円"
+]
+]
+},
+{
+"id": "m3",
+"title": "B社動画",
+"summary": "未着手",
+"facts": [
+[
+"担当",
+"佐藤"
+],
+[
+"締切",
+"12/20"
+],
+[
+"予算",
+"750,000円"
+]
+]
+}
+]
+},
+"inbox": {
+"items": [
+{
+"id": "i1",
+"title": "外注費 80,000円",
+"meta": "C社バナー",
+"by": "鈴木"
+},
+{
+"id": "i2",
+"title": "追加撮影 45,000円",
+"meta": "B社動画",
+"by": "佐藤"
+}
+]
+},
+"wizard": {
+"id": "wizDemo",
+"steps": [
+{
+"title": "案件",
+"html": "<p>案件名と締切を入れます。</p>"
+},
+{
+"title": "担当",
+"html": "<p>担当者と予算を入れます。</p>"
+},
+{
+"title": "確認",
+"html": "<p>内容を確認して登録します。</p>"
+}
+]
+},
+"dashboard": {
+"stats": [
+[
+"進行中",
+2
+],
+[
+"今月売上",
+"178万円"
+],
+[
+"締切間近",
+1
+]
+]
+},
+"bulk": {
+"id": "bulkDemo",
+"headers": [
+"案件",
+"担当"
+],
+"rows": [
+{
+"id": "b1",
+"cells": [
+"A社LP",
+"田中"
+]
+},
+{
+"id": "b2",
+"cells": [
+"B社動画",
+"佐藤"
+]
+},
+{
+"id": "b3",
+"cells": [
+"C社バナー",
+"鈴木"
+]
+}
+]
+},
+"history": {
+"entries": [
+{
+"id": "h1",
+"when": "12/14 10:02",
+"who": "田中",
+"field": "締切",
+"old": "12/16",
+"new": "12/19"
+},
+{
+"id": "h2",
+"when": "12/13 16:40",
+"who": "鈴木",
+"field": "担当",
+"old": "佐藤",
+"new": "田中"
+}
+]
+}
+}
+}
