@@ -314,10 +314,10 @@ def platform_tests():
 
 def platform_adapter_document():
     """Use the existing PSWB adapter API and BTK's native adapter-set contract."""
-    import pysaiyanweboo as ui
+    from pswlib import btk_adapters as btkadapterlib  # #710: adapter descriptions live in pswlib/btk_adapters.py
 
     return {"schema": "btk-platform-adapters/1", "adapters": {
-        name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)
+        name: btkadapterlib.btk_adapter(name) for name in sorted(btkadapterlib.BTK_ADAPTERS)
     }}
 
 

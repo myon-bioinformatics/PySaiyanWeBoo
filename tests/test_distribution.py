@@ -22,7 +22,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
-                 "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/parts.py", "pswlib/bundles.py", "pswlib/gif.py", "pswlib/diagnostics.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
+                 "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/parts.py", "pswlib/bundles.py", "pswlib/gif.py", "pswlib/diagnostics.py", "pswlib/btk_adapters.py", "pswlib/components.py", "pswlib/counter_orbs.py", "pswlib/site.py", "pswlib/slide_deck.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
                  "pswlib/assets/coordinates.js", "pswlib/assets/coordinates.css", "pswlib/assets/door.js", "pswlib/assets/door.css",
                  "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/page-words.json",
@@ -151,7 +151,7 @@ from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 assert "markdown" not in sys.modules
-assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome", "pswlib.page", "pswlib.guide", "pswlib.views", "pswlib.tool_screens", "pswlib.runbook", "pswlib.controls", "pswlib.study_media", "pswlib.overlays", "pswlib.theme", "pswlib.forms", "pswlib.shared", "pswlib.sources", "pswlib.parts", "pswlib.bundles", "pswlib.gif"}   # 📦 #710: browser data and the chrome read at import
+assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome", "pswlib.page", "pswlib.guide", "pswlib.views", "pswlib.tool_screens", "pswlib.runbook", "pswlib.controls", "pswlib.study_media", "pswlib.overlays", "pswlib.theme", "pswlib.forms", "pswlib.shared", "pswlib.sources", "pswlib.parts", "pswlib.bundles", "pswlib.gif", "pswlib.components", "pswlib.site", "pswlib.object_part_colors", "pswlib.btk_adapters"}   # 📦 #710: browser data and the chrome read at import
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
     state = {"文字": "保存🍠" * 20}
@@ -262,7 +262,8 @@ assert "<mfrac><mn>1</mn><mn>2</mn></mfrac>" in body
 assert "<mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac>" in body
 assert "<mtext>&amp;lt;caption&gt;</mtext>" in body
 assert body in page and "<script" not in page
-views = ui.component_parts("views", [{"source": "tools/#report", "document": page}], at="tools/index.html")
+from pswlib import components as componentslib  # #710
+views = componentslib.component_parts("views", [{"source": "tools/#report", "document": page}], at="tools/index.html")
 screen = pagelib.render_document(title="Tools", theme="github-like", trusted_html=views["html"], css=views["css"])
 screen = pagelib.add_part(screen, {"js": views["js"]})
 assert '<section id="report"' in screen and '<template>' in screen

@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import object_part_colors as objectpartslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
@@ -119,7 +120,7 @@ class ElementAppearanceTests(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "track-1")
         self.assertEqual(appearance._HEX6.pattern, sharedlib._PART_HEX6.pattern)
         for scope in ("track-1", "a", "x" * 64, "1track", "track\n", "", "x" * 65, None):
-            for check in (appearance._validate_scope, ui._validate_part_scope):
+            for check in (appearance._validate_scope, objectpartslib._validate_part_scope):
                 try:
                     check(scope, "element.id")
                 except ValueError as error:

@@ -48,7 +48,7 @@ research. Both use the same API:
 
 ```python
 from pathlib import Path
-from pysaiyanweboo import catalog_document, example_data
+from pswlib.parts import catalog_document; from pswlib.site import example_data
 
 for name in ("catalog-report", "catalog-projects"):
     page = catalog_document(example_data(name))

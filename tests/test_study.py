@@ -4,6 +4,7 @@ import copy
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import components as componentslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
@@ -31,7 +32,7 @@ def test_study_page_and_component_share_question_markup():
     assert '<script>alert(1)</script>' not in html and '&lt;script&gt;' in html
     assert '<details data-study-solution>' in html
     assert 'data-study-controls hidden' in html
-    parts = ui.component_parts("study", SPEC)
+    parts = componentslib.component_parts("study", SPEC)
     assert parts["html"] == html and "function bindStudy" in parts["js"]
     assert "function pagerSet(" in parts["js"]
     assert "data-ui-pager=" not in html and "data-study-nav" not in html

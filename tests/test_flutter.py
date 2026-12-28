@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
+from pswlib import site as sitelib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import play   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
 from support import node26, node_value
@@ -320,7 +321,7 @@ def test_timeline_is_utc_ordered_even_across_local_dates():
 
 
 def test_optional_audio_not_in_default_shared_modules_and_no_runtime_network_in_games():
-    assert not any('tone-studio.min.js' in path for path in u.example_pages())
+    assert not any('tone-studio.min.js' in path for path in sitelib.example_pages())
     assert 'tone-studio.min.js' not in play.play_document()
     for name in ('play.js','timeline.js'):
         for forbidden in ('fetch(', 'localStorage', 'sessionStorage', 'XMLHttpRequest'):

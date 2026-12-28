@@ -24,7 +24,7 @@ found inside API responses.
 `pysaiyanweboo.py` is the stdlib one-liner surface for layout-including static output:
 
 ```sh
-python -S -c 'from pysaiyanweboo import render_document; print(render_document("Hello"))'
+python -S -c 'from pswlib.page import render_document; print(render_document("Hello"))'
 printf 'Hello' | python -S pysaiyanweboo.py --title Demo > demo.html
 printf 'Hello' | python -S pysaiyanweboo.py --asset-base . --with-scripts ui.js > demo.html
 ```
@@ -114,7 +114,7 @@ side-effect ES module). It never fetches URLs or writes storage. Python emits
 escaped controls in one call; the consumer pins/copies the module and opts in:
 
 ```sh
-python -S -c 'from pysaiyanweboo import source_link; print(source_link("source-url"))'
+python -S -c 'from pswlib.parts import source_link; print(source_link("source-url"))'
 ```
 
 Pair `source_link()` with a caller-authored input whose id matches `input_id`.
@@ -136,7 +136,7 @@ and new-tab policy to existing buttons.
 `views.js` is the one view switcher, for `views_html` pages and for plain sections alike:
 
 ```sh
-python -S -c 'from pysaiyanweboo import view_tabs; print(view_tabs((("queue","📥 Queue"),("done","✅ Done"))))'
+python -S -c 'from pswlib.views import view_tabs; print(view_tabs((("queue","📥 Queue"),("done","✅ Done"))))'
 ```
 
 Pair `view_tabs()` with `<section id="queue" data-ui-view>` panels and load `views.js`
@@ -150,7 +150,7 @@ A section's `data-title` becomes the page title while it is open.
 ### Route tables: move by emoji or name, offline and online
 
 ```sh
-python -S -c 'from pysaiyanweboo import route_links; print(route_links({"/": "\U0001F3E0", "/map": "\U0001F5FA\ufe0f"}))'
+python -S -c 'from pswlib.parts import route_links; print(route_links({"/": "\U0001F3E0", "/map": "\U0001F5FA\ufe0f"}))'
 ```
 
 `route_links(registry)` validates a route table (the `{"/route": key}` registry
@@ -176,7 +176,7 @@ No Python Plotly package or library-specific PSWB renderer is needed.
 
 ```python
 from pswlib.browser import mount_html
-from pysaiyanweboo import UI_FONT, render_document
+from pswlib.shared import UI_FONT; from pswlib.page import render_document
 
 figure = {
     "data": [{"type": "scatter", "x": [1, 2], "y": [3, 4]}],

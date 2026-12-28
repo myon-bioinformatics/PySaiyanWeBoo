@@ -37,8 +37,8 @@ HTML generation does not require Node; tests start Node 26+ through the locked
 | `capture_overlay_html(step=1, steps=4, elapsed_ms=1234, images=[("phone.png", "Phone"), ("pc.png", "PC")])` | Capture overlay: ● LIVE, "Step n/m · m:ss.t", detection state, progress, 🎲 seed dial and a 2x2 image grid; 🙈 Hide, Alt+H or a `ui-capture` event (`hide`/`show`/`toggle`/`remove`, or `{step, steps, elapsed, detection, live, seed}`); no motion |
 
 ```sh
-python -S -c 'from pysaiyanweboo import *; print(render_document(trusted_html=select((("a","項目A"),("b","項目B")),id="choice",label="選択")+button("実行")))' > controls.html
-python -S -c 'from pysaiyanweboo import *; print(render_document(trusted_html=section_browser((("概要","概要の本文"),("詳細","詳細の本文")),full_text="全文"),scripts=shared_scripts(".",names=("controls.js",))))' > sections.html
+python -S -c 'from pswlib.page import render_document; from pswlib.forms import select, button; print(render_document(trusted_html=select((("a","項目A"),("b","項目B")),id="choice",label="選択")+button("実行")))' > controls.html
+python -S -c 'from pswlib.page import render_document; from pswlib.parts import section_browser; from pswlib.bundles import shared_scripts; print(render_document(trusted_html=section_browser((("概要","概要の本文"),("詳細","詳細の本文")),full_text="全文"),scripts=shared_scripts(".",names=("controls.js",))))' > sections.html
 ```
 
 Serve `sections.html` alongside the written `js/controls.js` (`python -S pysaiyanweboo.py --site DIR`) over local HTTP (for example
@@ -62,7 +62,7 @@ safe default. It neither imports a second Markdown parser nor assumes that a
 heading title uniquely identifies a section.
 
 ```python
-from pysaiyanweboo import details, render_document
+from pswlib.forms import details; from pswlib.page import render_document
 from markdown import markdown_to_html  # myon-bioinformatics/markdown.py
 print(render_document(trusted_html=details("関連タグ", trusted_html=markdown_to_html(body))))
 ```

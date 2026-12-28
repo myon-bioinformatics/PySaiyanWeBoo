@@ -153,9 +153,9 @@ def parts_document(*, spec: Any = None, layouts: Any = None, themes: Sequence[st
     layout presets (default: ``page-layouts``) switchable inside. BrowserTestKit screenshots it per commit and a
     consumer compares its own page against the frame that uses its theme. No network, no scripts."""
     from pswlib import sources as sourceslib  # 📦 #710: browser modules and stylesheets live in pswlib/sources.py
-    import pysaiyanweboo as entry  # EXAMPLES stays in pysaiyanweboo.py for now
-    spec = entry.EXAMPLES["page"] if spec is None else spec
-    layouts = entry.EXAMPLES["page-layouts"] if layouts is None else layouts
+    from pswlib import site as sitelib  # 🏠 #710: EXAMPLES lives in pswlib/site.py
+    spec = sitelib.EXAMPLES["page"] if spec is None else spec
+    layouts = sitelib.EXAMPLES["page-layouts"] if layouts is None else layouts
     frames = []
     for theme in themes:
         if theme not in PARTS_THEMES and theme not in REGISTERED_THEMES:
@@ -1208,11 +1208,11 @@ CURL_SAMPLE = ('curl -X POST https://api.example.com/items -H "Authorization: Be
 
 def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str:
     """The request-draft panel ``curl.js`` binds: a curl command is read in the page (never run or sent) and shown as JSON, credentials as ``***``."""
-    import pysaiyanweboo as entry  # COMPONENTS stays in pysaiyanweboo.py for now
+    from pswlib import components as componentslib  # 🧩 #710: COMPONENTS lives in pswlib/components.py
     if not isinstance(sample, str) or len(sample) > 2000:
         raise ValueError("the sample is a curl command of at most 2000 characters")
     level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
-    return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>{escape(entry.COMPONENTS["curl"]["title"])}</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
+    return (f'<section class="ui-panel" id="curl" data-ui-curl><h{level}>{escape(componentslib.COMPONENTS["curl"]["title"])}</h{level}><p class="ui-muted">Paste a curl command: it is read in this '
             'page and never run or sent. Credentials show as <code>***</code>; the body is shown as written, so do not paste real secrets. '
             'Python reads it the same way (MAKIMONO <code>makimono.parse_curl</code>).</p>'
             f'<textarea class="ui-input" data-curl-input rows="4" aria-label="curl command">{escape(sample)}</textarea> '

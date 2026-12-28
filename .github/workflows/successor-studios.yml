@@ -80,7 +80,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: 9728b001516562ecacfd8615200ba83e784db5f1 # BTK #485, canonical page and guide providers
+          ref: ecf37da1f4a0e724a22d2fa86fb433885b974cf3 # BTK #486, canonical specialist modules
           path: .browsertestkit
           persist-credentials: false
       - name: Restore the browser's system packages

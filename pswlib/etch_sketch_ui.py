@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 
-from pysaiyanweboo import _validate_part_scope
+from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import UI_FONT, _attr_json, _refuse_style_end
 from pswlib.theme import design_label_attrs, _attr_labels, _attr_text, _design_regions  # 🎨 #710: themes and presets live in pswlib/theme.py
 
@@ -61,7 +61,7 @@ def etch_sketch_html(
 
     All rendering, pointer/wheel/keyboard dial controls, aluminum-powder noise recoat,
     and optional DeviceMotionEvent shake permission handling are emitted from Python.
-    🔤 ``font`` is the CSS font-family stack, the shared ``pysaiyanweboo.UI_FONT`` unless given. 🌐 ``words`` overrides any of the
+    🔤 ``font`` is the CSS font-family stack, the shared ``pswlib.shared.UI_FONT`` unless given. 🌐 ``words`` overrides any of the
     visible and spoken text: shake, sensor (buttons), dial_x, dial_y (dial faces), horizontal, vertical
     (the dials' aria-labels), and optional sensor_hint (the sensor button's tooltip);
     each is HTML-escaped. Defaults render exactly as before. ``show_title=False``

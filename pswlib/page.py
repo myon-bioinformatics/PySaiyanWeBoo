@@ -56,7 +56,10 @@ def _bind_entry() -> None:
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
     from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
     from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
-    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else controlslib if hasattr(controlslib, name) else studylib if hasattr(studylib, name) else themelib if hasattr(themelib, name) else formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else themelib if hasattr(themelib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import components as componentslib  # 🧩 #710: components live in pswlib/components.py
+    from pswlib import object_part_colors as objectpartslib  # 🎨 #710: object part colors live in pswlib/object_part_colors.py
+    from pswlib import site as sitelib  # 🏠 #710: examples and the front page live in pswlib/site.py
+    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else controlslib if hasattr(controlslib, name) else studylib if hasattr(studylib, name) else themelib if hasattr(themelib, name) else formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else themelib if hasattr(themelib, name) else componentslib if hasattr(componentslib, name) else objectpartslib if hasattr(objectpartslib, name) else sitelib if hasattr(sitelib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
