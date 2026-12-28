@@ -453,7 +453,7 @@ export function readAloudBlocks(root){
   walk=(node,box)=>{for(const n of node.childNodes){
    if(n.nodeType===3){add(box,n.data);continue}
    if(n.nodeType!==1||n.matches(skip))continue;
-   const shown=getComputedStyle(n).display,own=/^(?:inline|ruby|contents)/.test(shown)?box:n;
+   const shown=getComputedStyle(n).display,own=/^(?:inline|ruby|contents|math)/.test(shown)?box:n;
    if(shown!=='contents'&&!n.checkVisibility({visibilityProperty:true}))continue;
    if(n.localName==='br')add(box,'\u3001');
    else if(n.localName==='math')add(own,'\u6570\u5f0f');

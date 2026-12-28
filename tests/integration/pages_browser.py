@@ -4097,6 +4097,9 @@ export async function speak([runs], {skip}) {
                         press(button)
                         state('reading')
                         self.assertIn('/voice.mjs', asked)
+                        for _ in range(30 if engine == 'firefox' else 0):
+                            print('🔊 DEBUG', size, page.evaluate("[document.querySelector('[data-ui-read]').dataset.state, document.querySelector('[data-read-at]').textContent, given.length, performance.now()]"), errors)
+                            page.wait_for_timeout(100)
                         expect(reading).to_have_text(re.compile('^とても'))                           # it goes on by itself, one text at a time
                         press(panel.locator('[data-read=play]'))
                         state('held')
