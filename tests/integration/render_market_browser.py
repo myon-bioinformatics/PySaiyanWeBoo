@@ -109,6 +109,7 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
                     finally:
                         page.close()
 
+class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_gallery_stepper_keeps_horizontal_overflow_local(self):
         """#802: a completed step in every card must not widen the document."""
@@ -155,9 +156,6 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
                     self.assertFalse(broken["ok"], broken)
                     self.assertIn("horizontal_overflow", broken["failed"], broken)
                     self.assertEqual(receipts["baseline"], receipts["restored"])
-
-
-class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_static_caption_overlays_use_native_css_and_btk(self):
         md = _markdown()
