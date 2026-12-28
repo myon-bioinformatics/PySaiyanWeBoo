@@ -3049,7 +3049,9 @@ class FontTests(unittest.TestCase):
         self.assertTrue(pysaiyanweboo.UI_FONT.startswith("Meiryo"))
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
-        source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8")
+        # 📦 #710: the browser JS data moved to pswlib/assets is read too
+        source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8") + "".join(
+            path.read_text(encoding="utf-8") for path in sorted((Path(pysaiyanweboo.__file__).resolve().parent / "pswlib" / "assets").iterdir()))
         self.assertIn('const FONT = "%s"' % pysaiyanweboo.UI_FONT, source)
 
     def test_base_follows_the_tokens_and_no_stylesheet_hardcodes_a_face(self):
