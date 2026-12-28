@@ -871,7 +871,8 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         once = getattr(provider, "figure_css_once", None)
         if callable(once):
             body = once(body)
-    css = ui.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
+    from pswlib import theme as themelib  # 🎨 #710: themes live in pswlib/theme.py
+    css = themelib.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
     if ' class="md-' in body:   # 🖍️ spans and units are Markdown's marks, so their colors are its stylesheet
         css += markdown.span_stylesheet()
     # Native Markdown blocks share the same narrow-page contract as rich

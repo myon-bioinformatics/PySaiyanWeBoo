@@ -14,6 +14,7 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
+from pswlib import theme as themelib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
@@ -86,7 +87,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
             md.code_block(command, "sh"),
             "| Condition | Recorded field |\n| --- | --- |\n| porous | `" + name + "` |",
         ))
-        for theme in ui.PARTS_THEMES:
+        for theme in themelib.PARTS_THEMES:
             for width in (320, 1280):
                 with self.subTest(theme=theme, width=width):
                     page = browser.new_page(viewport={"width": width, "height": 900})
@@ -119,7 +120,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                  for index in range(1, 17)]
         fragment = pagelib.page_fence_html(json.dumps(
             [{"type": "gallery", "label": "見本", "items": cards}], ensure_ascii=False))
-        css = ui.core_css("auto") + pagelib.page_fragment_css(fragment)
+        css = themelib.core_css("auto") + pagelib.page_fragment_css(fragment)
         selectors = [f":scope > ul > li:nth-child({index})"
                      for index in range(1, len(cards) + 1)]
         for width in (320, 1280):
@@ -1003,7 +1004,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.unlink(missing_ok=True)
         evidence.parent.mkdir(parents=True, exist_ok=True)
         cases = []
-        for theme in ui.PARTS_THEMES:
+        for theme in themelib.PARTS_THEMES:
             for width, columns in ((1280, 3), (320, 1)):
                 with self.subTest(theme=theme, width=width):
                     page = browser.new_page(viewport={"width": width, "height": 900})
@@ -1097,7 +1098,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                   "fixtures/interactive_preview.toon").read_text(encoding="utf-8"), strict=True)
         source = "\n\n".join(md.code_block(toon_format.dumps(
             {"preview": dict(spec, layout=layout)}), "toon") for layout in ("handheld", "standard"))
-        for theme in ui.THEMES:
+        for theme in themelib.THEMES:
             for width in (320, 1280):
                 with self.subTest(theme=theme, width=width):
                     page = browser.new_page(viewport={"width": width, "height": 900},
