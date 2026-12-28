@@ -4251,6 +4251,7 @@ blocks[19]:
         look = lambda part, name: page.locator(part).last.evaluate('(e, name) => getComputedStyle(e)[name]', name)  # noqa: E731
         self.assertEqual(look('.ui-accordion', 'borderTopWidth'), '4px')
         self.assertNotEqual(look('.ui-gallery-card', 'boxShadow'), 'none')
+        self.assertEqual(look('.ui-gallery', 'position'), 'relative')   # 📏 hidden text inside a card scrolls with the row, never widening the page
         self.assertNotEqual(look('.ui-screen', 'boxShadow'), 'none')
         self.assertEqual(look('.ui-screen', 'backgroundColor'), 'rgba(0, 0, 0, 0)')
 
