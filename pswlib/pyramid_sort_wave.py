@@ -20,7 +20,8 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import _attr_text, _design_regions, _game_stage_css, _attr_json, _refuse_style_end, script_json, _validate_part_scope, design_label_attrs   # 🪪 one id check and style guard (#602)
+from pysaiyanweboo import _attr_json, _refuse_style_end, script_json, _validate_part_scope   # 🪪 one id check and style guard #602
+from pswlib.theme import design_label_attrs, _attr_text, _design_regions, _game_stage_css  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = [
     "ALGORITHMS",

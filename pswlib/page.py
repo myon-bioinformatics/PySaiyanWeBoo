@@ -51,7 +51,8 @@ def _bind_entry() -> None:
     from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
     from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
     from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
-    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else controlslib if hasattr(controlslib, name) else studylib if hasattr(studylib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
+    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else controlslib if hasattr(controlslib, name) else studylib if hasattr(studylib, name) else themelib if hasattr(themelib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")

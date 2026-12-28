@@ -7,6 +7,7 @@ from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in ps
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
+from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -250,11 +251,11 @@ class ControlsBrowserTests(unittest.TestCase):
                                     body, chooser = page.locator("body"), page.locator("#workbench-design")
                                     expect(body).to_have_attribute("data-ui-design", "standard")
                                     expect(chooser).to_be_visible()
-                                    palette = ui.auto_theme_tokens()["light" if scheme == "light" else "dark"]
+                                    palette = themelib.auto_theme_tokens()["light" if scheme == "light" else "dark"]
                                     # The body attribute alone is not evidence of the theme. Compare
                                     # actual computed foreground/background to its canonical palette.
                                     rgb = lambda color: "rgb(" + ", ".join(str(int(color[i:i+2], 16)) for i in (1, 3, 5)) + ")"
-                                    for current, colors in (("green", ui.theme_palettes()["green"]), (theme, palette)):
+                                    for current, colors in (("green", themelib.theme_palettes()["green"]), (theme, palette)):
                                         page.evaluate("name=>document.body.dataset.uiTheme=name", current)
                                         expect(body).to_have_css("background-color", rgb(colors["--ui-bg"]))
                                         expect(body).to_have_css("color", rgb(colors["--ui-fg"]))
@@ -435,8 +436,8 @@ class UiHelpersBrowserTests(unittest.TestCase):
 
     def test_page_option_follows_the_pages_own_theme_until_a_palette_is_chosen(self):
         """theme_switch_html(control="select", page_option=...): the palettes recolour only when picked; pageTheme() reports the page's own look."""
-        from pysaiyanweboo import theme_switch_html
-        html = (theme_switch_html(control='select', page_option='Mode')
+        from pswlib.theme import theme_switch_html
+        html = (themelib.theme_switch_html(control='select', page_option='Mode')
                 + '<script type="module">import{bindTheme,pageTheme}from"./js/ui.js";globalThis.ui={pageTheme};bindTheme()</script>')
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -566,7 +567,7 @@ class ThemeWallBrowserTests(unittest.TestCase):
     """🎲 The random theme wall in Chromium: every cell reads and nothing overflows."""
 
     def test_random_theme_wall_reads_in_every_cell_without_overflow(self):
-        with serve_pages({'wall.html': theme_wall_document(24)}) as origin:
+        with serve_pages({'wall.html': themelib.theme_wall_document(24)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 try:
@@ -955,14 +956,14 @@ class FrontPageBrowserTests(unittest.TestCase):
         self.assertEqual(self.tokens(page), {name: '' for name in self.TOKENS})                                          # no seed: the named theme rules
         for seed in (7, 0, 99, 3):
             page.locator('[data-ui-seed]').fill(str(seed))
-            self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(seed), seed)
+            self.assertEqual(self.tokens(page), themelib.random_theme(seed), seed)
             expect(page.locator('[data-ui-seed-out]')).to_have_text(str(seed))
             expect(page.locator('body')).to_have_attribute('data-ui-seeded', str(seed))
-            bg = pysaiyanweboo.random_theme(seed)['--ui-bg']
+            bg = themelib.random_theme(seed)['--ui-bg']
             self.assertEqual(page.evaluate('getComputedStyle(document.body).backgroundColor'),
                              'rgb(%d, %d, %d)' % tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)))                       # the page really repaints
         page.reload()                                                                                                       # remembered in this browser
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(3))
+        self.assertEqual(self.tokens(page), themelib.random_theme(3))
         expect(page.locator('[data-ui-seed]')).to_have_value('3')
         page.check('input[name="ui-theme"][value="green"]')                                                                 # a named theme takes over
         self.assertEqual(self.tokens(page), {name: '' for name in self.TOKENS})
@@ -979,13 +980,13 @@ class FrontPageBrowserTests(unittest.TestCase):
         page = self.open()
         page.evaluate('Math.random = () => 0.5')
         page.click('.ui-front-bar [data-ui-seed-roll]')                                                                     # 🎲 on the main page: floor(0.5 * 100)
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(50))
-        bg = pysaiyanweboo.random_theme(50)['--ui-bg']
+        self.assertEqual(self.tokens(page), themelib.random_theme(50))
+        bg = themelib.random_theme(50)['--ui-bg']
         self.assertEqual(page.evaluate('getComputedStyle(document.querySelector(".ui-front")).backgroundColor'),
                          'rgb(%d, %d, %d)' % tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)))
         page.goto(f'{self.origin}/ui.html#wall')
         page.click('.ui-wall-cell[data-seed="5"] h3')
-        self.assertEqual(self.tokens(page), pysaiyanweboo.random_theme(5))
+        self.assertEqual(self.tokens(page), themelib.random_theme(5))
         expect(page.locator('.ui-wall-cell[data-picked]')).to_have_count(1)
         expect(page.locator('.ui-wall-cell[data-seed="5"]')).to_have_attribute('data-picked', '')
         page.click('.ui-wall-cell[data-seed="11"] h3')
@@ -6533,7 +6534,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         own" gives the page back its theme (a guide's is auto). 🫧 ⚙️'s round-face parts: 🎨 recolours 目 (only that part is kept),
         the next page's 🫧 opens so, 🧽 puts it back and nothing is kept. ``PSWB_GIFS`` keeps component-face-parts.gif."""
         import pysaiyanweboo as ui
-        from pysaiyanweboo import theme_palettes
+        from pswlib.theme import theme_palettes
         from pswlib.page import add_back_nav, page_document
         spec = lambda title: {"schema": "pswb-page/1", "title": title, "theme": "auto", "description": "色の見本。", "blocks": [{"type": "heading", "text": "見出し"}]}
         bg = "getComputedStyle(document.body).getPropertyValue('--ui-bg').trim()"
@@ -6548,15 +6549,15 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('document.body.dataset.uiTheme'), 'auto')
                     page.click('.ui-chrome [data-menu="settings"] > summary')
                     page.select_option('.ui-chrome [data-ui-theme-switch]', 'green')
-                    self.assertEqual(page.evaluate(bg), theme_palettes()['green']['--ui-bg'])
+                    self.assertEqual(page.evaluate(bg), themelib.theme_palettes()['green']['--ui-bg'])
                     page.goto(origin + '/two.html')
                     page.wait_for_selector('.ui-chrome[data-js]')
-                    self.assertEqual((page.evaluate('document.body.dataset.uiTheme'), page.evaluate(bg)), ('green', theme_palettes()['green']['--ui-bg']))
+                    self.assertEqual((page.evaluate('document.body.dataset.uiTheme'), page.evaluate(bg)), ('green', themelib.theme_palettes()['green']['--ui-bg']))
                     self.assertEqual(page.locator('.ui-chrome [data-ui-theme-switch]').input_value(), 'green')
                     page.click('.ui-chrome [data-menu="settings"] > summary')
                     page.select_option('.ui-chrome [data-ui-theme-switch]', 'github-like')
                     self.assertEqual(page.evaluate('document.body.dataset.uiTheme'), 'github-like')
-                    self.assertNotEqual(page.evaluate(bg), theme_palettes()['green']['--ui-bg'])
+                    self.assertNotEqual(page.evaluate(bg), themelib.theme_palettes()['green']['--ui-bg'])
                     page.select_option('.ui-chrome [data-ui-theme-switch]', '')
                     self.assertEqual(page.evaluate('[document.body.dataset.uiTheme, localStorage.getItem("pswb-theme")]'), ['auto', None])
                     # 🫧 the round face's parts: 目 to red on this page, kept for the next, then back to the default
@@ -11129,8 +11130,8 @@ REPORT = {"schema": "btk-browser-matrix/1", "reference": "Linux-chromium-desktop
 
 def _viewer_html(layouts, candidates=None):
     styles = "\n".join(pysaiyanweboo.css_source(n) for n in ("tokens.css", "base.css", "components.css", "matrix.css", "themes/github-like.css"))
-    css = f"<style>{styles}</style><style>{pysaiyanweboo.layout_presets_css(layouts)}</style>"
-    switch = pysaiyanweboo.layout_switch_html(layouts, candidates, legend="Tile layout")
+    css = f"<style>{styles}</style><style>{themelib.layout_presets_css(layouts)}</style>"
+    switch = themelib.layout_switch_html(layouts, candidates, legend="Tile layout")
     tiles = "".join(f"<li><strong>{env}</strong><br>no screenshot</li>" for env in REPORT["envs"])
     sections = "".join(f'<section id="{r["route"]}" class="ui-panel"><ul class="ui-matrix-tiles">{tiles}</ul></section>' for r in PAGES["pages"])
     return ('<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -11691,7 +11692,7 @@ class NativeIOBrowserTests(unittest.TestCase):
     def test_design_choice_follows_late_and_early_chrome_hosting(self):
         """The same real controls work when a view binds before or after the chrome."""
         from test_pages import DESIGN_SPEC, DESIGN_VOCABULARY
-        design = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+        design = themelib.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
         choices = [(p["id"], p["label"]) for p in design["presets"]]
         setting = {"key": "simulation-design", "label": "Design",
                    "options": [{"value": key, "label": label} for key, label in choices]}

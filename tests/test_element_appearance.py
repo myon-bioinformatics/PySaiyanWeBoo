@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib import workbench as wb
 from pswlib.element_appearance import (
     DEFAULT_APPEARANCE,
@@ -368,4 +369,4 @@ console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSiz
             self.assertIn(text, ("#ffffff", "#000000"))
             self.assertGreaterEqual(ui.contrast_ratio(text, background), 4.5, background)
         # 🌗 why not --ui-fg: some theme's own text misses AA on the default clip colour
-        self.assertTrue(any(ui.contrast_ratio(t["--ui-fg"], "#2563eb") < 4.5 for t in ui.theme_palettes().values()))
+        self.assertTrue(any(ui.contrast_ratio(t["--ui-fg"], "#2563eb") < 4.5 for t in themelib.theme_palettes().values()))

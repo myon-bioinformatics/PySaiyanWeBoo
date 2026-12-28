@@ -53,6 +53,7 @@ from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in ps
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
+from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
@@ -552,19 +553,19 @@ class BundledCssTests(unittest.TestCase):
         self.assertNotIn(selector, pysaiyanweboo.css_source("themes/terminal.css"))
         self.assertNotIn(selector, (ROOT / "ui.html").read_text(encoding="utf-8"))
         for hand in ("green", "purple"):                     # Ironmate's green and flutter_navigation_basic's purple, measured by hand
-            self.assertEqual(pysaiyanweboo.check_theme(pysaiyanweboo.theme_palettes()[hand]), [], hand)
+            self.assertEqual(themelib.check_theme(themelib.theme_palettes()[hand]), [], hand)
         for hue in (0.0, 0.08, 0.33, 0.6, 0.83):
             for dark in (False, True):
-                theme = pysaiyanweboo.theme_palette(hue, dark=dark)
+                theme = themelib.theme_palette(hue, dark=dark)
                 for text, minimum in (("fg", 7), ("muted", 4.5), ("accent", 4.5), ("danger", 4.5)):
                     for ground in ("bg", "panel"):
                         self.assertGreaterEqual(pysaiyanweboo.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"]), minimum, (hue, dark, text))
-        self.assertEqual(pysaiyanweboo.theme_palette(0.3), pysaiyanweboo.theme_palette(0.3))
+        self.assertEqual(themelib.theme_palette(0.3), themelib.theme_palette(0.3))
 
     def test_the_auto_theme_hands_its_two_palettes_to_what_is_drawn_once_per_scheme(self):
         """🌗 auto_theme_tokens: light is github-like's token block, dark the :root palette (modern); auto's CSS is built from the
         light one, so an SVG drawn with them matches the pages in either scheme."""
-        both = pysaiyanweboo.auto_theme_tokens()
+        both = themelib.auto_theme_tokens()
         self.assertEqual(list(both), ["light", "dark"])
         self.assertEqual((both["light"]["--ui-bg"], both["dark"]["--ui-bg"]), ("#ffffff", "#0d1117"))
         self.assertIn(";".join(f"{k}:{v}" for k, v in both["light"].items()), pysaiyanweboo.css_source("tokens.css"))
@@ -590,8 +591,8 @@ class FrontPageTests(unittest.TestCase):
     def test_random_themes_always_read_and_are_reproducible(self):
         seen = set()
         for seed in range(200):
-            theme = pysaiyanweboo.random_theme(seed)
-            self.assertEqual(theme, pysaiyanweboo.random_theme(seed))
+            theme = themelib.random_theme(seed)
+            self.assertEqual(theme, themelib.random_theme(seed))
             for text, minimum in (("fg", 7), ("muted", 4.5), ("accent", 4.5), ("danger", 4.5)):
                 for ground in ("bg", "panel"):
                     ratio = pysaiyanweboo.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"])
@@ -632,7 +633,7 @@ class FrontPageTests(unittest.TestCase):
     def test_front_page_is_what_the_generator_writes(self):
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
         self.assertEqual(page, pysaiyanweboo.example_pages()["ui.html"])
-        for fragment in (pysaiyanweboo.theme_wall(range(12)), pysaiyanweboo.theme_switch_html(), pysaiyanweboo.front_css()):
+        for fragment in (themelib.theme_wall(range(12)), themelib.theme_switch_html(), pysaiyanweboo.front_css()):
             self.assertIn(fragment, page)
 
     def test_title_balances_its_lines_and_still_breaks_long_tokens(self):
@@ -645,7 +646,7 @@ class FrontPageTests(unittest.TestCase):
     def test_front_page_is_assembled_from_the_librarys_own_builders(self):
         """Nothing in ui.html is written for the page alone: every part is a public builder's output (or an EXAMPLES spec through one)."""
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
-        for fragment in (pysaiyanweboo._example_cards("./examples/"), pysaiyanweboo.curl_panel_html(), pysaiyanweboo.theme_switch_html(), pysaiyanweboo.seed_dial_html(), pysaiyanweboo.seed_roll_html(), pysaiyanweboo.front_css(),
+        for fragment in (pysaiyanweboo._example_cards("./examples/"), pysaiyanweboo.curl_panel_html(), themelib.theme_switch_html(), pysaiyanweboo.seed_dial_html(), themelib.seed_roll_html(), pysaiyanweboo.front_css(),
                          pysaiyanweboo.module_script(pysaiyanweboo.js_source("theme.js") + "bindSeed();\n"), pysaiyanweboo.module_script(pysaiyanweboo.js_source("curl.js"))):
             self.assertIn(fragment, page)
         self.assertEqual(page.count('class="ui-front"'), 1)
@@ -655,12 +656,12 @@ class FrontPageTests(unittest.TestCase):
             self.assertNotIn(gone, page)
 
     def test_theme_wall_and_cli(self):
-        wall = pysaiyanweboo.theme_wall(range(12))
+        wall = themelib.theme_wall(range(12))
         self.assertEqual(wall.count('class="ui-wall-cell"'), 12)
         self.assertIn("--ui-radius:", wall)
         self.assertEqual(json.loads(pswb_cli("--example", "door", cwd=ROOT, timeout=60).stdout), pysaiyanweboo.example_data("door"))
         self.assertEqual(pswb_cli("--example", "nope", cwd=ROOT, timeout=60).returncode, 2)
-        self.assertEqual(pswb_cli("--theme-wall", "3", cwd=ROOT, timeout=60).stdout, pysaiyanweboo.theme_wall_document(3))
+        self.assertEqual(pswb_cli("--theme-wall", "3", cwd=ROOT, timeout=60).stdout, themelib.theme_wall_document(3))
         self.assertEqual(pswb_cli("--world", "-", cwd=ROOT, timeout=60).returncode, 2)          # 🌍 moved to the portfolio: scripts/world.py page -
 
     def test_site_writes_pages_browser_modules_and_example_data_and_nothing_else(self):
@@ -1277,7 +1278,7 @@ class RepairRegressionTests(unittest.TestCase):
             self.assertEqual(pysaiyanweboo.main(['--theme-wall', '0']), 0)
             self.assertIn('ui-wall', out.getvalue())
         with self.assertRaises(ValueError):
-            pysaiyanweboo.theme_wall_document(-1)
+            themelib.theme_wall_document(-1)
         with patch("sys.stdin.read", side_effect=AssertionError("unexpected stdin read")), patch("sys.stderr", new=io.StringIO()):
             with self.assertRaises(SystemExit) as error:
                 pysaiyanweboo.main(["--theme-wall", "-1"])
@@ -2805,8 +2806,8 @@ def test_output_surface_follows_the_theme_with_high_contrast():
         assert pysaiyanweboo.contrast_ratio(foreground, panel) >= 7
     # 🎨 Every other palette too (token-only candidates and auto's two schemes), and a theme file that repaints
     # .ui-output keeps it readable against that theme's own foreground (#605: no light block left on a dark theme).
-    auto = pysaiyanweboo.auto_theme_tokens()   # auto is modern's dark palette, or github-like's when the browser prefers light
-    palettes = {**pysaiyanweboo.theme_palettes(), "modern": auto["dark"], "github-like": auto["light"]}
+    auto = themelib.auto_theme_tokens()   # auto is modern's dark palette, or github-like's when the browser prefers light
+    palettes = {**themelib.theme_palettes(), "modern": auto["dark"], "github-like": auto["light"]}
     for name, palette in palettes.items():
         assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, name
     for source in (name for name in pysaiyanweboo._CSS if name.startswith("themes/")):
@@ -2820,16 +2821,16 @@ def test_output_surface_follows_the_theme_with_high_contrast():
 
 
 def test_the_terminal_theme_follows_the_browser_as_auto_does():
-    both, tokens = pysaiyanweboo.auto_theme_tokens("terminal"), pysaiyanweboo.css_source("tokens.css")
-    assert both["dark"] == pysaiyanweboo.theme_palettes()["terminal"] and list(both["light"]) == list(both["dark"])
+    both, tokens = themelib.auto_theme_tokens("terminal"), pysaiyanweboo.css_source("tokens.css")
+    assert both["dark"] == themelib.theme_palettes()["terminal"] and list(both["light"]) == list(both["dark"])
     for scheme, palette in both.items():
-        assert pysaiyanweboo.check_theme(palette) == [], scheme          # AA 4.5:1 for each text token on both grounds
+        assert themelib.check_theme(palette) == [], scheme          # AA 4.5:1 for each text token on both grounds
         assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, scheme
     light = ";".join(f"{name}:{value}" for name, value in both["light"].items())
     paper = f'@media(prefers-color-scheme:light){{body[data-ui-theme="terminal"]{{{light};color-scheme:light}}}}'
     assert tokens.count(paper) == 1 and tokens.index('body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;') < tokens.index(paper)
     with pytest.raises(ValueError, match="one palette"):
-        pysaiyanweboo.auto_theme_tokens("green")
+        themelib.auto_theme_tokens("green")
 
 
 def test_an_output_block_names_its_ground():
@@ -3572,7 +3573,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -5962,12 +5963,12 @@ SPEC = pysaiyanweboo.example_data("layout-presets")
 
 def test_presets_are_valid_and_css_switches_on_the_checked_radio():
     assert not (ROOT / "tools/layout_presets.py").exists()
-    data = pysaiyanweboo.validate_layout_presets(SPEC)
+    data = themelib.validate_layout_presets(SPEC)
     assert data["default"] == "grid8" and [p["id"] for p in data["presets"]] == ["grid8", "compact", "device", "wide"]
-    css = pysaiyanweboo.layout_presets_css(SPEC)
+    css = themelib.layout_presets_css(SPEC)
     assert css.startswith(":root{--ui-matrix-col:160px;--ui-matrix-gap:8px;--ui-matrix-pad:8px}\n")
     assert 'body:has(input[name="ui-layout"][value="device"]:checked){--ui-matrix-col:195px' in css
-    html = pysaiyanweboo.layout_switch_html(SPEC)
+    html = themelib.layout_switch_html(SPEC)
     assert html.count('type="radio" name="ui-layout"') == 4 and html.count(" checked") == 1
     assert "195px = half an iPhone (390px)" in html
 
@@ -5985,12 +5986,12 @@ def test_presets_are_valid_and_css_switches_on_the_checked_radio():
 ])
 def test_invalid_presets_are_rejected(change):
     with pytest.raises(ValueError):
-        pysaiyanweboo.validate_layout_presets({**SPEC, **change})
+        themelib.validate_layout_presets({**SPEC, **change})
 
 
 def test_candidates_allow_several_passing_presets_and_label_without_disabling():
     result = {
-        "schema": pysaiyanweboo.LAYOUT_CANDIDATES_SCHEMA,
+        "schema": themelib.LAYOUT_CANDIDATES_SCHEMA,
         "default": "grid8",
         "presets": {
             "grid8": {"passed": [320], "failed": []},
@@ -6001,16 +6002,16 @@ def test_candidates_allow_several_passing_presets_and_label_without_disabling():
         "by_width": {"320": ["grid8", "compact"], "1280": ["wide"]},
         "every_width_has_a_candidate": True,
     }
-    html = pysaiyanweboo.layout_switch_html(SPEC, result)
+    html = themelib.layout_switch_html(SPEC, result)
     assert "ok at 1280px; check at 320px" in html and 'value="wide"> Wide' in html and "disabled" not in html
     with pytest.raises(ValueError, match="candidates"):
-        pysaiyanweboo.layout_switch_html(SPEC, {"schema": "x"})
+        themelib.layout_switch_html(SPEC, {"schema": "x"})
 
 
 def test_front_page_demo_matches_the_presets():
     page = (ROOT / "ui.html").read_text(encoding="utf-8")
-    assert pysaiyanweboo.layout_presets_css(SPEC) in page
-    data = pysaiyanweboo.validate_layout_presets(SPEC)
+    assert themelib.layout_presets_css(SPEC) in page
+    data = themelib.validate_layout_presets(SPEC)
     assert re.findall(r'name="ui-layout" value="([a-z0-9-]+)"', page) == [p["id"] for p in data["presets"]]
     layout = page.split("<legend>Layout</legend>")[1].split("</fieldset>")[0]
     assert layout.count('type="radio" name="ui-layout"') == len(data["presets"]) and "disabled" not in layout
@@ -6019,7 +6020,7 @@ def test_front_page_demo_matches_the_presets():
 
 def test_page_layouts_drive_the_core_and_live_in_pswb():
     spec = pysaiyanweboo.EXAMPLES["page-layouts"]
-    data = pysaiyanweboo.validate_layout_presets(spec)
+    data = themelib.validate_layout_presets(spec)
     assert data["default"] == "comfortable" and [p["id"] for p in data["presets"]] == ["comfortable", "compact", "wide", "device"]
     for preset in data["presets"]:
         assert set(preset["vars"]) == {"--ui-text", "--ui-space", "--ui-max"}
@@ -6027,14 +6028,14 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
     core = pysaiyanweboo.core_css()
     assert "font:var(--ui-text)/1.6" in core and ".ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}" in core
     assert "padding:var(--ui-space);margin:var(--ui-space) 0" in core
-    css = pysaiyanweboo.layout_presets_css(spec)
+    css = themelib.layout_presets_css(spec)
     assert css.startswith(":root{--ui-text:16px;--ui-space:16px;--ui-max:960px}") and 'body:has(input[name="ui-layout"][value="device"]:checked){--ui-text:15px' in css
-    assert pysaiyanweboo.layout_switch_html(spec).count('name="ui-layout"') == 4
+    assert themelib.layout_switch_html(spec).count('name="ui-layout"') == 4
     assert pysaiyanweboo.bundle_css(layouts=spec).count(':root{--ui-text:16px') == 1
 
 
 
-DESIGN_SPEC = {"schema": ui.DESIGN_PRESETS_SCHEMA, "scope": "simulation", "default": "iconic", "presets": [
+DESIGN_SPEC = {"schema": themelib.DESIGN_PRESETS_SCHEMA, "scope": "simulation", "default": "iconic", "presets": [
     {"id": "iconic", "label": "標準", "labels": "iconic", "regions": ["conditions", "observation", "result"], "vars": {"--ui-space": "8px"}},
     {"id": "words", "label": "観測先", "labels": "words", "regions": ["observation", "result", "conditions"], "vars": {"--ui-space": "14px"}},
 ]}
@@ -6042,13 +6043,13 @@ DESIGN_VOCABULARY = dict(regions=("conditions", "observation", "result"), movabl
 
 
 def test_design_presets_use_closed_scoped_values_and_existing_labels():
-    data = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+    data = themelib.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
     assert data["default"] == "iconic" and data["movable"] == ["conditions"]
-    assert ui.design_presets_css(DESIGN_SPEC, **DESIGN_VOCABULARY) == (
+    assert themelib.design_presets_css(DESIGN_SPEC, **DESIGN_VOCABULARY) == (
         '[data-ui-design-scope="simulation"][data-ui-design="iconic"]{--ui-space:8px}\n'
         '[data-ui-design-scope="simulation"][data-ui-design="words"]{--ui-space:14px}')
     for label, words in (("🌊 物理", "物理"), ("日本語実験", "日本語実験"), ("A B", "A B"), ("🎨 <x>", "&lt;x&gt;")):
-        attrs = ui.design_label_attrs(label)
+        attrs = themelib.design_label_attrs(label)
         assert f'data-ui-design-words="{words}"' in attrs and f'aria-label="{html.escape(label, quote=True)}"' in attrs
     for invalid in (
         {"scope": 'a"]body'}, {"schema": "other"}, {"default": "unknown"}, {"presets": []},
@@ -6061,7 +6062,7 @@ def test_design_presets_use_closed_scoped_values_and_existing_labels():
         {"presets": [dict(DESIGN_SPEC["presets"][0], html="<b>")]},
     ):
         with pytest.raises(ValueError):
-            ui.validate_design_presets({**DESIGN_SPEC, **invalid}, **DESIGN_VOCABULARY)
+            themelib.validate_design_presets({**DESIGN_SPEC, **invalid}, **DESIGN_VOCABULARY)
 
 
 DESIGN_PRESET_JS = r"""
@@ -6160,7 +6161,7 @@ console.log("design presets ok");
 
 @pytest.mark.skipif(not node26(), reason="run_node requires Node 26+")
 def test_design_presets_apply_actual_shared_records_module_without_moving_live_nodes():
-    data = ui.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
+    data = themelib.validate_design_presets(DESIGN_SPEC, **DESIGN_VOCABULARY)
     assert "design presets ok" in node_js(DESIGN_PRESET_JS, json.dumps(data)).stdout
 
 # ═══ 🗂️ catalog ══════════════════════════════════════════════════════════════════════════════════════════
@@ -6864,7 +6865,7 @@ def test_the_page_gives_the_tokens_python_gives_for_every_seed():
     got = node_tokens(seeds)
     assert len(got) == len(seeds)
     for seed, tokens in zip(seeds, got):
-        expected = ui.random_theme(seed)
+        expected = themelib.random_theme(seed)
         assert tokens == expected, seed
         assert list(tokens) == list(expected), seed               # the same order too: the page writes them out as Python does
 
@@ -6906,7 +6907,7 @@ def test_the_dial_html_is_one_fieldset_with_the_hooks_bindSeed_looks_for():
 def test_front_html_is_one_main_view_a_menu_and_one_room_per_entry():
     rooms = [{"id": "alpha", "emoji": "🅰️", "title": "Alpha <b>", "text": "First & best", "link": "Go", "html": '<p id="alpha">a</p>'},
              {"id": "beta", "emoji": "🅱️", "title": "Beta", "html": '<section><h2 id="beta">b</h2></section>'}]
-    page = ui.front_html("<p>MAIN</p>", rooms, title="Hub & <Co>", lead="Lead <i>", tags=("v1",), icon="./i.png", tools=ui.seed_roll_html())
+    page = ui.front_html("<p>MAIN</p>", rooms, title="Hub & <Co>", lead="Lead <i>", tags=("v1",), icon="./i.png", tools=themelib.seed_roll_html())
     assert page.count('<main class="ui-front">') == 1 and page.index("<p>MAIN</p>") < page.index('class="ui-room"')
     assert page.count('class="ui-room"') == 3                                                                         # the menu and two rooms
     assert '<section class="ui-room" id="rooms">' in page
@@ -7096,11 +7097,11 @@ assert.equal(chooser.clicks, 2);                                                
 def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
     """🖥️ ⇄ 📱 emoji faces by default, short words (as on a PC) after a flip: one body attribute, CSS in the core bundle, the
     flip remembered and reachable from a header row (key "labels"); rows of controls marked as groups get a light line between."""
-    button = ui.labels_switch_html()
+    button = themelib.labels_switch_html()
     assert 'data-ui-labels-switch data-ui-word="📱 To iconic" aria-pressed="false"' in button and button.endswith(">💻</button>")
     assert 'aria-label="💻 To textual ↔️ 📱 To iconic"' in button
-    assert ' id="labels-switch" data-ui-labels-switch' in ui.labels_switch_html(id="labels-switch") and " id=" not in button
-    assert "&lt;b&gt;" in ui.labels_switch_html(word="<b>") and ui.COMPONENTS["labels-switch"] == {
+    assert ' id="labels-switch" data-ui-labels-switch' in themelib.labels_switch_html(id="labels-switch") and " id=" not in button
+    assert "&lt;b&gt;" in themelib.labels_switch_html(word="<b>") and ui.COMPONENTS["labels-switch"] == {
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = ui.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
@@ -7123,19 +7124,19 @@ def test_the_curl_panel_and_theme_switch_are_builders_with_the_hooks_their_modul
     for bad in ("x" * 2001, None, 5):
         with pytest.raises(ValueError):
             ui.curl_panel_html(bad)
-    switch = ui.theme_switch_html()
+    switch = themelib.theme_switch_html()
     assert switch.count('name="ui-theme"') == 2 + len(ui.CANDIDATE_THEMES) and switch.count(" checked>") == 1 and 'value="modern" checked' in switch
     # One dropdown instead of seven radios; with page_option the first choice is "the page's own theme" and nothing is preselected.
-    select = ui.theme_switch_html(control="select", legend="Color <b>")
+    select = themelib.theme_switch_html(control="select", legend="Color <b>")
     assert select.startswith('<label class="ui-layout-switch">Color &lt;b&gt; <select data-ui-theme-switch>') and select.endswith("</select></label>")
     assert select.count("<option") == 2 + len(ui.CANDIDATE_THEMES) and select.count(" selected>") == 1 and '<option value="modern" selected>' in select
     assert '<option value="terminal">🌗 terminal</option>' in select and '<option value="purple">⬜ purple</option>' in select   # follows the browser / light ground
     assert "⬛" not in select
-    own = ui.theme_switch_html(control="select", page_option="Mode & more")
+    own = themelib.theme_switch_html(control="select", page_option="Mode & more")
     assert '<select data-ui-theme-switch><option value="">Mode &amp; more</option><option value="modern">' in own and " selected" not in own
     for bad in ({"control": "tabs"}, {"page_option": "Mode"}):
         with pytest.raises(ValueError):
-            ui.theme_switch_html(**bad)
+            themelib.theme_switch_html(**bad)
     assert "export function pageTheme(name)" in ui.js_source("ui.js") and "uiThemeChosen" in ui.js_source("ui.js")
 
 
@@ -8610,7 +8611,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
