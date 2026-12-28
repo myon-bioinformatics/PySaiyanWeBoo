@@ -21,7 +21,8 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
-                 "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
+                 "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
 HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
@@ -137,7 +138,8 @@ from pathlib import Path
 base, provider = (Path(arg).resolve() for arg in sys.argv[1:])
 sys.path[:0] = [str(base), str(provider)]
 import pysaiyanweboo as ui
-assert "pswlib" not in sys.modules and "markdown" not in sys.modules
+assert "markdown" not in sys.modules
+assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play"}   # 📦 #710: browser data read at import
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
     state = {"文字": "保存🍠" * 20}

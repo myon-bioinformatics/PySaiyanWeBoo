@@ -5,3 +5,4 @@ prune docs
 prune examples
 prune reports
 prune build
+recursive-include pswlib/assets *

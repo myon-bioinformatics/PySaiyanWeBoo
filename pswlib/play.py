@@ -3,9 +3,9 @@
 ``play_random``, ``counter_garden`` and ``irony_round`` are the Play studio's rules (``play.js`` must agree); ``timeline_events`` and
 ``timeline_wall_to_utc`` order events by UTC instant and convert a local wall time in an IANA zone (``timeline.js`` must agree).
 ``play_document`` and ``timeline_document`` build ``examples/play-studio.html`` and ``examples/timeline.html``. ``pysaiyanweboo`` does not
-re-export these names: callers import them from ``pswlib.play``. The shared helpers stay in ``pysaiyanweboo``; ``play.js``, ``timeline.js``,
-``studio-audio.js`` and ``sfx.js`` stay in ``pysaiyanweboo``'s browser modules, and so does ``IRONY_CARDS``, which ``pysaiyanweboo`` reads while it
-builds ``play.js`` at import (a lone ``pysaiyanweboo.py`` runs without ``pswlib``). This module imports ``pysaiyanweboo`` inside its functions.
+re-export these names: callers import them from ``pswlib.play``. The shared helpers stay in ``pysaiyanweboo``. ``IRONY_CARDS`` lives here, and the browser modules ``play.js``, ``timeline.js`` and
+``studio-audio.js`` are package data in ``pswlib/assets/`` (``sfx.js`` too); ``pysaiyanweboo`` reads them while it builds its ``_JS`` table at import,
+so it needs ``pswlib`` beside it. This module imports ``pysaiyanweboo`` inside its functions.
 """
 from __future__ import annotations
 
@@ -15,6 +15,16 @@ from typing import Any
 
 # Successor tools: portable, versioned replay data; no storage or network in the models.
 PLAY_SCHEMA = "pswb-play/1"
+IRONY_CARDS = (
+    ("会議を減らす会議を開いた。", "会議が一つ増えた", "議事録が短くなった", "時計を見た", "目的と手段が逆になっています。"),
+    ("自動化の進捗報告を毎日手入力する。", "自動化の管理が手作業", "入力欄が青い", "報告が朝にある", "自動化と手作業の対比です。"),
+    ("集中時間を守るため、五分おきに確認する。", "確認が集中を壊す", "五分は三百秒", "確認は質問である", "守ろうとする行動が目的を妨げています。"),
+    ("簡単な申請のために、説明書が三冊ある。", "簡単さに複雑な準備が要る", "本にページがある", "申請には名前を書く", "簡単という説明と実際の負担が食い違います。"),
+    ("節約の成果を祝って、予算を使い切った。", "お祝いが節約を帳消しにする", "予算は数字で表す", "お祝いで拍手する", "成果を祝う手段が成果を消しています。"),
+    ("自由な発想の提出形式は厳密に一種類。", "自由を求めながら形を縛る", "形式には名前がある", "提出には締切がある", "自由と制約の対比です。"),
+)
+
+
 GARDEN_GLYPHS = ("🌱", "🌷", "🌳", "🍄", "🌻", "🪨")
 GARDEN_REWARDS = ("⭐", "🎵", "🎨", "🏆", "🌈", "💎", "🚀", "👑")
 
@@ -60,7 +70,7 @@ def counter_garden(seed: int, actions: list[int]) -> dict[str, Any]:
 
 def irony_round(seed: int, round_index: int) -> dict[str, Any]:
     """A shuffled six-card deck, three shuffled choices, no adjacent repeated cards across decks."""
-    from pysaiyanweboo import IRONY_CARDS, _bounded_int
+    from pysaiyanweboo import _bounded_int
     _bounded_int(seed, "seed", 0, 0xFFFFFFFF)
     _bounded_int(round_index, "round", 0, 4095)
     state, previous, order = seed, None, []

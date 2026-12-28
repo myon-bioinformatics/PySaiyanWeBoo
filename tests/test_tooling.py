@@ -925,9 +925,11 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
 
 # ═══ 📄 single file ═══════════════════════════════════════════════════════════════════════════════════════
 # Exercise copied artifacts in isolated stdlib-only interpreters.
+# 📦 #710: pysaiyanweboo reads browser JS/CSS data from pswlib/assets at import, so a copy travels with pswlib/.
 
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
+    shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
     code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nassert 'hello' in u.render_document('hello')\n"
             "assert 'hello' in u.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
@@ -936,11 +938,12 @@ def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     assert done.returncode == 0, done.stderr
 
 
-def test_copied_artifact_chrome_needs_no_pswlib(tmp_path):
-    """🙂 #711 Phase 3: chrome_html() of a lone pysaiyanweboo.py copy still draws ⚙️'s 🫧 row, byte for byte as in the checkout."""
+def test_copied_artifact_chrome_with_pswlib(tmp_path):
+    """🙂 #711 Phase 3: chrome_html() of a copied pysaiyanweboo.py (with pswlib/) still draws ⚙️'s 🫧 row, byte for byte as in the checkout."""
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
+    shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
     code = ('import pysaiyanweboo as u, sys\n'
-            'assert "pswlib" not in sys.modules\n'
+
             'sys.stdout.write(u.chrome_html() + u.chrome_html({"lang": "en"}))')
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],

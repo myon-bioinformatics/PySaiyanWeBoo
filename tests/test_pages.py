@@ -6274,6 +6274,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'pysaiyanweboo.py').write_bytes(Path(ui.__file__).read_bytes())
+            shutil.copytree(Path(ui.__file__).resolve().parent / 'pswlib', root / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))   # 📦 #710
             (root / 'input.json').write_text(json.dumps(self.spec(), ensure_ascii=False), encoding='utf-8')
             done = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(done.returncode, 0, done.stderr)
@@ -8595,17 +8596,18 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-assert loaded() == set()
+BASE = {'pswlib.assets', 'pswlib.play'}   # 📦 #710: read at import for the browser JS/CSS data in pswlib/assets
+assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
-    assert loaded() == set(), loaded()
+    assert loaded() == BASE, loaded()
 try:
     p.js_source('missing.js')
 except ValueError:
     pass
 else:
     raise AssertionError('unknown module accepted')
-assert loaded() == set()
+assert loaded() == BASE
 assert not dict.get(p._JS, 'imagestudio.js')
 assert '__STUDIO_PALETTE__' not in p.js_source('heatmap-color.js')
 assert 'pswlib.studio' in loaded()
@@ -8628,6 +8630,7 @@ assert all(p.js_source(name) == value for name, value in p.js_modules().items())
     assert result.returncode == 0, result.stderr
 
     shutil.copyfile(root / "pysaiyanweboo.py", tmp_path / "pysaiyanweboo.py")
+    shutil.copytree(root / "pswlib", tmp_path / "pswlib", ignore=shutil.ignore_patterns("__pycache__"))   # 📦 #710
     standalone = subprocess.run([sys.executable, "-c",
                                  "import pysaiyanweboo as p; assert p.js_source('ui.js'); "
                                  "assert 'hello' in p.render_document('hello', title='test', embedded_modules=('ui.js',))"],
