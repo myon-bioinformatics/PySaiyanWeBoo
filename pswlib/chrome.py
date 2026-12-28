@@ -474,7 +474,7 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
   quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
   stop=()=>{quiet();drop(now);ahead?.part.then(drop,()=>{});now=ahead=null;on=held=failed=false;said.textContent='';show()},
-  fail=()=>{quiet();failed=true;ahead=null;said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
+  fail=why=>{console.warn('read aloud:',why);quiet();failed=true;ahead=null;said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
   voices=synth?new Promise(done=>{const end=()=>done(synth.getVoices());if(synth.getVoices().length)end();else{synth.addEventListener('voiceschanged',end,{once:true});setTimeout(end,1000)}}):[],
   // One text as sound: {url} from the voice, {utter} from the browser, {} for one neither can read.
   make=async({runs,text,lang})=>{
@@ -489,15 +489,15 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    box.setAttribute('data-ui-reading','');if(top<96||bottom>innerHeight-96)box.scrollIntoView({block:bottom-top>innerHeight-192?'start':'center'});
    show('\ud83d\udd04');
    let part;const ready=ahead?.i===i?ahead.part:(ahead?.part.then(drop,()=>{}),make(list[i]));ahead=null;
-   try{part=await ready}catch{if(mine===turn)fail();return}
+   try{part=await ready}catch(error){if(mine===turn)fail(error);return}
    if(mine!==turn)return drop(part);
    now=part;lost+=part.url||part.utter?part.skipped||0:1;
    if(!part.url&&!part.utter)return read(i+1);
    heard++;
    const next=()=>{if(mine===turn)read(i+1)},then=()=>{if(mine===turn&&!ahead&&list[i+1]){ahead={i:i+1,part:make(list[i+1])};ahead.part.catch(()=>{})}};
    show('\ud83d\udd0a');
-   if(part.utter){part.utter.onend=next;part.utter.onerror=()=>{if(mine===turn)fail()};part.utter.onstart=then;synth.speak(part.utter);if(held)synth.pause();return}
-   audio.onended=next;audio.onerror=()=>{if(mine===turn)fail()};audio.onplaying=()=>setTimeout(then,100);audio.src=part.url;
+   if(part.utter){part.utter.onend=next;part.utter.onerror=e=>{if(mine===turn)fail(e.error)};part.utter.onstart=then;synth.speak(part.utter);if(held)synth.pause();return}
+   audio.onended=next;audio.onerror=()=>{if(mine===turn)fail(audio.error?.message||audio.error?.code)};audio.onplaying=()=>setTimeout(then,100);audio.src=part.url;
    if(!held)audio.play().catch(error=>{if(mine===turn&&error.name!=='AbortError'){held=true;show('\ud83d\udd0a')}})},
   start=()=>{// A phone lets a page sound only from a press: this empty sound is that press's, and the texts after it play on the same <audio>.
    audio.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';audio.play().catch(()=>{});

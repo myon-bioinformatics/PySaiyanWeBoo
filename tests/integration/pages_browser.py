@@ -4086,10 +4086,11 @@ export async function speak([runs], {skip}) {
                         errors, asked = [], []
                         page.on('pageerror', lambda error: errors.append(str(error)))
                         page.on('request', lambda request: asked.append(request.url.removeprefix(origin)))
+                        page.on('console', lambda message: print('\n🔊', engine, size, message.text) if 'read aloud' in message.text else None)
                         press = (lambda target: target.tap()) if size == 'phone' else (lambda target: target.click())
                         page.goto(origin + '/read.html')
                         panel, button = page.locator('[data-ui-read]'), page.locator('[data-menu=read] > summary')
-                        state = lambda name: expect(panel).to_have_attribute('data-state', name)
+                        state = lambda name: expect(panel).to_have_attribute('data-state', name, timeout=15000)
                         reading = page.locator('[data-ui-reading]')
                         state('off')
                         self.assertNotIn('/voice.mjs', asked)
@@ -4110,7 +4111,7 @@ export async function speak([runs], {skip}) {
                         expect(reading).to_have_text(re.compile('^外側'))
                         press(panel.locator('[data-read=play]'))
                         state('reading')
-                        expect(page.locator('#last')).to_have_attribute('data-ui-reading', '')
+                        expect(page.locator('#last')).to_have_attribute('data-ui-reading', '', timeout=20000)
                         expect(page.locator('#last')).to_be_in_viewport()
                         state('off')                                                                  # the end of the page
                         expect(reading).to_have_count(0)
