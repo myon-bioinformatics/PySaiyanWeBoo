@@ -3168,6 +3168,18 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
         assert any(sign in parts["js"] for sign in ('if(typeof document!=="undefined")', "DOMContentLoaded", "if(rootNode)mount(rootNode)", "addEventListener("))
 
 
+def test_chrome_read_aloud_is_preserved_by_the_component_owner():
+    from pswlib.chrome import READ_ALOUD_CSS, READ_ALOUD_JS
+
+    with_read = componentslib.component_parts("chrome", {"tools": {"🔊": {"label": "読み上げ", "read": "./voice.mjs"}}})
+    assert "data-ui-read" in with_read["html"]
+    assert READ_ALOUD_CSS in with_read["css"]
+    assert READ_ALOUD_JS in with_read["js"] and "bindReadAloud();" in with_read["js"]
+    without_read = componentslib.component_parts("chrome", {"tools": {}})
+    assert "data-ui-read" not in without_read["html"]
+    assert READ_ALOUD_CSS not in without_read["css"] and READ_ALOUD_JS not in without_read["js"]
+
+
 def test_a_notice_band_has_a_label_text_and_an_optional_link():
     """📣 notice_html (#269 投稿3-19): a region named by its label, escaped text, a link only with a safe href; warn and pinned are attributes."""
     assert controlslib.notice_html("Maintenance <tonight>") == (
@@ -3537,6 +3549,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     ({"tools": {"💬": {"chat": {"chips": [["only a label"]]}}}}, "a chip is"), ({"tools": {"💬": {"chat": {}, "body": "x"}}}, "exactly one of"),
     ({"tools": {"💬": {"chat": {"keep": "yes"}}}}, "a chat's keep is true or false"), ({"tools": {"💬": {"chat": {"keep": 1}}}}, "a chat's keep is true or false"),
     ({"tools": {"💬": {"chat": {"keep": None}}}}, "a chat's keep is true or false"),
+    ({"tools": {"🔊": {"read": "voice.mjs"}}}, "href is"), ({"tools": {"🔊": {"read": "./a.mjs"}, "📢": {"read": "./b.mjs"}}}, "one read"),
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):

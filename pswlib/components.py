@@ -209,6 +209,10 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None
                 else sourceslib.js_source("async-task.js") + "\n") if "data-chat-python" in html else ""   # 🐍 only a chat that Python answers needs the room
         js = _js_join([room, sourceslib.js_source("chat.js") + "\n", sourceslib.js_source("sheet.js") + "\n", js])
+    if name == "chrome" and "data-ui-read" in html:                    # 🔊 the page read aloud
+        from pswlib import chrome as chromelib
+
+        css, js = css + chromelib.READ_ALOUD_CSS, js + chromelib.READ_ALOUD_JS + "bindReadAloud();\n"
     return {"html": html, "css": sourceslib._css_once(css), "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 def components() -> dict[str, dict[str, Any]]:

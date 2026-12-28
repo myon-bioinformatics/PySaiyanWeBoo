@@ -4051,6 +4051,114 @@ blocks[23]:
             self.fail(f'the page does not count {number}')
         self.assertNotEqual(shown, written(number + 1))
 
+    READ_VOICE = """// 🔊 a stand-in voice: it notes what it is given, refuses Cyrillic and gives 1.6 s of a tone
+globalThis.given = globalThis.given || [];
+export async function speak([runs], {skip}) {
+ given.push(runs.filter(run => run[0].trim()));
+ const text = runs.map(run => run[0]).join('');
+ if (!skip || /[\u0400-\u04ff]/.test(text)) return {refused: 'not Japanese'};
+ const n = 38400, wav = new DataView(new ArrayBuffer(44 + 2 * n)), put = (at, word) => [...word].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+ put(0, 'RIFF'); wav.setUint32(4, 36 + 2 * n, true); put(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+ wav.setUint32(24, 24000, true); wav.setUint32(28, 48000, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); put(36, 'data'); wav.setUint32(40, 2 * n, true);
+ for (let i = 0; i < n; i++) wav.setInt16(44 + 2 * i, 3000 * Math.sin(i / 20), true);
+ return {wav: new Uint8Array(wav.buffer), skipped: text.includes('一部') ? 1 : 0};
+}"""
+
+    def test_the_page_is_read_aloud_from_one_press_and_fetches_no_voice_before_it(self):
+        """🔊 #chrome read: nothing is asked for before the press; what is read is what is shown, a <ruby> with its reading; ⏸ ⏭ ⏮ ⏹ work, a text the
+        voice refuses is passed over and counted, and a voice that does not load says so and is tried again."""
+        def built(voice):
+            head = ui.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'label_en': 'Read aloud', 'read': voice}}})
+            body = ('<main class="ui-page"><h1>見出し</h1><p>とても<ruby>辛<rt>から</rt></ruby>い<b>カレー</b>と<ruby>Python<rt>/ˈpaɪθən/</rt></ruby>。<small>（脇の注）</small></p>'
+                    '<pre>code()</pre><p hidden>隠れた文</p><details><summary>開く前</summary><p>閉じた中身</p></details><p>Привет</p>'
+                    '<ul><li>外側<ul><li>内側</li></ul></li></ul><p>式は<math><mi>x</mi></math>で、一部だけ読めます。</p><p aria-hidden="true">飾り</p><button type="button">押す</button>'
+                    '<div style="height:1600px"></div><p id="last">最後の文。その次。</p></main>')
+            page = pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css())
+            return pagelib.add_part(page.replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
+        with serve_pages({'read.html': built('./voice.mjs'), 'gone.html': built('./gone.mjs'), 'voice.mjs': self.READ_VOICE}) as origin, sync_playwright() as playwright:
+            engine, phone = os.environ.get('PSWB_BROWSER', 'chromium'), {'viewport': {'width': 390, 'height': 844}, 'has_touch': True}
+            if engine == 'webkit':
+                phone = {k: v for k, v in playwright.devices['iPhone 13'].items() if k != 'default_browser_type'}
+            browser = browser_engine(playwright).launch()
+            try:
+                for size, options in (('phone', phone), ('pc', {'viewport': {'width': 1280, 'height': 800}})):
+                    with self.subTest(engine=engine, size=size):
+                        context = browser.new_context(**options)
+                        page = context.new_page()
+                        page.set_default_timeout(15000)
+                        errors, asked = [], []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.on('request', lambda request: asked.append(request.url.removeprefix(origin)))
+                        page.on('console', lambda message: print('\n🔊', engine, size, message.text) if 'read aloud' in message.text else None)
+                        press = (lambda target: target.tap()) if size == 'phone' else (lambda target: target.click())
+                        if engine == 'firefox':                                                       # CI has no sound output and Firefox then refuses to play: a clock stands in
+                            page.add_init_script('''let clock; HTMLMediaElement.prototype.play = function () { clearTimeout(clock);
+                                clock = setTimeout(() => this.onended?.(), 1600); this.onplaying?.(); return Promise.resolve() };
+                                HTMLMediaElement.prototype.pause = () => clearTimeout(clock)''')
+                        page.goto(origin + '/read.html')
+                        panel, button = page.locator('[data-ui-read]'), page.locator('[data-ui-read-start]')
+                        state = lambda name: expect(panel).to_have_attribute('data-state', name, timeout=15000)
+                        reading = page.locator('[data-ui-reading]')
+                        state('off')
+                        expect(panel).to_be_hidden()
+                        self.assertNotIn('/voice.mjs', asked)
+                        press(button)
+                        state('reading')
+                        self.assertIn('/voice.mjs', asked)
+                        expect(reading).to_have_text(re.compile('^とても'))                           # it goes on by itself, one text at a time
+                        press(panel.locator('[data-read=play]'))
+                        state('held')
+                        page.wait_for_timeout(2400)
+                        expect(reading).to_have_text(re.compile('^とても'))
+                        for text in ('開く前', '外側', '内側'):                                       # ⏭ moves while it waits; Привет is passed over
+                            press(panel.locator('[data-read=next]'))
+                            expect(reading).to_have_text(re.compile('^' + text))
+                        state('held')
+                        expect(panel.locator('[data-read-at]')).to_contain_text('🙊 1')
+                        press(panel.locator('[data-read=back]'))
+                        expect(reading).to_have_text(re.compile('^外側'))
+                        press(panel.locator('[data-read=play]'))
+                        state('reading')
+                        expect(page.locator('#last')).to_have_attribute('data-ui-reading', '', timeout=20000)
+                        expect(page.locator('#last')).to_be_in_viewport()
+                        state('off')                                                                  # the end of the page
+                        expect(reading).to_have_count(0)
+                        given = page.evaluate('given')
+                        for text in ([['見出し', None]], [['とても', None], ['辛', 'から'], ['い', None], ['カレー', None], ['と', None], ['Python', '/ˈpaɪθən/'], ['。', None]],
+                                     [['開く前', None]], [['外側', None]], [['内側', None]], [['式は', None], ['数式', None], ['で、一部だけ読めます。', None]], [['最後の文。', None]], [['その次。', None]]):
+                            self.assertIn(text, given)
+                        self.assertFalse(re.search('脇の注|code|隠れた|閉じた|飾り|押す', json.dumps(given, ensure_ascii=False)))
+                        expect(panel).to_be_hidden()
+                        page.evaluate('scrollTo(0, 0)')
+                        press(button)
+                        state('reading')
+                        press(panel.locator('[data-read=play]'))
+                        page.evaluate('scrollTo(0, document.body.scrollHeight)')                      # 📍 from what is on the screen now; the bar came along
+                        expect(panel).to_be_in_viewport(ratio=1)
+                        press(panel.locator('[data-read=here]'))
+                        expect(page.locator('#last')).to_have_attribute('data-ui-reading', '')
+                        press(panel.locator('[data-read=stop]'))
+                        state('off')
+                        expect(panel).to_be_hidden()
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+                        self.assertEqual(errors, [])
+                        page.goto(origin + '/gone.html')
+                        press(button)
+                        state('failed')
+                        expect(panel.locator('[data-read-said]')).to_have_text('⚠️ 声を出せませんでした')
+                        page.route('**/gone.mjs*', lambda route: route.fulfill(body=self.READ_VOICE, content_type='text/javascript'))
+                        press(panel.locator('[data-read=play]'))
+                        state('reading')
+                        expect(panel.locator('[data-read-said]')).to_have_text('')
+                        press(panel.locator('[data-read=stop]'))
+                        page.evaluate("document.querySelector('main').innerHTML = '<p>Привет</p>'")
+                        press(button)
+                        expect(panel.locator('[data-read-said]')).to_have_text('🙊 読める文がありません')
+                        state('off')
+                        context.close()
+            finally:
+                browser.close()
+
     def test_every_part_works_by_tap_click_and_keys_on_one_page(self):
         html = pagelib.page_document(parse_toon(self.PAGE))
         self.assertNotIn('<script', html)
