@@ -7,6 +7,7 @@ from pswlib import workbench as wb
 from support import blueprobe, pytest
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 
 
 ASSETS = wb.workbench_pages({}, ([], {"grids": {}}))
@@ -39,7 +40,7 @@ def test_the_editor_carries_no_header_and_declares_its_rows():
     page's own 💻 at the end of its file row. There is no other studio to link to (ONE-EDITOR #301)."""
     html = ASSETS['index.html'].decode('utf-8')
     assert '<header' not in html and 'data-ui-chrome' not in html and html.count('id="ui-chrome-rows"') == 1
-    declared = ui.chrome_rows_of(html)
+    declared = chromelib.chrome_rows_of(html)
     assert {k: v for k, v in declared.items() if v or k == "page_formats"} == wb.workbench_rows() and [r['key'] for r in wb.workbench_rows()['screen']] == ['labels']
     assert all(f'id="{i[1:]}"' in html for i in declared['replaces'].split(','))   # what the host hides is there
     assert html.count('id="labels-switch" data-ui-labels-switch') == 1 and 'PySaiyanWeBoo.bindLabels()' in SCRIPT
@@ -83,10 +84,10 @@ def test_toolbar_and_side_faces_draw_on_common_fonts():
     faces = [c['face'] for _g, row in groups for c in row] + [
         k['face'] for _g, row in groups for c in row if c['act'] not in ('emoji', 'kaomoji') for k in c['candidates']]
     assert [face for face in faces if not draws(face)] == []
-    spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', ui.chrome_html({"id": "faces"}))[1]
+    spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', chromelib.chrome_html({"id": "faces"}))[1]
     assert draws(spots), spots
     # 🧰 every face of the shared chrome (its menus, buttons and the chat's 📤), the board on: ☆ ★ ⋯ are JIS symbols Japanese fonts carry
-    chrome = ui.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + chatlib.chat_html()
+    chrome = chromelib.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + chatlib.chat_html()
     chrome_faces = {face.strip() for face in re.findall(r'<(?:summary|button)\b[^>]*>([^<]+)</(?:summary|button)>', chrome)} - {"☆", "★", "⋯"}
     assert sorted(face for face in chrome_faces if not draws(face)) == [], chrome_faces
     assert not set('⧉⊞▭◯△↻↺☰✕') & set(ASSETS['index.html'].decode('utf-8') + SCRIPT)

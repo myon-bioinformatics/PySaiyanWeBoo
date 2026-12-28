@@ -3,6 +3,7 @@
 Controls, layout presets, the route table, the source panel and MAKIMONO's Plotly ES module (the unit side: tests/test_pages.py, tests/test_media.py)."""
 
 import atexit
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 import base64
 import contextlib
 import hashlib
@@ -6186,7 +6187,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
             '🎲': {'slot': 'side', 'label': 'Toy', 'href': '#toy'},
         }, 'door': [{'emoji': '🏠', 'label': 'Tools', 'href': '/'}, {'emoji': '🐉', 'label': 'World', 'href': '#world'}],
             'foot': [{'emoji': '🔗', 'label': 'Link', 'href': '#library'}]}
-        pages = {theme + '.html': ui.add_site_chrome(ui.render_document(title='Icons', theme=theme, trusted_html=main),
+        pages = {theme + '.html': chromelib.add_site_chrome(ui.render_document(title='Icons', theme=theme, trusted_html=main),
                                                     [{'label': '🏠 Home', 'href': '/'}], site=site, svg_icons=True)
                  for theme in ('modern', 'github-like')}
         with serve_pages(pages) as origin, sync_playwright() as playwright:
@@ -6428,7 +6429,8 @@ class SiteChromeBrowserTests(unittest.TestCase):
         (the page's own words stay as they are; endonyms and theme names are names). The door relabels its pull-down, the board says
         "in N min" in the language, and the page says ja in <html lang> while the chrome and the foot say the visitor's.
         ``PSWB_GIFS`` keeps site-chrome-languages.gif (⚙️ open, language by language)."""
-        from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_part, component_parts, page_document
+        from pswlib.chrome import CHROME_LANGS
+        from pysaiyanweboo import add_back_nav, add_part, component_parts, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
                 "blocks": [{"type": "heading", "text": "使い方"}, {"type": "text", "text": "pip も設定もいりません。"}]}
         own = {"xprobe ガイド", "単一ファイルのテスト支援。", "まずは 1 行で。", "GUIDE", "📌 xprobe ガイド", "使い方"}   # the page's own words (🗒️ lists its headings)
@@ -6484,7 +6486,8 @@ class SiteChromeBrowserTests(unittest.TestCase):
         """🌐 The body too: a guide with the tabs every guide shares, a runbook (labels, states, 🤖, copy) and 🧩 the full list
         (titles, headers, 🗒️'s copies of them) reads in each of the eleven languages, and no Japanese is left but the page's own words,
         the module's (docstrings, help), the code and the language names. Copying says so in the language."""
-        from pysaiyanweboo import CHROME_LANGS, add_back_nav, add_features, page_document
+        from pswlib.chrome import CHROME_LANGS
+        from pysaiyanweboo import add_back_nav, add_features, page_document
         tmp = Path(tempfile.mkdtemp())
         module = tmp / 'tiny.py'
         module.write_text('"""小さな道具。"""\nimport argparse\n\n\ndef greet(name):\n    """あいさつする。"""\n    return name\n\n\n'
@@ -7687,10 +7690,10 @@ class ChromeBrowserTests(unittest.TestCase):
 
     def test_artifact_formats_switch_without_site_snapshot_or_spell_payload(self):
         views = {
-            "image": '<main>Image</main>' + ui.chrome_rows_script({"page_formats": [],
+            "image": '<main>Image</main>' + chromelib.chrome_rows_script({"page_formats": [],
                 "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
                 "save": [{"label": "Base64", "key": "base64", "native": True}, {"label": "Deck JSON", "key": "json", "native": True}]}),
-            "document": '<main>Document</main>' + ui.chrome_rows_script({"page_formats": ["markdown"],
+            "document": '<main>Document</main>' + chromelib.chrome_rows_script({"page_formats": ["markdown"],
                 "save": [{"label": "Word", "key": "docx"}]}),
             "file": '<main><label>TXT<input id="artifact-file" type="file" data-chrome-io="TXT" accept=".txt"></label></main>',
             "empty": '<main><input type="file" data-chrome-io="Disabled" disabled></main>',
@@ -7702,7 +7705,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
 document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
 </script>"""
         built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
-        spec = ui.chrome_hosting({"page_formats": [], "spell": {"scope": "test", "keys": ["secret-settings"]}}, views=views)
+        spec = chromelib.chrome_hosting({"page_formats": [], "spell": {"scope": "test", "keys": ["secret-settings"]}}, views=views)
         built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
         with serve_pages({"screen.html": built}) as origin:
             with sync_playwright() as playwright:
@@ -7756,8 +7759,8 @@ document.addEventListener('ui-chrome-action',e=>{window.heard=e.detail});
         song = {"scope": "song", "keys": ["song-draft"]}
         settings = {"scope": "settings", "keys": ["theme-test"]}
         views = {
-            "world": "<main>World</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": world}),
-            "song": "<main>Song</main>" + ui.chrome_rows_script({"page_formats": [], "artifact_spell": song}),
+            "world": "<main>World</main>" + chromelib.chrome_rows_script({"page_formats": [], "artifact_spell": world}),
+            "song": "<main>Song</main>" + chromelib.chrome_rows_script({"page_formats": [], "artifact_spell": song}),
             "empty": "<main>Empty</main>",
         }
         body = "".join(f'<section id="{name}" hidden>{markup}</section>' for name, markup in views.items())
@@ -7766,7 +7769,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
  document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name,root:document.getElementById(name)}}))}
 </script>"""
         built = ui.render_document(trusted_html=body, title="Artifacts", css=ui.bundled_css())
-        spec = ui.chrome_hosting({"page_formats": [], "spell": settings}, views=views)
+        spec = chromelib.chrome_hosting({"page_formats": [], "spell": settings}, views=views)
         built = ui.add_part(built, ui.component_parts("chrome", spec), at="top", scope=".ui-chrome")
         with serve_pages({"screen.html": built}) as origin:
             with sync_playwright() as playwright:
@@ -8335,13 +8338,13 @@ function show(name){for(const section of document.querySelectorAll('section'))se
 
     def test_grouped_tabs_switch_the_entire_view_and_its_header_under_one_door_destination(self):
         source = {
-            "document": "<main><textarea id='draft'>原稿</textarea></main>" + ui.chrome_rows_script(
+            "document": "<main><textarea id='draft'>原稿</textarea></main>" + chromelib.chrome_rows_script(
                 {"page_formats": [], "save": [{"label": "Word", "key": "docx", "native": True}]}),
-            "convert": "<main><p id='converted'>HTML変換</p></main>" + ui.chrome_rows_script(
+            "convert": "<main><p id='converted'>HTML変換</p></main>" + chromelib.chrome_rows_script(
                 {"page_formats": [], "save": [{"label": "HTML", "key": "html", "native": True}]}),
-            "image": "<main><p id='canvas'>画像</p></main>" + ui.chrome_rows_script(
+            "image": "<main><p id='canvas'>画像</p></main>" + chromelib.chrome_rows_script(
                 {"page_formats": [], "save": [{"label": "PNG", "key": "png", "native": True}]}),
-            "gif": "<main><p id='animation'>GIF</p></main>" + ui.chrome_rows_script(
+            "gif": "<main><p id='animation'>GIF</p></main>" + chromelib.chrome_rows_script(
                 {"page_formats": [], "save": [{"label": "GIF", "key": "gif", "native": True}]}),
             "map": "<main><p id='map-content'>地図</p></main>",
         }
@@ -8354,7 +8357,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
             {"emoji": "📍", "label": "Map", "href": "./index.html#map"}]}
         built = ui.render_document(title="Grouped workshops", trusted_html="", css=ui.bundled_css())
         built = ui.add_part(built, ui.component_parts("door", door, foot=True), scope=".ui-door-foot")
-        built = ui.add_part(built, ui.component_parts("chrome", ui.chrome_hosting({"page_formats": []}, views=source)), at="top")
+        built = ui.add_part(built, ui.component_parts("chrome", chromelib.chrome_hosting({"page_formats": []}, views=source)), at="top")
         built = ui.add_part(built, ui.component_parts("views", views, at="index.html",
                             groups=[("document", "convert"), ("image", "gif")],
                             home={"entry_titles": {"document": "Document workshop", "image": "Image workshop"}}))
@@ -8425,19 +8428,19 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         they stand in for there; the page's own declaration holds throughout."""
         studio = ("<!doctype html><html><head><meta http-equiv='Content-Security-Policy' content=\"style-src 'self'\"></head><body>"   # 🛡️ a studio's CSP: no inline style
                   "<header id='studio-head'>🏭 own bar</header><main>studio <button id='own-labels' data-ui-labels-switch>💻</button></main>"
-                  + ui.chrome_rows_script({'screen': [{'label': '📋 シェルフ', 'key': 'shelf'}], 'replaces': '#studio-head'})
+                  + chromelib.chrome_rows_script({'screen': [{'label': '📋 シェルフ', 'key': 'shelf'}], 'replaces': '#studio-head'})
                   + "<script>document.body.dataset.uiTheme='green';document.addEventListener('ui-chrome-action',e=>{document.body.dataset.heard=e.detail.key})</script></body></html>")
         notes = ('<button id="own-layout">🔀</button><button data-ui-labels-switch>💻</button>'                # its own 💻 row, declared: one row, not two
-                 + ui.chrome_rows_script({'settings': [{'label': '🔀 Layout', 'key': 'layout', 'options': [{'label': 'Grid', 'value': 'grid'}, {'label': 'List', 'value': 'list'}]}],
+                 + chromelib.chrome_rows_script({'settings': [{'label': '🔀 Layout', 'key': 'layout', 'options': [{'label': 'Grid', 'value': 'grid'}, {'label': 'List', 'value': 'list'}]}],
                                           'screen': [{'label': '💻 ⇄ 📱 notes', 'key': 'labels'}], 'replaces': '#own-layout'}))
         screen = ("<script>const show=n=>{for(const s of document.querySelectorAll('main > section'))s.hidden=s.id!==n;const p=document.getElementById(n),t=p.querySelector(':scope>template');"
                   "if(t)p.replaceChildren(t.content.cloneNode(true));const f=p.querySelector('iframe'),"
                   "tell=()=>document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:n,root:f?f.contentDocument:p}}));if(f&&!f.dataset.ready)f.addEventListener('load',()=>{f.dataset.ready=1;tell()},{once:true});else tell()};"
                   "document.getElementById('notes').addEventListener('ui-chrome-action',e=>{document.body.dataset.heard=e.detail.key+'='+e.detail.value})</script>")
         body = ('<main class="ui-page"><h1>Screen</h1><nav id="own-menu">old ⚙</nav><section id="studio" hidden><template><iframe srcdoc="' + __import__('html').escape(studio) + '"></iframe></template></section>'
-                + '<section id="notes" hidden><template>' + notes + '</template></section></main>' + screen + ui.chrome_rows_script({'replaces': '#own-menu'}))
+                + '<section id="notes" hidden><template>' + notes + '</template></section></main>' + screen + chromelib.chrome_rows_script({'replaces': '#own-menu'}))
         built = ui.render_document(trusted_html=body, title='Screen', css=ui.bundled_css())
-        spec = ui.chrome_hosting({}, built, {'studio': studio, 'notes': notes})
+        spec = chromelib.chrome_hosting({}, built, {'studio': studio, 'notes': notes})
         with serve_pages({'screen.html': ui.add_part(built, ui.component_parts('chrome', spec), at='top', scope='.ui-chrome')}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()

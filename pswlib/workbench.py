@@ -11,11 +11,11 @@ from collections.abc import Mapping
 from html import escape
 from typing import Any
 
+from pswlib.chrome import chrome_rows_script
 from pysaiyanweboo import (
     COMPONENTS,
     THEMES,
     bundle_css,
-    chrome_rows_script,
     css_source,
     design_presets_css,
     js_source,

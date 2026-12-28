@@ -29,6 +29,7 @@ import pysaiyanweboo as ui
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 
 
 class ObjectPartColorsTests(unittest.TestCase):
@@ -149,7 +150,7 @@ class PixelGridPartsTests(unittest.TestCase):
 
 class GazeFacePartsTests(unittest.TestCase):
     def test_the_chrome_offers_the_faces_parts_in_settings(self):
-        html = ui.add_site_chrome("<!doctype html><html lang=ja><head><title>t</title></head><body><main><h1>t</h1></main></body></html>",
+        html = chromelib.add_site_chrome("<!doctype html><html lang=ja><head><title>t</title></head><body><main><h1>t</h1></main></body></html>",
                                                                              [{"label": "🏠 ホーム", "href": "./"}])
         self.assertEqual(html.count("<div class=\"ui-world-lang\" data-chrome-face"), 1)
         for part in round_face.round_face_parts():
