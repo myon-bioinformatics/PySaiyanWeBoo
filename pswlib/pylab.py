@@ -2,8 +2,8 @@
 
 ``pylab_html`` draws the lab as semantic HTML (``pylab.js`` binds it, ``[data-ui-pylab]``) and checks its configuration: the sources, the
 module, the Pyodide folder, the renderer, presets, actions and ``interval_ms``. ``pysaiyanweboo`` does not re-export this name: callers import
-it from ``pswlib.pylab``. The shared helpers stay in ``pysaiyanweboo``; ``pylab.css`` and ``pylab.js`` stay in ``pysaiyanweboo``'s stylesheets and
-browser modules, so ``component_parts("pylab")`` still serves them.
+it from ``pswlib.pylab``. The shared helpers stay in ``pysaiyanweboo``; ``pylab.css`` and ``pylab.js`` are package data in ``pswlib/assets/``, which ``pysaiyanweboo``
+reads into its stylesheets and browser modules, so ``component_parts("pylab")`` still serves them.
 """
 from __future__ import annotations
 
