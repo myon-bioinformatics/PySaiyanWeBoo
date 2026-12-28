@@ -4069,7 +4069,7 @@ export async function speak([runs], {skip}) {
             body = ('<main class="ui-page"><h1>見出し</h1><p>とても<ruby>辛<rt>から</rt></ruby>い<b>カレー</b>と<ruby>Python<rt>/ˈpaɪθən/</rt></ruby>。<small>（脇の注）</small></p>'
                     '<pre>code()</pre><p hidden>隠れた文</p><details><summary>開く前</summary><p>閉じた中身</p></details><p>Привет</p>'
                     '<ul><li>外側<ul><li>内側</li></ul></li></ul><p>式は<math><mi>x</mi></math>で、一部だけ読めます。</p><p aria-hidden="true">飾り</p><button type="button">押す</button>'
-                    '<div style="height:1600px"></div><p id="last">最後の文</p></main>')
+                    '<div style="height:1600px"></div><p id="last">最後の文。その次。</p></main>')
             page = pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css())
             return pagelib.add_part(page.replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
         with serve_pages({'read.html': built('./voice.mjs'), 'gone.html': built('./gone.mjs'), 'voice.mjs': self.READ_VOICE}) as origin, sync_playwright() as playwright:
@@ -4121,7 +4121,7 @@ export async function speak([runs], {skip}) {
                         expect(reading).to_have_count(0)
                         given = page.evaluate('given')
                         for text in ([['見出し', None]], [['とても', None], ['辛', 'から'], ['い', None], ['カレー', None], ['と', None], ['Python', '/ˈpaɪθən/'], ['。', None]],
-                                     [['開く前', None]], [['外側', None]], [['内側', None]], [['式は', None], ['数式', None], ['で、一部だけ読めます。', None]], [['最後の文', None]]):
+                                     [['開く前', None]], [['外側', None]], [['内側', None]], [['式は', None], ['数式', None], ['で、一部だけ読めます。', None]], [['最後の文。', None]], [['その次。', None]]):
                             self.assertIn(text, given)
                         self.assertFalse(re.search('脇の注|code|隠れた|閉じた|飾り|押す', json.dumps(given, ensure_ascii=False)))
                         page.evaluate('scrollTo(0, 0)')
