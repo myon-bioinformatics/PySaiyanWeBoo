@@ -64,6 +64,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
+from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
@@ -73,7 +74,7 @@ from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source p
 from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
-from pysaiyanweboo import shared_scripts
+from pswlib.bundles import shared_scripts
 from pswlib.parts import route_links, section_browser
 from pswlib.sources import bundled_css, write_js
 from pswlib.shared import contrast_ratio
@@ -1100,7 +1101,7 @@ class RepositoryDiagnosticsBrowserTests(unittest.TestCase):
 
     def test_the_page_reads_its_json_once_and_fills_three_slots(self):
         import json
-        from pysaiyanweboo import repository_diagnostics_page
+        from pswlib.diagnostics import repository_diagnostics_page
         record = json.loads((ROOT / 'tests' / 'fixtures' / 'repository_metadata_v1.json').read_text(encoding='utf-8'))
         payload = {'metadata': record, 'resolver': {'auth': 'anonymous', 'status': 'ok', 'observations': [
             {'kind': 'repository', 'status': 'public', 'http_status': 200, 'url': 'https://github.com/myon-bioinformatics/Ironmate'},
@@ -8313,7 +8314,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                 + '<section id="queue" data-ui-view><h2>📥</h2><p id="queue-text">open items</p></section>'
                 + '<section id="done" data-ui-view hidden><h2>✅</h2><p id="deep">finished</p></section>'
                 + '<section id="rules" data-ui-view data-title="📏 Rules" hidden><h2>📏</h2></section>')
-        page_html = pagelib.render_document(title='📋 Board', trusted_html=body, css=sourceslib.bundled_css(), scripts=ui.shared_scripts('.', names=('views.js',)))
+        page_html = pagelib.render_document(title='📋 Board', trusted_html=body, css=sourceslib.bundled_css(), scripts=bundleslib.shared_scripts('.', names=('views.js',)))
         self.assertNotIn('navigation.js', page_html)
         (Path(directory) / 'index.html').write_text(page_html, encoding='utf-8')
         shown = "() => [...document.querySelectorAll('[data-ui-view]')].filter(v => !v.hidden).map(v => v.id)"
@@ -10813,7 +10814,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
         import io
         import tempfile
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_maker_document
+        from pswlib.gif import gif_maker_document
         near = lambda pixel, rgb, tolerance=40: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
             pngs = []
@@ -10897,7 +10898,7 @@ class GifOrderPointerBrowserTests(unittest.TestCase):
                 browser.close()
 
     def test_a_pointer_asset_comes_from_a_preset_svg_image_or_text_and_says_what_is_wrong(self):
-        from pysaiyanweboo import gif_recorder_document
+        from pswlib.gif import gif_recorder_document
         origin = self.enterContext(serve_pages({'rec.html': gif_recorder_document()}))
         with sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
@@ -10955,7 +10956,7 @@ class GifBrowserTests(unittest.TestCase):
     def test_gif_maker_imports_composited_frames_with_their_own_durations(self):
         import io
         from PIL import Image, ImageDraw
-        from pysaiyanweboo import gif_maker_document
+        from pswlib.gif import gif_maker_document
 
         source = []
         for color, rect in (("red", (0, 0, 15, 15)), ("green", (4, 4, 7, 7)), ("blue", (8, 8, 11, 11))):
@@ -11026,7 +11027,7 @@ class GifBrowserTests(unittest.TestCase):
         """The labelled variant shares the actual browser encoder, including its original save link."""
         import io
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_maker_document
+        from pswlib.gif import gif_maker_document
         data = []
         for name, colour in (("red.png", "red"), ("blue.png", "blue")):
             picture = io.BytesIO(); Image.new("RGB", (16, 16), colour).save(picture, format="PNG")
@@ -11079,7 +11080,7 @@ class GifBrowserTests(unittest.TestCase):
         import io
         import tempfile
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_maker_document
+        from pswlib.gif import gif_maker_document
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
             pngs = []
             for name, colour in (("red", (198, 40, 40)), ("blue", (21, 101, 192))):
@@ -11137,7 +11138,7 @@ class GifBrowserTests(unittest.TestCase):
     def test_recorder_builds_a_gif_every_decoder_opens(self):
         import io
         from PIL import Image, ImageSequence
-        from pysaiyanweboo import gif_recorder_document
+        from pswlib.gif import gif_recorder_document
         near = lambda pixel, rgb, tolerance=24: sum(abs(a - b) for a, b in zip(pixel, rgb)) < tolerance  # noqa: E731
         with sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()

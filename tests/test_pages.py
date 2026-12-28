@@ -29,6 +29,9 @@ from urllib.parse import urljoin, urlsplit
 
 
 import pysaiyanweboo
+from pswlib import gif as giflib  # #710: split out of pysaiyanweboo.py
+from pswlib import diagnostics as diagnosticslib  # #710: split out of pysaiyanweboo.py
+from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
@@ -36,7 +39,7 @@ import pysaiyanweboo as ui
 from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import pylab   # 🐍 #710: the Python lab lives in pswlib/pylab.py
-from pysaiyanweboo import shared_scripts
+from pswlib.bundles import shared_scripts
 from pswlib.sources import EMBEDDED_UI_JS, bundled_css, module_asset
 from pswlib.shared import module_csp_hash, module_script
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
@@ -3639,7 +3642,7 @@ def test_pswlib_bind_entry_error_paths(module):
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         module._bound = False
-        homes = (sharedlib, sourceslib, partslib, formslib, themelib)
+        homes = (sharedlib, sourceslib, partslib, formslib, themelib, giflib)
         if all(any(hasattr(home, name) for home in homes) for name in module._ENTRY_NAMES):
             module._bind_entry()   # 🧩 #710: every helper it binds lives in pswlib/shared.py, so no entry is needed
             assert module._bound
@@ -3692,7 +3695,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(partslib, part["html"]) if hasattr(partslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(partslib, part["html"]) if hasattr(partslib, part["html"]) else getattr(diagnosticslib, part["html"]) if hasattr(diagnosticslib, part["html"]) else getattr(giflib, part["html"]) if hasattr(giflib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4613,7 +4616,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert ".ui-chrome-load>input[type=file]:not([hidden]){display:block;position:absolute;inline-size:1px;block-size:1px;" in css
     assert ".ui-chrome-load:focus-within{outline:2px solid var(--ui-accent);outline-offset:-2px}" in css
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
-    assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
+    assert marked(giflib.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
     assert marked(html_import.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     # the shared parts that take or save files say so too: a records board and the Python lab
     assert marked(partslib.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
@@ -5951,7 +5954,7 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual([item['value'] for item in data['items']], ['0', '1'])
         self.assertEqual(data['items'][0]['body'], body)
         self.assertIn(' disabled', source)
-        self.assertIn('controls.js', ui.shared_scripts('.', names=('controls.js',))[0])
+        self.assertIn('controls.js', bundleslib.shared_scripts('.', names=('controls.js',))[0])
 
     def test_stdlib_only_one_liner(self):
         code = 'from pswlib.parts import section_browser; from pysaiyanweboo import shared_scripts; from pswlib.page import render_document; print(render_document(trusted_html=section_browser((("概要", "本文"),), full_text="全文"), scripts=shared_scripts(".", names=("controls.js",))))'
@@ -6035,10 +6038,10 @@ def test_view_tabs_escape_labels_and_reject_ambiguous_views():
     with pytest.raises(ValueError):viewslib.view_tabs((('home','A'),('home','B')))
     with pytest.raises(ValueError):viewslib.view_tabs(())
     with pytest.raises(TypeError):viewslib.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
-    assert ui.shared_scripts('.',names=('views.js',))==('./js/views.js',)
+    assert bundleslib.shared_scripts('.',names=('views.js',))==('./js/views.js',)
 def test_navigation_module_remains_opt_in():
     assert 'navigation.js' not in pagelib.render_document('A')
-    assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
+    assert bundleslib.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
 def test_adopt_static_export_preserves_data_and_script_bodies():
     source='<html><head><link rel="stylesheet" href="legacy.css?v=1"><style>pre, code { font-family: monospace; }</style></head><body><main class="old-page"><button id="go">Go</button><pre>{"snapshot":"old"}</pre><script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script></main></body></html>'
     adapted=html_import.adopt_document(source,class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
@@ -6157,7 +6160,7 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
     css = themelib.layout_presets_css(spec)
     assert css.startswith(":root{--ui-text:16px;--ui-space:16px;--ui-max:960px}") and 'body:has(input[name="ui-layout"][value="device"]:checked){--ui-text:15px' in css
     assert themelib.layout_switch_html(spec).count('name="ui-layout"') == 4
-    assert pysaiyanweboo.bundle_css(layouts=spec).count(':root{--ui-text:16px') == 1
+    assert bundleslib.bundle_css(layouts=spec).count(':root{--ui-text:16px') == 1
 
 
 
@@ -7440,7 +7443,7 @@ class RecordsBoardTests(unittest.TestCase):
     def test_records_module_is_shared_opt_in_and_valid(self):
         self.assertIn("records.js", sourceslib.SHARED_SCRIPT_NAMES)
         self.assertIn("records.js", sourceslib.js_modules())
-        self.assertEqual(ui.shared_scripts(".", names=("records.js",)), ("./js/records.js",))
+        self.assertEqual(bundleslib.shared_scripts(".", names=("records.js",)), ("./js/records.js",))
         self.assertNotIn("records.js", pagelib.render_document("A"))
         source = sourceslib.js_source("records.js")
         for name in ("filterItems", "bindFilter", "bindDrafts", "collectDrafts", "applyDrafts", "bindRecordsIO", "mount"):
@@ -8738,7 +8741,7 @@ import pysaiyanweboo as p
 from pswlib import sources as sourceslib
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources', 'pswlib.parts'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources', 'pswlib.parts', 'pswlib.bundles', 'pswlib.gif'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert sourceslib.js_source(name)

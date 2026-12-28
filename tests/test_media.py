@@ -16,6 +16,8 @@ import pytest
 from PIL import Image, ImageSequence
 
 import pysaiyanweboo
+from pswlib import gif as giflib  # #710: split out of pysaiyanweboo.py
+from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
@@ -83,54 +85,54 @@ RAW = b'console.log("pinned");\n'
 class PinnedAssetTests(unittest.TestCase):
     def test_sri_and_hex_pins_accept_exact_bytes(self):
         for algorithm in ('sha256', 'sha384', 'sha512'):
-            pin = ui.sri(RAW, algorithm)
+            pin = bundleslib.sri(RAW, algorithm)
             self.assertTrue(pin.startswith(algorithm + '-'))
-            self.assertIs(ui.verify_pinned_asset(RAW, pin), RAW)
-        self.assertEqual(ui.sri(RAW), 'sha384-' + base64.b64encode(hashlib.sha384(RAW).digest()).decode())
-        self.assertIs(ui.verify_pinned_asset(RAW, hashlib.sha256(RAW).hexdigest()), RAW)
+            self.assertIs(bundleslib.verify_pinned_asset(RAW, pin), RAW)
+        self.assertEqual(bundleslib.sri(RAW), 'sha384-' + base64.b64encode(hashlib.sha384(RAW).digest()).decode())
+        self.assertIs(bundleslib.verify_pinned_asset(RAW, hashlib.sha256(RAW).hexdigest()), RAW)
 
     def test_mismatch_empty_size_and_type_fail_closed(self):
         with self.assertRaisesRegex(RuntimeError, r'^lib SHA-384 mismatch: '):
-            ui.verify_pinned_asset(RAW + b' ', ui.sri(RAW), label='lib')
+            bundleslib.verify_pinned_asset(RAW + b' ', bundleslib.sri(RAW), label='lib')
         with self.assertRaisesRegex(RuntimeError, r'SHA-256 mismatch: [0-9a-f]{64}$'):
-            ui.verify_pinned_asset(RAW + b' ', hashlib.sha256(RAW).hexdigest())
+            bundleslib.verify_pinned_asset(RAW + b' ', hashlib.sha256(RAW).hexdigest())
         with self.assertRaisesRegex(RuntimeError, 'empty body'):
-            ui.verify_pinned_asset(b'', ui.sri(RAW))
+            bundleslib.verify_pinned_asset(b'', bundleslib.sri(RAW))
         with self.assertRaisesRegex(RuntimeError, '4 byte limit'):
-            ui.verify_pinned_asset(RAW, ui.sri(RAW), max_bytes=4)
+            bundleslib.verify_pinned_asset(RAW, bundleslib.sri(RAW), max_bytes=4)
         with self.assertRaises(TypeError):
-            ui.verify_pinned_asset(RAW.decode(), ui.sri(RAW))
+            bundleslib.verify_pinned_asset(RAW.decode(), bundleslib.sri(RAW))
         for pin in ('md5-abc', 'sha384-', 'sha256-' + base64.b64encode(b'short').decode(), 'A' * 64, None):
             with self.subTest(pin=pin), self.assertRaises(ValueError):
-                ui.verify_pinned_asset(RAW, pin)
+                bundleslib.verify_pinned_asset(RAW, pin)
         for limit in (0, True, 1.5):
             with self.subTest(limit=limit), self.assertRaises(ValueError):
-                ui.verify_pinned_asset(RAW, ui.sri(RAW), max_bytes=limit)
+                bundleslib.verify_pinned_asset(RAW, bundleslib.sri(RAW), max_bytes=limit)
         with self.assertRaises(TypeError):
-            ui.sri('text')
+            bundleslib.sri('text')
         with self.assertRaises(ValueError):
-            ui.sri(RAW, 'md5')
+            bundleslib.sri(RAW, 'md5')
 
     def test_fetch_pinned_asset(self):
-        pin = ui.sri(RAW)
+        pin = bundleslib.sri(RAW)
         with patch('urllib.request.urlopen', return_value=Response(RAW)) as opener:
-            self.assertEqual(ui.fetch_pinned_asset('https://cdn.example/lib.js', pin, timeout=5), RAW)
+            self.assertEqual(bundleslib.fetch_pinned_asset('https://cdn.example/lib.js', pin, timeout=5), RAW)
         self.assertEqual(opener.call_args.args[0].full_url, 'https://cdn.example/lib.js')
         self.assertEqual(opener.call_args.kwargs['timeout'], 5)
         with patch('urllib.request.urlopen', return_value=Response(b'other')):
             with self.assertRaisesRegex(RuntimeError, r'^https://cdn.example/lib.js SHA-384 mismatch'):
-                ui.fetch_pinned_asset('https://cdn.example/lib.js', pin)
+                bundleslib.fetch_pinned_asset('https://cdn.example/lib.js', pin)
         for url, kwargs in (('http://cdn.example/lib.js', {}), ('https://cdn.example/lib.js', {'timeout': 0})):
             with self.subTest(url=url), self.assertRaises(ValueError):
-                ui.fetch_pinned_asset(url, pin, **kwargs)
+                bundleslib.fetch_pinned_asset(url, pin, **kwargs)
         with self.assertRaises(ValueError):
-            ui.fetch_pinned_asset('https://cdn.example/lib.js', 'nope')
+            bundleslib.fetch_pinned_asset('https://cdn.example/lib.js', 'nope')
 
     def test_fetch_rejects_invalid_limits_before_network(self):
         for limit in (-2, -1, 0, True, 1.5, None):
             with self.subTest(limit=limit), patch('urllib.request.urlopen') as opener:
                 with self.assertRaisesRegex(ValueError, 'positive integer'):
-                    ui.fetch_pinned_asset('https://cdn.example/lib.js', ui.sri(RAW), max_bytes=limit)
+                    bundleslib.fetch_pinned_asset('https://cdn.example/lib.js', bundleslib.sri(RAW), max_bytes=limit)
                 opener.assert_not_called()
 
     def test_cli_prints_sri_and_hex(self):
@@ -141,7 +143,7 @@ class PinnedAssetTests(unittest.TestCase):
         out = io.StringIO()
         with patch('sys.stdout', out):
             self.assertEqual(ui.main(['--sri', str(path)]), 0)
-        self.assertEqual(out.getvalue(), f'{ui.sri(RAW)}\nsha256 {hashlib.sha256(RAW).hexdigest()}\n')
+        self.assertEqual(out.getvalue(), f'{bundleslib.sri(RAW)}\nsha256 {hashlib.sha256(RAW).hexdigest()}\n')
         with patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit):
             ui.main(['--sri', str(path) + '.missing'])
 
@@ -416,7 +418,7 @@ def test_errors_and_base64(encoded):
 
 
 def test_recorder_page_is_one_blank_self_contained_page():
-    page = pysaiyanweboo.gif_recorder_document()
+    page = giflib.gif_recorder_document()
     assert page.startswith("<!doctype html>") and "<main></main>" in page and "root.UiGif = api" in page
     assert "<link" not in page and "src=" not in page and "https://" not in page      # nothing to fetch
     assert "gif.js" in sourceslib.js_modules() and sourceslib.js_source("gif.js").startswith("/* gif.js")
@@ -426,13 +428,13 @@ def test_recorder_page_is_one_blank_self_contained_page():
 
 def test_gif_frame_order_plays_forward_backward_or_there_and_back_and_gif_js_agrees():
     """🔁 gif_frame_order (#269 idea B) and gif.js's frameOrder give the same indices; pingpong never shows an end twice in a row."""
-    assert pysaiyanweboo.gif_frame_order(4) == [0, 1, 2, 3] and pysaiyanweboo.gif_frame_order(4, "reverse") == [3, 2, 1, 0]
-    assert pysaiyanweboo.gif_frame_order(4, "pingpong") == [0, 1, 2, 3, 2, 1]
-    assert [pysaiyanweboo.gif_frame_order(n, "pingpong") for n in (0, 1, 2, 3)] == [[], [0], [0, 1], [0, 1, 2, 1]]
+    assert giflib.gif_frame_order(4) == [0, 1, 2, 3] and giflib.gif_frame_order(4, "reverse") == [3, 2, 1, 0]
+    assert giflib.gif_frame_order(4, "pingpong") == [0, 1, 2, 3, 2, 1]
+    assert [giflib.gif_frame_order(n, "pingpong") for n in (0, 1, 2, 3)] == [[], [0], [0, 1], [0, 1, 2, 1]]
     for bad in ((-1, "forward"), (2.0, "forward"), (True, "forward"), (2, "backward")):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_frame_order(*bad)
-    cases = [[n, order] for n in range(6) for order in pysaiyanweboo.GIF_ORDERS]
+            giflib.gif_frame_order(*bad)
+    cases = [[n, order] for n in range(6) for order in giflib.GIF_ORDERS]
     script = r"""const G=require('./js/gif.js');const cases=JSON.parse(process.argv[2]);
 const error=f=>{try{f();return null}catch(e){return e.message}};
 console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.frameOrder(3),
@@ -441,7 +443,7 @@ console.log(JSON.stringify({got:cases.map(([n,o])=>G.frameOrder(n,o)),plain:G.fr
  finger:G.POINTERS.finger.asset(),arrow:G.POINTERS.arrow.asset().svg.slice(0,63)}))"""
     node26() or pytest.skip("run_node requires Node 26+")
     out = json.loads(node_js(script, json.dumps(cases)).stdout)
-    assert out["got"] == [pysaiyanweboo.gif_frame_order(n, order) for n, order in cases] and out["plain"] == [0, 1, 2]
+    assert out["got"] == [giflib.gif_frame_order(n, order) for n, order in cases] and out["plain"] == [0, 1, 2]
     assert out["errors"] == ["frameOrder needs a frame count", "frameOrder needs a frame count", "unknown frame order: backward"]
     assert out["presets"] == ["finger", "arrow", "callout"]                                  # presets are data of one overlay
     assert '>&lt;a&amp;&quot;b&gt;</text>' in out["callout"] and 'width="132"' in out["callout"]   # the words are escaped and size the box
@@ -478,30 +480,30 @@ await assert.rejects(()=>G.readGifFrames(b,()=>assert.fail()),/not supported/);
 
 
 def test_gif_maker_is_markup_gif_js_binds_and_its_options_are_checked():
-    html = pysaiyanweboo.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
+    html = giflib.gif_maker_html(id="k", sizes=("320x240", "480x360"), delays=(400, 600), filename="a.gif")
     assert 'class="ui-grid" data-ui-gif-workspace' in html
     assert html.index("data-ui-gif-controls") < html.index('data-ui-gif="files"') < html.index("data-ui-gif-result")
     assert html.index("data-ui-gif-result") < html.index('data-ui-gif="make"') < html.index('data-ui-gif="preview"')
     for role in ("files", "size", "delay", "names", "smear", "order", "pointer", "pointer-x", "pointer-y", "pointer-label", "pointer-file", "make", "save", "status", "preview"):
         assert f'id="k-{role}" data-ui-gif="{role}"' in html
-    assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in pysaiyanweboo.gif_maker_html(smear=True)
+    assert 'id="gif-smear" data-ui-gif="smear" type="checkbox" checked' in giflib.gif_maker_html(smear=True)
     assert '<option value="forward" selected>▶ 順再生</option><option value="reverse">◀ 逆再生</option><option value="pingpong">🔁 往復</option>' in html
     assert '<option value="none" selected>なし</option><option value="finger">👆 指</option>' in html and 'data-ui-gif-pointer-empty="🖼' in html
-    assert '<option value="pingpong" selected>' in pysaiyanweboo.gif_maker_html(order="pingpong")
+    assert '<option value="pingpong" selected>' in giflib.gif_maker_html(order="pingpong")
     assert '<option value="480x360" selected>480×360 px</option>' in html and 'download="a.gif"' in html
     assert "<script" not in html                                                        # the page brings gif.js once
-    page = pysaiyanweboo.gif_maker_document(title="🎞 T")
+    page = giflib.gif_maker_document(title="🎞 T")
     assert "function bindMaker" in page and page.count("<div class=\"ui-gif-maker\" data-ui-gif-maker") == 1 and "<h1 class=\"ui-title\">🎞 T</h1>" in page
     for bad in ({"size": "100x100"}, {"sizes": ("4x4x4",), "size": "4x4x4"}, {"delay": 5}, {"delays": (5,), "delay": 5}, {"order": "backward"}, {"smear": "yes"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_maker_html(**bad)
+            giflib.gif_maker_html(**bad)
 
 
 def test_gif_maker_text_labels_preserve_native_control_contract():
     import re
-    plain = pysaiyanweboo.gif_maker_html()
-    labelled = pysaiyanweboo.gif_maker_html(text_labels=True)
-    assert plain == pysaiyanweboo.gif_maker_html(text_labels=False)
+    plain = giflib.gif_maker_html()
+    labelled = giflib.gif_maker_html(text_labels=True)
+    assert plain == giflib.gif_maker_html(text_labels=False)
     for label, role in (("📂 画像", "files"), ("📐 サイズ", "size"), ("⏱ 間隔", "delay"),
                         ("🔁 再生順", "order"), ("👆 ポインタ", "pointer"), ("X 横位置", "pointer-x"),
                         ("Y 縦位置", "pointer-y"), ("💬 吹き出し", "pointer-label"), ("🖼 ポインタ画像", "pointer-file")):
@@ -511,10 +513,10 @@ def test_gif_maker_text_labels_preserve_native_control_contract():
     assert re.findall(r'<option[^>]*>[^<]*</option>', plain) == re.findall(r'<option[^>]*>[^<]*</option>', labelled)
     assert re.findall(r'data-chrome-io="[^"]+"', plain) == re.findall(r'data-chrome-io="[^"]+"', labelled)
     assert "<script" not in labelled
-    assert labelled in pysaiyanweboo.gif_maker_document(text_labels=True)
+    assert labelled in giflib.gif_maker_document(text_labels=True)
     for value in (None, 1, "yes"):
         with pytest.raises(ValueError):
-            pysaiyanweboo.gif_maker_html(text_labels=value)
+            giflib.gif_maker_html(text_labels=value)
 
 
 def test_gif_js_smear_rgba_blends_shifted_frames_in_node(tmp_path):
