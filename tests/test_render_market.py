@@ -337,10 +337,10 @@ def test_nav_sections_shows_one_named_section_at_a_time():
     css = pagelib.page_fragment_css(html)
     assert '[data-ui-nav-at="4"][open])>.ui-navbar li:nth-child(4)>a' in css and '[data-ui-nav-at="5"]' not in css
     # 📖 The checkbox stands before the sections, not in a :has(): Chrome 161 took seconds for each restyle with :has(:checked) beside
-    # a long textarea. All shown, what is off the screen waits to be drawn (paper draws it whole); in a closed section a figure
-    # driven by its scroll stands still, or it restyles the page every frame.
+    # a long textarea. All shown, each section has its real height (a guessed one moved what a link had just scrolled to); in a closed
+    # section a figure driven by its scroll stands still, or it restyles the page every frame.
     assert not re.search(r"ui-nav-[a-z]+(?:>[^,{]*)?:(?:not\(:)?has\([^{]*:checked", css)
-    assert ".ui-nav-every:checked~.ui-nav-section::details-content{content-visibility:auto;contain-intrinsic-size:auto 1000px}" in css
+    assert ".ui-nav-every:checked~.ui-nav-section::details-content{content-visibility:visible}" in css
     assert ".ui-nav-every:not(:checked)~.ui-nav-section:not([open]) :is(.dw-dot,.dw-cursor,.ui-tab-row){animation:none!important}" in css
     assert "@media print{.ui-nav-every,.ui-nav-all{display:none}.ui-nav-section::details-content{content-visibility:visible}}" in css
     every, = re.findall(r'</nav><input type="checkbox" class="ui-nav-every" id="([^"]+)"><label class="ui-nav-all" for="([^"]+)">', html)
