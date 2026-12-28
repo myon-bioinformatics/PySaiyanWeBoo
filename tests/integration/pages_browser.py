@@ -3884,6 +3884,39 @@ blocks[19]:
     items[2]{text,tags}:
       飴,甘い
       唐辛子,辛い
+  - type: tally
+    label: 注文
+    unit: 円
+    items[4]{text,value,most,count,off}:
+      弁当,680,3,1,
+      茶,120,,,
+      割引,-50,,,
+      売り切れ,900,,,true
+  - type: tally
+    label: 席
+    look: cells
+    columns: 4
+    one: true
+    items[4]{text,value}:
+      A1,1900
+      "",""
+      A2,1700
+      A3,1500
+  - type: tally
+    label: 答え
+    choices[2]{text,value}:
+      はい,2
+      少し,1
+    items[2]{text}:
+      一問目
+      二問目
+  - type: stepper
+    look: timeline
+    current: 2
+    steps[3]{time,label,note}:
+      "9:10",受付,窓口
+      "12:40",配達中,""
+      "14:00",到着,""
   - type: gallery
     label: 広い札
     look: wide
@@ -4145,6 +4178,41 @@ blocks[19]:
             self.reach(page, single.get_by_role('radio', name='すべて'))
             keys.press('ArrowRight')
             expect(single.locator('.ui-list > li').filter(visible=True)).to_have_text(['飴'])
+
+        # 🧮 what is chosen adds up: a number of one row, a tick, a discount; one seat of several; points of shared answers
+        order, seats, answers = (page.get_by_role('form', name=name, exact=True) for name in ('注文', '席', '答え'))
+        summed = ".ui-tally-sum>b>i::before{{content:'{0}'!important}}"
+
+        def adds_up(form, total):
+            self.assert_count(page, form.locator('.ui-tally-sum > b'), total, summed)
+        adds_up(order, 680)
+        order.get_by_role('combobox').select_option('3')
+        press(order.locator('label', has_text='茶'))
+        press(order.locator('label', has_text='割引'))
+        expect(order.get_by_role('checkbox', name='売り切れ')).to_be_disabled()
+        adds_up(order, 2110)
+        self.assert_count(page, order.locator('.ui-tally-sum > span'), 5, ".ui-tally-sum>span>i::before{{content:'{0}'!important}}")
+        if not touch:
+            self.reach(page, order.get_by_role('checkbox', name='茶'))
+            keys.press('Enter')   # sends nothing, goes nowhere
+            keys.press('Space')
+            adds_up(order, 1990)
+        press(order.get_by_role('button', name='最初に戻す'))
+        adds_up(order, 680)
+        for seat, price in (('A1', 1900), ('A3', 1500)):
+            press(seats.locator('label', has_text=seat))
+            adds_up(seats, price)
+        adds_up(answers, 0)
+        for question, answer in (('一問目', 'はい'), ('二問目', '少し')):
+            answers.get_by_role('combobox', name=question).select_option(answer)
+        adds_up(answers, 3)
+        for target in page.locator('.ui-tally label').all():
+            self.assertGreaterEqual(target.bounding_box()['height'], 48)
+
+        # 🕘 the steps from top to bottom, each beside its mark
+        steps = page.locator('.ui-stepper[data-ui-look=timeline] > li')
+        self.assertEqual(sorted({round(step.bounding_box()['x']) for step in steps.all()}), [round(steps.first.bounding_box()['x'])])
+        expect(steps.nth(1)).to_have_attribute('aria-current', 'step')
 
         # 🧩 a real part inside a wide card
         wide = page.get_by_role('region', name='広い札')
