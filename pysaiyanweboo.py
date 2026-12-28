@@ -1562,69 +1562,7 @@ def study_css() -> str:
             ".ui-study-card[data-study-state=correct] [data-study-result]{color:var(--ui-accent)}}")
 
 
-_JS["study.js"] = r"""// Study sessions: native radio groups, explicit grading and wrong-only review.
-export function bindStudy(root=document){
-  const sets=[...(root.matches?.("[data-ui-study]")?[root]:[]),...root.querySelectorAll("[data-ui-study]")];
-  for(const set of sets){
-    if(set.hasAttribute("data-study-mounted"))continue;
-    set.setAttribute("data-study-mounted","");
-    const cards=[...set.querySelectorAll(".ui-study-card")],controls=set.querySelector("[data-study-controls]");
-    const wrong=set.querySelector("[data-study-wrong]"),score=set.querySelector("[data-study-score]");
-    const picked=card=>card.querySelector("input:checked");
-    const refresh=()=>{
-      const count=cards.filter(picked).length;
-      setProgress(set.querySelector("[data-ui-progress]"),count);
-      return count;
-    };
-    const size=Number(set.dataset.studyPageSize),nav=set.querySelector("[data-study-nav]");
-    const pager=nav?.querySelector("[data-ui-pager]"),empty=set.querySelector("[data-study-empty]");
-    let page=0;
-    const filter=()=>{
-      const eligible=cards.filter(card=>!wrong.checked||card.dataset.studyState==="wrong");
-      const pages=Math.ceil(eligible.length/size);
-      page=Math.max(0,Math.min(page,pages-1));
-      const shown=eligible.slice(page*size,(page+1)*size),visible=new Set(shown);
-      for(const card of cards)card.hidden=!visible.has(card);
-      // Pager owns navigation, bounds, labels and accessibility. Study only filters the cards.
-      if(pager){pagerSet(pager,page,Math.max(1,pages));nav.hidden=pages<=1}
-      empty.hidden=eligible.length!==0;
-    };
-    pager?.addEventListener("ui-pager",event=>{page=event.detail.index;filter()});
-    const clear=()=>{
-      const wasFiltered=wrong.checked;wrong.checked=false;wrong.disabled=true;score.textContent="";
-      for(const card of cards){delete card.dataset.studyState;card.querySelector("[data-study-result]").hidden=true}
-      if(wasFiltered)page=0;
-      filter();refresh();
-    };
-    set.addEventListener("change",event=>{
-      if(event.target===wrong){page=0;filter();return}
-      if(event.target.matches("input[type=radio]"))clear();
-    });
-    set.querySelector("[data-study-grade]").addEventListener("click",()=>{
-      let correct=0,missed=0,unanswered=0;
-      for(const card of cards){
-        const value=picked(card);
-        const state=!value?"unanswered":value.value===card.dataset.studyAnswer?"correct":"wrong";
-        card.dataset.studyState=state;
-        if(state==="correct")correct++;else if(state==="wrong")missed++;else unanswered++;
-        const out=card.querySelector("[data-study-result]");
-        out.textContent=state==="correct"?"正解":state==="wrong"?"不正解":"未回答";out.hidden=false;
-        if(value)card.querySelector("[data-study-solution]").open=true;
-      }
-      score.textContent=correct+" / "+cards.length+" 正解・誤答 "+missed+"・未回答 "+unanswered;
-      wrong.disabled=missed===0;if(!missed)wrong.checked=false;filter();refresh();
-      // The host may record completion or export this attempt. No storage or mastery judgment here.
-      set.dispatchEvent(new CustomEvent("ui-study-graded",{bubbles:true,detail:{
-        id:set.id.slice("ui-study-".length),correct,wrong:missed,unanswered,
-        answers:cards.map((card,index)=>({index,choice:picked(card)?Number(picked(card).value):null,state:card.dataset.studyState}))
-      }}));
-    });
-    controls.hidden=false;clear();
-  }
-  return sets;
-}
-if(typeof document!=="undefined"){bindStudy();document.addEventListener("ui-view",()=>bindStudy())}
-"""
+_JS["study.js"] = asset_text("study.js")
 
 
 MODE_PANELS = ("simulation", "explanation", "quiz")
@@ -4581,24 +4519,7 @@ def file_capacity_html(*, id: str, label: str = "ファイルを選択") -> str:
 _CSS["file-capacity.css"] = asset_text("file-capacity.css")
 
 
-_JS["file-capacity.js"] = r"""/* File metadata only. The host supplies the canonical pixel-grid.js base64Length. */
-export function bindFileCapacity(root,length){
- if(typeof length!=="function")throw new TypeError("base64Length provider required");
- const selector="[data-ui-file-capacity]";
- const boxes=[...(root.matches?.(selector)?[root]:[]),...root.querySelectorAll(selector)];
- for(const box of boxes){
-  const input=box.querySelector('input[type="file"]'),out=box.querySelector("[data-ui-file-capacity-output]");
-  if(!input||!out)throw new Error("file capacity needs its input and output");
-  if(!once("file-capacity",input))continue;
-  const update=()=>{
-   const file=input.files?.[0];
-   out.textContent=file?`${file.name}\n元データ: ${file.size} bytes\nBase64: ${length(file.size)} 文字\nPNG data URIなら: ${length(file.size,true)} 文字`:"ファイル未選択";
-  };
-  input.addEventListener("change",update);
-  update();
- }
-}
-"""
+_JS["file-capacity.js"] = asset_text("file-capacity.js")
 
 
 def input_enterkeyhint(hint: str | None = None) -> str:
@@ -4636,42 +4557,7 @@ def input_field(*, id: str, label: str, value: str = "", type: str = "text",
 
 _CSS["input.css"] = asset_text("input.css")
 
-_JS["input.js"] = r"""/* ⚠️ input_field (#269 投稿 2-12): setInputError(input, message) and the ui-input-error event (detail: {message}) for pages that do not
-   import this module (dispatch one on the input or a parent). An empty or null message clears the error. The message is textContent, never markup. No shake. */
-export function setInputError(input,message){
-  if(!(input instanceof Element)||input.tagName!=="INPUT")throw new TypeError("setInputError needs an input");
-  if(!input.id)throw new Error("the input needs an id");
-  const errId=input.id+"-error";
-  const described=(input.getAttribute("aria-describedby")||"").split(/\s+/).filter(token=>token&&token!==errId);
-  if(message==null||message===""){
-    input.removeAttribute("aria-invalid");
-    if(described.length)input.setAttribute("aria-describedby",described.join(" "));
-    else input.removeAttribute("aria-describedby");
-    const node=document.getElementById(errId);
-    if(node)node.remove();
-    return input;
-  }
-  if(typeof message!=="string")throw new TypeError("the error message is text");
-  input.setAttribute("aria-invalid","true");
-  described.push(errId);
-  input.setAttribute("aria-describedby",described.join(" "));
-  let node=document.getElementById(errId);
-  if(!node){
-    node=document.createElement("p");
-    node.className="ui-field-error";
-    node.id=errId;
-    input.insertAdjacentElement("afterend",node);
-  }
-  node.textContent=message;
-  return input;
-}
-if(typeof document!=="undefined"){
-  document.addEventListener("ui-input-error",event=>{
-    const input=event.target instanceof Element&&(event.target.closest("input")||event.target.querySelector("input"));
-    if(input)setInputError(input,event.detail&&event.detail.message);
-  });
-}
-"""
+_JS["input.js"] = asset_text("input.js")
 
 
 def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
@@ -4732,20 +4618,7 @@ def switch_html(label: str, *, id: str, checked: bool = False, disabled: bool = 
 
 _CSS["switch.css"] = asset_text("switch.css")
 
-_JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
-   module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
-export function bindSwitchKeys(root=document){
-  if(!once("switch",root))return root;
-  root.addEventListener("keydown",event=>{
-    const target=event.target;
-    if(event.key!=="Enter"||event.repeat||event.altKey||event.ctrlKey||event.metaKey||!target.matches('input[type="checkbox"][role="switch"]')||target.disabled)return;
-    event.preventDefault();
-    target.click();
-  });
-  return root;
-}
-if(typeof document!=="undefined")bindSwitchKeys();
-"""
+_JS["switch.js"] = asset_text("switch.js")
 
 
 def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: str = "Conclusion", tone: str = "accent") -> str:
@@ -6036,55 +5909,7 @@ def theme_wall_document(count: int) -> str:
 
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
 # random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
-_JS["theme.js"] = r"""/* PSWB theme: a seeded palette in the page. Python (pysaiyanweboo.random_theme) is the reference: the same Mersenne Twister as random.Random(seed) and the same steps, so a seed gives the same tokens. */
-const N=624;
-function mersenne(seed){if(!Number.isSafeInteger(seed))throw new RangeError("seed must be a safe integer");const s=new Uint32Array(N),key=[];let n=Math.abs(seed),i,j,k;
- do{key.push(n%4294967296);n=Math.floor(n/4294967296)}while(n>0);
- s[0]=19650218;for(i=1;i<N;i++)s[i]=Math.imul(1812433253,s[i-1]^s[i-1]>>>30)+i;
- i=1;j=0;for(k=Math.max(N,key.length);k;k--){s[i]=(s[i]^Math.imul(s[i-1]^s[i-1]>>>30,1664525))+key[j]+j;i++;j++;if(i>=N){s[0]=s[N-1];i=1}if(j>=key.length)j=0}
- for(k=N-1;k;k--){s[i]=(s[i]^Math.imul(s[i-1]^s[i-1]>>>30,1566083941))-i;i++;if(i>=N){s[0]=s[N-1];i=1}}
- s[0]=0x80000000;let pos=N;
- const word=()=>{if(pos>=N){for(let a=0;a<N;a++){const y=s[a]&0x80000000|s[(a+1)%N]&0x7fffffff;s[a]=s[(a+397)%N]^y>>>1^(y&1?0x9908b0df:0)}pos=0}
-  let y=s[pos++];y^=y>>>11;y^=y<<7&0x9d2c5680;y^=y<<15&0xefc60000;y^=y>>>18;return y>>>0};
- return()=>{const a=word()>>>5,b=word()>>>6;return(a*67108864+b)/9007199254740992}}
-const roundEven=x=>{const f=Math.floor(x),d=x-f;return d<0.5?f:d>0.5?f+1:f%2?f+1:f};
-const mod1=x=>{x%=1;return x<0?x+1:x};
-const wave=(m1,m2,h)=>{h=mod1(h);return h<1/6?m1+(m2-m1)*h*6:h<0.5?m2:h<2/3?m1+(m2-m1)*(2/3-h)*6:m1};
-function hsl(hue,sat,light){const h=mod1(hue),l=Math.min(Math.max(light,0),1),s=Math.min(Math.max(sat,0),1);let rgb;
- if(s===0)rgb=[l,l,l];else{const m2=l<=0.5?l*(1+s):l+s-l*s,m1=2*l-m2;rgb=[wave(m1,m2,h+1/3),wave(m1,m2,h),wave(m1,m2,h-1/3)]}
- return"#"+rgb.map(c=>roundEven(c*255).toString(16).padStart(2,"0")).join("")}
-export function luminance(color){const lin=[1,3,5].map(i=>{const c=parseInt(color.slice(i,i+2),16)/255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4});return 0.2126*lin[0]+0.7152*lin[1]+0.0722*lin[2]}
-export function contrast(a,b){const x=luminance(a),y=luminance(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)}
-function readable(hue,sat,grounds,minimum){const step=grounds.reduce((t,g)=>t+luminance(g),0)/grounds.length>0.18?-0.02:0.02;let light=0.5;
- for(let i=0;i<50;i++){const c=hsl(hue,sat,light);if(grounds.every(g=>contrast(c,g)>=minimum))return c;light+=step}return step<0?"#000000":"#ffffff"}
-/** The --ui-* tokens of a seed: the same object, in the same order, as pysaiyanweboo.random_theme(seed). Every text pair meets WCAG AA by construction. */
-export function randomTheme(seed){const r=mersenne(seed),hue=r(),dark=r()<0.5,sat=0.15+r()*0.35,bgL=dark?0.07+r()*0.07:0.92+r()*0.06;
- const bg=hsl(hue,sat,bgL),panel=hsl(hue,sat,Math.min(1,bgL+(dark?0.05:0.04))),grounds=[bg,panel];
- const fg=readable(hue+(r()-0.5)*0.1,0.25,grounds,7),muted=readable(hue,0.12,grounds,4.5),border=hsl(hue,0.2,bgL+(dark?0.16:-0.16));
- const accent=readable(hue+0.15+r()*0.5,0.55+r()*0.3,grounds,4.5),danger=readable(r()*0.03,0.7,grounds,4.5),radius=["0",".25rem",".5rem","1rem"][Math.floor(r()*4)];
- return{"--ui-bg":bg,"--ui-panel":panel,"--ui-fg":fg,"--ui-muted":muted,"--ui-border":border,"--ui-accent":accent,"--ui-danger":danger,"--ui-radius":radius}}
-/** Put a seed's tokens on an element (the <body> by default) as inline custom properties; clearSeed() takes them off again. */
-export function applySeed(seed,target=document.body){const tokens=randomTheme(seed);for(const[name,value]of Object.entries(tokens))target.style.setProperty(name,value);
- target.style.colorScheme=luminance(tokens["--ui-bg"])<0.18?"dark":"light";target.dataset.uiSeeded=String(seed);return tokens}
-export function clearSeed(target=document.body){for(const name of Object.keys(randomTheme(0)))target.style.removeProperty(name);target.style.removeProperty("color-scheme");delete target.dataset.uiSeeded}
-/** The seed dial: [data-ui-seed] inputs (range or number), [data-ui-seed-roll], [data-ui-seed-off], [data-ui-seed-out], and any [data-seed] element to pick by tap.
-    A named theme (bindTheme's controls) takes over again. The seed is remembered in this browser (keeper). Returns the seed in effect or null. */
-export function bindSeed(root=document,{key="pswb-seed",target=document.body}={}){
- const dials=[...root.querySelectorAll("[data-ui-seed]")],outs=[...root.querySelectorAll("[data-ui-seed-out]")],picks=[...root.querySelectorAll("[data-seed]")];
- const top=Math.max(1,...dials.map(d=>Number(d.max)||0)),show=seed=>{for(const d of dials)d.value=seed===null?d.min||"0":String(seed);for(const o of outs)o.textContent=seed===null?"–":String(seed);
-  for(const p of picks)p.toggleAttribute("data-picked",seed!==null&&Number(p.dataset.seed)===seed)};
- const[read,write]=keeper(key);
- const use=seed=>{applySeed(seed,target);show(seed);write(seed);return seed};
- const off=()=>{clearSeed(target);show(null);write(null);return null};
- const valid=text=>/^\d{1,10}$/.test(text)&&Number(text)<=2147483647;
- for(const d of dials)d.addEventListener("input",()=>valid(d.value)&&use(Number(d.value)));
- for(const b of root.querySelectorAll("[data-ui-seed-roll]"))b.addEventListener("click",()=>use(Math.floor(Math.random()*(top+1))));
- for(const b of root.querySelectorAll("[data-ui-seed-off]"))b.addEventListener("click",off);
- for(const p of picks)p.addEventListener("click",()=>use(Number(p.dataset.seed)));
- for(const c of root.querySelectorAll("[data-ui-theme-switch],input[name=ui-theme]"))c.addEventListener("change",off);
- const saved=read();
- return valid(saved)?use(Number(saved)):off()}
-"""
+_JS["theme.js"] = asset_text("theme.js")
 
 
 def seed_roll_html(css: str = "") -> str:
@@ -6143,113 +5968,7 @@ _CSS["dial.css"] = asset_text("dial.css")
 # Lifted from the parent repository's observatory (site/ui/scroll-controls.js and its rules), so no page keeps its own copy.
 _CSS["scroll.css"] = asset_text("scroll.css")
 
-_JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
-const states=new Set();
-let identity=0,scheduled=false,watching=false;
-const LABELS={row:"横スクロール",table:"表",suffix:"（横スクロール）",hint:"表を横に移動",top:"表ヘッダーの横スクロール",left:"を左へスクロール",right:"を右へスクロール"};
-export function refreshScroll(){
-  scheduled=false;
-  for(const state of states){
-    if(!state.viewport.isConnected){state.observer?.disconnect();states.delete(state);continue}
-    const {viewport,shell,toolbar,top,spacer,previous,next}=state;
-    const maximum=Math.max(0,viewport.scrollWidth-viewport.clientWidth),overflow=maximum>1;
-    shell.classList.toggle("ui-scroll-over",overflow);
-    shell.classList.toggle("ui-scroll-left",overflow&&viewport.scrollLeft>1);
-    shell.classList.toggle("ui-scroll-right",overflow&&viewport.scrollLeft<maximum-1);
-    previous.disabled=!overflow||viewport.scrollLeft<=1;
-    next.disabled=!overflow||viewport.scrollLeft>=maximum-1;
-    if(previous.hidden!==!overflow)previous.hidden=!overflow;
-    if(next.hidden!==!overflow)next.hidden=!overflow;
-    if(toolbar){
-      if(toolbar.hidden!==!overflow)toolbar.hidden=!overflow;
-      // Both scrollbars need the same range, even though the toolbar also holds the buttons.
-      spacer.style.width=`${maximum+top.clientWidth}px`;
-      if(Math.abs(top.scrollLeft-viewport.scrollLeft)>1)top.scrollLeft=viewport.scrollLeft;
-    }
-  }
-}
-const schedule=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(refreshScroll)}};
-function bindKeys(control,viewport){
-  control.addEventListener("keydown",event=>{
-    // Text fields, selects and other children keep their own arrow / Home / End keys.
-    if(event.target!==control||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-    if(event.key==="ArrowLeft"||event.key==="ArrowRight")viewport.scrollLeft+=event.key==="ArrowLeft"?-100:100;
-    else if(event.key==="Home")viewport.scrollLeft=0;
-    else if(event.key==="End")viewport.scrollLeft=viewport.scrollWidth;
-    else return;
-    event.preventDefault();
-    if(control!==viewport)control.scrollLeft=viewport.scrollLeft;
-    schedule();
-  });
-}
-function enhance(viewport,labels){
-  if(!once("scroll",viewport))return;
-  const table=viewport.dataset.uiScroll==="table",label=viewport.dataset.scrollLabel||(table?labels.table:labels.row);
-  const shell=document.createElement("div");
-  shell.className=table?"ui-scroll ui-scroll-table":"ui-scroll ui-scroll-row";
-  viewport.before(shell);shell.append(viewport);
-  if(!viewport.id)viewport.id=`ui-scroll-${++identity}`;
-  if(!viewport.hasAttribute("tabindex"))viewport.tabIndex=0;
-  if(!viewport.hasAttribute("aria-label"))viewport.setAttribute("aria-label",label+labels.suffix);
-  if(table)viewport.setAttribute("role","region");
-  const state={viewport,shell};
-  const arrow=direction=>{
-    const button=document.createElement("button");
-    button.type="button";button.className="ui-scroll-arrow";button.textContent=direction<0?"‹":"›";
-    button.setAttribute("aria-label",label+(direction<0?labels.left:labels.right));
-    button.setAttribute("aria-controls",viewport.id);
-    button.addEventListener("click",()=>viewport.scrollBy({left:direction*Math.max(120,viewport.clientWidth*.7),behavior:"auto"}));
-    return button;
-  };
-  state.previous=arrow(-1);state.next=arrow(1);
-  if(table){
-    const toolbar=document.createElement("div"),hint=document.createElement("span"),top=document.createElement("div"),spacer=document.createElement("div");
-    toolbar.className="ui-scroll-bar";hint.className="ui-scroll-hint";hint.textContent=labels.hint;
-    top.className="ui-scroll-top";top.tabIndex=0;top.setAttribute("role","region");top.setAttribute("aria-label",labels.top);top.setAttribute("aria-controls",viewport.id);
-    spacer.className="ui-scroll-spacer";top.append(spacer);
-    toolbar.append(hint,state.previous,top,state.next);shell.prepend(toolbar);
-    Object.assign(state,{toolbar,top,spacer});
-    top.addEventListener("scroll",()=>{if(Math.abs(viewport.scrollLeft-top.scrollLeft)>1)viewport.scrollLeft=top.scrollLeft;schedule()},{passive:true});
-    bindKeys(top,viewport);
-  }else{shell.prepend(state.previous);shell.append(state.next)}
-  viewport.addEventListener("scroll",schedule,{passive:true});
-  viewport.addEventListener("focusin",event=>{
-    if(event.target===viewport)return;
-    const bounds=viewport.getBoundingClientRect(),target=event.target.getBoundingClientRect();
-    // Borders and a reserved scrollbar gutter are outside the visible client box.
-    const style=getComputedStyle(viewport);
-    const width=parseFloat(style.width)+(style.boxSizing==="border-box"?0:
-      parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+viewport.offsetWidth-viewport.clientWidth);
-    const scale=bounds.width/width||1;
-    const left=bounds.left+viewport.clientLeft*scale,right=left+viewport.clientWidth*scale;
-    if(target.left<left)viewport.scrollLeft+=Math.floor((target.left-left)/scale);
-    else if(target.right>right)viewport.scrollLeft+=Math.ceil((target.right-right)/scale);
-    schedule();
-  });
-  bindKeys(viewport,viewport);
-  if(typeof ResizeObserver!=="undefined"){
-    state.observer=new ResizeObserver(schedule);state.observer.observe(viewport);
-    for(const child of viewport.children)state.observer.observe(child);
-  }
-  states.add(state);
-}
-/* Enhance every region under root, now and as the page adds more (one observer per page). labels overrides LABELS (another language). */
-export function bindScroll(root=document,options={}){
-  const labels={...LABELS,...(options.labels||{})};
-  const mount=()=>{root.querySelectorAll('[data-ui-scroll="row"],[data-ui-scroll="table"]').forEach(v=>enhance(v,labels));schedule()};
-  if(!watching){
-    watching=true;
-    new MutationObserver(mutations=>{if(mutations.some(m=>m.type==="childList"))mount();else schedule()})
-      .observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["open","hidden"]});
-    window.addEventListener("resize",schedule,{passive:true});
-    document.addEventListener("toggle",schedule,true);
-    document.addEventListener("load",schedule,true);
-  }
-  mount();
-  return {mount,refresh:refreshScroll};
-}
-if(typeof document!=="undefined")bindScroll();
-"""
+_JS["scroll.js"] = asset_text("scroll.js")
 
 
 def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | None = None) -> str:
@@ -6281,57 +6000,7 @@ def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | Non
 
 _CSS["toast.css"] = asset_text("toast.css")
 
-_JS["toast.js"] = r"""/* 🍞 toast_html (#269 07): showToast(message, {tone, timeout, root}) and the ui-toast event (detail: {message, tone, timeout}) for pages that do not
-   import this module. The message is read from the region's live line (a new node each time, so the same words are read again) and shown with a ✖️
-   button. Info goes after toastTimeout(message) ms, paused while the pointer or the focus is on it or the page is hidden; an error, or timeout 0,
-   stays until closed. Escape on a notice closes it. Each close sends ui-toast-close from the region. Nothing stored or sent. */
-const MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000,open=new Set();
-export function toastTimeout(message,tone="info"){return tone==="error"?0:Math.min(MAX_MS,Math.max(MIN_MS,PER_CHARACTER_MS*[...String(message)].length))}
-export function showToast(message,{tone="info",timeout,root}={}){
-  const box=root&&root.matches&&root.matches("[data-ui-toasts]")?root:document.querySelector("[data-ui-toasts]");
-  if(!box)throw new Error("the page has no toast_html region");
-  if(tone!=="info"&&tone!=="error")throw new RangeError('a toast\'s tone is "info" or "error"');
-  const text=String(message),wait=timeout===undefined?toastTimeout(text,tone):timeout;
-  if(typeof wait!=="number"||!Number.isFinite(wait)||wait<0)throw new RangeError("a toast's timeout is 0 (until closed) or more milliseconds");
-  const item=document.createElement("li"),words=document.createElement("span"),shut=document.createElement("button"),said=document.createElement("span");
-  item.className="ui-toast";item.dataset.uiTone=tone;
-  words.className="ui-toast-text";words.textContent=text;
-  shut.type="button";shut.className="ui-toast-close";shut.textContent="✖️";shut.setAttribute("aria-label",`${box.dataset.uiToastClose}: ${text}`);
-  item.append(words,shut);
-  box.querySelector("[data-ui-toast-list]").append(item);
-  said.textContent=text;
-  box.querySelector(tone==="error"?"[data-ui-toast-alert]":"[data-ui-toast-polite]").replaceChildren(said);
-  let timer=0,left=wait,started=0,closed=false,hovered=false,focused=false;
-  const pause=()=>{if(timer){clearTimeout(timer);timer=0;left-=Date.now()-started}};
-  const resume=()=>{if(closed||wait===0||timer||hovered||focused||document.visibilityState==="hidden")return;started=Date.now();timer=setTimeout(close,Math.max(0,left))};
-  const close=()=>{
-    if(closed)return;
-    closed=true;clearTimeout(timer);open.delete(control);
-    const next=item.contains(document.activeElement)?(item.nextElementSibling||item.previousElementSibling):null;
-    item.remove();
-    if(said.isConnected)said.remove();
-    if(next)next.querySelector("button").focus();
-    box.dispatchEvent(new CustomEvent("ui-toast-close",{bubbles:true,detail:{message:text,tone}}));
-  };
-  const control={element:item,close,pause,resume};
-  item.addEventListener("pointerenter",()=>{hovered=true;pause()});
-  item.addEventListener("pointerleave",()=>{hovered=false;resume()});
-  item.addEventListener("focusin",()=>{focused=true;pause()});
-  item.addEventListener("focusout",event=>{if(!item.contains(event.relatedTarget)){focused=false;resume()}});
-  item.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();close()}});
-  shut.addEventListener("click",close);
-  open.add(control);
-  resume();
-  return control;
-}
-if(typeof document!=="undefined"){
-  document.addEventListener("visibilitychange",()=>{for(const toast of open)document.visibilityState==="hidden"?toast.pause():toast.resume()});
-  document.addEventListener("ui-toast",event=>{
-    const detail=event.detail||{},root=event.target instanceof Element?event.target.closest("[data-ui-toasts]"):null;
-    showToast(detail.message,{tone:detail.tone,timeout:detail.timeout,root});
-  });
-}
-"""
+_JS["toast.js"] = asset_text("toast.js")
 
 
 def dial_html(name: str, *, minimum: float = 0, maximum: float = 100, step: float = 1, value: float = 0, label: str = "", attrs: str = "") -> str:
@@ -6411,53 +6080,7 @@ def rows_html(items: Any, *, label: str, delete: bool = True, reorder: bool = Tr
 
 _CSS["rows.css"] = asset_text("rows.css")
 
-_JS["rows.js"] = r"""/* PSWB rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
-export function rowsStep(order,action,index){
-  if(!Array.isArray(order)||!Number.isInteger(index)||index<0||index>=order.length)throw new RangeError("a row step acts on one of the rows");
-  const out=[...order];
-  if(action==="delete")out.splice(index,1);
-  else if(action==="up"||action==="down"){const to=index+(action==="down"?1:-1);if(to>=0&&to<out.length)[out[index],out[to]]=[out[to],out[index]]}
-  else throw new RangeError('a row action is "up", "down" or "delete"');
-  return out;
-}
-/* ⬆️ off on the first row, ⬇️ off on the last: after a change, or after the page added or removed rows itself. */
-export function refreshRows(root){
-  const rows=[...root.querySelector(".ui-rows-list").children];
-  rows.forEach((row,i)=>{
-    for(const b of row.querySelectorAll('[data-ui-row-act="up"]'))b.disabled=i===0;
-    for(const b of row.querySelectorAll('[data-ui-row-act="down"]'))b.disabled=i===rows.length-1;
-  });
-}
-function act(root,button){
-  const list=root.querySelector(".ui-rows-list"),row=button.closest("[data-ui-row]"),rows=[...list.children];
-  const action=button.dataset.uiRowAct,key=row.dataset.uiRow,from=rows.indexOf(row),order=rowsStep(rows.map(r=>r.dataset.uiRow),action,from);
-  const to=order.indexOf(key);
-  // The page can say no (a confirm, a locked row) before anything moves: event.preventDefault().
-  if(!root.dispatchEvent(new CustomEvent("ui-rows",{bubbles:true,cancelable:true,detail:{action,key,from,to,order}})))return;
-  const text=row.querySelector(".ui-row-text").textContent,news=root.querySelector("[data-ui-rows-news]");
-  if(action==="delete"){
-    const near=rows[from+1]||rows[from-1];
-    row.remove();
-    (near?near.querySelector('[data-ui-row-act="delete"]'):list).focus();
-    news.textContent=`${root.dataset.deleted}: ${text}`;
-  }else{
-    if(action==="up")row.previousElementSibling.before(row);else row.nextElementSibling.after(row);
-    refreshRows(root);
-    // Moving the row drops the focus: give it back, to the other arrow when this one is now at its end.
-    (button.disabled?row.querySelector(`[data-ui-row-act="${action==="up"?"down":"up"}"]`):button).focus();
-    news.textContent=`${root.dataset.moved}: ${text} (${to+1}/${rows.length})`;
-  }
-  refreshRows(root);
-}
-export function bindRows(root=document){
-  for(const list of root.querySelectorAll("[data-ui-rows]")){
-    if(!once("rows",list))continue;
-    list.addEventListener("click",event=>{const button=event.target.closest("[data-ui-row-act]");if(button)act(list,button)});
-    refreshRows(list);
-  }
-}
-if(typeof document!=="undefined")bindRows();
-"""
+_JS["rows.js"] = asset_text("rows.js")
 
 
 # --- 🖼️ A fixed display area and 🧭 page controls in variants: the slide-on-a-phone parts Ironmate's slide editor drew by hand ----------------
@@ -6605,66 +6228,7 @@ def waffle_html(label: str, *, id: str, value: int | None = None, maximum: int =
 
 _CSS["busy.css"] = asset_text("busy.css")
 
-_JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05, 投稿 2-04): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
-   this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. A ring (data-ui-progress-shape=ring) keeps the
-   same numbers on its arc (pathLength is the maximum). Nothing stored or sent. */
-export function setBusy(box,on,text){
-  const body=box.querySelector("[data-ui-busy-body]"),line=box.querySelector("[data-ui-busy-text]"),mark=box.querySelector(".ui-busy-mark");
-  box.dataset.uiBusy=on?"on":"off";
-  body.setAttribute("aria-busy",on?"true":"false");
-  mark.hidden=!on;
-  line.textContent=typeof text==="string"?text:(on?box.dataset.uiBusyLabel:box.dataset.uiBusyDone);
-  return box;
-}
-function paintRing(box){
-  const arc=box.querySelector(".ui-progress-ring-value");
-  if(!arc)return;
-  const bar=box.querySelector("progress");
-  if(!bar.hasAttribute("value")){arc.setAttribute("pathLength","24");arc.setAttribute("stroke-dasharray","1 1");return}
-  const top=bar.max;
-  arc.setAttribute("pathLength",String(top));
-  arc.setAttribute("stroke-dasharray",`${bar.value} ${top}`);
-}
-/* 📏🧇 ticks and a waffle: one mark per whole step (made or dropped when the maximum changes), the first value lit. */
-function paintDots(box){
-  const dots=box.querySelector("[data-ui-progress-dots]");
-  if(!dots)return;
-  const bar=box.querySelector("progress"),lit=bar.hasAttribute("value")?bar.value:0;
-  while(dots.children.length<bar.max)dots.append(Object.assign(document.createElement("i"),{className:"ui-progress-dot"}));
-  while(dots.children.length>bar.max)dots.lastElementChild.remove();
-  for(const [n,dot] of [...dots.children].entries())dot.toggleAttribute("data-on",n<lit);
-}
-/* 🫙 the tank: the viewBox as tall as the maximum and the level as tall as the value, as given. */
-function paintTank(box){
-  const level=box.querySelector("[data-ui-progress-tank]");
-  if(!level)return;
-  const bar=box.querySelector("progress");
-  level.ownerSVGElement.setAttribute("viewBox",`0 0 1 ${bar.max}`);
-  level.parentNode.setAttribute("transform",`matrix(1 0 0 -1 0 ${bar.max})`);
-  level.setAttribute("height",bar.hasAttribute("value")?String(bar.value):"0");
-}
-function paint(box){paintRing(box);paintDots(box);paintTank(box)}
-export function setProgress(box,value,max){
-  const bar=box.querySelector("progress"),out=box.querySelector("output"),whole=box.querySelector("[data-ui-progress-dots]");
-  if(max!==undefined){
-    if(!Number.isFinite(max)||max<=0)throw new RangeError("a progress maximum is a finite number above 0");
-    if(whole&&!(Number.isInteger(max)&&max<=100))throw new RangeError("ticks and a waffle count 1 to 100 whole steps");
-    bar.max=max;
-  }
-  if(value===null||value===undefined){bar.removeAttribute("value");bar.textContent="";out.textContent=box.hasAttribute("data-ui-progress-shape")?box.getAttribute("data-ui-progress-indeterminate"):"";paint(box);return box}
-  if(!Number.isFinite(value)||value<0||value>bar.max)throw new RangeError("a progress value is between 0 and the maximum");
-  if(whole&&!Number.isInteger(value))throw new RangeError("ticks and a waffle light whole steps");
-  bar.value=value;
-  out.textContent=bar.textContent=`${value} / ${bar.max}`;
-  paint(box);
-  return box;
-}
-
-if(typeof document!=="undefined"){
-  document.addEventListener("ui-busy",event=>{const box=event.target.closest("[data-ui-busy]");if(box)setBusy(box,Boolean(event.detail&&event.detail.busy),event.detail&&event.detail.text)});
-  document.addEventListener("ui-progress",event=>{const box=event.target.closest("[data-ui-progress]");if(box)setProgress(box,event.detail&&event.detail.value,event.detail&&event.detail.max)});
-}
-"""
+_JS["busy.js"] = asset_text("busy.js")
 
 
 def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: str | None = None, link_label: str = "Details",
@@ -6889,56 +6453,7 @@ def _console_shelf(cards: Any, *, label: str, id: str | None) -> str:
 
 _CSS["carousel.css"] = asset_text("carousel.css")
 
-_JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
-export function carouselIndex(index,count,action,wrap=false){
-  const last=Math.max(0,count-1);
-  if(Number.isInteger(action))return Math.min(last,Math.max(0,action));
-  if(action==="first"||action==="last")return action==="first"?0:last;
-  if(action!=="prev"&&action!=="next")throw new RangeError(`unknown carousel action: ${action}`);
-  const target=index+(action==="next"?1:-1);
-  return wrap&&count>0?((target%count)+count)%count:Math.min(last,Math.max(0,target));
-}
-/* Show slide `to` of root (a step word or a number from 0): the dots, ⬅️ ➡️, n/N and ui-carousel follow. Returns the slide shown. */
-export function showSlide(root,to){
-  const slides=[...root.querySelectorAll("[data-ui-slide]")],dots=[...root.querySelectorAll("[data-ui-carousel-to]")],count=slides.length;
-  const wrap=root.hasAttribute("data-ui-carousel-wrap"),from=slides.findIndex(s=>!s.hidden),at=carouselIndex(from,count,to,wrap);
-  slides.forEach((s,i)=>{s.hidden=i!==at});
-  dots.forEach((d,i)=>{d.textContent=i===at?"●":"○";if(i===at)d.setAttribute("aria-current","true");else d.removeAttribute("aria-current")});
-  for(const b of root.querySelectorAll("[data-ui-carousel-go]"))b.disabled=carouselIndex(at,count,b.dataset.uiCarouselGo,wrap)===at;
-  root.querySelector(".ui-carousel-at").textContent=`${at+1}/${count}`;
-  if(at!==from)root.dispatchEvent(new CustomEvent("ui-carousel",{bubbles:true,detail:{index:at,count}}));
-  return at;
-}
-const KEYS={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"};
-export function bindCarousel(root=document){
-  for(const el of root.querySelectorAll("[data-ui-carousel]")){
-    if(!once("carousel",el))continue;
-    el.addEventListener("click",event=>{
-      const button=event.target.closest("[data-ui-carousel-go],[data-ui-carousel-to]");
-      if(!button)return;
-      showSlide(el,button.dataset.uiCarouselGo||Number(button.dataset.uiCarouselTo));
-      if(button.disabled)el.focus();                     // ⬅️ or ➡️ turned off under the focus: the slider keeps it, so the keys still work
-    });
-    el.addEventListener("keydown",event=>{
-      const step=KEYS[event.key];
-      if(!step||event.altKey||event.ctrlKey||event.metaKey||event.target.closest("input,select,textarea,[contenteditable]"))return;
-      event.preventDefault();
-      showSlide(el,step);
-    });
-    const area=el.querySelector(".ui-carousel-slides");
-    let start=null;
-    area.addEventListener("pointerdown",event=>{start=event.isPrimary&&event.pointerType!=="mouse"?[event.clientX,event.clientY]:null});
-    area.addEventListener("pointercancel",()=>{start=null});
-    area.addEventListener("pointerup",event=>{
-      if(!start)return;
-      const dx=event.clientX-start[0],dy=event.clientY-start[1];
-      start=null;
-      if(Math.abs(dx)>=48&&Math.abs(dx)>Math.abs(dy))showSlide(el,dx<0?"next":"prev");
-    });
-  }
-}
-if(typeof document!=="undefined")bindCarousel();
-"""
+_JS["carousel.js"] = asset_text("carousel.js")
 
 
 # --- 🔀 Before and after: two images, one native range reveals the before image over the after one (still, no hover) ---
@@ -7215,113 +6730,11 @@ def trackpad_html(
         f'</div></section>'
     )
 
-_JS["compare.js"] = r"""/* 🔀 compare_slider_html: the native range moves the cut (--ui-compare on the figure) and says both shares in aria-valuetext; each move sends
-   ui-compare {value}. setCompare(box, value?) sets it from a script (0 to 100, whole numbers, as the range steps). Nothing stored or sent. */
-export function setCompare(box,value){
-  const range=box.querySelector("[data-ui-compare-range]");
-  if(value!==undefined){
-    if(!Number.isInteger(value)||value<0||value>100)throw new RangeError("a compare value is a whole number from 0 to 100");
-    range.value=String(value);
-  }
-  const at=Number(range.value);
-  box.style.setProperty("--ui-compare",String(at));
-  range.setAttribute("aria-valuetext",`${range.dataset.uiCompareBefore} ${at}% · ${range.dataset.uiCompareAfter} ${100-at}%`);
-  return at;
-}
-export function bindCompare(root=document){
-  for(const box of root.querySelectorAll("[data-ui-compare]")){
-    if(!once("compare",box))continue;
-    box.querySelector("[data-ui-compare-range]").addEventListener("input",()=>{
-      box.dispatchEvent(new CustomEvent("ui-compare",{bubbles:true,detail:{value:setCompare(box)}}));
-    });
-    setCompare(box);
-  }
-}
-if(typeof document!=="undefined")bindCompare();
-"""
+_JS["compare.js"] = asset_text("compare.js")
 
-_JS["keyboard.js"] = r"""/* ⌨️ keyboard_html: pressKey(box, key) updates target input/textarea and dispatches ui-key {key, value, shift}. */
-export function pressKey(box,key){
-  const shiftBtn=box.querySelector('[data-ui-key="Shift"]');
-  if(key==="Shift"){
-    const on=shiftBtn?shiftBtn.getAttribute("aria-pressed")!=="true":false;
-    if(shiftBtn)shiftBtn.setAttribute("aria-pressed",String(on));
-    box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value:null,shift:on}}));
-    return null;
-  }
-  const shift=shiftBtn?shiftBtn.getAttribute("aria-pressed")==="true":false;
-  const targetId=box.dataset.uiKeyboardTarget;
-  const target=targetId?document.getElementById(targetId):null;
-  let value=target&&typeof target.value==="string"?target.value:null;
-  if(target&&value!==null){
-    if(key==="Backspace")value=value.slice(0,-1);
-    else if(key==="Space")value+=" ";
-    else if(key==="Enter"){if(target.tagName==="TEXTAREA")value+="\n";}
-    else value+=shift?key.toUpperCase():key;
-    target.value=value;
-    target.dispatchEvent(new Event("input",{bubbles:true}));
-  }
-  box.dispatchEvent(new CustomEvent("ui-key",{bubbles:true,detail:{key,value,shift}}));
-  return value;
-}
-export function bindKeyboard(root=document){
-  for(const box of root.querySelectorAll("[data-ui-keyboard]")){
-    if(!once("keyboard",box))continue;
-    box.addEventListener("click",event=>{
-      const btn=event.target.closest("[data-ui-key]");
-      if(btn&&box.contains(btn))pressKey(box,btn.dataset.uiKey);
-    });
-  }
-}
-if(typeof document!=="undefined")bindKeyboard();
-"""
+_JS["keyboard.js"] = asset_text("keyboard.js")
 
-_JS["trackpad.js"] = r"""/* 🖱️ trackpad_html: moveCursor(box, x, y) moves cursor in [0..100]% via drag, mouse move, or arrow keys; dispatches ui-cursor. */
-const clamp=v=>Math.max(0,Math.min(100,Math.round(v*100)/100));
-export function moveCursor(box,x,y,clicked=false){
-  const nx=clamp(x),ny=clamp(y);
-  box.style.setProperty("--ui-cursor-x",String(nx));
-  box.style.setProperty("--ui-cursor-y",String(ny));
-  const pos=box.querySelector("[data-ui-trackpad-pos]");
-  if(pos)pos.textContent=`x: ${Math.round(nx)}% · y: ${Math.round(ny)}%`;
-  box.dispatchEvent(new CustomEvent("ui-cursor",{bubbles:true,detail:{x:nx,y:ny,clicked}}));
-  return{x:nx,y:ny,clicked};
-}
-export function bindTrackpad(root=document){
-  for(const box of root.querySelectorAll("[data-ui-trackpad]")){
-    if(!once("trackpad",box))continue;
-    const surface=box.querySelector("[data-ui-trackpad-surface]");
-    const clickBtn=box.querySelector("[data-ui-trackpad-click]");
-    const cur=()=>({x:Number(box.style.getPropertyValue("--ui-cursor-x")||50),y:Number(box.style.getPropertyValue("--ui-cursor-y")||50)});
-    let last=null;
-    surface.addEventListener("pointerdown",e=>{last={x:e.clientX,y:e.clientY};surface.setPointerCapture?.(e.pointerId);});
-    surface.addEventListener("pointermove",e=>{
-      const rect=surface.getBoundingClientRect();
-      if(!rect.width||!rect.height)return;
-      if(last){
-        const dx=((e.clientX-last.x)/rect.width)*100,dy=((e.clientY-last.y)/rect.height)*100;
-        last={x:e.clientX,y:e.clientY};
-        const p=cur();moveCursor(box,p.x+dx,p.y+dy,false);
-      }else if(e.pointerType==="mouse"){
-        moveCursor(box,((e.clientX-rect.left)/rect.width)*100,((e.clientY-rect.top)/rect.height)*100,false);
-      }
-    });
-    const end=()=>{last=null;};
-    surface.addEventListener("pointerup",end);
-    surface.addEventListener("pointercancel",end);
-    surface.addEventListener("keydown",e=>{
-      const p=cur(),step=e.shiftKey?10:2;
-      if(e.key==="ArrowLeft"){e.preventDefault();moveCursor(box,p.x-step,p.y);}
-      else if(e.key==="ArrowRight"){e.preventDefault();moveCursor(box,p.x+step,p.y);}
-      else if(e.key==="ArrowUp"){e.preventDefault();moveCursor(box,p.x,p.y-step);}
-      else if(e.key==="ArrowDown"){e.preventDefault();moveCursor(box,p.x,p.y+step);}
-      else if(e.key==="Enter"||e.key===" "){e.preventDefault();moveCursor(box,p.x,p.y,true);}
-    });
-    if(clickBtn)clickBtn.addEventListener("click",()=>{const p=cur();moveCursor(box,p.x,p.y,true);});
-  }
-}
-if(typeof document!=="undefined")bindTrackpad();
-"""
+_JS["trackpad.js"] = asset_text("trackpad.js")
 
 
 # --- Repository diagnostics: the page ascii_artist, markdown and MAKIMONO each wrote by hand, as one builder ----------------------
@@ -7450,98 +6863,9 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
 
 _CSS["toolbar.css"] = asset_text("toolbar.css")
 _CSS["current-item.css"] = asset_text("current-item.css")
-_JS["async-task.js"] = """/**
- * Run a browser task with optional deadline. cancel() rejects the pending result,
- * and the operation can observe the AbortSignal to stop its own work.
- */
-export function startTask(run, {timeoutMs} = {}) {
-  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 2147483647))
-    throw new RangeError("timeoutMs must be a non-negative timer value");
-  const controller = new AbortController();
-  const {signal} = controller;
-  let timer, onAbort, finished = false;
-  const stopped = new Promise((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, {once: true});
-  });
-  if (timeoutMs !== undefined) {
-    timer = setTimeout(() => controller.abort(new DOMException("Task timed out", "TimeoutError")), timeoutMs);
-  }
-  const work = Promise.resolve().then(() => {
-    signal.throwIfAborted();
-    return run(signal);
-  });
-  const promise = Promise.race([stopped, work]).finally(() => {
-    finished = true;
-    clearTimeout(timer);
-    signal.removeEventListener("abort", onAbort);
-  });
-  return {promise, cancel() { if (!finished) controller.abort(); }};
-}
+_JS["async-task.js"] = asset_text("async-task.js")
 
-/** Match [id, ...payload] requests with [id, error, value] replies. A cancelled or
- * expired request stops the worker, since its synchronous work cannot observe an
- * AbortSignal. onClose(reason) runs once after the worker is stopped. The caller
- * can create a fresh worker and initialise it explicitly. */
-export function workerClient(worker, {timeoutMs = 60000, onClose} = {}) {
-  const pending = new Map();
-  let sequence = 0, stopped = null;
-  const finish = (id, error, value) => {
-    const wait = pending.get(id);
-    if (!wait) return; // late or duplicate reply
-    pending.delete(id);
-    wait.signal.removeEventListener("abort", wait.abort);
-    if (error == null) wait.resolve(value);
-    else wait.reject(error instanceof Error ? error : new Error(String(error)));
-  };
-  const close = (reason = new DOMException("Worker stopped", "AbortError")) => {
-    if (stopped) return;
-    stopped = reason instanceof Error ? reason : new Error(String(reason));
-    worker.removeEventListener("message", message);
-    worker.removeEventListener("error", failure);
-    worker.removeEventListener("messageerror", failure);
-    for (const id of pending.keys()) finish(id, stopped);
-    worker.terminate();
-    onClose?.(stopped);
-  };
-  const message = ({data}) => {
-    if (Array.isArray(data)) finish(data[0], data[1], data[2]);
-  };
-  const failure = event => close(new Error(event.message || "Worker communication failed"));
-  worker.addEventListener("message", message);
-  worker.addEventListener("error", failure);
-  worker.addEventListener("messageerror", failure);
-  return {
-    request(payload, options = {}) {
-      if (!Array.isArray(payload)) throw new TypeError("Worker payload must be an array");
-      const id = ++sequence;
-      return startTask(signal => new Promise((resolve, reject) => {
-        if (stopped) { reject(stopped); return; }
-        const abort = () => close(signal.reason);
-        signal.addEventListener("abort", abort, {once: true});
-        pending.set(id, {resolve, reject, signal, abort});
-        try { worker.postMessage([id, ...payload]); }
-        catch (error) { finish(id, error); }
-      }), {timeoutMs: options.timeoutMs ?? timeoutMs});
-    },
-    close,
-    get pending() { return pending.size; },
-    get closed() { return stopped !== null; },
-  };
-}
-"""   # 🐍 pythonRoom is appended by js_modules(): MAKIMONO's room (_python_room)
-
-_JS["current-item.js"] = """export function setCurrentItem(list, index) {
-  const next = Number.isInteger(index) ? list.children[index] : undefined;
-  for (const item of list.children) {
-    if (item === next) {
-      if (item.getAttribute("aria-current") !== "step") item.setAttribute("aria-current", "step");
-    } else if (item.hasAttribute("aria-current")) {
-      item.removeAttribute("aria-current");
-    }
-  }
-}
-"""
+_JS["current-item.js"] = asset_text("current-item.js")
 
 
 COMPONENTS: dict[str, dict[str, Any]] = {
@@ -7886,60 +7210,7 @@ def capture_overlay_document(page_html: str = "", *, title: str = "Capture", the
 
 _CSS["capture.css"] = asset_text("capture.css")
 
-_JS["capture.js"] = r"""// 🎬 capture.js: the capture overlay (capture_overlay_html). No motion: every change is written at once.
-export const CAPTURE_DETECTION = {waiting: "⏳ 待機中", found: "🎯 要素を検出", missing: "⚠️ 未検出"};
-export function captureElapsed(ms) {
-  if (!Number.isInteger(ms) || ms < 0) throw new Error("elapsed time is a non-negative integer of milliseconds");
-  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${Math.floor(ms / 100) % 10}`;
-}
-// Focus in a field: an input, a textarea, a select or editable text (isContentEditable: contenteditable on it or an ancestor, not a
-// contenteditable="false" island). composedPath()[0] is the focused element itself, inside an open shadow root too (or the document, for a script's event).
-const typing = event => { const node = event.composedPath()[0]; return node instanceof Element && (node.matches("input, textarea, select") || node.isContentEditable); };
-export function bindCapture(root = document) {
-  return [...root.querySelectorAll("[data-ui-capture]")].filter(box => !box.hasAttribute("data-ui-capture-bound")).map(box => {
-    box.setAttribute("data-ui-capture-bound", "");
-    const $ = name => box.querySelector(`[data-ui-capture-${name}]`), bar = box.querySelector(".ui-progress-bar");
-    const texts = box.querySelectorAll(".ui-progress-bar, .ui-progress-text"), dial = box.querySelector("[data-ui-seed]");
-    let step = Number(bar.value), steps = Number(bar.max);
-    const control = {
-      hide() { box.hidden = true; },
-      show() { box.hidden = false; },
-      toggle() { box.hidden = !box.hidden; },
-      remove() { document.removeEventListener("keydown", key); box.remove(); },
-      set(state) {
-        const next = {step, steps, ...state};
-        if (!Number.isInteger(next.steps) || next.steps < 1 || !Number.isInteger(next.step) || next.step < 0 || next.step > next.steps)
-          throw new Error("a capture step is an integer from 0 to steps (steps >= 1)");
-        if (state.detection !== undefined && !(state.detection in CAPTURE_DETECTION)) throw new Error(`unknown detection state: ${state.detection}`);
-        if (state.seed !== undefined && !(dial && Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= Number(dial.max)))
-          throw new Error("a seed is an integer on this overlay's dial");
-        if (state.elapsed !== undefined) captureElapsed(state.elapsed);
-        step = next.step; steps = next.steps;
-        $("step").textContent = `${step}/${steps}`;
-        bar.max = steps; bar.value = step;
-        for (const t of texts) t.textContent = `${step} / ${steps}`;
-        if (state.elapsed !== undefined) $("elapsed").textContent = captureElapsed(state.elapsed);
-        if (state.detection !== undefined) { $("detect").dataset.state = state.detection; $("detect").textContent = CAPTURE_DETECTION[state.detection]; }
-        if (state.live !== undefined) $("live").hidden = !state.live;
-        if (state.seed !== undefined) { dial.value = String(state.seed); dial.dispatchEvent(new Event("input", {bubbles: true})); }
-      },
-    };
-    const key = event => {      // the physical H key (event.code: Option+H on a Mac types ˙, so event.key is no use); never while typing or held down
-      if (event.repeat || !event.altKey || event.code !== "KeyH" || event.ctrlKey || event.metaKey || typing(event)) return;
-      event.preventDefault(); control.toggle();
-    };
-    document.addEventListener("keydown", key);
-    $("hide").addEventListener("click", control.hide);
-    box.addEventListener("ui-capture", event => {
-      const detail = event.detail;
-      if (detail.action === undefined) control.set(detail);
-      else if (["hide", "show", "toggle", "remove"].includes(detail.action)) control[detail.action]();
-      else throw new Error(`unknown capture action: ${detail.action}`);
-    });
-    return control;
-  });
-}
-"""
+_JS["capture.js"] = asset_text("capture.js")
 
 
 # --- 🪟 A bottom sheet (#269 15): a modal <dialog> that opens from the bottom edge on a phone and on a PC; ✖️, Esc and the backdrop close it ---
@@ -7973,46 +7244,7 @@ def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> s
 
 _CSS["sheet.css"] = asset_text("sheet.css")
 
-_JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✖️, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
-const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
-export function openSheet(dialog){bindSheet(dialog);if(!dialog.open)dialog.showModal()}
-function trap(dialog,event){
-  if(event.key!=="Tab"||!dialog.matches(":modal"))return;                       // a sheet shown beside the page (show()) lets Tab leave it
-  const items=[...dialog.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length),first=items[0],last=items[items.length-1];
-  const at=document.activeElement,inside=items.includes(at);
-  // From the last control to the first and back, and from a click on plain text to the nearest end: never out to the page or the browser.
-  if(inside&&at!==(event.shiftKey?first:last))return;
-  event.preventDefault();
-  (event.shiftKey?last:first).focus();
-}
-/* One sheet's keys and backdrop, once: at load, and at its first opening for a sheet added later (a view's <template>, #689). */
-function bindSheet(dialog){
-  if(!once("sheet",dialog))return;
-  dialog.addEventListener("keydown",event=>trap(dialog,event));
-  dialog.addEventListener("click",event=>{
-    // Only a click on the dialog box itself can be the backdrop: Enter or Space on a button or link inside sends a click at 0,0, and
-    // that must never close the sheet. The sheet's own padding is the dialog too, so the point must also be outside its box.
-    if(event.target instanceof Element&&event.target.closest('a[href^="#"]')){dialog.close();return}   // 🔗 a link to a place on this page: the sheet would cover it
-    if(event.target!==dialog)return;
-    const r=dialog.getBoundingClientRect();
-    if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close("backdrop");
-  });
-}
-/* Bind every sheet under root (its keys and its backdrop); the openers need nothing (one listener on the document). */
-export function bindSheets(root=document){
-  for(const dialog of root.querySelectorAll("dialog[data-ui-sheet]"))bindSheet(dialog);
-}
-if(typeof document!=="undefined"){
-  // One listener for every opener, now and added later (openSheet binds a sheet it has not seen and does nothing to one already open),
-  // so one copy of this module serves the whole page.
-  document.addEventListener("click",event=>{
-    const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
-    if(button)return openSheet(document.getElementById(button.dataset.uiSheetOpen));
-    const place=event.target instanceof Element&&event.target.closest('[popover] a[href^="#"]');if(place)place.closest("[popover]").hidePopover();   // 🔗 a menu's link to a place on this page: the popover would cover it
-  });
-  bindSheets();
-}
-"""
+_JS["sheet.js"] = asset_text("sheet.js")
 
 
 def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_label: str = "確定", cancel_label: str = "やめる") -> str:
@@ -8034,36 +7266,7 @@ def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_
 
 _CSS["confirm.css"] = asset_text("confirm.css")
 
-_JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
-   bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
-export function bindConfirm(root=document){
-  for(const box of root.querySelectorAll("[data-ui-confirm]")){
-    if(!once("confirm",box))continue;
-    const dialog=box.querySelector("dialog[data-ui-sheet]");
-    dialog.addEventListener("close",()=>{
-      box.dispatchEvent(new CustomEvent("ui-confirm",{bubbles:true,detail:{confirmed:dialog.returnValue==="confirm"}}));
-    });
-  }
-}
-/* askConfirm(message,{title,confirmLabel,cancelLabel}): the same sheet, asked by a script in the middle of a task (built here, so a page needs
-   only the bundle's sheet styles); resolves true for confirm, false for cancel, ✖️, Esc or the backdrop. */
-export function askConfirm(message,{title="",confirmLabel="確定",cancelLabel="やめる"}={}){
-  const make=(tag,props={},...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
-  const words=String(message),dialog=make("dialog",{className:"ui-sheet"});
-  const pick=(value,label,act)=>{const b=make("button",{type:"submit",className:"ui-button",value},label);b.dataset.uiConfirmAct=act;return b};
-  const shut=make("button",{type:"submit",className:"ui-sheet-close",value:"close",title:cancelLabel},"✖️");shut.setAttribute("aria-label",cancelLabel);
-  dialog.dataset.uiSheet="";dialog.setAttribute("aria-label",title||words);
-  dialog.append(make("div",{className:"ui-sheet-head"},...(title?[make("h2",{className:"ui-sheet-title"},title)]:[]),make("form",{method:"dialog"},shut)),
-   make("div",{className:"ui-sheet-body"},make("p",{className:"ui-confirm-message"},words),
-    make("form",{method:"dialog",className:"ui-confirm-actions"},pick("confirm",confirmLabel,"ok"),pick("cancel",cancelLabel,"cancel"))));
-  dialog.addEventListener("click",e=>{   // the backdrop: the dialog itself, outside its box (as sheet.js)
-   const r=dialog.getBoundingClientRect();
-   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close("cancel")});
-  return new Promise(resolve=>{dialog.addEventListener("close",()=>{dialog.remove();resolve(dialog.returnValue==="confirm")},{once:true});
-   document.body.append(dialog);dialog.showModal()});
-}
-if(typeof document!=="undefined")bindConfirm();
-"""
+_JS["confirm.js"] = asset_text("confirm.js")
 
 
 # --- 🔦 Coachmarks and a tour (はじめての案内): one target lit at a time, the rest dimmed, nothing that moves ---
@@ -8142,90 +7345,7 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
 
 _CSS["coachmark.css"] = asset_text("coachmark.css")
 
-_JS["coachmark.js"] = r"""/* 🔦 coachmark_html / tour_html: one coachmark open at a time (opening one closes the others with "replaced"); the target is scrolled
-   to the middle at once (no smooth scroll) and ringed by a fixed box whose shadow dims the rest, and the card (a non-modal dialog) stands on the
-   free side. ✖️, Esc, OK, 次へ, skip and a dot close it and send ui-coachmark {action, step, steps, to?}; a tour opens its next step or sends
-   ui-tour. When the last closes, the focus goes back to where it was. Nothing stored or sent. */
-let coachFrom=null,coachChain=false;
-/* The target, or null when there is none to light: a selector the browser refuses (only this coachmark goes without its target; the others
-   still bind), no element, or an element with no box (display:none, zero width or height), which would put the ring at the top left. */
-export function coachTarget(box){
-  let el;try{el=document.querySelector(box.dataset.uiCoachTarget)}catch{return null}
-  const r=el&&el.getBoundingClientRect();
-  return r&&r.width>0&&r.height>0?el:null;
-}
-/* 💡 outside the target, so none of its tap area is covered: at its right, else its left, else above, else below; kept on the screen. */
-export function coachSpotAt(r){
-  const w=innerWidth,h=innerHeight,mid=r.top+r.height/2-22,center=r.left+r.width/2-22;
-  const [x,y]=r.right+48<=w?[r.right+4,mid]:r.left>=48?[r.left-48,mid]:r.top>=48?[center,r.top-48]:[center,r.bottom+4];
-  return [Math.min(w-44,Math.max(0,x)),Math.min(h-44,Math.max(0,y))];
-}
-const coachOpen=()=>document.querySelector("[data-ui-coach]>dialog[open]");
-export function placeCoachmark(box){
-  const dialog=box.querySelector(":scope>dialog"),ring=box.querySelector(":scope>[data-ui-coach-ring]"),spot=box.querySelector(":scope>[data-ui-coach-spot]");
-  const el=coachTarget(box),r=el&&el.getBoundingClientRect();
-  if(spot){spot.hidden=!el;if(el){const [x,y]=coachSpotAt(r);spot.style.left=`${x}px`;spot.style.top=`${y}px`}}
-  ring.hidden=!(el&&dialog.open);
-  if(ring.hidden){dialog.dataset.uiCoachSide="bottom";dialog.style.maxHeight="";return}
-  Object.assign(ring.style,{left:`${r.left-4}px`,top:`${r.top-4}px`,width:`${r.width+8}px`,height:`${r.height+8}px`});
-  const above=r.top,below=innerHeight-r.bottom,side=below>=above?"bottom":"top";
-  dialog.dataset.uiCoachSide=side;dialog.style.maxHeight=`${Math.max(120,Math.floor((side==="bottom"?below:above)-16))}px`;
-}
-export function openCoachmark(box){
-  const dialog=box.querySelector(":scope>dialog");
-  if(!coachOpen()&&!coachChain)coachFrom=document.activeElement;
-  for(const other of document.querySelectorAll("[data-ui-coach]>dialog[open]"))if(other!==dialog)other.close("replaced");
-  if(dialog.open)return;
-  const el=coachTarget(box);
-  if(el)el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
-  dialog.returnValue="";dialog.show();placeCoachmark(box);
-}
-export function bindCoachmarks(root=document){
-  for(const box of root.querySelectorAll("[data-ui-coach]")){
-    if(!once("coachmark",box))continue;
-    const dialog=box.querySelector(":scope>dialog"),spot=box.querySelector(":scope>[data-ui-coach-spot]");let to=0;
-    if(spot)spot.addEventListener("click",()=>openCoachmark(box));
-    dialog.addEventListener("click",event=>{   // a dot: this coachmark asks for that step (the pager itself never moves)
-      const dot=event.target.closest("[data-ui-pager-to]");if(!dot)return;
-      event.stopPropagation();to=Number(dot.dataset.uiPagerTo)+1;dialog.close("goto");
-    },true);
-    dialog.addEventListener("close",()=>{
-      placeCoachmark(box);
-      const detail={action:dialog.returnValue,step:Number(box.dataset.uiCoachStep),steps:Number(box.dataset.uiCoachSteps)};
-      if(detail.action==="goto")detail.to=to;
-      coachChain=true;box.dispatchEvent(new CustomEvent("ui-coachmark",{bubbles:true,detail}));coachChain=false;
-      if(!coachOpen())coachFrom.focus();
-    });
-    placeCoachmark(box);
-    if("uiCoachOpen"in box.dataset)openCoachmark(box);
-  }
-}
-export function startTour(tour,step=1){openCoachmark(tour.querySelectorAll(":scope>[data-ui-coach]")[step-1])}
-export function bindTours(root=document){
-  for(const tour of root.querySelectorAll("[data-ui-tour]")){
-    if(!once("tour",tour))continue;
-    tour.addEventListener("ui-coachmark",event=>{
-      const {action,step,steps,to}=event.detail;
-      if(action==="next"||action==="goto")startTour(tour,action==="next"?step+1:to);
-      else tour.dispatchEvent(new CustomEvent("ui-tour",{bubbles:true,detail:{action:action==="ok"?"done":action,step,steps}}));
-    });
-    if("uiTourOpen"in tour.dataset)startTour(tour);
-  }
-}
-if(typeof document!=="undefined"){
-  document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const d of document.querySelectorAll("[data-ui-coach]>dialog[open]"))d.close("escape")});
-  const all=()=>{for(const box of document.querySelectorAll("[data-ui-coach]"))placeCoachmark(box)};
-  addEventListener("resize",all);addEventListener("scroll",all,{capture:true,passive:true});
-  document.addEventListener("click",event=>{
-    const button=event.target instanceof Element&&event.target.closest("[data-ui-tour-start]");
-    if(!button)return;
-    const tour=document.getElementById(button.dataset.uiTourStart);
-    if(tour?.hasAttribute("data-ui-tour")){bindCoachmarks();bindTours();startTour(tour);}
-  });
-  document.addEventListener("ui-chrome-view",()=>{bindCoachmarks();bindTours()});   // 🧰 a view's coachmarks (views.js runs this module once a page)
-  bindCoachmarks();bindTours();
-}
-"""
+_JS["coachmark.js"] = asset_text("coachmark.js")
 
 
 def seed_dial_html(*, maximum: int = 99) -> str:
@@ -9417,250 +8537,9 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
 _CSS["chat.css"] = asset_text("chat.css")
 
 
-_JS["local-model.js"] = r"""
-/** The shared browser answer engine. Construction and warmRuntime() never open the model weights; warm() does, when the person said yes. */
-import {startTask} from "./async-task.js";
+_JS["local-model.js"] = asset_text("local-model.js")
 
-/** 🧠 The smaller available estimate in GiB: deviceMemory (a coarse bucket the browser reports) and the JS heap limit (a per-tab ceiling).
- *  Keep positive heap estimates conservative: never round them away or upward, except the known 4 GiB Chrome ceiling within 256 KiB.
- *  A browser that exposes neither (including Safari) has no estimate; device identity is not evidence of usable memory. */
-export function deviceMemoryGb({navigator: nav = globalThis.navigator ?? {}, performance: perf = globalThis.performance} = {}){
- const heapGb=perf?.memory?.jsHeapSizeLimit/2**30,rounded=Math.round(heapGb*8)/8;
- const heap=heapGb>=4-2**-12&&heapGb<4?4:rounded>0&&rounded<=heapGb?rounded:heapGb;
- const known=[nav.deviceMemory,heap].filter(gb=>Number.isFinite(gb)&&gb>0);
- return known.length?Math.min(...known):undefined;
-}
-
-// runtime {wllama, model, lite?}: lite is a lighter GGUF for a device with little memory.
-// judge {warm(), close()} (nli-judge.js's createNliJudge()): starts when the weights do and is released with them.
-export function createLocalModel(runtime, {
- importModule = url => import(url),
- fetchWasm = url => fetch(url),
- connection = () => globalThis.navigator?.connection,
- loadTimeoutMs = 180000,
- nCtx = 2048,
- memory = deviceMemoryGb,
- leanGb = 4,
- refuseGb = 1,
- judge = null,
- page = globalThis,
-} = {}){
- if(!Number.isSafeInteger(nCtx)||nCtx<2)throw new RangeError("nCtx must be an integer >= 2");
- let llm=null,llmFit=null,busy=false,warming=null,loading=null,retiring=null,releaseFailed=false,judgeEpoch=0;
- // 🧠 The memory guard: below leanGb, the lighter weights (when the page has them) and half the context (🔧 tools then stay off), the
- // judge only once the answer model is in; below refuseGb, only the lighter weights, or no answer model at all (the judge alone).
- // An absent or invalid estimate is not evidence that the full model fits.
- // Only an explicitly supplied lite model may be attempted in that case.
- const plan=()=>{const observed=memory(),gb=Number.isFinite(observed)&&observed>0?observed:undefined;
-  const level=gb===undefined||gb<refuseGb?"none":gb<leanGb?"lean":"full";
-  const model=level==="full"?runtime.model:runtime.lite??(level==="lean"?runtime.model:null);
-  // Half the context only when the same full weights stay loaded on a lean device. A lighter GGUF already saves memory, so it keeps nCtx
-  // (halving 2048 to 1024 would drop /ask's ~1349-token prompt). Tools still need a full plan.
-  const n_ctx=level==="full"||model===runtime.lite?nCtx:Math.floor(nCtx/2);
-  return {level,gb,n_ctx,model}};
- // A selective close during a pending load must not be undone by its deferred wake.
- const wake=epoch=>{Promise.resolve().then(()=>{if(epoch===judgeEpoch)return judge?.warm?.()}).catch(()=>{})};
- // Only a question, or warm(), loads the model; concurrent generation is already guarded by busy.
- const wasm=runtime.wllama+"wasm/wllama.wasm",lib=()=>importModule(runtime.wllama+"index.js"),
-  load=async show=>{
-    if(releaseFailed)throw new Error("モデルを終了できませんでした。ページを開き直してください");
-    if(retiring)throw new Error("モデルの終了待ちです");
-    const fit=plan(),epoch=judgeEpoch;
-    if(!fit.model){if(fit.gb===undefined)throw new Error("🧠 メモリ未観測: 軽量モデルが指定されていません");   // ⚠️ is the caller's to add (chat.js prefixes it)
-     wake(epoch);throw new Error(`🧠 ${fit.gb} GB: この端末のメモリではモデルを読み込めません`)}
-    if(fit.level==="full")wake(epoch);   // ⚖️ the judge starts with the answer model
-    const task=startTask(async signal=>{
-     show("⏳ 🤖 llama.cpp…",{});
-     const {Wllama}=await lib();
-     signal.throwIfAborted(); // an aborted dynamic import must not construct an engine
-     const engine=new Wllama({default:wasm});
-     let cleanup;
-     const release=()=>Promise.resolve().then(()=>engine.exit?.()).then(()=>true,()=>false);
-     const stop=()=>{
-      cleanup=release(); // do not mask the load failure or timeout
-      retiring=cleanup;
-     };
-     signal.addEventListener("abort",stop,{once:true});
-     let loadedAfterAbort=false;
-     try{
-      let initializing=false;
-      await engine.loadModelFromUrl(fit.model,{n_ctx:fit.n_ctx,signal,progressCallback:({loaded,total})=>{
-       if(signal.aborted||initializing)return;
-       initializing=total>0&&loaded>=total;
-       if(initializing)show("⏳ 🤖 モデルを初期化中…",{});
-       else show(`⏳ 🤖 ${total?Math.round(100*loaded/total):0}% · ${Math.round(loaded/2**20)} / ${Math.round(total/2**20)} MB`,{value:loaded,max:total});
-      }});
-      loadedAfterAbort=signal.aborted;
-      signal.throwIfAborted();
-      llmFit=fit;return llm=engine;
-     }catch(error){
-      if(!cleanup)stop();
-      // An early exit can precede the provider's worker creation. If that
-      // load nevertheless resolves, exit the now-initialized engine as well.
-      if(loadedAfterAbort)cleanup=cleanup.then(release);
-      const barrier=retiring=cleanup;
-      // Keep the retirement guard until the underlying load and cleanup both settle.
-      barrier.then(ok=>{if(retiring===barrier){retiring=null;releaseFailed=!ok}});
-      throw error;
-     }finally{signal.removeEventListener("abort",stop)}
-    },{timeoutMs:loadTimeoutMs});
-    loading=task;
-    try{const engine=await task.promise;if(fit.level!=="full")wake(epoch);return engine}finally{if(loading===task)loading=null}
-  };
- // 🔧 tools {list, call}: first the model may call the advertised tools (call(name, arguments) → {result}); their results join the talk
- const QUIET={temperature:0.3,chat_template_kwargs:{enable_thinking:false}},
-  roomy=()=>{const info=llm.getLoadedContextInfo?.()??{};return llmFit?.level==="full"&&Math.min(llmFit.n_ctx,info.n_ctx??0,info.n_ctx_train||info.n_ctx||0)>=2048};   // 🔧 tools need the room
- const generate=async(messages,show,limit=256,tools=null)=>{
-  if(warming){show("⏳ 🔥 …",{});await warming.catch(error=>{if(error?.name==="AbortError"||error?.name==="TimeoutError")throw error})}   // 🔥 a question during warm() waits for it, then reads on from it
-  if(busy)throw new Error("生成中です");
-  busy=true;
-  try{
-   if(!llm)await load(show);
-   let output="",tokens=0;
-   const start=performance.now(),quiet={...QUIET};
-   if(tools?.list.length&&roomy()){   // 🔧 a small model answers as before
-    let message={};
-    try{const first=await llm.createChatCompletion({messages,tools:tools.list,tool_choice:"auto",max_tokens:limit,...quiet});
-     message=first.choices?.[0]?.message??{};tokens+=first.usage?.completion_tokens??0}catch{}   // ⏸ no tool pass: answer as before
-    const calls=message.tool_calls??[];
-    if(!calls.length&&message.content){output=message.content;show(output);return {output,tokens,seconds:(performance.now()-start)/1000,llm}}
-    if(calls.length){messages=[...messages,{role:"assistant",content:message.content??"",tool_calls:calls}];
-     for(const call of calls)messages.push({role:"tool",tool_call_id:call.id,content:(await tools.call(call.function.name,call.function.arguments)).result});
-     Object.assign(quiet,{tools:tools.list,tool_choice:"none"})}
-   }
-   await llm.createChatCompletion({messages,max_tokens:limit,...quiet,stream:true,onData:chunk=>{
-     output+=chunk.choices?.[0]?.delta?.content??"";tokens++;show(output);
-    }});
-   return {output,tokens,seconds:(performance.now()-start)/1000,llm};
-  }finally{busy=false}
- };
- // Warming the runtime cannot invoke loadModelFromUrl, even when the browser has cached a model.
- const frugal=()=>{const line=connection();return !!line&&(line.saveData||/(^|-)[23]g$/.test(line.effectiveType||""))};
- let fetched=false;   // the code once: a hand that keeps moving near 💬 fetches nothing more
- generate.warmRuntime=()=>{if(!fetched&&!llm&&!busy&&!frugal()&&plan().model){fetched=true;lib().catch(()=>{});fetchWasm(wasm).catch(()=>{})}};
- generate.frugal=frugal;
- generate.plan=plan;   // 🧠 {level: full | lean | none, gb, model, n_ctx}: what the next load would read
- // Unload either resident model, or both by default. Active LLM inference is not interrupted.
- generate.unload=async(target="all")=>{
-  if(!["all","llm","nli"].includes(target))throw new RangeError("unload target: all, llm, nli");
-  if(target!=="nli"&&busy&&!loading)throw new Error("生成中です");
-  if(target!=="llm"){judgeEpoch++;judge?.close?.()}
-  if(target==="nli")return;
-  if(loading){loading.cancel();return}
-  if(retiring)return retiring;
-  const engine=llm;llm=null;llmFit=null;
-  if(engine){
-   const cleanup=retiring=Promise.resolve().then(()=>engine.exit?.());
-   try{await cleanup}catch(error){releaseFailed=true;throw error}
-   finally{if(retiring===cleanup)retiring=null}
-  }
- };
- // 🔥 warm(messages, show, tools): what the first question would wait for, done ahead — the weights (show as for a question), then one token
- // of these messages, as the first pass of a question sends them: the llama.cpp context keeps the prompt it last read and reuses its common
- // start, so a question whose system prompt (and tools) begin the same reads only the rest. No data-saver check: the caller asked first.
- generate.warm=(messages,show=()=>{},tools=[])=>warming??=(async()=>{if(busy)return;busy=true;
-  try{if(!llm)await load(show);await llm.createChatCompletion({messages,max_tokens:1,...QUIET,...(tools.length&&roomy()?{tools,tool_choice:"auto"}:{})})}
-  finally{busy=false}})().finally(()=>{warming=null});
- // 🚪 Leaving the page (or its back-forward cache) gives the memory back; the next question loads again.
- page?.addEventListener?.("pagehide",()=>{if(loading||!busy)generate.unload().catch(()=>{})});
- return generate;
-}
-"""
-
-_JS["nli-judge.js"] = r"""/* Optional local entailment judge. Importing this module does not fetch a model. */
-import {workerClient} from "./async-task.js";
-
-const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
-const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/";
-// The pinned community export has these ONNX files. Their WASM support/accuracy is
-// an experiment, not inferred from file presence. Original fp32 remains the reference.
-const COMMUNITY = {model: "onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX", revision: "ca5daf3d11b6c4b3143b1f4602a2edfb64c3ad7e",
-    path: "{model}/resolve/{revision}/", subfolder: "onnx"};
-const ORIGINAL = {model: "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli", revision: "0a71e92a985b6e1ad1828cf67ce9c459639c1dca",
-    path: "{model}/resolve/{revision}/onnx/", subfolder: ""};
-const DTYPES = ["fp32","q8","int8","uint8","fp16","q4","bnb4","q4f16"];
-
-export function createNliJudge({dtype = "q8", source = dtype==="fp32"?"original":"community", timeoutMs = 180000} = {}) {
-    if (!DTYPES.includes(dtype)) throw new RangeError(`dtype is one of ${DTYPES.join(", ")}`);
-    if (source!=="community" && !(source==="original" && dtype==="fp32")) throw new RangeError("unsupported NLI source/dtype");
-    let client;
-    const ask = async (payload, classify = false) => {
-        if (!client || client.closed) client = workerClient(new Worker(import.meta.url, {type: "module"}), {timeoutMs});
-        const current = client;
-        try {
-            return await current.request([...payload, dtype, source, classify]).promise;
-        } catch (error) {
-            current.close(error);
-            throw error;
-        }
-    };
-    return {
-        dtype, source,
-        async score(question, hypotheses) {
-            if (!Object.keys(hypotheses).length) return {};
-            return ask([question, hypotheses]);
-        },
-        // The same model distinguishes entailment, contradiction and neutral for an explicit premise/hypothesis.
-        async classify(premise, hypothesis) {
-            if (typeof premise !== "string" || !premise.trim() || typeof hypothesis !== "string" || !hypothesis.trim())
-                throw new TypeError("premise and hypothesis must be nonempty strings");
-            return (await ask([premise, {hypothesis}], true)).hypothesis;
-        },
-        // 🔥 The weights alone, so the judge can start when the answer model does (local-model.js's judge option).
-        async warm() { await ask(["", {}]); },
-        close() { client?.close(); },
-    };
-}
-
-async function loadJudge(dtype, source) {
-    const {AutoTokenizer, AutoModelForSequenceClassification, env} = await import(TRANSFORMERS);
-    const {model: MODEL, revision: REVISION, path, subfolder} = source==="original"?ORIGINAL:COMMUNITY;
-    env.allowLocalModels = false;
-    env.remotePathTemplate = path;
-    const wasm = env.backends.onnx.wasm;
-    wasm.numThreads = 1;
-    wasm.wasmPaths = WASM;
-    const [tokenizer, model] = await Promise.all([
-        AutoTokenizer.from_pretrained(MODEL, {revision: REVISION}),
-        AutoModelForSequenceClassification.from_pretrained(MODEL, {revision: REVISION, subfolder, dtype, device: "wasm"}),
-    ]);
-    const entailment = Object.entries(model.config.id2label).find(([, label]) => label.toLowerCase() === "entailment");
-    if (!entailment) throw new Error("The judge has no entailment label");
-    const index = Number(entailment[0]);
-    const labels = Object.fromEntries(Object.entries(model.config.id2label).map(([id, label]) => [label.toLowerCase(), Number(id)]));
-    return async (question, hypotheses, classify = false) => {
-        if (classify && !["entailment", "contradiction", "neutral"].every(label => Number.isInteger(labels[label])))
-            throw new Error("The judge has no complete NLI labels");
-        const pairs = Object.entries(hypotheses);
-        const input = tokenizer(pairs.map(() => question), {
-            text_pair: pairs.map(([, hypothesis]) => hypothesis),
-            padding: true, truncation: !classify, max_length: 256,
-        });
-        if (classify && input.input_ids.dims.at(-1) > 256) throw new RangeError("NLI pair exceeds 256 tokens");
-        const rows = (await model(input)).logits.tolist();
-        return Object.fromEntries(pairs.map(([family], row) => {
-            const logits = rows[row];
-            const max = Math.max(...logits);
-            const weights = logits.map(logit => Math.exp(logit - max));
-            const total = weights.reduce((sum, weight) => sum + weight, 0);
-            const score = classify ? Object.fromEntries(["entailment", "contradiction", "neutral"].map(label => [label, weights[labels[label]] / total])) : weights[index] / total;
-            return [family, score];
-        }));
-    };
-}
-
-if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
-    let judge;
-    self.onmessage = async ({data: [id, question, hypotheses, dtype, source, classify]}) => {
-        try {
-            const score = await (judge ??= loadJudge(dtype, source));   // one worker, one precision: createNliJudge() fixes it
-            self.postMessage([id, null, Object.keys(hypotheses).length ? await score(question, hypotheses, classify) : {}]);
-        } catch (error) {
-            self.postMessage([id, String(error?.message ?? error)]);
-        }
-    };
-}
-"""
+_JS["nli-judge.js"] = asset_text("nli-judge.js")
 
 
 _JS["chat.js"] = asset_text("chat.js")
@@ -10164,87 +9043,7 @@ _JS["views.js"] = asset_text("views.js")
 
 _JS["door.js"] = asset_text("door.js")
 
-_JS["curl.js"] = r"""/* PSWB curl: the editor's curl subset, read in the page and never run or sent. Python (MAKIMONO's makimono.parse_curl, vendored as vendor/makimono_curl.py for the tests) is the reference; this must agree with it. */
-const P="httpDraft.curl.",MAX_BYTES=65536,MAX_TOKENS=4096;
-const fail=n=>{throw new Error(P+"error."+n)};
-const OPTIONS=new Map(Object.entries({"-X":"method","--request":"method","--url":"url","-H":"header","--header":"header","-d":"data","--data":"data","--data-raw":"data","--data-binary":"data","--data-urlencode":"urlencode","-u":"user","--user":"user","-A":"agent","--user-agent":"agent","-e":"referer","--referer":"referer"}));
-const IGNORED=new Set(["-s","-S","-i","-v","-k","--silent","--show-error","--include","--verbose","--insecure"]),METHODS=new Set(["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]);
-const SECRET_NAMES=new Set(["authorization","proxy-authorization","cookie","set-cookie","x-api-key","api-key","x-auth-token","key","sig","sas"]);
-const SECRET_PARTS=["api-key","api_key","token","secret","password","signature","credential","access_key","access-key","sharedaccesssignature"];
-const strip=pyStrip,lstrip=s=>s.replace(new RegExp("^["+SPACE+"]+"),"");
-export function curlTokenize(raw){
- if(typeof raw!=="string")fail("inputType");
- if(!raw.isWellFormed())fail("encoding");
- if(new TextEncoder().encode(raw).length>MAX_BYTES)fail("inputTooLarge");
- if(raw.includes("\0"))fail("nul");
- let text=strip(ascii(raw));if(!text)fail("empty");
- text=text.replace(/\\\r?\n/g," ");
- const tokens=[];let buf="",quote="",started=false;
- const flush=()=>{if(started){tokens.push(buf);if(tokens.length>MAX_TOKENS)fail("tooManyTokens");buf="";started=false}};
- for(let i=0;i<text.length;i++){const c=text[i];
-  if(quote){if(c===quote)quote="";else if(quote==='"'&&c==="\\"&&i+1<text.length){i++;const f=text[i];if(!'$`"\\\n'.includes(f))buf+="\\";buf+=f}else buf+=c}
-  else if(c==="'"||c==='"'){quote=c;started=true}
-  else if("`$|;<>".includes(c))fail("shellMeta");
-  else if(" \t\r\n".includes(c))flush();
-  else{started=true;buf+=c}}
- if(quote)fail("unbalancedQuotes");
- flush();return tokens}
-const field=(name,value,sensitive=false)=>({name,value,sensitive});
-const isSensitive=name=>{name=strip(ascii(name)).toLowerCase();return SECRET_NAMES.has(name)||name.endsWith("_key")||name.endsWith("-key")||SECRET_PARTS.some(p=>name.includes(p))};
-const pairs=raw=>{if(/%(?![0-9a-fA-F]{2})/.test(raw))fail("queryEncoding");const out=[];
- for(const part of raw.split("&")){if(!part)continue;const i=part.indexOf("="),n=i<0?part:part.slice(0,i),v=i<0?"":part.slice(i+1);
-  try{out.push(field(decodeURIComponent(n.replace(/\+/g," ")),decodeURIComponent(v.replace(/\+/g," "))))}catch(e){fail("queryEncoding")}}
- return out};
-const base64=text=>{let b="";for(const x of new TextEncoder().encode(text))b+=String.fromCharCode(x);return btoa(b)};
-export function parseCurl(raw){
- const errors=[],warnings=[];
- try{
-  const tokens=curlTokenize(raw);if(!tokens.length||tokens[0].toLowerCase()!=="curl")fail("notCurl");
-  let method="GET",explicit=false,url=null,useGet=false,index=1;const headers=[],chunks=[],encoded=[];
-  while(index<tokens.length){const token=tokens[index++];
-   let flag=token,sep=false,inline="";if(token.startsWith("--")){const i=token.indexOf("=");if(i>=0){flag=token.slice(0,i);sep=true;inline=token.slice(i+1)}}
-   const kind=OPTIONS.get(flag);
-   if(kind){let value;
-    if(sep)value=inline;else if(index<tokens.length)value=tokens[index++];else{errors.push(P+"error.missingArg");break}
-    if(kind==="method"){const m=strip(value).toUpperCase();if(!METHODS.has(m))errors.push(P+"error.badMethod");else{method=m;explicit=true}}
-    else if(kind==="url")url=value;
-    else if(kind==="header"){const v=strip(value),i=v.indexOf(":"),name=strip(i<0?v:v.slice(0,i)),content=strip(i<0?"":v.slice(i+1));
-     if(i<0||!name||/[\r\n]/.test(name+content))errors.push(P+"error.badHeader");else headers.push(field(name,content,isSensitive(name)||content.includes("***")))}
-    else if(kind==="data"||kind==="urlencode"){const at=value.indexOf("@"),eq=value.indexOf("=");
-     if(value.startsWith("@")||(kind==="urlencode"&&at>=0&&(eq<0||at<eq)))errors.push(P+"error.fileBody");
-     else if(kind==="data")chunks.push(value);
-     else{const i=value.indexOf("=");encoded.push(field(i<0?value:value.slice(0,i),i<0?"":value.slice(i+1)))}}
-    else if(kind==="user"){headers.push(field("Authorization","Basic "+base64(value),true));warnings.push(P+"warn.basicAuthMapped")}
-    else headers.push(field(kind==="agent"?"User-Agent":"Referer",value))}
-   else if(flag==="-G"||flag==="--get")useGet=true;
-   else if(flag==="-I"||flag==="--head"){method="HEAD";explicit=true}
-   else if(flag==="-L"||flag==="--location")warnings.push(P+"warn.ignoredRedirect");
-   else if(IGNORED.has(flag))warnings.push(P+"warn.ignoredFlag");
-   else if(token.startsWith("-")&&token.length>1)errors.push(P+"error.unsupportedFlag");
-   else if(url!==null)errors.push(P+"error.extraPositional");
-   else url=token}
-  if(errors.length)return{ok:false,draft:null,errors,warnings};
-  if(url===null||!strip(url))fail("urlRequired");
-  let mode="none",rawBody="",query=[],form=[];
-  if(encoded.length){if(useGet)query=encoded;else{mode="formUrlEncoded";form=encoded;if(!explicit)method="POST"}}
-  else if(chunks.length){const joined=chunks.join("&");
-   if(useGet)query=pairs(joined);
-   else{if(!explicit)method="POST";const h=headers.find(h=>h.name.toLowerCase()==="content-type"),type=h?h.value.toLowerCase():"";
-    if(type.includes("application/json")){mode="json";rawBody=joined}
-    else if(type.includes("application/x-www-form-urlencoded")){mode="formUrlEncoded";form=pairs(joined)}
-    else if(/^[{\[]/.test(lstrip(joined))){mode="json";rawBody=joined}
-    else if(joined.includes("=")){mode="formUrlEncoded";form=pairs(joined)}
-    else{mode="raw";rawBody=joined}}}
-  const rows=items=>items.filter(i=>i.name||i.value);
-  return{ok:true,draft:{method,url:strip(url),headers:rows(headers),query:rows(query),bodyMode:mode,rawBody,formFields:rows(form)},errors:[],warnings}
- }catch(e){if(e instanceof Error&&e.message.startsWith(P+"error."))return{ok:false,draft:null,errors:[e.message],warnings};throw e}}
-export function maskCurl(result){const out=JSON.parse(JSON.stringify(result));for(const g of["headers","query","formFields"])for(const f of(out.draft||{})[g]||[])if(f.sensitive)f.value="***";return out}
-export function bindCurl(root=document){return[...root.querySelectorAll("[data-ui-curl]")].map(box=>{
- const input=box.querySelector("[data-curl-input]"),output=box.querySelector("[data-curl-output]"),run=()=>{output.textContent=JSON.stringify(maskCurl(parseCurl(input.value)),null,2)};
- box.querySelector("[data-curl-run]").addEventListener("click",run);input.addEventListener("input",run);run();return box})}
-globalThis.pswbCurl={curlTokenize,parseCurl,maskCurl,bindCurl};
-if(typeof document!=="undefined")bindCurl();
-"""
+_JS["curl.js"] = asset_text("curl.js")
 CURL_SAMPLE = ('curl -X POST https://api.example.com/items -H "Authorization: Bearer abc" -H "Content-Type: application/json" '
                '-d \'{"name":"demo"}\'')
 
@@ -10286,61 +9085,11 @@ _JS["source.js"] = asset_text("source.js")
 
 
 # A small standalone browser module for heatmap consumers that do not need the editor.
-_JS["heatmap-color.js"] = "const heatmapDefaultPalette=__STUDIO_PALETTE__;\n" + r"""export function heatmapColor(v,lo,hi,levels=0,palette=heatmapDefaultPalette){
- if(!Array.isArray(palette)||palette.length<2||palette.length>256||
-    [...palette].some(stop=>typeof stop!=="string"||stop.length!==7||!/^#[0-9a-f]{6}$/i.test(stop)))throw new TypeError("配色には2〜256個の #RRGGBB が必要です");
- if(v===null)return"none";
- if(![v,lo,hi].every(Number.isFinite)||lo>hi||!Number.isInteger(levels)||(levels!==0&&(levels<2||levels>256)))throw new TypeError("色の範囲または段階数が不正です");
- let t=hi===lo?0.5:Math.max(0,Math.min(1,(v-lo)/(hi-lo)));if(levels)t=Math.round(t*(levels-1))/(levels-1);
- const p=t*(palette.length-1),i=Math.min(palette.length-2,Math.floor(p)),a=palette[i].match(/\w\w/g).map(x=>parseInt(x,16)),b=palette[i+1].match(/\w\w/g).map(x=>parseInt(x,16));
- return"#"+a.map((x,j)=>Math.round(x+(b[j]-x)*(p-i)).toString(16).padStart(2,"0")).join("").toUpperCase()}
-"""
+_JS["heatmap-color.js"] = asset_text("heatmap-color.js")
 
 
 # 🟦 The pixel grid for a page (Ironmate's browser tools): the functions of pixel_grid_* and base64_length, the same values.
-_JS["pixel-grid.js"] = "/* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */\n" + "export const PIXEL_GRID_SCHEMA=__PIXEL_GRID_SCHEMA__;\n" + r"""export function pixelGridValidate(value){
- const g=JSON.parse(JSON.stringify(value));
- if(!g||typeof g!=="object"||Array.isArray(g)||g.schema!==PIXEL_GRID_SCHEMA||![g.width,g.height].every(n=>Number.isInteger(n)&&n>=1&&n<=256))throw new Error("グリッドは1〜256セル／辺です。");
- if(!Array.isArray(g.colors)||!g.colors.length||g.colors.length>65536||g.colors.some(c=>typeof c!=="string"||!/^#[0-9a-f]{8}$/i.test(c)))throw new Error("色表は#RRGGBBAAで指定してください。");
- if(!Array.isArray(g.pixels)||g.pixels.length!==g.height||g.pixels.some(r=>!Array.isArray(r)||r.length!==g.width||r.some(i=>!Number.isInteger(i)||i<0||i>=g.colors.length)))throw new Error("色番号または行列の寸法が不正です。");
- return g}
-export function pixelGridResize(value,width,height){
- const g=pixelGridValidate(value);
- if(![width,height].every(n=>Number.isInteger(n)&&n>=1&&n<=256))throw new Error("幅・高さは1〜256の整数です。");
- const pixels=Array.from({length:height},(_,y)=>Array.from({length:width},(_,x)=>g.pixels[Math.min(g.height-1,Math.floor(((y+0.5)*g.height)/height))][Math.min(g.width-1,Math.floor(((x+0.5)*g.width)/width))]));
- return{...g,width,height,pixels,resampling:"nearest"}}
-export function pixelGridSvg(value,scale=1){
- const g=pixelGridValidate(value);
- if(!Number.isInteger(scale)||scale<1||scale>16)throw new Error("倍率は1〜16です。");
- const cells=[];
- g.pixels.forEach((row,y)=>row.forEach((i,x)=>{const c=g.colors[i],a=parseInt(c.slice(7),16)/255;if(a)cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${c.slice(0,7)}" fill-opacity="${a}"/>`)}));
- return`<svg xmlns="http://www.w3.org/2000/svg" width="${g.width*scale}" height="${g.height*scale}" viewBox="0 0 ${g.width} ${g.height}" shape-rendering="crispEdges">${cells.join("")}</svg>`}
-export function pixelGridRGBA(value,scale=1,scanlines=false){
- const g=pixelGridValidate(value);
- if(!Number.isInteger(scale)||scale<1||scale>16)throw new Error("倍率は1〜16です。");
- if(typeof scanlines!=="boolean")throw new Error("scanlines must be boolean");
- const table=g.colors.map(c=>Uint8Array.from([1,3,5,7],i=>parseInt(c.slice(i,i+2),16)));
- const width=g.width*scale,height=g.height*scale,stride=width*4+Number(scanlines);
- const out=new Uint8Array(height*stride);
- let y=0;
- for(const indices of g.pixels){
-  const row=new Uint8Array(stride);let at=Number(scanlines);
-  for(const i of indices)for(let k=0;k<scale;k++,at+=4)row.set(table[i],at);
-  for(let k=0;k<scale;k++,y++)out.set(row,y*stride)
- }
- return out}
-export function pixelGridHeader(value){
- const g=pixelGridValidate(value),always=["schema","width","height","colors"];
- return Object.fromEntries([...always,"mask","palette","effect","resampling"].filter(k=>Object.hasOwn(g,k)&&(always.includes(k)||g[k]===null||(typeof g[k]==="string"&&/^[A-Za-z0-9_./-]{1,64}$/.test(g[k])))).map(k=>[k,g[k]]))}
-export function base64Length(bytes,dataUri=false){
- if(!Number.isSafeInteger(bytes)||bytes<0||bytes>Number.MAX_SAFE_INTEGER/2)throw new Error("ファイルサイズが大きすぎます。");
- return 4*Math.ceil(bytes/3)+(dataUri?22:0)}
-export function crc32(bytes){let c=0xffffffff;for(const b of bytes){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^(c&1?0xedb88320:0)}return(c^0xffffffff)>>>0}
-export function pngChunk(type,body){
- const out=new Uint8Array(body.length+12),view=new DataView(out.buffer);
- view.setUint32(0,body.length);out.set(new TextEncoder().encode(type),4);out.set(body,8);view.setUint32(out.length-4,crc32(out.subarray(4,out.length-4)));
- return out}
-"""
+_JS["pixel-grid.js"] = asset_text("pixel-grid.js")
 
 
 _JS["pixel-editor.js"] = asset_text("pixel-editor.js")
@@ -10349,29 +9098,8 @@ _JS["pixel-editor.js"] = asset_text("pixel-editor.js")
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
 # ✂️ 🌫️ An image layer's crop and blur (pswlib.studio: studio_image_effects, studio_image_svg, studio_crop_rect, studio_crop_layer), once for
 # imagestudio.js (joined in below, like heatmap-color.js) and for the workbench's inspector (imageCropped; the slides' core, Ironmate's StudioCore, checks and draws crop and blur itself).
-_JS["image-effects.js"] = r"""export function imageEffects(l){
- const c=l.crop,b=l.blur,n=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi;
- if(c!==undefined&&(c===null||typeof c!=="object"||Array.isArray(c)||!["x","y","w","h"].every(k=>n(c[k],0,1))||!(c.w>0)||!(c.h>0)||c.x+c.w>1+1e-9||c.y+c.h>1+1e-9))throw new TypeError("切り抜きの指定が不正です");
- if(b!==undefined&&!n(b,0,64))throw new TypeError("ぼかしの指定が不正です");
- return{crop:c===undefined||(c.x===0&&c.y===0&&c.w===1&&c.h===1)?null:c,blur:b===undefined?0:b}}
-export function imageSVG(l,href,id){
- const{crop,blur}=imageEffects(l),rendering=l.sampling==="smooth"?"auto":"pixelated";
- let body=crop?`<svg width="${l.w}" height="${l.h}" viewBox="${crop.x} ${crop.y} ${crop.w} ${crop.h}" preserveAspectRatio="none"><image href="${href}" width="1" height="1" preserveAspectRatio="none" image-rendering="${rendering}"/></svg>`
-  :`<image href="${href}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${rendering}"/>`;
- if(blur)body=`<defs><clipPath id="box-${id}"><rect width="${l.w}" height="${l.h}"/></clipPath><filter id="blur-${id}" filterUnits="userSpaceOnUse" x="${-3*blur}" y="${-3*blur}" width="${l.w+6*blur}" height="${l.h+6*blur}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter></defs><g clip-path="url(#box-${id})"><g filter="url(#blur-${id})">${body}</g></g>`;
- return body}
-export function imageCropRect(l,width,height){
- const{crop}=imageEffects(l);if(!crop)return[0,0,width,height];
- const x=Math.min(width-1,Math.floor(crop.x*width)),y=Math.min(height-1,Math.floor(crop.y*height));
- return[x,y,Math.max(1,Math.min(width,Math.ceil((crop.x+crop.w)*width))-x),Math.max(1,Math.min(height,Math.ceil((crop.y+crop.h)*height))-y)]}
-export function imageCropped(l,crop,cos=Math.cos,sin=Math.sin){
- const whole={x:0,y:0,w:1,h:1},old=imageEffects(l).crop||whole,next={...l,crop:crop===null?whole:crop},clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
- let now=imageEffects(next).crop;if(!now){delete next.crop;now=whole}
- const fw=l.w/old.w,fh=l.h/old.h,w=clamp(fw*now.w,1,8192),h=clamp(fh*now.h,1,8192),a=l.rotation*Math.PI/180,c=cos(a),s=sin(a);
- const dx=(now.x-old.x)*fw+(w-l.w)/2,dy=(now.y-old.y)*fh+(h-l.h)/2;
- return{...next,x:clamp(l.x+l.w/2+c*dx-s*dy-w/2,-8192,8192),y:clamp(l.y+l.h/2+s*dx+c*dy-h/2,-8192,8192),w,h}}
-"""
-_JS["imagestudio.js"] = ""  # filled independently on demand
+_JS["image-effects.js"] = asset_text("image-effects.js")
+_JS["imagestudio.js"] = asset_text("imagestudio.js")
 
 # 🔗 Lines several modules share, written once. Each module runs alone on its page, so it carries its own copy right after its first
 # comment, in the order its row names them (a part that needs another comes after it): the Python str.strip whitespace and pyStrip,
@@ -10896,158 +9624,7 @@ _MEDIA_TIMELINE_TEMPLATE = media_timeline_html(
         {"id": "clip", "label": "clip", "start_us": 0, "duration_us": 1}]}],
     duration_us=1,
 )
-_JS["media-timeline.js"] = (
-    f"const MAX_US = {MEDIA_MAX_US}, MAX_CLIPS = {MEDIA_MAX_CLIPS};\n"
-    + "const TEMPLATE = " + json.dumps(_MEDIA_TIMELINE_TEMPLATE, ensure_ascii=True) + ";\n"
-    + r"""
-// The DOM template comes from media_timeline_html; this module only binds observed time and changing clip data.
-export function secondsToMediaUs(seconds) {
-  const us = Math.round(seconds * 1e6);
-  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0 || !Number.isSafeInteger(us))
-    throw new RangeError("invalid media seconds");
-  return us;
-}
-const integer = (value, min, max) => {
-  if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError("invalid media time");
-  return value;
-};
-const identifier = value => {
-  if (typeof value !== "string" || value.length > 80 || !/^[A-Za-z][A-Za-z0-9_-]*(?![\s\S])/.test(value))
-    throw new Error("invalid media id");
-  return value;
-};
-const labelText = value => {
-  if (typeof value !== "string" || !value.trim() || [...value].length > 120 || /[\x00-\x08\x0b-\x1f]/.test(value) ||
-      [...value].some(c => c.length === 1 && c.charCodeAt(0) >= 0xd800 && c.charCodeAt(0) <= 0xdfff))
-    throw new Error("invalid media label");
-  return value;
-};
-const fields = (value, keys) => value && typeof value === "object" && Object.keys(value).sort().join(",") === keys;
-export function mediaTimelineSpec(tracks, duration_us) {
-  integer(duration_us, 1, MAX_US);
-  if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > 16) throw new Error("timeline needs 1..16 tracks");
-  const ids = new Set();
-  let count = 0;
-  return {duration_us, tracks: tracks.map(track => {
-    if (!fields(track, "clips,id,label")) throw new Error("track needs id, label, clips");
-    const id = identifier(track.id), label = labelText(track.label), clipIds = new Set();
-    if (ids.has(id)) throw new Error("duplicate media track");
-    ids.add(id);
-    if (!Array.isArray(track.clips) || (count += track.clips.length) > MAX_CLIPS) throw new Error("timeline clip limit");
-    const clips = track.clips.map(clip => {
-      if (!fields(clip, "duration_us,id,label,start_us")) throw new Error("clip needs id, label, start_us, duration_us");
-      const id = identifier(clip.id), label = labelText(clip.label), start_us = integer(clip.start_us, 0, duration_us - 1);
-      if (clipIds.has(id)) throw new Error("duplicate media clip");
-      clipIds.add(id);
-      return {id, label, start_us, duration_us: integer(clip.duration_us, 1, duration_us - start_us)};
-    }).sort((a, b) => a.start_us - b.start_us);
-    let end = 0;
-    for (const clip of clips) {
-      if (clip.start_us < end) throw new Error("overlapping clips need separate tracks");
-      end = clip.start_us + clip.duration_us;
-    }
-    return {id, label, clips};
-  })};
-}
-export function mediaAudioTrack(plan, {id = "audio", label = "音符"} = {}) {
-  if (!Array.isArray(plan) || plan.length > MAX_CLIPS) throw new Error("invalid note plan");
-  const clips = plan.map((note, i) => ({id: `note-${i}`,
-    label: typeof note.note === "number" && Number.isFinite(note.note) && note.note > 0
-      ? `${Number(note.note.toFixed(3))} Hz` : note.note,
-    start_us: note.start_us, duration_us: note.duration_us}));
-  return mediaTimelineSpec([{id, label, clips}], MAX_US).tracks[0];
-}
-export function mediaDurationUs(tracks) {
-  return tracks.reduce((end, track) => track.clips.reduce((last, clip) => Math.max(last, clip.start_us + clip.duration_us), end), 0);
-}
-export function mediaSpanTrack(labels, starts, duration_us, {id = "sections", label = "区間"} = {}) {
-  integer(duration_us, 1, MAX_US);
-  if (!Array.isArray(labels) || !Array.isArray(starts) || labels.length !== starts.length || labels.length > MAX_CLIPS)
-    throw new Error("invalid media spans");
-  const points = starts.map(value => integer(value, 0, duration_us - 1));
-  const clips = labels.map((name, i) => ({id: `span-${i}`, label: name, start_us: points[i],
-    duration_us: (points[i + 1] ?? duration_us) - points[i]}));
-  return mediaTimelineSpec([{id, label, clips}], duration_us).tracks[0];
-}
-export function createMediaTimeline(host) {
-  const template = host.ownerDocument.createElement("template");
-  template.innerHTML = TEMPLATE; // trusted, escaped PSWB-generated HTML; never interpolate caller text here
-  const prototype = template.content.firstElementChild;
-  let figure = null, duration = 0, lanes = [];
-  const pct = (value, total) => `${value * 100 / total}%`;
-  const sec = value => String(value / 1e6);
-  // One external sample for the cursor and all consumers. null means stopped, not t = 0.
-  function position(position_us) {
-    if (!figure) return {};
-    const value = position_us === null ? 0 : Math.min(integer(position_us, 0, Number.MAX_SAFE_INTEGER), duration);
-    figure.dataset.positionUs = String(value);
-    figure.style.setProperty("--ui-media-position", pct(value, duration));
-    const active = [];
-    for (const lane of lanes) {
-      const index = position_us === null ? -1 : lane.track.clips.findIndex(
-        c => c.start_us <= value && value < c.start_us + c.duration_us);
-      const item = lane.items[index];
-      if (lane.current !== item) {
-        lane.current?.removeAttribute("aria-current");
-        item?.setAttribute("aria-current", "time");
-        lane.current = item;
-      }
-      if (item) active.push([lane.track.id, lane.track.clips[index].id]);
-    }
-    return Object.fromEntries(active);
-  }
-  return {
-    render(tracks, duration_us, {label = "タイムライン"} = {}) {
-      const spec = mediaTimelineSpec(tracks, duration_us);
-      const next = prototype.cloneNode(true);
-      next.querySelector("figcaption").textContent = labelText(label);
-      next.dataset.durationUs = String(spec.duration_us);
-      next.querySelector(".ui-media-axis span:last-child").textContent = `${sec(spec.duration_us)} s`;
-      const trackTemplate = next.querySelector(".ui-media-track");
-      const clipTemplate = trackTemplate.querySelector(".ui-media-clip").cloneNode(true);
-      clipTemplate.removeAttribute("aria-current");
-      trackTemplate.remove();
-      const rows = [];
-      for (const track of spec.tracks) {
-        const row = trackTemplate.cloneNode(true), lane = row.querySelector(".ui-media-lane");
-        row.dataset.track = track.id;
-        row.querySelector(".ui-media-label").textContent = track.label;
-        lane.setAttribute("aria-label", track.label);
-        lane.replaceChildren(...track.clips.map(clip => {
-          const item = clipTemplate.cloneNode(true);
-          const description = `${clip.label}: ${sec(clip.start_us)}–${sec(clip.start_us + clip.duration_us)} s`;
-          item.dataset.clip = clip.id;
-          item.dataset.startUs = String(clip.start_us);
-          item.dataset.durationUs = String(clip.duration_us);
-          item.textContent = clip.label;
-          item.title = description;
-          item.setAttribute("aria-label", description);
-          item.style.left = pct(clip.start_us, spec.duration_us);
-          item.style.width = pct(clip.duration_us, spec.duration_us);
-          return item;
-        }));
-        rows.push({track, items: Array.from(lane.children)});
-        next.append(row);
-      }
-      host.replaceChildren(next);
-      figure = next;
-      duration = spec.duration_us;
-      lanes = rows;
-      position(0);
-      host.hidden = false;
-    },
-    position,
-    clear() {
-      host.replaceChildren();
-      host.hidden = true;
-      figure = null;
-      duration = 0;
-      lanes = [];
-    },
-  };
-}
-"""
-)
+_JS["media-timeline.js"] = asset_text("media-timeline.js")
 
 
 def _python_room() -> str | None:
@@ -11060,182 +9637,7 @@ def _python_room() -> str | None:
     return python_room_source()
 
 
-_JS["element-appearance.js"] = r"""/** 🎨 Element appearance {color, font, size, bold?, italic?} (pswlib/element_appearance.py's twin): one set per track or layer, its own
- fields over the parent's (🌐 the song's or the plan's) over the defaults. Only what someone sets is kept, so a TOON
- original stays as short as what was changed. */
-const UI_FONT = UI_FONT_JSON;
-const HEX = /^#[0-9a-fA-F]{6}$/;
-const FONT = /^[\p{L}\p{N}_ ,.\-]+$/u;
-
-export function defaultAppearance(index, colors, trackId, sizes = {}) {
-  const color = (trackId && colors[trackId]) || colors[index % colors.length] || "#2563eb";
-  return { color: color.toLowerCase(), font: "Meiryo", size: sizes[trackId] ?? 14 };
-}
-
-/** The fields a record sets, the valid ones only ({} for none). */
-export function explicitAppearance(raw) {
-  const out = {};
-  if (!raw || typeof raw !== "object") return out;
-  if (typeof raw.color === "string" && HEX.test(raw.color)) out.color = raw.color.toLowerCase();
-  if (typeof raw.font === "string" && FONT.test(raw.font.trim())) out.font = raw.font.trim();
-  const size = Number(raw.size);
-  if (raw.size !== "" && raw.size != null && Number.isInteger(size) && size >= 8 && size <= 96) out.size = size;
-  for (const key of ["bold", "italic"]) if (typeof raw[key] === "boolean") out[key] = raw[key];   // 𝐁 𝐼 only when set
-  return out;
-}
-
-export function resolveAppearance(own, parent, base) {
-  return { ...base, ...explicitAppearance(parent), ...explicitAppearance(own) };
-}
-
-/** A record for an original: undefined when it sets nothing, so the key is left out. */
-export function keptAppearance(raw) {
-  const out = explicitAppearance(raw);
-  return Object.keys(out).length ? out : undefined;
-}
-
-/** CSS / canvas font: 𝐁 bold true → 700, false → 400, unset → the caller's usual weight; 𝐼 italic true → italic. */
-export function appearanceFontCss(appearance, { weight = "600" } = {}) {
-  const face = appearance.bold === true ? "700" : appearance.bold === false ? "400" : weight;
-  return `${appearance.italic === true ? "italic " : ""}${face} ${appearance.size}px ${appearance.font},${UI_FONT}`;
-}
-
-export function applyTrackChrome(box, appearance, cssVar = "--studio-track-color") {
-  if (!box || !appearance) return;
-  box.style.setProperty(cssVar, appearance.color);
-}
-
-/** 🔤 Text over a painted #rrggbb: black or white, whichever contrasts more (WCAG; one of them always reaches 4.58:1), so a
- clip stays readable whatever the theme around it. */
-export function readableTextColor(background) {
-  const [r, g, b] = [1, 3, 5].map(i => { const c = parseInt(background.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return (1.05 / (y + 0.05)) >= ((y + 0.05) / 0.05) ? "#ffffff" : "#000000";
-}
-
-export function paintTimelineAppearances(host, rows) {
-  if (!host || !rows?.length) return;
-  for (const row of rows) {
-    const color = row.appearance?.color;
-    if (!color) continue;
-    const lane = host.querySelector(`.ui-media-track[data-track="${CSS.escape(row.id)}"]`);
-    if (!lane) continue;
-    const text = HEX.test(color) ? readableTextColor(color) : "";
-    lane.querySelectorAll(".ui-media-clip").forEach(clip => { clip.style.background = color; if (text) clip.style.color = text; });
-  }
-}
-
-/** 🎨 One row: pick 🌐 all (the parent) or a track, then its colour, font, size, <b>B</b> bold and <i>I</i> italic. 🌐 shows the defaults it sets.
- A track shows only the fields it overrides: an inherited font or size stays blank, with the inherited value as its placeholder, and an inherited
- bold or italic stays indeterminate. A field changed is the only one kept; ↺ lets that slot inherit again. readOwn / writeOwn hold a track's own
- record, readParent / writeParent the parent's. */
-export function bindStudioTrackAppearance({ words, host, listTracks, readOwn, writeOwn, readParent, writeParent, baseOf, onChange }) {
-  const row = document.createElement("div");
-  row.className = "ui-studio-track-appearance";
-  row.dataset.studioTrackAppearance = "";
-  const slot = document.createElement("select");
-  slot.className = "ui-input";
-  slot.setAttribute("aria-label", words.studio_track_choose);
-  const color = document.createElement("input");
-  color.type = "color";
-  color.setAttribute("aria-label", words.studio_appearance_color);
-  const font = document.createElement("input");
-  font.type = "text";
-  font.className = "ui-input";
-  font.setAttribute("aria-label", words.studio_appearance_font);
-  font.spellcheck = false;
-  const size = document.createElement("input");
-  size.type = "number";
-  size.className = "ui-input";
-  size.min = "8";
-  size.max = "96";
-  size.step = "1";
-  size.setAttribute("aria-label", words.studio_appearance_size);
-  const switches = Object.fromEntries(["bold", "italic"].map(key => {
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.setAttribute("aria-label", words[`studio_appearance_${key}`]);
-    return [key, box];
-  }));
-  const reset = document.createElement("button");
-  reset.type = "button";
-  reset.className = "ui-button";
-  reset.textContent = words.studio_appearance_reset;
-  const labeled = (text, control) => {
-    const label = document.createElement("label");
-    label.append(text, control);
-    return label;
-  };
-  // B / I in the UI font's own weight and slant (plain <b>, <i>): mathematical letters show as tofu where no font has them
-  const mark = (tag, letter) => Object.assign(document.createElement(tag), { textContent: letter + " " });
-  row.append(
-    labeled(words.studio_track_choose + " ", slot),
-    labeled("🎨 ", color),
-    labeled(words.studio_appearance_font + " ", font),
-    labeled(words.studio_appearance_size + " ", size),
-    labeled(mark("b", "B"), switches.bold),
-    labeled(mark("i", "I"), switches.italic),
-    reset,
-  );
-  host.append(row);
-
-  const ALL = "";
-  const own = id => explicitAppearance(id === ALL ? readParent() : readOwn(id));
-  const shown = id => id === ALL ? resolveAppearance(readParent(), null, baseOf(ALL))
-    : resolveAppearance(readOwn(id), readParent(), baseOf(id));
-  const keep = (id, record) => {
-    if (id === ALL) writeParent(record);
-    else writeOwn(id, record);
-    onChange(id);
-  };
-
-  const refreshOptions = () => {
-    const chosen = slot.value;
-    const tracks = listTracks();
-    slot.replaceChildren(new Option(words.studio_appearance_all, ALL), ...tracks.map(track => new Option(track.label, track.id)));
-    slot.value = chosen === ALL || tracks.some(track => track.id === chosen) ? chosen : ALL;
-    syncFields();
-  };
-
-  const syncFields = () => {
-    const id = slot.value, appearance = shown(id), kept = own(id), track = id !== ALL;
-    const inherited = words.studio_appearance_inherit || "";
-    color.value = appearance.color;
-    if (track && kept.color == null) color.dataset.inherited = "";
-    else delete color.dataset.inherited;
-    color.title = track && kept.color == null ? inherited : "";
-    if (track && kept.font == null) { font.value = ""; font.placeholder = appearance.font; }
-    else { font.value = appearance.font; font.placeholder = ""; }
-    if (track && kept.size == null) { size.value = ""; size.placeholder = String(appearance.size); }
-    else { size.value = String(appearance.size); size.placeholder = ""; }
-    for (const [key, box] of Object.entries(switches)) {
-      const follows = track && kept[key] == null;
-      box.indeterminate = follows;
-      box.checked = appearance[key] === true;
-      box.title = follows ? inherited : "";
-    }
-  };
-
-  // A field typed is kept only when it is valid; an emptied font or size inherits again.
-  // Rewrite the row on change, not on every input: "1" is not yet a size, and "Noto " is not yet "Noto Sans".
-  const set = (field, value) => {
-    const record = { ...own(slot.value), [field]: value };
-    keep(slot.value, explicitAppearance(record));
-  };
-
-  slot.onchange = syncFields;
-  color.oninput = () => { set("color", color.value); syncFields(); };
-  font.oninput = () => set("font", font.value);
-  font.onchange = syncFields;
-  size.oninput = () => set("size", size.value === "" ? "" : Number(size.value));
-  size.onchange = syncFields;
-  for (const [key, box] of Object.entries(switches)) box.onchange = () => { set(key, box.checked); syncFields(); };
-  reset.onclick = () => { keep(slot.value, {}); syncFields(); };
-
-  refreshOptions();
-  return { refreshOptions, syncFields };
-}
-""".replace("UI_FONT_JSON", json.dumps(UI_FONT, ensure_ascii=False))
+_JS["element-appearance.js"] = asset_text("element-appearance.js")
 
 
 def js_modules() -> dict[str, str]:
