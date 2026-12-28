@@ -168,12 +168,12 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
                        for key, unit in rows)
     control_html = (
         f'<div class="rotor-controls" aria-label="{say["controls"]}"{controls}>'
-        f'<label>{say["shape"]}<select data-rotor-shape>{options(_SHAPES)}</select></label>'
-        f'<label>{say["drag"]}<select data-rotor-drag>{options(_CASES)}</select></label>'
-        f'<button type="button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
-        f'<button type="button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>'
+        f'<label>{say["shape"]}<select class="ui-input" data-rotor-shape>{options(_SHAPES)}</select></label>'
+        f'<label>{say["drag"]}<select class="ui-input" data-rotor-drag>{options(_CASES)}</select></label>'
+        f'<button type="button" class="ui-button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
+        f'<button type="button" class="ui-button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>'
         f'<details data-rotor-appearance><summary>{say["appearance"]}</summary><div>'
-        f'<label>{say["text"]}<input data-rotor-custom type="text" maxlength="32" value="★"></label>'
+        f'<label>{say["text"]}<input class="ui-input" data-rotor-custom type="text" maxlength="32" value="★"></label>'
         f'<label>{say["image"]}<input data-rotor-file type="file" accept="image/png,image/jpeg,image/webp"></label>'
         "</div></details></div>")
     stage_html = (

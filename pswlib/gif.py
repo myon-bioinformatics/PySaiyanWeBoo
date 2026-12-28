@@ -62,16 +62,16 @@ def gif_maker_html(*, id: str = "gif", sizes: Sequence[str] = ("240x432", "320x2
             ' data-ui-gif-pointer-empty="🖼 指し示す画像を選んでください">'
             '<div class="ui-grid" data-ui-gif-workspace><section aria-label="画像と生成条件" data-ui-gif-controls style="min-width:0">'
             f'<div class="ui-studio-row"><label style="min-width:0;max-width:100%">{label("📂", "画像")} <input id="{key}-files" data-ui-gif="files" data-chrome-io="🖼 画像" type="file" accept="image/*" multiple style="max-width:{"100%" if text_labels else "calc(100% - 2em)"}"></label></div>'
-            f'<div class="ui-studio-row"><label>{label("📐", "サイズ")} <select id="{key}-size" data-ui-gif="size">' + "".join(option(s, s.replace("x", "×") + " px", s == size) for s in sizes)
-            + f'</select></label> <label>{label("⏱", "間隔")} <select id="{key}-delay" data-ui-gif="delay">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
+            f'<div class="ui-studio-row"><label>{label("📐", "サイズ")} <select id="{key}-size" data-ui-gif="size" class="ui-input">' + "".join(option(s, s.replace("x", "×") + " px", s == size) for s in sizes)
+            + f'</select></label> <label>{label("⏱", "間隔")} <select id="{key}-delay" data-ui-gif="delay" class="ui-input">' + "".join(option(d, f"{d} ms", d == delay) for d in delays)
             + f'</select></label> <label>🏷 <input id="{key}-names" data-ui-gif="names" type="checkbox"> ファイル名</label>'
             f' <label>💨 <input id="{key}-smear" data-ui-gif="smear" type="checkbox"{" checked" if smear else ""}> スミア</label></div>'
-            f'<div class="ui-studio-row"><label>{label("🔁", "再生順")} <select id="{key}-order" data-ui-gif="order">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
-            + f'</select></label> <label>{label("👆", "ポインタ")} <select id="{key}-pointer" data-ui-gif="pointer">'
+            f'<div class="ui-studio-row"><label>{label("🔁", "再生順")} <select id="{key}-order" data-ui-gif="order" class="ui-input">' + "".join(option(o, GIF_ORDERS[o], o == order) for o in GIF_ORDERS)
+            + f'</select></label> <label>{label("👆", "ポインタ")} <select id="{key}-pointer" data-ui-gif="pointer" class="ui-input">'
             + "".join(option(k, v, k == "none") for k, v in (("none", "なし"), ("finger", "👆 指"), ("arrow", "↖ 矢印"), ("callout", "💬 吹き出し"), ("custom", "🖼 画像")))
-            + f'</select></label> <label>{label("X", "横位置")} <input id="{key}-pointer-x" data-ui-gif="pointer-x" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
-            f' <label>{label("Y", "縦位置")} <input id="{key}-pointer-y" data-ui-gif="pointer-y" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
-            f' <label>{label("💬", "吹き出し")} <input id="{key}-pointer-label" data-ui-gif="pointer-label" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
+            + f'</select></label> <label>{label("X", "横位置")} <input id="{key}-pointer-x" data-ui-gif="pointer-x" class="ui-input" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>{label("Y", "縦位置")} <input id="{key}-pointer-y" data-ui-gif="pointer-y" class="ui-input" type="number" min="0" max="100" value="50" style="width:5em"> %</label>'
+            f' <label>{label("💬", "吹き出し")} <input id="{key}-pointer-label" data-ui-gif="pointer-label" class="ui-input" type="text" maxlength="40" value="ここ" style="width:8em"></label>'
             f' <label style="min-width:0;max-width:100%">{label("🖼", "ポインタ画像")} <input id="{key}-pointer-file" data-ui-gif="pointer-file" data-chrome-io="👆 ポインタ画像" type="file" accept="image/*" style="max-width:{"100%" if text_labels else "calc(100% - 2em)"}"></label></div></section>'
             '<section aria-label="生成結果" data-ui-gif-result style="min-width:0">'
             f'<div class="ui-studio-row"><button id="{key}-make" data-ui-gif="make" type="button" class="ui-button">▶ つくる</button> '
