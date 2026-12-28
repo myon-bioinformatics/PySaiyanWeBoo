@@ -7,6 +7,7 @@ from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in ps
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
+from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
 import base64
 import contextlib
 import hashlib
@@ -1992,7 +1993,8 @@ class StagePagerBrowserTests(unittest.TestCase):
 
     def test_the_stage_stays_put_and_every_pager_variant_moves_the_page(self):
         sys.path.insert(0, str(ROOT / 'tools'))
-        from pysaiyanweboo import PAGER_PARTS, bundled_css, component_parts, module_script, pager_variants
+        from pswlib.controls import PAGER_PARTS, pager_variants  # 🎛️ #710: page controls live in pswlib/controls.py
+        from pysaiyanweboo import bundled_css, component_parts, module_script
         from pswlib.page import render_document
         faces = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣']
         svg = ('<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="90" fill="#fff"/>'
@@ -2031,9 +2033,9 @@ class StagePagerBrowserTests(unittest.TestCase):
                     shown = lambda: nav.evaluate('e => [...e.children].filter(c => c.checkVisibility()).map(c => c.dataset.uiPagerPart)')
                     rects = lambda: nav.evaluate('e => [...e.children].filter(c => c.checkVisibility()).map(c => { const r = c.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })')
                     moves = {'dpad': [('down', '5/5'), ('up', '1/5')], 'ends': [('last', '5/5'), ('first', '1/5')], 'arrows': [('next', '2/5')]}
-                    for variant in pager_variants():
+                    for variant in controlslib.pager_variants():
                         nav.evaluate('(e, v) => e.dataset.uiPager = v', variant)                  # no reload: one attribute
-                        self.assertEqual(shown(), [p for p, _, _, shows in PAGER_PARTS if variant in shows.split()], variant)
+                        self.assertEqual(shown(), [p for p, _, _, shows in controlslib.PAGER_PARTS if variant in shows.split()], variant)
                         boxes = rects()
                         self.assertTrue(all(0 <= l and r <= 392 for l, _, r, _ in boxes), (variant, boxes))
                         self.assertFalse([(i, j) for i in range(len(boxes)) for j in range(i) if boxes[i][0] < boxes[j][2] and boxes[j][0] < boxes[i][2]
@@ -2906,7 +2908,7 @@ class ProgressRingBrowserTests(unittest.TestCase):
 
     def test_the_ring_reports_the_same_numbers_on_both_sizes(self):
         progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8, shape='ring')
-        waiting = ui.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
+        waiting = controlslib.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
         body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
                 + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
         with serve_pages({'ring.html': pagelib.render_document(trusted_html=body, title='Progress ring', css=bundled_css())}) as origin:
@@ -3001,9 +3003,9 @@ class ProgressShapesBrowserTests(unittest.TestCase):
 
     def test_ticks_tank_and_waffle_show_the_same_numbers_on_both_sizes(self):
         ticks = ui.component_parts('progress', '手順', id='ticks', value=7, maximum=10, shape='ticks')
-        body = ('<main class="ui-page">' + ticks['html'] + ui.progress_html('水位', id='tank', value=3, maximum=8, shape='tank')
-                + ui.waffle_html('達成', id='waffle', value=72) + ui.progress_html('待ち', id='wait', maximum=4, shape='ticks')
-                + ui.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
+        body = ('<main class="ui-page">' + ticks['html'] + controlslib.progress_html('水位', id='tank', value=3, maximum=8, shape='tank')
+                + controlslib.waffle_html('達成', id='waffle', value=72) + controlslib.progress_html('待ち', id='wait', maximum=4, shape='ticks')
+                + controlslib.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
                 + ui.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
         with serve_pages({'shapes.html': pagelib.render_document(trusted_html=body, title='Progress shapes', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
@@ -3352,7 +3354,7 @@ class CompareSliderBrowserTests(unittest.TestCase):
                                     + ui.module_script(parts['js'] + 'window.cmp={setCompare,bindCompare};window.moves=[];'
                                                        "document.addEventListener('ui-compare',e=>moves.push(e.detail.value));"),
                                     title='Compare', css=bundled_css() + parts['css'])
-        bare = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + ui.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
+        bare = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + controlslib.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
                                title='Compare', css=bundled_css() + parts['css'])
         # what is under a point x (a share of the frame's width) halfway down the frame, and where the line stands as a share of the width
         under = ("(box, x) => { const f = box.querySelector('.ui-compare-frame').getBoundingClientRect();"
@@ -3452,7 +3454,7 @@ class CompareSliderBrowserTests(unittest.TestCase):
         files, body = {}, ''
         for key, (w, h) in self.SHAPES.items():
             files.update({f'{key}-before.svg': svg.format(w, h, '#c00'), f'{key}-after.svg': svg.format(w, h, '#06c')})
-            body += ui.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
+            body += controlslib.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
         script = ui.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
         css = bundled_css() + ui.css_source('compare.css')
         for name, style in (('page', ''), ('full', ' style="--ui-max:100%"')):
@@ -9011,7 +9013,7 @@ class NoticeBrowserTests(unittest.TestCase):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
         text = 'Scheduled maintenance tonight from 22:00 to 23:00; saving may fail during that hour, so please save your work first.'
         page_html = component_document('notice', text, href='#news', link_label='Read more', id='n1', document_title='Notice')
-        pinned = ui.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
+        pinned = controlslib.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
         filler = '<p>Filler.</p>' * 80
         page_html = page_html.replace('</main>', f'{filler}<h2 id="news">News</h2>{filler}{pinned}<p id="end">End.</p></main>', 1)
         with serve_pages({'notice.html': page_html}) as origin:

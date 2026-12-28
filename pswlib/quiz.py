@@ -12,7 +12,8 @@ import math
 from html import escape
 from typing import Any
 
-from pysaiyanweboo import _SLUG40, _spec_text, _study_paragraphs, progress_html
+from pysaiyanweboo import _SLUG40, _spec_text, _study_paragraphs
+from pswlib.controls import progress_html  # 🎛️ #710: page controls live in pswlib/controls.py
 
 def _quiz_number(value: Any, label: str) -> float:
     if type(value) is bool or type(value) not in (int, float):
