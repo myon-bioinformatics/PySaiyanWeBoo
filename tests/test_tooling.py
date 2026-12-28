@@ -140,6 +140,8 @@ def test_browser_fixture_server_uses_verified_shared_checkout():
         steps = lane["steps"]
         checkout, = [step for step in steps if step.get("with", {}).get("repository") == "myon-bioinformatics/BrowserTestKit"]
         run, = [step for step in steps if command in step.get("run", "")]
+        if command.startswith("btklib.platform_probe "):
+            assert shlex.split(run["run"])[:5] == ["python3", "-S", "-m", *command.split()]
         assert steps.index(checkout) < steps.index(run)
         ref = checkout["with"]["ref"]
         assert re.fullmatch(r"[0-9a-f]{40}", ref)

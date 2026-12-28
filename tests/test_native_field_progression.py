@@ -3,16 +3,17 @@ import json
 import unittest
 
 import pysaiyanweboo as ui
+from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 
 
 class FieldProgression(unittest.TestCase):
     def test_native_field_opt_in(self):
-        ordinary = ui.input_field(id="ordinary", label="Ordinary")
+        ordinary = formslib.input_field(id="ordinary", label="Ordinary")
         self.assertNotIn("enterkeyhint", ordinary)
-        self.assertIn(' enterkeyhint="next"', ui.input_enterkeyhint("next"))
+        self.assertIn(' enterkeyhint="next"', formslib.input_enterkeyhint("next"))
         with self.assertRaises(ValueError):
-            ui.input_enterkeyhint('next" onclick="bad')
+            formslib.input_enterkeyhint('next" onclick="bad')
 
     def test_rich_markdown_params_use_native_order(self):
         fields = [

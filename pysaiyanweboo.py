@@ -25,6 +25,7 @@ from pswlib import controls as controlslib  # 🎛️ #710: page controls live i
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 
 
 THEMES = ("modern", "github-like")
@@ -1303,7 +1304,7 @@ def state_sample_html(component: str, state: str, *, heading_level: int = 3) -> 
     key = f"state-{component}-{state}"
     title = _STATE_LONG_TITLE if state == "long-title" else _STATE_TITLES[component]
     note = _STATE_NOTES[component][state]
-    action = button(_STATE_ACTIONS.get(state, "Save" if component == "field" else "Open"))
+    action = formslib.button(_STATE_ACTIONS.get(state, "Save" if component == "field" else "Open"))
     if state == "error":
         shown = "" if component == "field" else controlslib.status_html(note, tone="error")       # a field's message is its input's own
     else:
@@ -1311,7 +1312,7 @@ def state_sample_html(component: str, state: str, *, heading_level: int = 3) -> 
     if component == "card":
         body = card(title=title, trusted_html=shown + action, heading_level=heading_level)
     elif component == "field":
-        field = input_field(id=f"{key}-input", label=title, value="" if state in ("empty", "error") else "Mika",
+        field = formslib.input_field(id=f"{key}-input", label=title, value="" if state in ("empty", "error") else "Mika",
                             error=note if state == "error" else None)
         body = f'<div class="ui-state-field">{field}{shown}{action}</div>'
     else:
@@ -1387,7 +1388,7 @@ def _catalog_item_html(item: Any, seen: set[str], samples: list[str]) -> tuple[s
         target = _spec_href(link["href"])
         rendered_links.append(f'<li><a href="{escape(target, quote=True)}">{escape(label)}</a></li>')
     content = ((badge(category) if category else "") + f'<p>{escape(summary)}</p>' + sample
-               + (details(heading, extra) if extra else "")
+               + (formslib.details(heading, extra) if extra else "")
                + ("<ul>" + "".join(rendered_links) + "</ul>" if rendered_links else ""))
     # Prefix consumer IDs so names like 'top' cannot collide with our index.
     article = (f'<section id="catalog-item-{identity}" tabindex="-1">'
@@ -1492,41 +1493,10 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str
             + f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
 
 
-def button(label: str, *, id: str | None = None, type: str = "button", disabled: bool = False) -> str:
-    """An escaped native button; custom actions remain consumer-owned."""
-    if type not in ("button", "submit", "reset"):
-        raise ValueError("unknown button type")
-    identity = f' id="{_element_id(id)}"' if id is not None else ""
-    return f'<button class="ui-button" type="{type}"{identity}{" disabled" if disabled else ""}>{escape(label)}</button>'
 
 
-def select(options: tuple[tuple[str, str], ...], *, id: str, label: str,
-           selected: str | None = None, disabled: bool = False) -> str:
-    """Labeled native dropdown. Values must be unique; labels stay plain text."""
-    identity = _element_id(id)
-    values = [value for value, _ in options]
-    if len(set(values)) != len(values) or (selected is not None and selected not in values):
-        raise ValueError("options require unique values and an existing selection")
-    items = ''.join(f'<option value="{escape(value, quote=True)}"{" selected" if value == selected else ""}>{escape(text)}</option>'
-                    for value, text in options)
-    return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<select class="ui-input" id="{identity}" name="{identity}"{" disabled" if disabled else ""}>{items}</select>')
 
 
-def file_capacity_html(*, id: str, label: str = "ファイルを選択") -> str:
-    """Select one local file and display its name, byte size and Base64 lengths.
-
-    Only File.name and File.size are used; no file read, upload or encoding occurs.
-    The PNG data URI estimate explicitly includes the existing 22-character prefix.
-    Use component_parts("file-capacity", ...) or the file-capacity page block to bind it.
-    """
-    key = _element_id(id)
-    text = escape(_spec_text(label, "file label", limit=200, required=True))
-    return (f'<div class="ui-file-capacity" id="{key}" data-ui-file-capacity>'
-            f'<label for="{key}-file">{text}</label>'
-            f'<input class="ui-input" type="file" id="{key}-file" aria-describedby="{key}-result">'
-            f'<output class="ui-output" id="{key}-result" for="{key}-file" '
-            'data-ui-file-capacity-output aria-live="polite">ファイル未選択</output></div>')
 
 
 _CSS["file-capacity.css"] = asset_text("file-capacity.css")
@@ -1535,37 +1505,8 @@ _CSS["file-capacity.css"] = asset_text("file-capacity.css")
 _JS["file-capacity.js"] = asset_text("file-capacity.js")
 
 
-def input_enterkeyhint(hint: str | None = None) -> str:
-    """Native soft-keyboard hint; does not change focus or intercept keyboard events."""
-    if hint is None:
-        return ""
-    if hint not in ("next", "done"):
-        raise ValueError("input keyboard hint must be next or done")
-    return f' enterkeyhint="{hint}"'
 
 
-def input_field(*, id: str, label: str, value: str = "", type: str = "text",
-                required: bool = False, error: str | None = None,
-                enterkeyhint: str | None = None) -> str:
-    """Labeled native text/search/email/URL/number/date/password input.
-
-    ``error`` (optional) is the message shown next to the field (#269 投稿 2-12): the input gets ``aria-invalid="true"`` and
-    ``aria-describedby`` pointing at that message. There is no shake. input.js ``setInputError(input, message)`` (or a
-    ``ui-input-error`` event, ``detail: {message}``) sets or clears it on a live page.
-    """
-    if type not in ("text", "search", "email", "url", "number", "date", "password"):
-        raise ValueError("unknown input type")
-    if error is not None and (not isinstance(error, str) or not error.strip()):
-        raise ValueError("an input error is some text")
-    identity = _element_id(id)
-    field = (f'<label for="{identity}">{escape(label)}</label> '
-             f'<input class="ui-input" id="{identity}" name="{identity}" type="{type}" '
-             f'value="{escape(value, quote=True)}"{" required" if required else ""}{input_enterkeyhint(enterkeyhint)}')
-    if error is None:
-        return field + ">"
-    key = f"{identity}-error"
-    return (f'<div class="ui-field">{field} aria-invalid="true" aria-describedby="{key}">'
-            f'<p class="ui-field-error" id="{key}">{escape(error)}</p></div>')
 
 
 _CSS["input.css"] = asset_text("input.css")
@@ -1573,60 +1514,15 @@ _CSS["input.css"] = asset_text("input.css")
 _JS["input.js"] = asset_text("input.js")
 
 
-def textarea(*, id: str, label: str, value: str = "", rows: int = 8) -> str:
-    """Labeled, escaped multiline input."""
-    if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1:
-        raise ValueError("rows must be a positive integer")
-    identity = _element_id(id)
-    return (f'<label for="{identity}">{escape(label)}</label> '
-            f'<textarea class="ui-input" id="{identity}" name="{identity}" rows="{rows}">{escape(value)}</textarea>')
 
 
-def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str | None = None, side: str = "end",
-                id: str | None = None) -> str:
-    """💬 A speech bubble that stands beside the body text (#269 投稿3-15). It is a frame with one slot (``data-ui-slot``): escaped
-    ``text``, or any ``trusted_html`` — a card, an image, a text frame, a list — and ``speaker`` names who says it (escaped). On a PC
-    (wider than 600px) bubble.css floats it to the ``side`` of the text that follows ("end" or "start" of the line, so right and left in a
-    left-to-right page and the other way round in a right-to-left one; about 40% wide) with its tail toward
-    the text; on a phone it takes the full width between paragraphs with its tail up toward the text above. Wide content (images, tables)
-    is scaled or wrapped inside the slot. No script and no motion; anything focusable in the slot stays in the Tab order. Other code
-    (for example a face that speaks) writes into ``[data-ui-slot]`` of the bubble by ``id`` without knowing it is a bubble."""
-    if trusted_html is not None and text:
-        raise ValueError("pass either text or trusted_html, not both")
-    if side not in ("end", "start"):
-        raise ValueError('a bubble side is "end" or "start"')
-    if speaker is not None and (not isinstance(speaker, str) or not speaker.strip()):
-        raise ValueError("a bubble speaker is nonempty text (or None)")
-    who = "" if speaker is None else f'<p class="ui-bubble-who">{escape(speaker)}</p>'
-    body = escape(text) if trusted_html is None else trusted_html
-    ident = "" if id is None else f' id="{_element_id(id)}"'
-    label = "" if speaker is None else f' aria-label="{escape(speaker, quote=True)}"'
-    return f'<div class="ui-bubble" role="note" data-ui-side="{side}"{ident}{label}>{who}<div class="ui-bubble-slot" data-ui-slot>{body}</div></div>'
 
 
 _CSS["bubble.css"] = asset_text("bubble.css")
 
 
-def checkbox(label: str, *, id: str, checked: bool = False) -> str:
-    """Native checkbox with an associated text label."""
-    identity = _element_id(id)
-    return (f'<label for="{identity}"><input type="checkbox" id="{identity}" name="{identity}"'
-            f'{" checked" if checked else ""}> {escape(label)}</label>')
 
 
-def switch_html(label: str, *, id: str, checked: bool = False, disabled: bool = False, on: str = "オン", off: str = "オフ") -> str:
-    """🔘 An on/off switch (#269 02): a native checkbox with ``role="switch"``, so a click, a tap and Space toggle it and a form sends it
-    with no script, and the browser reports its state as ``aria-checked`` (ARIA in HTML leaves that to the checkbox: no attribute is written).
-    The whole label is the touch target; ``on`` / ``off`` are the words shown beside the track, so the state is not colour alone.
-    switch.js (it binds itself) adds Enter, which a checkbox ignores; switch.css draws the track. Text is escaped."""
-    identity = _element_id(id)
-    if not all(isinstance(text, str) and text.strip() for text in (label, on, off)):
-        raise ValueError("a switch needs a label and on/off words")
-    if type(checked) is not bool or type(disabled) is not bool:
-        raise ValueError("a switch's checked and disabled are booleans")
-    return (f'<label class="ui-switch" for="{identity}"><input class="ui-switch-input" type="checkbox" role="switch" id="{identity}" name="{identity}"'
-            f'{" checked" if checked else ""}{" disabled" if disabled else ""}><span>{escape(label)}</span>'
-            f'<span class="ui-switch-state" aria-hidden="true" data-on="{escape(on, quote=True)}" data-off="{escape(off, quote=True)}"></span></label>')
 
 
 _CSS["switch.css"] = asset_text("switch.css")
@@ -1634,62 +1530,15 @@ _CSS["switch.css"] = asset_text("switch.css")
 _JS["switch.js"] = asset_text("switch.js")
 
 
-def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: str = "Conclusion", tone: str = "accent") -> str:
-    """📌 A conclusion box that closes a post (#269 投稿3-16): a bold ``title`` line and the body — escaped ``text`` or ``trusted_html``
-    (a list, a card, a link). conclusion.css draws a thick bar on the starting edge and a light wash of the theme's accent (``tone="warn"``:
-    ``--ui-danger``) behind readable text in every theme; it takes the full width on a phone and a PC. ``role="note"`` named by the title.
-    CSS only, nothing moves."""
-    if trusted_html is not None and text:
-        raise ValueError("pass either text or trusted_html, not both")
-    if not text and not trusted_html:
-        raise ValueError("a conclusion needs text or trusted_html")
-    if not isinstance(title, str) or not title.strip():
-        raise ValueError("a conclusion title is nonempty text")
-    if tone not in ("accent", "warn"):
-        raise ValueError('a conclusion tone is "accent" or "warn"')
-    body = f"<p>{escape(text)}</p>" if trusted_html is None else trusted_html
-    warn = ' data-ui-tone="warn"' if tone == "warn" else ""
-    return (f'<div class="ui-conclusion" role="note" aria-label="{escape(title, quote=True)}"{warn}>'
-            f'<p class="ui-conclusion-title"><strong>{escape(title)}</strong></p>{body}</div>')
 
 
 _CSS["conclusion.css"] = asset_text("conclusion.css")
 
 
-def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
-    """Native disclosure, without JS. Pass renderer output via trusted_html explicitly."""
-    body = f'<pre class="ui-output">{escape(text)}</pre>' if trusted_html is None else trusted_html
-    return f'<details class="ui-panel"{" open" if open else ""}><summary>{escape(summary)}</summary>{body}</details>'
 
 
-def stat_tiles(items: tuple[tuple[str, object], ...] | tuple[tuple[str, object, str], ...]) -> str:
-    """Escaped grid of (label, value[, hint]) tiles using .ui-card; values are shown as text."""
-    tiles = []
-    for item in items:
-        if len(item) not in (2, 3):
-            raise ValueError("a stat tile is (label, value) or (label, value, hint)")
-        label, value, *rest = item
-        hint = f'<span class="ui-stat-hint">{escape(rest[0])}</span>' if rest else ""
-        tiles.append(f'<article class="ui-card ui-stat"><b class="ui-stat-value">{escape(str(value))}</b>'
-                     f'<span class="ui-stat-label">{escape(label)}</span>{hint}</article>')
-    return f'<div class="ui-grid ui-stats">{"".join(tiles)}</div>'
 
 
-def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み込み中…", id: str | None = None) -> str:
-    """🦴 A loading placeholder that keeps the outline of what is coming (#269 06): ``lines`` bars of text height (the last one shorter) and,
-    with ``media``, a 16:9 block above them, so the page does not jump when the content lands. The box is ``aria-busy`` and says ``label``
-    (visually hidden) to a screen reader; the bars are ``aria-hidden``. Nothing shimmers, so there is no motion to reduce. The page replaces
-    the box with its content (or empties it and drops ``aria-busy``). CSS only (skeleton.css): no module."""
-    if type(lines) is not int or not 1 <= lines <= 20:
-        raise ValueError("a skeleton has 1 to 20 lines")
-    if type(media) is not bool:
-        raise ValueError("a skeleton's media is a boolean")
-    if not isinstance(label, str) or not label.strip():
-        raise ValueError("a skeleton needs a label")
-    identity = f' id="{_element_id(id)}"' if id is not None else ""
-    block = '<span class="ui-skeleton-media" aria-hidden="true"></span>' if media else ""
-    return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-visually-hidden">{escape(label)}</span>{block}'
-            + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
 
 
 _CSS["skeleton.css"] = asset_text("skeleton.css")
@@ -1734,7 +1583,7 @@ def _draft_key(key: str) -> str:
 
 def draft_textarea(*, key: str, id: str, label: str, value: str = "", rows: int = 3) -> str:
     """textarea() whose value records.js keeps as a browser-local draft under ``key``."""
-    return textarea(id=id, label=label, value=value, rows=rows).replace(
+    return formslib.textarea(id=id, label=label, value=value, rows=rows).replace(
         "<textarea ", f'<textarea data-ui-draft="{_draft_key(key)}" ', 1)
 
 
@@ -1742,7 +1591,7 @@ def draft_select(options: tuple[tuple[str, str], ...], *, key: str, id: str, lab
                  selected: str | None = None, status: bool = False) -> str:
     """select() whose choice records.js keeps as a browser-local draft under ``key``; ``status`` makes it the state of its card or table row
     (``data-ui-status``: the item's ``data-status`` follows it, so ``status_filter()`` sees the change)."""
-    return select(options, id=id, label=label, selected=selected).replace(
+    return formslib.select(options, id=id, label=label, selected=selected).replace(
         "<select ", f'<select{" data-ui-status" if status else ""} data-ui-draft="{_draft_key(key)}" ', 1)
 
 
@@ -1952,7 +1801,7 @@ def code_block(text: str, *, copy_label: str = STEP_LABELS["copy"], copied_label
 
 def draft_input(*, key: str, id: str, label: str, value: str = "", type: str = "text") -> str:
     """input_field() whose value records.js keeps as a browser-local draft under ``key`` (a date, a version, a short note)."""
-    return input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
+    return formslib.input_field(id=id, label=label, value=value, type=type).replace("<input ", f'<input data-ui-draft="{_draft_key(key)}" ', 1)
 
 
 _FACET_KEY = _SLUG40
@@ -1976,7 +1825,7 @@ def facet_filter(target_id: str, key: str, options: Sequence[str | tuple[str, st
     together with the text box, the status and the other facets of the same target. ``options`` are values, or (value, label) pairs."""
     _facet_key(key)
     pairs = [o if isinstance(o, tuple) else (o, o) for o in options]
-    return (select((("", all_label), *pairs), id=id, label=label)
+    return (formslib.select((("", all_label), *pairs), id=id, label=label)
             .replace("<select ", f'<select data-ui-filter-facet="#{_element_id(target_id)}" data-ui-facet="{key}" ', 1))
 
 
@@ -1991,7 +1840,7 @@ def facet_toggle(target_id: str, key: str, *, id: str, label: str, off: str, on:
 def status_filter(target_id: str, statuses: Sequence[tuple[str, str]] = STEP_STATUSES, *, id: str = "status-filter",
                   label: str = STEP_LABELS["filter"], all_label: str = STEP_LABELS["all"]) -> str:
     """A select records.js binds to ``#target_id``: only the items (rows or ``[data-ui-item]`` cards) whose ``data-status`` is the chosen one stay shown."""
-    return select((("", all_label), *statuses), id=id, label=label).replace("<select ", f'<select data-ui-filter-status="#{_element_id(target_id)}" ', 1)
+    return formslib.select((("", all_label), *statuses), id=id, label=label).replace("<select ", f'<select data-ui-filter-status="#{_element_id(target_id)}" ', 1)
 
 
 
@@ -2046,7 +1895,7 @@ def section_browser(sections: tuple[tuple[str, str], ...], *, id: str = "section
              for index, (title, body) in enumerate(sections)]
     payload = json.dumps({"items": items, "fullText": full_text, "fullLabel": full_label}, ensure_ascii=True)
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    control = select((("", full_label),), id=identity, label=label, disabled=True)
+    control = formslib.select((("", full_label),), id=identity, label=label, disabled=True)
     return (f'<section class="ui-panel" data-ui-section-browser>{control}'
             f'<pre class="ui-output" data-ui-section-output aria-live="polite">{escape(full_text)}</pre>'
             f'<script type="application/json" data-ui-section-data>{payload}</script></section>')
@@ -2559,7 +2408,7 @@ def parameter_controls_html(
     for ctrl in controls:
         parts.append(_param_range_row_html(ctrl, claim_id))
     for index, (field_id, label, value, kind) in enumerate(_native_parameter_fields(fields)):
-        parts.append('<div class="ui-params-row">' + input_field(
+        parts.append('<div class="ui-params-row">' + formslib.input_field(
             id=claim_id(field_id), label=label, value=value, type=kind,
             enterkeyhint="next" if index + 1 < len(fields) else "done",
         ) + "</div>")
@@ -2969,6 +2818,10 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         from pswlib import theme
 
         html = getattr(theme, part["html"])(*args, **kwargs)
+    elif hasattr(__import__("pswlib.forms", fromlist=["button"]), part["html"]):   # 📝 #710: form controls and small parts live in pswlib/forms.py
+        from pswlib import forms
+
+        html = getattr(forms, part["html"])(*args, **kwargs)
     else:
         html = globals()[part["html"]](*args, **kwargs)
     css = "".join(_COMPONENT_CSS[n](*args, **({"shared_css": kwargs.get("shared_css", ())} if n == "views_css" else {}))

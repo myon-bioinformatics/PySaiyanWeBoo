@@ -8,6 +8,7 @@ from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/p
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
 from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -2173,7 +2174,7 @@ class InputErrorBrowserTests(unittest.TestCase):
 
     def test_the_error_is_on_the_field_on_both_sizes(self):
         parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
-        clear = ui.input_field(id='name', label='名前', value='a')
+        clear = formslib.input_field(id='name', label='名前', value='a')
         body = ('<main class="ui-page">' + parts['html'] + clear + '</main>'
                 + ui.module_script(parts['js'] + 'window.setInputError=setInputError;'))
         with serve_pages({'input.html': pagelib.render_document(trusted_html=body, title='Input error', css=bundled_css())}) as origin:
@@ -2314,7 +2315,7 @@ class SwitchBrowserTests(unittest.TestCase):
 
     def test_the_switch_toggles_by_touch_click_and_keys_on_both_sizes(self):
         parts = ui.component_parts('switch', '通知', id='notify')
-        locked = ui.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
+        locked = formslib.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
         body = ('<main class="ui-page"><form id="form">' + parts['html'] + '<br>' + locked + '</form></main>'
                 + ui.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
         with serve_pages({'switch.html': pagelib.render_document(trusted_html=body, title='Switch', css=bundled_css()),
@@ -8596,7 +8597,7 @@ class BubbleBrowserTests(unittest.TestCase):
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         image = ('<img alt="wide" width="1200" height="300" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22'
                  ' width=%221200%22 height=%22300%22%3E%3Crect width=%221200%22 height=%22300%22 fill=%22teal%22/%3E%3C/svg%3E">')
-        second = ui.bubble_html(trusted_html=card('In a card', title='Card') + image + '<table><tr>' + '<td>cell_without_breaks_' * 30 + '</tr></table><p><a id="inside" href="#inside">a link</a></p>',
+        second = formslib.bubble_html(trusted_html=card('In a card', title='Card') + image + '<table><tr>' + '<td>cell_without_breaks_' * 30 + '</tr></table><p><a id="inside" href="#inside">a link</a></p>',
                                 speaker='Ren', side='start', id='b2')
         page_html = component_document('bubble', 'A short remark beside the text.', speaker='Myon', id='b1', document_title='Bubble')
         page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{second}<p id="p2">{words}</p></main>', 1)
@@ -8683,7 +8684,7 @@ class BubbleBrowserTests(unittest.TestCase):
         from pysaiyanweboo import component_document
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         page_html = component_document('bubble', 'A remark.', speaker='Myon', id='b1', document_title='Bubble')
-        page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{ui.bubble_html("Another.", side="start", id="b2")}<p id="p2">{words}</p></main>', 1)
+        page_html = page_html.replace('</main>', f'<p id="p1">{words}</p>{formslib.bubble_html("Another.", side="start", id="b2")}<p id="p2">{words}</p></main>', 1)
         rtl = re.sub(r'<html\b', '<html dir="rtl"', page_html, count=1)
         T, R, B, L = range(4)
         corner = lambda *sides: [i in sides for i in range(4)]  # noqa: E731
@@ -8950,7 +8951,7 @@ class ConclusionBrowserTests(unittest.TestCase):
     def test_the_box_is_full_width_and_readable_in_every_theme(self):
         from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
         page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
-        warn = ui.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
+        warn = formslib.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
         page_html = page_html.replace('</main>', f'<p id="before">Body text.</p>{warn}</main>', 1)
         with serve_pages({'conclusion.html': page_html}) as origin:
             with sync_playwright() as playwright:
