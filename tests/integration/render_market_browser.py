@@ -73,7 +73,8 @@ def _font_px(locator):
     return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
 
 
-class RenderMarketMarkdownBrowserTests(unittest.TestCase):
+# platform_tests selects this class explicitly in the existing Chromium lanes.
+class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_native_markdown_blocks_keep_document_within_viewport(self):
         md = _markdown()
         command = "python -S " + "record_" * 16 + " --jsonl records.jsonl"
@@ -108,8 +109,6 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
                         self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
                     finally:
                         page.close()
-
-class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_gallery_stepper_keeps_horizontal_overflow_local(self):
         """#802: a completed step in every card must not widen the document."""
