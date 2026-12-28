@@ -71,7 +71,7 @@ import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib)
 from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
     bundled_css, contrast_ratio, route_links, section_browser, shared_scripts,
-    theme_wall_document, write_js,
+    write_js,
 )
 from btk import serve_static
 from btklib import layout_presets
