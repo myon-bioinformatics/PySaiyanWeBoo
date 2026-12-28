@@ -4785,6 +4785,13 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     assert framed.index('<base href="./app/">') < framed.index("Content-Security-Policy")         # before its own CSP, which governs what follows
     assert '<a href="#part">' in framed and '<a target="_top" href="/tools/#gif">🎞</a><a target="_top" href="/tools/#gif">abs</a>' in framed
     assert '<a target="_top" href="https://other.example/">' in framed and '<a target="_top" href="/tools/app/other.html">' in framed
+    linked = viewslib.views_html([
+        {"source": "tools/app/index.html", "document": app.replace('<a href="./other.html">file</a>', '<a href="../other/index.html">other</a>'), "framed": True},
+        {"source": "tools/other/index.html", "document": "<!doctype html><html><head><title>Other</title></head><body><p>o</p></body></html>"},
+        {"source": "tools/#gif", "document": gif, "framed": True},
+    ])
+    linked_frame = unescape(linked[linked.index('srcdoc="') + 8:linked.index('"></iframe>')])
+    assert '<a target="_top" href="/tools/#other">other</a>' in linked_frame
     assert '<script src="/tools/app/app.js"></script>' in framed
     with pytest.raises(ValueError, match="the b view shares ids"):
         viewslib.views_html([{"source": "tools/#a", "document": '<p id="x"></p>'}, {"source": "tools/#b", "document": '<p id="x"></p>'}])
