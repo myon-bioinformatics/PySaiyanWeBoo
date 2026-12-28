@@ -22,7 +22,8 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
-                 "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
+                 "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
 HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
