@@ -14,6 +14,7 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
 import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
 from pswlib import render_market as market
@@ -73,7 +74,8 @@ def _font_px(locator):
     return locator.evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
 
 
-class RenderMarketMarkdownBrowserTests(unittest.TestCase):
+# platform_tests selects this class explicitly in the existing Chromium lanes.
+class RenderMarketMathBrowserTests(unittest.TestCase):
     def test_native_markdown_blocks_keep_document_within_viewport(self):
         md = _markdown()
         command = "python -S " + "record_" * 16 + " --jsonl records.jsonl"
@@ -109,8 +111,51 @@ class RenderMarketMarkdownBrowserTests(unittest.TestCase):
                     finally:
                         page.close()
 
-
-class RenderMarketMathBrowserTests(unittest.TestCase):
+    def test_gallery_stepper_keeps_horizontal_overflow_local(self):
+        """#802: a completed step in every card must not widen the document."""
+        cards = [{"title": f"カード {index} Mixed label",
+                  "blocks": [{"type": "stepper", "current": 2,
+                              "steps": ["受付", "確認"]}]}
+                 for index in range(1, 17)]
+        fragment = pagelib.page_fence_html(json.dumps(
+            [{"type": "gallery", "label": "見本", "items": cards}], ensure_ascii=False))
+        css = ui.core_css("auto") + pagelib.page_fragment_css(fragment)
+        selectors = [f":scope > ul > li:nth-child({index})"
+                     for index in range(1, len(cards) + 1)]
+        for width in (320, 1280):
+            for scheme in ("light", "dark"):
+                with self.subTest(width=width, scheme=scheme):
+                    receipts = {}
+                    # Load each phase from scratch: changing position after
+                    # layout can retain the previous overflow cache.
+                    for phase, extra in (("baseline", ""),
+                                         ("removed_position", "\n.ui-gallery{position:static!important}"),
+                                         ("restored", "")):
+                        page = browser.new_page(viewport={"width": width, "height": 900},
+                                                color_scheme=scheme)
+                        try:
+                            page.set_content(pagelib.render_document(
+                                trusted_html='<main class="ui-page">' + fragment + '</main>',
+                                title="Gallery", theme="auto", css=css + extra))
+                            page.evaluate("document.fonts.ready")
+                            row = page.get_by_role("region", name="見本")
+                            self.assertEqual(row.locator(".ui-stepper .ui-visually-hidden").count(),
+                                             len(cards))
+                            self.assertEqual(row.locator(".ui-stepper [aria-current=step]").count(),
+                                             len(cards))
+                            receipts[phase] = horizontal_scroll_checkpoint(
+                                row, require_scroll=True, selectors=selectors)
+                        finally:
+                            page.close()
+                    for phase in ("baseline", "restored"):
+                        state = receipts[phase]
+                        self.assertTrue(state["ok"], state)
+                        self.assertTrue(state["restored"], state)
+                        self.assertEqual([target["selector"] for target in state["targets"]], selectors)
+                    broken = receipts["removed_position"]
+                    self.assertFalse(broken["ok"], broken)
+                    self.assertIn("horizontal_overflow", broken["failed"], broken)
+                    self.assertEqual(receipts["baseline"], receipts["restored"])
 
     def test_static_caption_overlays_use_native_css_and_btk(self):
         md = _markdown()
