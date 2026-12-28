@@ -3605,6 +3605,36 @@ def test_page_bind_entry_imports_the_entry_and_reports_missing_names():
         pagelib._bound = saved_bound
 
 
+def _pswlib_bind_entry_modules():
+    """pswlib modules that bind helpers from the entry on first use."""
+    import importlib
+    import pkgutil
+    import pswlib
+    found = []
+    for info in pkgutil.iter_modules(pswlib.__path__):
+        module = importlib.import_module("pswlib." + info.name)
+        if callable(getattr(module, "_bind_entry", None)):
+            found.append(module)
+    return found
+
+
+@pytest.mark.parametrize("module", _pswlib_bind_entry_modules(), ids=lambda module: module.__name__)
+def test_pswlib_bind_entry_error_paths(module):
+    """#710: every pswlib _bind_entry imports an incomplete entry and refuses one that lacks its helpers."""
+    import types
+    saved_bound = module._bound
+    saved_entry = sys.modules["pysaiyanweboo"]
+    try:
+        stub = types.ModuleType("pysaiyanweboo")
+        sys.modules["pysaiyanweboo"] = stub
+        module._bound = False
+        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+            module._bind_entry()
+    finally:
+        sys.modules["pysaiyanweboo"] = saved_entry
+        module._bound = saved_bound
+
+
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
     """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
     html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
