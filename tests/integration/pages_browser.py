@@ -3807,7 +3807,7 @@ class PartsBrowserTests(unittest.TestCase):
     PAGE = """schema: pswb-page/1
 title: 部品
 theme: github-like
-blocks[19]:
+blocks[23]:
   - type: nav
     look: sticky
     items[9]{label,href,here}:
