@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/BrowserTestKit
-          ref: d689baa32a44d89a3c7c69ac1f0b1309a473a86b # BTK #483, cross-engine sign contracts
+          ref: 9728b001516562ecacfd8615200ba83e784db5f1 # BTK #485, canonical page and guide providers
           path: .browsertestkit
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
