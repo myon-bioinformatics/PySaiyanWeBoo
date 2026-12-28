@@ -30,6 +30,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pysaiyanweboo
 import pysaiyanweboo as ui
+from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pysaiyanweboo import (
     EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
@@ -589,12 +590,12 @@ class FrontPageTests(unittest.TestCase):
         self.assertGreater(len(seen), 150)
 
     def test_html_import_files_are_portable_or_reuse_shared_assets(self):
-        standalone = ui.html_import_files()
+        standalone = html_import.html_import_files()
         self.assertEqual(set(standalone), {"index.html", "extract.mjs", "js/ui.js", "js/navigation.js"})
         for module in ("ui.js", "navigation.js"):
             self.assertEqual(standalone["js/" + module], ui.js_source(module).encode())
             self.assertIn(f'"./js/{module}"'.encode(), standalone["extract.mjs"])
-        shared = ui.html_import_files(shared_base="../shared/", docs_href="contract.html")
+        shared = html_import.html_import_files(shared_base="../shared/", docs_href="contract.html")
         self.assertEqual(set(shared), {"index.html", "extract.mjs"})
         self.assertIn(b'href="contract.html"', shared["index.html"])
         self.assertEqual(re.findall(rb'<link rel="stylesheet" href="([^"]+)"', shared["index.html"]),
@@ -603,7 +604,7 @@ class FrontPageTests(unittest.TestCase):
         self.assertIn(b'"../shared/js/navigation.js"', shared["extract.mjs"])
         self.assertIn(b"connect-src 'none'", shared["index.html"])
         with self.assertRaises(ValueError):
-            ui.html_import_files(shared_base="https://example.org")
+            html_import.html_import_files(shared_base="https://example.org")
 
     def test_front_avatar_is_opt_in_and_uses_the_shared_component(self):
         main, rooms = args_for("front")[0]
@@ -4479,7 +4480,7 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     assert ".ui-chrome-load:focus-within{outline:2px solid var(--ui-accent);outline-offset:-2px}" in css
     marked = lambda html: re.findall(r'<(input|a|button)\b[^>]*data-chrome-io="([^"]+)"', html)
     assert marked(ui.gif_maker_html()) == [("input", "🖼 画像"), ("input", "👆 ポインタ画像"), ("a", "🎞 GIF")]
-    assert marked(ui.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
+    assert marked(html_import.html_import_files()["index.html"].decode("utf-8")) == [("input", "📄 HTML"), ("button", "🧾 結果 JSON")]
     # the shared parts that take or save files say so too: a records board and the Python lab
     assert marked(ui.records_io(export_label="記録を JSON で保存", import_label="記録を読み込む")) == [("button", "記録を JSON で保存"), ("input", "記録を読み込む")]
     lab = ui.pylab_html(**{**PYLAB, "text_label": "📜 TTL（定義）", "accept": ".ttl"})
@@ -5899,13 +5900,13 @@ def test_navigation_module_remains_opt_in():
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
 def test_adopt_static_export_preserves_data_and_script_bodies():
     source='<html><head><link rel="stylesheet" href="legacy.css?v=1"><style>pre, code { font-family: monospace; }</style></head><body><main class="old-page"><button id="go">Go</button><pre>{"snapshot":"old"}</pre><script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script></main></body></html>'
-    adapted=ui.adopt_document(source,class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
+    adapted=html_import.adopt_document(source,class_aliases={'old-page':'ui-page'},remove_stylesheets=('legacy.css',))
     assert 'legacy.css' not in adapted and 'class="ui-page"' in adapted
     assert '<button id="go" class="ui-button">Go</button>' in adapted
     assert '{"snapshot":"old"}' in adapted
     assert '<script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script>' in adapted
     assert 'font-family: inherit;' in adapted
-    assert adapted==ui.adopt_document(adapted)
+    assert adapted==html_import.adopt_document(adapted)
 
 
 ROUTE_CASES = parse_toon((ROOT / 'tests/fixtures/route_table_cases.toon').read_text(encoding='utf-8'))

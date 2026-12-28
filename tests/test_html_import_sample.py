@@ -3,11 +3,12 @@
 import unittest
 
 import pysaiyanweboo as ui
+from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 
 
 class HTMLImportSampleTests(unittest.TestCase):
     def test_sample_is_visible_without_network_access(self):
-        files = ui.html_import_files()
+        files = html_import.html_import_files()
         page = files["index.html"].decode("utf-8")
         script = files["extract.mjs"].decode("utf-8")
         self.assertIn('value="https://example.org/page"', page)
