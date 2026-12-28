@@ -81,10 +81,10 @@ def test_study_page_size_is_optional_and_does_not_hide_static_questions():
 
 
 def test_study_coexists_with_static_blocks_without_entering_static_fences():
-    summary = {"type": "details", "summary": "確認", "blocks": [
+    summary = {"type": "accordion", "items": [{"text": "確認", "blocks": [
         {"type": "progress", "id": "reading", "label": "読み進み", "value": 1, "maximum": 2},
         {"type": "stats", "items": [["問題数", 2]]},
-    ]}
+    ]}]}
     study = {"type": "study", **SPEC}
     fragment = pagelib.page_fragment([summary])
     page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Example",
@@ -93,4 +93,4 @@ def test_study_coexists_with_static_blocks_without_entering_static_fences():
     assert page.count(sourceslib.css_source("busy.css")) == 1
     assert page.count("function bindStudy(") == 1
     with pytest.raises(ValueError, match="static"):
-        pagelib.page_fragment([{"type": "details", "summary": "確認", "blocks": [study]}])
+        pagelib.page_fragment([{"type": "accordion", "items": [{"text": "確認", "blocks": [study]}]}])

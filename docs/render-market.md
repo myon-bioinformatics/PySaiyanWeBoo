@@ -10,7 +10,7 @@ an illustration of roles, not a measured dependency graph.
 | --- | --- | --- |
 | `ascii-figure` | ascii_artist | existing checklist, card flow, grouped card DAG and number-line/axis renderers via one canonical figure entry |
 | `dragowing-figure` | DRAgoWing | bar, series, matrix, graph/spine |
-| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, details, tabs |
+| `pswb-blocks` | PySaiyanWeBoo | page blocks, stats, progress, revision, card, accordion, tabs |
 | `mathml` | Ironmate / browser-native MathML | bounded presentation MathML vendored by PSWB, no TeX parser or JS |
 | `toon` | markdown / official `toon_format` / selected providers | Markdown owns the bounded single-name record and dispatch; the codec decodes; providers validate their own values |
 | Ordinary Markdown | markdown | prose, headings, lists, tables, existing syntax |

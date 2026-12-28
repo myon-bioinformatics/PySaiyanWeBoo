@@ -752,14 +752,14 @@ def sample_markdown(*, interactive=False):
         {"type": "progress", "id": "sample-complete", "label": "完了",
          "value": 21, "maximum": 24},
     ]}]
-    disclosure = [{"type": "details", "summary": "判断の根拠", "blocks": [
+    disclosure = [{"type": "accordion", "items": [{"text": "判断の根拠", "blocks": [
         {"type": "text", "text": "すべて架空データです。21 / 24 = 87.5% は計算例です。"},
         {"type": "tabs", "id": "sample-tabs", "tabs": [
             {"label": "結果", "blocks": [{"type": "text", "text": "改善後 3.2 秒"}]},
             {"label": "条件", "blocks": [{"type": "table", "headers": ["条件", "値"],
                                            "rows": [["データ", "架空"]]}]},
         ]},
-    ]}]
+    ]}]}]
     flow = {"title": "RenderMarketの責務分担（概念図）", "connector": "both", "align": "start",
             "sources": [{"title": "Markdown", "note": "文章・表・描画の委譲"},
                         {"title": "ascii_artist", "note": "構造図"},

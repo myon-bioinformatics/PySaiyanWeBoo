@@ -574,8 +574,8 @@ The normal HTML trust boundary and inline module CSP rules apply.
 ### RenderMarket: rich Markdown with TOON input
 
 `page_fragment(blocks)` renders the existing static `pswb-page/1` block list
-without a document wrapper. The `stats`, `progress` and `details` blocks delegate
-to `stat_tiles`, `progress_html` and `details`; ordinary cards, sections, tables,
+without a document wrapper. The `stats` and `progress` blocks delegate
+to `stat_tiles` and `progress_html`; a fold is an `accordion` (one item is enough); ordinary cards, sections, tables,
 links and CSS-only tabs still use the same page renderer. Full `page_document`
 also accepts these new block kinds. Script-dependent runbooks and journals are
 not accepted inside static fragments.
