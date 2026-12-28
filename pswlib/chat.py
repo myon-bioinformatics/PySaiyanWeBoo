@@ -16,7 +16,7 @@ from html import escape
 from typing import Any
 from urllib.parse import quote
 
-from pysaiyanweboo import _attr_json
+from pswlib.shared import _attr_json
 
 
 # --- 💬 Chat: bubbles in a log, a box that sends on Enter, chips that send their text, and emoji reactions on every bubble ----------------------

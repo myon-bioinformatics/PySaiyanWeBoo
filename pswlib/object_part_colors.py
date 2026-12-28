@@ -27,7 +27,8 @@ from pysaiyanweboo import (
     object_part_color_controls_html,
     object_part_colors_parts_json,
 )
-from pysaiyanweboo import _PART_HEX6 as _HEX6, _validate_part_scope as _validate_scope   # 🪪 one scope/colour check (#602)
+from pysaiyanweboo import _validate_part_scope as _validate_scope
+from pswlib.shared import _PART_HEX6 as _HEX6
 
 _HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
 __all__ = ["normalize_object_parts", "object_part_color_controls_html", "object_part_colors_parts_json",

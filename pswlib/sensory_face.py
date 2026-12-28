@@ -19,6 +19,7 @@ import math
 from collections.abc import Callable
 
 import pysaiyanweboo as ui
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from ironlib.html_structure import tag, trusted_html
@@ -115,12 +116,12 @@ def render_sensory_face_page(
         raise TypeError("canonical waveform and series providers are required")
     if not isinstance(renderer, str):
         raise ValueError("renderer must be a local module path")
-    ui._require_local_script_path(renderer, label="renderer")
+    sharedlib._require_local_script_path(renderer, label="renderer")
     if not renderer.startswith(("./", "../", "/")):
         renderer = "./" + renderer
     if not isinstance(module_base, str):
         raise ValueError("module_base must be a local module path")
-    sfx_import = ui._shared_module_import(module_base, "sfx.js", ("Sfx",))
+    sfx_import = sharedlib._shared_module_import(module_base, "sfx.js", ("Sfx",))
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a non-empty string")
     sense_ids = {s["id"] for s in SENSES}
@@ -165,9 +166,9 @@ def render_sensory_face_page(
         )
         for s in SENSES
     )
-    states_json = ui.script_json(states, ensure_ascii=True, allow_nan=False)
-    renderer_json = ui.script_json(renderer, ensure_ascii=True)
-    senses_json = ui.script_json(list(SENSES), ensure_ascii=True)
+    states_json = sharedlib.script_json(states, ensure_ascii=True, allow_nan=False)
+    renderer_json = sharedlib.script_json(renderer, ensure_ascii=True)
+    senses_json = sharedlib.script_json(list(SENSES), ensure_ascii=True)
     face_parts = round_face.round_face_parts()
 
     css = """
@@ -412,5 +413,5 @@ def render_sensory_face_page(
     )
 
     return pagelib.render_document(title=title, theme=theme,
-                              trusted_html=body + ui.module_script(script),
+                              trusted_html=body + sharedlib.module_script(script),
                               css=ui.core_css(theme) + css)

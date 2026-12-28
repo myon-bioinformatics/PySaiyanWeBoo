@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from html import escape
 from typing import Any
 
-from pysaiyanweboo import _spec_href, script_json
+from pswlib.shared import _spec_href, script_json
 
 # --- 🐍 Python lab: a Python module that Pyodide runs in a worker answers the page as JSON (Plotly figures, a status, items, knobs, the definition
 # text), and the page draws it. One part for every lab of the fleet (FFSS's 🌊 flow lab first); the module is the lab, this is only its desk.

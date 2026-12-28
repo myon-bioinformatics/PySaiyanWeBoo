@@ -64,16 +64,15 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 import pysaiyanweboo
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 import pysaiyanweboo as ui
 from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
-from pysaiyanweboo import (
-    bundled_css, contrast_ratio, route_links, section_browser, shared_scripts,
-    write_js,
-)
+from pysaiyanweboo import bundled_css, route_links, section_browser, shared_scripts, write_js
+from pswlib.shared import contrast_ratio
 from btk import serve_static
 from btklib import layout_presets
 from support import PYLAB_LAB, PYLAB_RENDERER, PYLAB_RENDERER_OPTIONS, PYLAB_RUNTIME, studio_canon
@@ -1911,8 +1910,8 @@ AUDIT_STATES = (('fail', '失敗'), ('pass', '成功'), ('running', '実行中')
 def operations_page():
     """The Observatory's audit view as PSWB parts: heading with a stamp, a notice, a table whose rows carry a state, a state filter and
     the page's data as a JSON download. No script of its own: records.js binds the filter and the download."""
-    from pysaiyanweboo import (bundled_css, download_json, filter_input, module_script, js_source, notice, page_heading, records_board,
-                        status_filter, table)
+    from pysaiyanweboo import bundled_css, download_json, filter_input, js_source, notice, page_heading, records_board, status_filter, table
+    from pswlib.shared import module_script
     from pswlib.page import render_document
     state = {label: token for token, label in AUDIT_STATES}
     data = {'schema': 'audit-demo/1', 'rows': [dict(zip(('repo', 'ci', 'issue'), r)) for r in AUDIT_ROWS]}
@@ -1998,7 +1997,8 @@ class StagePagerBrowserTests(unittest.TestCase):
     def test_the_stage_stays_put_and_every_pager_variant_moves_the_page(self):
         sys.path.insert(0, str(ROOT / 'tools'))
         from pswlib.controls import PAGER_PARTS, pager_variants  # 🎛️ #710: page controls live in pswlib/controls.py
-        from pysaiyanweboo import bundled_css, component_parts, module_script
+        from pysaiyanweboo import bundled_css, component_parts
+        from pswlib.shared import module_script
         from pswlib.page import render_document
         faces = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣']
         svg = ('<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="90" fill="#fff"/>'
@@ -2147,7 +2147,7 @@ class FileCapacityBrowserTests(unittest.TestCase):
                                                 const s=getComputedStyle(e);
                                                 const hex=c=>"#"+c.match(/[0-9]+/g).slice(0,3).map(v=>(+v).toString(16).padStart(2,"0")).join("");
                                                 return [hex(s.color),hex(s.backgroundColor)];}""")
-                                            self.assertGreaterEqual(ui.contrast_ratio(*colors), 4.5)
+                                            self.assertGreaterEqual(sharedlib.contrast_ratio(*colors), 4.5)
                                             first.set_input_files([])
                                             expect(output).to_have_text("ファイル未選択")
                                             first.set_input_files({"name": filename, "mimeType": "application/octet-stream", "buffer": b"1234"})
@@ -2176,7 +2176,7 @@ class InputErrorBrowserTests(unittest.TestCase):
         parts = ui.component_parts('input', id='mail', label='メール', value='ng', type='email', error='形式が違います')
         clear = formslib.input_field(id='name', label='名前', value='a')
         body = ('<main class="ui-page">' + parts['html'] + clear + '</main>'
-                + ui.module_script(parts['js'] + 'window.setInputError=setInputError;'))
+                + sharedlib.module_script(parts['js'] + 'window.setInputError=setInputError;'))
         with serve_pages({'input.html': pagelib.render_document(trusted_html=body, title='Input error', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -2254,7 +2254,7 @@ class AskConfirmBrowserTests(unittest.TestCase):
 
     def test_the_shared_sheet_asks_and_every_way_out_answers(self):
         body = ('<main class="ui-page"><button id="go" class="ui-button" type="button">go</button><output id="said"></output></main>'
-                + ui.module_script('import{askConfirm}from"./js/confirm.js";const said=document.getElementById("said");'
+                + sharedlib.module_script('import{askConfirm}from"./js/confirm.js";const said=document.getElementById("said");'
                                    'document.getElementById("go").onclick=async()=>{said.textContent="…";'
                                    'said.textContent=String(await askConfirm("置き換えますか？",{confirmLabel:"置き換える"}))};'))
         with tempfile.TemporaryDirectory() as directory:
@@ -2317,7 +2317,7 @@ class SwitchBrowserTests(unittest.TestCase):
         parts = ui.component_parts('switch', '通知', id='notify')
         locked = formslib.switch_html('機内モード', id='locked', checked=True, disabled=True, on='ON', off='OFF')
         body = ('<main class="ui-page"><form id="form">' + parts['html'] + '<br>' + locked + '</form></main>'
-                + ui.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
+                + sharedlib.module_script(parts['js'] + 'window.changes=0;document.getElementById("notify").addEventListener("change",()=>changes++);'))
         with serve_pages({'switch.html': pagelib.render_document(trusted_html=body, title='Switch', css=bundled_css()),
                                       'plain.html': pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Switch', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
@@ -2387,7 +2387,7 @@ class FacetFilterBrowserTests(unittest.TestCase):
         page = pagelib.render_document(trusted_html=ui.records_board(
             ui.filter_input("rows", id="q", count_id="n") + ui.status_filter("rows", id="st") + ui.facet_filter("rows", "repo", ["Ironmate", "PySaiyanWeBoo"], id="repo", label="📦")
             + ui.facet_filter("rows", "risk", ["CI失敗", "競合"], id="risk", label="⚠️") + ui.facet_toggle("rows", "now", id="past", label="🕰️", off="now")
-            + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + ui.module_script(ui.js_source("records.js")), title="facets")
+            + f'<output id="n"></output><table id="rows"><tbody>{body}</tbody></table>') + sharedlib.module_script(ui.js_source("records.js")), title="facets")
         with serve_pages({"f.html": page}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -2424,8 +2424,8 @@ class RecordsInViewsBrowserTests(unittest.TestCase):
                                  row_statuses=[st for _, st, _ in rows], row_facets=[{"repo": [r]} for *_, r in rows]), id="b")
         view = pagelib.render_document(trusted_html=board, title="📋 board")
         parts = ui.component_parts("views", [{"source": "index.html#board", "document": view}], at="index.html")
-        page = pagelib.render_document(trusted_html=parts["html"] + '<script type="module" src="r.js"></script>' + ui.module_script(parts["js"]) +
-                               ui.module_script('import {mount} from "./r.js";mount(document);mount(document);'), title="views", css=ui.bundled_css() + parts["css"])
+        page = pagelib.render_document(trusted_html=parts["html"] + '<script type="module" src="r.js"></script>' + sharedlib.module_script(parts["js"]) +
+                               sharedlib.module_script('import {mount} from "./r.js";mount(document);mount(document);'), title="views", css=ui.bundled_css() + parts["css"])
         with serve_pages({"index.html": page, "r.js": ui.js_source("records.js")}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -2849,7 +2849,7 @@ class BusyProgressBrowserTests(unittest.TestCase):
         busy = ui.component_parts('busy', '写真を読み込み中…', trusted_html='<ul id="photos"><li>1</li></ul>', done='読み込みました', id='photos-busy')
         progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8)
         body = ('<main class="ui-page">' + busy['html'] + progress['html'] + '</main>'
-                + ui.module_script(busy['js'] + 'window.setProgress=setProgress;'))
+                + sharedlib.module_script(busy['js'] + 'window.setProgress=setProgress;'))
         with serve_pages({'busy.html': pagelib.render_document(trusted_html=body, title='Busy and progress', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -2914,7 +2914,7 @@ class ProgressRingBrowserTests(unittest.TestCase):
         progress = ui.component_parts('progress', '書き出し', id='export', value=0, maximum=8, shape='ring')
         waiting = controlslib.progress_html('Export', id='exp', shape='ring', indeterminate='Waiting')
         body = ('<main class="ui-page">' + progress['html'] + waiting + '</main>'
-                + ui.module_script(progress['js'] + 'window.setProgress=setProgress;'))
+                + sharedlib.module_script(progress['js'] + 'window.setProgress=setProgress;'))
         with serve_pages({'ring.html': pagelib.render_document(trusted_html=body, title='Progress ring', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -3010,7 +3010,7 @@ class ProgressShapesBrowserTests(unittest.TestCase):
         body = ('<main class="ui-page">' + ticks['html'] + controlslib.progress_html('水位', id='tank', value=3, maximum=8, shape='tank')
                 + controlslib.waffle_html('達成', id='waffle', value=72) + controlslib.progress_html('待ち', id='wait', maximum=4, shape='ticks')
                 + controlslib.progress_html('棒', id='plain', value=1, maximum=2) + '</main>'
-                + ui.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
+                + sharedlib.module_script(ticks['js'] + 'window.setProgress=setProgress;'))
         with serve_pages({'shapes.html': pagelib.render_document(trusted_html=body, title='Progress shapes', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -3355,7 +3355,7 @@ class CompareSliderBrowserTests(unittest.TestCase):
         before, after = {"src": "before.svg", "alt": "加工前の写真"}, {"src": "after.svg", "alt": "加工後の写真"}
         parts = ui.component_parts('compare-slider', before, after, label='加工前と加工後', value=30, words={"before": "前", "after": "後"})
         page_html = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
-                                    + ui.module_script(parts['js'] + 'window.cmp={setCompare,bindCompare};window.moves=[];'
+                                    + sharedlib.module_script(parts['js'] + 'window.cmp={setCompare,bindCompare};window.moves=[];'
                                                        "document.addEventListener('ui-compare',e=>moves.push(e.detail.value));"),
                                     title='Compare', css=bundled_css() + parts['css'])
         bare = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + controlslib.compare_slider_html(before, after, label='既定', id='plain') + '</main>',
@@ -3459,7 +3459,7 @@ class CompareSliderBrowserTests(unittest.TestCase):
         for key, (w, h) in self.SHAPES.items():
             files.update({f'{key}-before.svg': svg.format(w, h, '#c00'), f'{key}-after.svg': svg.format(w, h, '#06c')})
             body += controlslib.compare_slider_html({"src": f"{key}-before.svg", "alt": "前"}, {"src": f"{key}-after.svg", "alt": "後"}, label=key, value=30, id=key)
-        script = ui.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
+        script = sharedlib.module_script(ui.js_source('compare.js') + 'window.cmp={setCompare};')
         css = bundled_css() + ui.css_source('compare.css')
         for name, style in (('page', ''), ('full', ' style="--ui-max:100%"')):
             files[f'{name}.html'] = pagelib.render_document(trusted_html=f'<main class="ui-page"{style}>{body}</main>{script}', title='Compare', css=css)
@@ -4640,7 +4640,7 @@ class ConfirmBrowserTests(unittest.TestCase):
                                    open_label='削除', confirm_label='削除する', cancel_label='やめる')
         bare = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>', title='Confirm', css=bundled_css() + parts['css'])
         linked = pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + '</main>'
-                                    + ui.module_script(parts['js'] + 'window.confirmApi={bindConfirm};'),
+                                    + sharedlib.module_script(parts['js'] + 'window.confirmApi={bindConfirm};'),
                                     title='Confirm', css=bundled_css() + parts['css'])
         with serve_pages({'confirm.html': page_html, 'bare.html': bare, 'linked.html': linked}) as origin:
             with sync_playwright() as playwright:
@@ -4752,7 +4752,7 @@ class CoachmarkBrowserTests(unittest.TestCase):
         """one coachmark by itself (open on load: the default with the dim)"""
         main = '<main class="ui-page"><p>本文</p><button type="button" id="save" class="ui-button">保存</button></main>'
         return pagelib.render_document(trusted_html=main + overlaylib.coachmark_html("#save", "ここで保存します。", id="hello", title="ようこそ")
-                                  + ui.module_script(ui.js_source("coachmark.js")), title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
+                                  + sharedlib.module_script(ui.js_source("coachmark.js")), title="Coachmark", css=bundled_css() + ui.css_source("coachmark.css"))
 
     @staticmethod
     def page_html(script=True):
@@ -4763,7 +4763,7 @@ class CoachmarkBrowserTests(unittest.TestCase):
         marks = (overlaylib.tour_html(CoachmarkBrowserTests.STEPS, id="tour")
                  + overlaylib.coachmark_html("#later", "あとで読む記事はここに集まります。", id="spot", title="あとで読む", dim=False)
                  + overlaylib.coachmark_html("#ghost", "見えない対象", id="ghostmark", title="見えない", dim=False))
-        js = (ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark,startTour,bindCoachmarks,bindTours};"
+        js = (sharedlib.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark,startTour,bindCoachmarks,bindTours};"
                                "document.getElementById('replay').addEventListener('click',()=>startTour(document.getElementById('tour')));"
                                "window.taps=0;document.getElementById('save').addEventListener('click',()=>taps++);"
                                "document.getElementById('share').addEventListener('click',()=>taps++);"
@@ -4789,7 +4789,7 @@ class CoachmarkBrowserTests(unittest.TestCase):
                  + overlaylib.coachmark_html("#flat", "高さ 0 の対象", id="flatmark", title="高さ 0", open=False)
                  + overlaylib.tour_html([{"target": "#a[", "title": "壊れた", "text": "壊れたセレクタの手順"},
                                  {"target": "#small", "title": "小さい", "text": "小さいボタン"}], id="edgetour"))
-        js = ui.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark};")
+        js = sharedlib.module_script(ui.js_source("coachmark.js") + "window.coach={openCoachmark};")
         return pagelib.render_document(trusted_html=main + marks + js, title="Coachmark edges", css=bundled_css() + ui.css_source("coachmark.css"))
 
     def test_bad_targets_stay_alone_and_hotspots_stand_beside_their_targets(self):
@@ -5186,7 +5186,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
         overlay = overlaylib.capture_overlay_html(id="cap", step=1, steps=4, maximum=9)
         bare = overlaylib.capture_overlay_html(id="bare", seed=False)
         js = ui.js_source("theme.js") + ui.js_source("capture.js") + "window.captureApi = {bindCapture, bindSeed};"
-        page_html = pagelib.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + ui.module_script(js), title="Capture",
+        page_html = pagelib.render_document(trusted_html='<main class="ui-page"></main>' + overlay + bare + sharedlib.module_script(js), title="Capture",
                                        css=bundled_css() + ui.css_source("busy.css") + ui.css_source("capture.css"))
         with serve_pages({"api.html": page_html}) as origin:
             with sync_playwright() as playwright:
@@ -5231,7 +5231,7 @@ class ToastBrowserTests(unittest.TestCase):
     def test_notices_show_wait_and_close_without_hover_on_both_sizes(self):
         parts = ui.component_parts('toast')
         body = ('<main class="ui-page"><button class="ui-button" type="button" id="save">保存</button></main>' + parts['html']
-                + ui.module_script(parts['js'] + 'window.showToast=showToast;window.toastTimeout=toastTimeout;window.gone=[];'
+                + sharedlib.module_script(parts['js'] + 'window.showToast=showToast;window.toastTimeout=toastTimeout;window.gone=[];'
                                    'document.addEventListener("ui-toast-close",e=>gone.push(e.detail.message));'
                                    'document.getElementById("save").addEventListener("click",()=>showToast("保存しました"));'))
         with serve_pages({'toast.html': pagelib.render_document(trusted_html=body, title='Toast', css=bundled_css())}) as origin:
@@ -5405,7 +5405,7 @@ class AnnotationBrowserTests(unittest.TestCase):
                 + '<p>' + ui.brackets_html('<b>かぎ</b>', id='inline-frame') + '</p>'
                 + ''.join(f'<p>{ui.arrow_html(d, label="ここを押す " + d, id="arrow-" + d)}{tap("by-" + d, d)}</p>' for d in ui.ARROW_DIRECTIONS)
                 + '<p>' + ui.arrow_html(id='plain-arrow') + '</p></main>')
-        js = ui.module_script('window.taps=[];document.addEventListener("click",e=>{if(e.target.closest("button"))taps.push(e.target.closest("button").id)});')
+        js = sharedlib.module_script('window.taps=[];document.addEventListener("click",e=>{if(e.target.closest("button"))taps.push(e.target.closest("button").id)});')
         return pagelib.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + ui.css_source('highlight.css') + ui.css_source('annotate.css'))
 
     def test_the_strokes_stand_where_they_point_take_no_tap_and_never_move(self):
@@ -5829,7 +5829,7 @@ class ChatKeepBrowserTests(unittest.TestCase):
         answer = ("pswbChat.bindChat(document,{respond:(text,reply)=>text==='/html'?'<p><b>太字</b> の答え</p>':text==='/slow'?new Promise(done=>setTimeout(()=>done('<p>slow answer</p>'),900)):reply.text('echo '+text)});"
                   "window.saved=()=>localStorage.getItem('ui-chat:talk');")
         return pagelib.render_document(trusted_html='<main class="ui-page">' + parts['html'] + chatlib.chat_html(chat_id='plain') + '</main>'
-                                  + ui.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
+                                  + sharedlib.module_script(parts['js'] + answer), title='Chat', css=bundled_css() + parts['css'])
 
     def open_chat(self, browser, origin, viewport, touch):
         context = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch, accept_downloads=True)
@@ -6079,7 +6079,7 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
                 'ready': False, 'status': '💤 🐍 開くと Python（Pyodide）を読み込む', 'keep': True,
                 **({'chat_id': chat_id} if chat_id is not None else {})}}}}
             built = pagelib.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
-        return built.replace('</body>', ui.module_script(answer) + '</body>', 1)    # after the chrome's modules
+        return built.replace('</body>', sharedlib.module_script(answer) + '</body>', 1)    # after the chrome's modules
 
     def test_the_header_chat_keeps_its_conversation_downloads_and_forgets_it(self):
         chat_of = lambda key: '.ui-chrome[id="tools-chrome"] [data-menu=chat] .ui-chat[id="' + key + '-chat"]'
@@ -6824,7 +6824,7 @@ class ChromeBrowserTests(unittest.TestCase):
             '🔬': {'label': key + ' second', 'links': [{'label': 'Continue', 'href': '#after'}]},
         }}) for key in ('first', 'second')]
         body = ''.join(part['html'] for part in shells) + '<main><h1>Native menus</h1><p id="after">After</p></main>'
-        body += ui.module_script(shells[0]['js'])
+        body += sharedlib.module_script(shells[0]['js'])
         pages = {theme + '.html': pagelib.render_document(trusted_html=body, theme=theme,
                     css=ui.bundled_css() + shells[0]['css'] + '.ui-chrome{margin-bottom:160px}')
                  for theme in ('modern', 'github-like')}
@@ -7310,7 +7310,7 @@ class ChromeBrowserTests(unittest.TestCase):
         body = ('<main class="ui-page"><div hidden>' + ui.scroll_html(wide, label='Hidden row', id='hidden-row') + '</div>'
                 + ui.scroll_html('<span>Fits</span>', label='Short row', id='short-row')
                 + '<p style="min-height:900px">Spacer</p><div id="wide-host">' + part['html'] + '</div></main>')
-        built = pagelib.render_document(trusted_html=body + ui.module_script(part['js']), title='Scroll shortcut', css=ui.bundled_css())
+        built = pagelib.render_document(trusted_html=body + sharedlib.module_script(part['js']), title='Scroll shortcut', css=ui.bundled_css())
         built = pagelib.add_part(built, ui.component_parts('chrome'), at='top', scope='.ui-chrome')
         with serve_pages({'scroll.html': built}) as origin:
             with sync_playwright() as playwright:
@@ -8514,8 +8514,8 @@ class ChromeHelpBrowserTests(unittest.TestCase):
 
         body = ('<main class="ui-page"><section id="first">' + view("a", "A") + '</section>'
                 '<section id="second" hidden>' + view("b", "B") + '</section></main>'
-                + ui.module_script(ui.js_source("sheet.js"))
-                + ui.module_script(ui.js_source("coachmark.js")))
+                + sharedlib.module_script(ui.js_source("sheet.js"))
+                + sharedlib.module_script(ui.js_source("coachmark.js")))
         def page_html(theme, chrome=True):
             page = pagelib.render_document(trusted_html=body, title="Help", theme=theme, css=bundled_css())
             return pagelib.add_part(page, ui.component_parts("chrome", {}), at="top", scope=".ui-chrome") if chrome else page
@@ -8771,7 +8771,7 @@ class DoorBrowserTests(unittest.TestCase):
                         self.assertEqual(result, expected, repr(note))
                     self.assertGreater(sum('ok' in r for r in got), 50)
                     self.assertGreater(sum('error' in r for r in got), 50)
-                    self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), pysaiyanweboo.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
+                    self.assertEqual(page.evaluate('pswbDoor.emojiKey("🗺\ufe0f\u3000 \ufe0e")'), sharedlib.emoji_key('🗺\ufe0f\u3000 \ufe0e'))
                     # The page's first render equals the Python-rendered options.
                     html = component_document("door", door)
                     import re
@@ -8792,11 +8792,11 @@ class DoorBrowserTests(unittest.TestCase):
             {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
         row = doorlib.door_html(spec, compact=True)
         doc = pagelib.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
-                                            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
+                                            + sharedlib.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
         foot = doorlib.stamp_page_size(pagelib.render_document(      # the same door as the page's foot, with a link and 📦
             trusted_html='<main class="ui-page"><h1>A</h1></main>'
             + doorlib.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
-            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
+            + sharedlib.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
         with serve_pages({'a.html': doc, 'foot.html': foot}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -8846,7 +8846,7 @@ class DoorBrowserTests(unittest.TestCase):
             {'emoji': '🅱️', 'label': 'B', 'href': './b.html'}]}
         doc = lambda current, words: pagelib.render_document(
             trusted_html=f'<main class="ui-page"><h1 id="here">{words}</h1></main>' + door_html(pages_of(current), compact=True)
-            + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title=words, css=pysaiyanweboo.bundled_css())
+            + sharedlib.module_script(pysaiyanweboo.js_source('door.js')), title=words, css=pysaiyanweboo.bundled_css())
         shown = "() => document.querySelector('[data-door-select]').selectedOptions[0].textContent"
         with serve_pages({'a.html': doc('./a.html', 'A'), 'b.html': doc('./b.html', 'B'), 'home.html': '<p id=here>HOME</p>'}) as origin:
             with sync_playwright() as playwright:
@@ -9193,7 +9193,7 @@ class CoordinatesBrowserTests(unittest.TestCase):
                 body = "".join(coordlib.coordinates_html({"id": id, "words": words, "point": {"lat": lat, "lon": lon},
                                                     "places": places}) for id, lat, lon, places, _ in cases)
                 pages[f"{theme}-{lang}.html"] = pagelib.render_document(theme=theme, css=ui.bundled_css() + parts["css"],
-                    trusted_html='<main class="ui-page">' + body + '</main>' + ui.module_script(parts["js"]))
+                    trusted_html='<main class="ui-page">' + body + '</main>' + sharedlib.module_script(parts["js"]))
         with serve_pages(pages) as origin, sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
             try:
@@ -11477,7 +11477,7 @@ class PlotlyBrowserTests(unittest.TestCase):
         spec = {'data': [{'type': 'scatter', 'x': [1, 2], 'y': [3, 4], 'mode': 'markers'}],
                 'layout': {'title': {'text': self.TITLE, 'font': {'size': 16}},
                            'width': min(400, width - 32), 'height': 300,
-                           'font': {'family': ui.UI_FONT, 'size': 14, 'color': ink},
+                           'font': {'family': sharedlib.UI_FONT, 'size': 14, 'color': ink},
                            'paper_bgcolor': 'rgba(0,0,0,0)', 'plot_bgcolor': 'rgba(0,0,0,0)',
                            'margin': {'l': 50, 'r': 25, 't': 60, 'b': 50},
                            'xaxis': {'tickmode': 'array', 'tickvals': [1, 2], 'ticktext': self.X_LABELS}}}
@@ -11793,7 +11793,7 @@ document.body.dataset.designReady='';
             ui.write_js(directory)
             for theme in ("modern", "github-like"):
                 (Path(directory) / (theme + ".html")).write_text(pagelib.render_document(
-                    trusted_html=body + ui.module_script(script), theme=theme,
+                    trusted_html=body + sharedlib.module_script(script), theme=theme,
                     css=ui.bundled_css() + chrome["css"]), encoding="utf-8")
             with serve_static(directory) as origin, sync_playwright() as playwright:
                 browser = playwright.chromium.launch()

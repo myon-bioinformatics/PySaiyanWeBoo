@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 import json
 import unittest
 
-from pysaiyanweboo import UI_FONT
+from pswlib.shared import UI_FONT
 from pswlib.etch_sketch_ui import etch_sketch_html
 
 

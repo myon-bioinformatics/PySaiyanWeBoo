@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib import workbench as wb
 from pswlib.element_appearance import (
@@ -115,7 +116,7 @@ class ElementAppearanceTests(unittest.TestCase):
             done = subprocess.run([sys.executable, "-I", "-c", script], cwd=room, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "track-1")
-        self.assertEqual(appearance._HEX6.pattern, ui._PART_HEX6.pattern)
+        self.assertEqual(appearance._HEX6.pattern, sharedlib._PART_HEX6.pattern)
         for scope in ("track-1", "a", "x" * 64, "1track", "track\n", "", "x" * 65, None):
             for check in (appearance._validate_scope, ui._validate_part_scope):
                 try:
@@ -187,9 +188,9 @@ class InheritedAppearanceTests(unittest.TestCase):
                       "console.log(A.appearanceFontCss({size: 36, font: 'Yu Gothic', bold: false}, {weight: '700'}));")
             out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(json.loads(out[0]), expected)
-        self.assertEqual(out[1], f"600 36px Yu Gothic,{ui.UI_FONT}")       # 🔤 the shared UI font follows the chosen one
-        self.assertEqual(out[2], f"italic 700 36px Yu Gothic,{ui.UI_FONT}")   # 𝐁 𝐼 set
-        self.assertEqual(out[3], f"400 36px Yu Gothic,{ui.UI_FONT}")          # 𝐁 false over the caller's usual weight
+        self.assertEqual(out[1], f"600 36px Yu Gothic,{sharedlib.UI_FONT}")       # 🔤 the shared UI font follows the chosen one
+        self.assertEqual(out[2], f"italic 700 36px Yu Gothic,{sharedlib.UI_FONT}")   # 𝐁 𝐼 set
+        self.assertEqual(out[3], f"400 36px Yu Gothic,{sharedlib.UI_FONT}")          # 𝐁 false over the caller's usual weight
 
     def test_studio_appearance_row_reads_in_any_font_on_8px_steps(self):
         """🎨 #748: the shared track-appearance row draws B / I as plain <b> / <i> (mathematical letters such as U+1D401 showed
@@ -367,6 +368,6 @@ console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSiz
         texts = json.loads(out[1])
         for background, text in zip(colors, texts):
             self.assertIn(text, ("#ffffff", "#000000"))
-            self.assertGreaterEqual(ui.contrast_ratio(text, background), 4.5, background)
+            self.assertGreaterEqual(sharedlib.contrast_ratio(text, background), 4.5, background)
         # 🌗 why not --ui-fg: some theme's own text misses AA on the default clip colour
-        self.assertTrue(any(ui.contrast_ratio(t["--ui-fg"], "#2563eb") < 4.5 for t in themelib.theme_palettes().values()))
+        self.assertTrue(any(sharedlib.contrast_ratio(t["--ui-fg"], "#2563eb") < 4.5 for t in themelib.theme_palettes().values()))

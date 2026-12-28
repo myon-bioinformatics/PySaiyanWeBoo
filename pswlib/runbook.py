@@ -37,7 +37,8 @@ def _bind_entry() -> None:
     if entry is None or not hasattr(entry, "platform_name"):
         import pysaiyanweboo as entry  # noqa: F811
     from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
-    sources = {name: (formslib if hasattr(formslib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
+    sources = {name: (formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
