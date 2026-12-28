@@ -1,4 +1,4 @@
-/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pysaiyanweboo.parse_coordinate, tolerance_area, ...) is the reference. */
+/* PSWB coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile. Python (pswlib.coordinates.parse_coordinate, tolerance_area, ...) is the reference. */
 const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
 const NUMBER=/^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/,WS="[ \\t\\r\\n\\f\\v]",N="(-?[0-9]+(?:\\.[0-9]+)?)";
 const PATTERNS=[new RegExp("[?&#]ll="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("[?&#](?:query|q)="+N+WS+"*,"+WS+"*"+N,"i"),new RegExp("!3d"+N+"!4d"+N),new RegExp("@"+N+WS+"*,"+WS+"*"+N+"(?:,|/|z|\\?|#|$)")];

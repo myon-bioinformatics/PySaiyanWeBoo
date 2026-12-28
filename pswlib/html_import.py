@@ -14,7 +14,7 @@ from html import escape
 from pswlib.assets import asset_text
 
 _HTML_IMPORT_JS = asset_text("html-import.mjs")
-_HTML_IMPORT_BODY = asset_text("html-import-body.html")
+_HTML_IMPORT_BODY = asset_text("html-import-body.txt")
 _HTML_IMPORT_CSS = asset_text("html-import.css")
 
 from pysaiyanweboo import (
