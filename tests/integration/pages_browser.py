@@ -5,6 +5,7 @@ Controls, layout presets, the route table, the source panel and MAKIMONO's Plotl
 import atexit
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 import base64
 import contextlib
 import hashlib
@@ -1337,7 +1338,7 @@ class RunbookBrowserTests(unittest.TestCase):
             page.write_text(actual, encoding="utf-8")
             from btk import serve_static
             with mock.patch('btk.serve_static', wraps=serve_static) as fixture_server:
-                self.assertEqual(ui.page_overlay(model, page, site_root=root, widths=(360,)), [])
+                self.assertEqual(guidelib.page_overlay(model, page, site_root=root, widths=(360,)), [])
                 fixture_server.assert_called_once_with(root)
             (assets / "icon.svg").unlink()  # same missing image on both sides
             (assets / "guide.css").unlink()
@@ -1346,7 +1347,7 @@ class RunbookBrowserTests(unittest.TestCase):
             (assets / "bad.txt").write_text("export default 1;", encoding="utf-8")
             page.write_text(actual + '<img src="../assets/broken.png"><script type="module" src="../assets/bad.txt"></script>'
                             '<script>throw new Error("guide startup failed")</script>', encoding="utf-8")
-            findings = "\n".join(ui.page_overlay(model, page, site_root=root, widths=(360,)))
+            findings = "\n".join(guidelib.page_overlay(model, page, site_root=root, widths=(360,)))
             for expected in ("型 ⚠️ 資産 HTTP 404 /assets/icon.svg", "実物 ⚠️ 資産 HTTP 404 /assets/icon.svg",
                              "実物 ⚠️ 資産 HTTP 404 /assets/guide.css", "実物 ⚠️ 資産 HTTP 404 /assets/title.mjs",
                              "実物 ⚠️ 資産 画像を読み込めない /assets/broken.png", "実物 ⚠️ 資産 resource load /assets/bad.txt"):
@@ -1370,7 +1371,7 @@ class RunbookBrowserTests(unittest.TestCase):
                     {'type': 'section', 'title': '📥 取得', 'blocks': [{'type': 'text', 'text': 'git clone https://example.com/widget'}]}]}]},
                 {'type': 'section', 'title': '🔗 リンク', 'blocks': [{'type': 'links', 'items': [{'label': '📖 README', 'href': 'https://example.com/'}]}]}]}
             (root / 'guide.page.json').write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
-            written = ui.guide_site(root / 'guide.page.json', root / 'site', repository='example/widget', root=root,
+            written = guidelib.guide_site(root / 'guide.page.json', root / 'site', repository='example/widget', root=root,
                                     features=[root / 'widget.py'], overlay=root / 'overlay')
             self.assertIn(root / 'overlay' / 'overlay.md', written)
             self.assertEqual((root / 'overlay' / 'overlay.md').read_text(encoding='utf-8'), '## 🧪 型 × 実物: Widget 利用ガイド\n\n✅ 重なる\n')
@@ -1382,7 +1383,7 @@ class RunbookBrowserTests(unittest.TestCase):
             moved = built.replace(badges, '', 1).replace('<section class="ui-panel">', badges + '<section class="ui-panel">', 1)
             moved = moved.replace('<html lang="ja"', '<html lang="en"', 1).replace('data-ui-chrome lang="ja"', 'data-ui-chrome lang="en"', 1)
             moved = moved.replace('<h2>▶️ 実行</h2>', '<h2>▶️ よく使うコマンド</h2>', 1)
-            found = ui.page_overlay(ui.guide_model(spec, 'example/widget'), moved, widths=(360,), pictures=root / 'moved')
+            found = guidelib.page_overlay(guidelib.guide_model(spec, 'example/widget'), moved, widths=(360,), pictures=root / 'moved')
             said = ' | '.join(found)
             self.assertLess(built.index('<h2>📥 取得</h2>'), built.index('<h2>▶️ 実行</h2>'))
             for mark in ('360px 🌐 言語 型 ja · 実物 en', '360px 🧱 並び', '🏷 tab 型「🧩 機能一覧」· 実物「🧩 Features」', '📐 tab',
@@ -1408,12 +1409,12 @@ class RunbookBrowserTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "page.json"
             source.write_text(json.dumps(spec), encoding="utf-8")
-            ui.guide_site(source, root / "site", repository="example/widget", features=["-"])
+            guidelib.guide_site(source, root / "site", repository="example/widget", features=["-"])
             actual = root / "site" / "index.html"
             effective = json.loads(actual.with_name("guide.page.json").read_text(encoding="utf-8"))
-            model = ui.guide_model(effective, "example/widget")
+            model = guidelib.guide_model(effective, "example/widget")
             self.assertIn('data-chrome-io', actual.read_text(encoding="utf-8"))
-            self.assertEqual(ui.page_overlay(model, actual, widths=(320, 360, 1280)), [])
+            self.assertEqual(guidelib.page_overlay(model, actual, widths=(320, 360, 1280)), [])
 
     def test_the_overlay_loads_the_published_assets_at_the_same_document_url(self):
         """Both pages load real relative CSS, images and module imports over HTTP, including an authored base href.
@@ -1435,7 +1436,7 @@ class RunbookBrowserTests(unittest.TestCase):
                 globalThis.overlayPrevious = localStorage.getItem("overlay-fixture");
                 localStorage.setItem("overlay-fixture", "visited");''', encoding='utf-8')
             entry = guide / 'index.html'
-            read = ui.overlay_frame
+            read = guidelib.overlay_frame
 
             for base in (False, True):
                 with self.subTest(base=base):
@@ -1464,8 +1465,8 @@ class RunbookBrowserTests(unittest.TestCase):
 
                     widths = (360,) if base else (360, 1280)
                     pictures = Path(tmp) / ('base-overlay' if base else 'overlay')
-                    with mock.patch.object(ui, 'overlay_frame', side_effect=inspect):
-                        self.assertEqual(ui.page_overlay(html, entry, site_root=root, widths=widths, pictures=pictures), [])
+                    with mock.patch.object(guidelib, 'overlay_frame', side_effect=inspect):
+                        self.assertEqual(guidelib.page_overlay(html, entry, site_root=root, widths=widths, pictures=pictures), [])
                     self.assertEqual(len(seen), 2 * len(widths))
                     self.assertEqual({row['url'] for row in seen}, {seen[0]['url']})
                     self.assertTrue(seen[0]['url'].startswith('http://127.0.0.1:'))
@@ -1501,15 +1502,15 @@ class RunbookBrowserTests(unittest.TestCase):
             root = Path(tmp)
             entry = root / 'index.html'
             entry.write_text(document('Actual wrong'), encoding='utf-8')
-            read, seen = ui.overlay_frame, []
+            read, seen = guidelib.overlay_frame, []
 
             def inspect(page):
                 seen.append(page.evaluate('''() => ({heading: document.querySelector("h1").textContent,
                     fetched: document.querySelector("#fetched").textContent, reloaded: globalThis.overlayReloaded})'''))
                 return read(page)
 
-            with mock.patch.object(ui, 'overlay_frame', side_effect=inspect):
-                found = ui.page_overlay(document('Expected model'), entry, site_root=root, widths=(360,))
+            with mock.patch.object(guidelib, 'overlay_frame', side_effect=inspect):
+                found = guidelib.page_overlay(document('Expected model'), entry, site_root=root, widths=(360,))
             self.assertEqual(seen, [
                 {'heading': 'Expected model', 'fetched': 'Actual wrong', 'reloaded': True},
                 {'heading': 'Actual wrong', 'fetched': 'Actual wrong', 'reloaded': True}])
@@ -1533,7 +1534,7 @@ class RunbookBrowserTests(unittest.TestCase):
             entry, pictures = root / 'index.html', Path(tmp) / 'evidence'
             entry.write_text(html, encoding='utf-8')
             with mock.patch('btklib.element_overlay.overlay_collisions', wraps=overlay_collisions) as collisions:
-                found = ui.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
+                found = guidelib.page_overlay(html, entry, site_root=root, widths=(360,), pictures=pictures)
                 collisions.assert_called_once()
             self.assertEqual(len(found), 1, found)
             self.assertIn('360px 💥 ぶつかる', found[0])
@@ -1560,7 +1561,7 @@ class RunbookBrowserTests(unittest.TestCase):
             entry = root / 'index.html'
             entry.write_text(html, encoding='utf-8')
             (root / 'broken.png').write_bytes(b'not an image')
-            found = ui.page_overlay(html, entry, site_root=root, widths=(360,))
+            found = guidelib.page_overlay(html, entry, site_root=root, widths=(360,))
             for side in ('型', '実物'):
                 lines = '\n'.join(line for line in found if line.startswith(f'360px {side} '))
                 for name in ('missing.css', 'missing.js', 'missing.png', 'broken.png', 'network.js', 'overlay fixture exploded'):
@@ -1582,7 +1583,7 @@ class RunbookBrowserTests(unittest.TestCase):
             source, model = root / 'source.page.json', root / 'reference/model.html'
             source.write_text(json.dumps({'schema': pagelib.PAGE_SCHEMA, 'title': 'Final artifact guide', 'blocks': [
                 {'type': 'image', 'src': '../shared/logo.png', 'alt': 'Published logo'}]}), encoding='utf-8')
-            with mock.patch.object(ui, 'page_overlay', side_effect=AssertionError('no browser during generation')), \
+            with mock.patch.object(guidelib, 'page_overlay', side_effect=AssertionError('no browser during generation')), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(ui.main(['--page', str(source), '--site', str(site), '--features', '-',
                                           '--overlay-root', str(public), '--model-output', str(model)]), 0)
@@ -1594,8 +1595,8 @@ class RunbookBrowserTests(unittest.TestCase):
                         image.write_bytes(b'corrupted by the additional build')
                     before = {p.relative_to(public): p.read_bytes() for p in public.rglob('*') if p.is_file()}
                     evidence = root / f'evidence-{changed}-{mode}'
-                    with mock.patch.object(ui, 'guide_site', side_effect=AssertionError('must not regenerate')), \
-                            mock.patch.object(ui, 'page_overlay', wraps=ui.page_overlay) as overlay, \
+                    with mock.patch.object(guidelib, 'guide_site', side_effect=AssertionError('must not regenerate')), \
+                            mock.patch.object(guidelib, 'page_overlay', wraps=guidelib.page_overlay) as overlay, \
                             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                         self.assertEqual(ui.main(['--overlay-model', str(model), '--site', str(site), '--overlay-root', str(public),
                                                   '--overlay', mode, '--output-dir', str(evidence)]), code)
@@ -1666,7 +1667,7 @@ class RunbookBrowserTests(unittest.TestCase):
                             for top in {round(t) for *_, t, _ in row}:
                                 self.assertEqual(len({round(f) for *_, t, f in row if round(t) == top}), 1, (width, top))
                         self.assertGreaterEqual(len(columns), 2)                                       # 📱 two columns even at 360 px
-                        self.assertEqual(overlay_collisions(ui.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
+                        self.assertEqual(overlay_collisions(guidelib.overlay_frame(page)["groups"]), ([], []), width)   # 💥 nothing lies on anything
                         self.assertEqual(errors, [])
                         context.close()
                 finally:
@@ -2098,7 +2099,7 @@ class FileCapacityBrowserTests(unittest.TestCase):
                 source = root / "guide.json"
                 source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
                 for hosted in (False, True):
-                    ui.guide_site(source, root / f"{theme}-{int(hosted)}", root=root,
+                    guidelib.guide_site(source, root / f"{theme}-{int(hosted)}", root=root,
                                   features=["-"], hosted_modules=hosted)
             with serve_static(root) as origin:
                 with sync_playwright() as playwright:
@@ -6423,7 +6424,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         (titles, headers, 🗒️'s copies of them) reads in each of the eleven languages, and no Japanese is left but the page's own words,
         the module's (docstrings, help), the code and the language names. Copying says so in the language."""
         from pswlib.chrome import CHROME_LANGS
-        from pysaiyanweboo import add_features
+        from pswlib.guide import add_features
         from pswlib.page import add_back_nav, page_document
         tmp = Path(tempfile.mkdtemp())
         module = tmp / 'tiny.py'
@@ -6438,7 +6439,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     {"label": "🔬 検証結果", "blocks": [{"type": "runbook", "id": "verify", "books": [{"label": "🐍 python", "runbook": {"key": "tiny/python", "steps": [step]}}]}]},
                     {"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": "まだありません。\n次の行も。"}]}]},   # a text over two lines
                     {"type": "section", "title": "🔗 リンク", "blocks": [{"type": "text", "text": "リポジトリへ。"}]}]}
-        page = pagelib.add_back_nav(pagelib.page_document(add_features(spec, module)), "myon-bioinformatics/tiny", chrome=True)
+        page = pagelib.add_back_nav(pagelib.page_document(guidelib.add_features(spec, module)), "myon-bioinformatics/tiny", chrome=True)
         jp = re.compile(r'[぀-ヿ㐀-鿿]+')
         own = set(jp.findall(json.dumps(spec, ensure_ascii=False) + module.read_text(encoding='utf-8')))
         ends = {name for _, name in CHROME_LANGS}                                                    # 日本語 and 中文 are names

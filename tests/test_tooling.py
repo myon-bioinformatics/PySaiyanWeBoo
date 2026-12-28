@@ -483,6 +483,7 @@ import pytest  # noqa: E402
 from support import node26, node_js  # noqa: E402
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 JS = pysaiyanweboo.js_source("repository-diagnostics.js")
 CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
 
@@ -848,9 +849,9 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     rgba = bytes([0, 0, 0, 0] * 5 + [255, 0, 0, 255])
     (tmp_path / "icon.png").write_bytes(studio.studio_png_encode(w, h, rgba))
     spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png", "blocks": [{"type": "text", "text": "x"}]}
-    cached, files = pysaiyanweboo.home_screen(spec, tmp_path)
+    cached, files = guidelib.home_screen(spec, tmp_path)
     assert sorted(files) == ["icon-180.png", "icon-192.png", "icon-512.png", "manifest.webmanifest"]
-    for size in pysaiyanweboo.HOME_SIZES:
+    for size in guidelib.HOME_SIZES:
         sw, sh, pixels = studio.studio_png_decode(files[f"icon-{size}.png"])
         assert (sw, sh) == (size, size) and set(pixels[3::4]) == {255}                       # square and opaque
         assert pixels[:3] == b"\xff\xff\xff" and base64.b64decode(cached["home"]["icons"][str(size)]) == files[f"icon-{size}.png"]
@@ -860,11 +861,11 @@ def test_home_screen_icons_manifest_and_base64_cache(tmp_path):
     assert '<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">' in page and 'href="./icon.png">' not in page.split("</head>")[0]
     assert '<link rel="manifest" href="./manifest.webmanifest">' in page and 'content="🧪 Demo"' in page
     stale = {**cached, "home": {**cached["home"], "icons": {**cached["home"]["icons"], "180": "AAAA"}}}
-    assert pysaiyanweboo.home_screen(stale, tmp_path)[0]["home"]["icons"]["180"] == "AAAA"           # same source: cache kept
-    assert pysaiyanweboo.home_screen({**stale, "home": {**stale["home"], "source_sha256": "0"}}, tmp_path)[0] == cached
+    assert guidelib.home_screen(stale, tmp_path)[0]["home"]["icons"]["180"] == "AAAA"           # same source: cache kept
+    assert guidelib.home_screen({**stale, "home": {**stale["home"], "source_sha256": "0"}}, tmp_path)[0] == cached
     given = studio.studio_png_encode(1, 1, b"\x00\x80\x00\xff")                     # 📐 a size made elsewhere is kept
     (tmp_path / "icon-512.png").write_bytes(given)
-    kept, files = pysaiyanweboo.home_screen(spec, tmp_path)
+    kept, files = guidelib.home_screen(spec, tmp_path)
     assert files["icon-512.png"] == given and kept["home"]["icons"]["180"] == cached["home"]["icons"]["180"]
     (tmp_path / "icon-512.png").unlink()
     with pytest.raises(ValueError):
@@ -1159,7 +1160,7 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
     package-lock.json locks, each a row of its name and where it is developed (an npm package's repository on any git host, else
     its homepage, as its package.json says; one that says neither is left out), once per source; guide_site puts them in the
     side's 🚪 after the page's own links. No locks: no rows."""
-    assert pysaiyanweboo.repository_oss(tmp_path) == []
+    assert guidelib.repository_oss(tmp_path) == []
     def pin(repo, source, destination, commit="a" * 40):
         return {"repository": repo, "ref": "main", "commit": commit, "source": source, "destination": destination}
 
@@ -1183,7 +1184,7 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
     def offline(*args, **kwargs):                                      # 🔌 "lost" names nothing, and the registry is out of reach
         raise OSError("offline")
     monkeypatch.setattr(pysaiyanweboo.urllib.request, "urlopen", offline)
-    rows = pysaiyanweboo.repository_oss(tmp_path, "o/Self")
+    rows = guidelib.repository_oss(tmp_path, "o/Self")
     assert rows == [{"label": "📜 xprobe", "href": "https://github.com/o/xprobe"},      # 📜 two pinned commits: one repository
                     {"label": "📜 Seq", "href": "https://github.com/o/Seq"},
                     {"label": "📜 tool", "href": "https://github.com/acme/tool"},
@@ -1192,7 +1193,7 @@ def test_the_guide_door_lists_the_oss_its_repository_pins(tmp_path, monkeypatch)
                     {"label": "📜 lab-kit", "href": "https://gitlab.com/team/lab-kit"},   # 🦊 any git host
                     {"label": "📜 marked", "href": "https://github.com/markedjs/marked"}]   # 🔍 "lost" says nothing: left out
     (tmp_path / "page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "🧪 Demo", "blocks": [{"type": "text", "text": "x"}]}), encoding="utf-8")
-    pysaiyanweboo.guide_site(tmp_path / "page.json", tmp_path / "site", repository="o/Self", root=tmp_path, features=["-"])
+    guidelib.guide_site(tmp_path / "page.json", tmp_path / "site", repository="o/Self", root=tmp_path, features=["-"])
     page = (tmp_path / "site/index.html").read_text(encoding="utf-8")
     side = page[page.index('<div class="ui-world-side">'):]
     assert '<a href="https://github.com/o/Seq">📜 Seq</a>' in side and "📜 marked" in side and "github.com/o/Self" not in side
@@ -1210,13 +1211,13 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
     spec = {"schema": "pswb-page/1", "title": "🧪 Demo 利用ガイド", "icon": "./icon.png",
             "blocks": [{"type": "runbook", "books": [{"label": "📗", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "echo", "command": "echo found-it", "run": True}]}}]}]}
     (repo / "page.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    assert pysaiyanweboo.feature_modules("Search-Tool", repo) == [repo / "st.py"] and pysaiyanweboo.feature_modules("x", repo) == []
-    written = pysaiyanweboo.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
+    assert guidelib.feature_modules("Search-Tool", repo) == [repo / "st.py"] and guidelib.feature_modules("x", repo) == []
+    written = guidelib.guide_site(repo / "page.json", site, repository="me/Search-Tool", root=repo)
     page = (site / "index.html").read_text(encoding="utf-8")
     assert sorted(p.name for p in written) == ["guide.page.json", "index.html"] and "found-it" in page and "find" in page
     assert "data-ui-back" in page and json.loads((repo / "page.json").read_text(encoding="utf-8")) == spec   # 📘 keep the authored source
     (site / "icon.png").write_bytes(studio.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
-    names = sorted(p.name for p in pysaiyanweboo.guide_site(repo / "page.json", site, features=["-"], root=repo))
+    names = sorted(p.name for p in guidelib.guide_site(repo / "page.json", site, features=["-"], root=repo))
     assert names == ["guide.page.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest"]
     assert "home" in json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
     assert ">find<" not in (site / "index.html").read_text(encoding="utf-8")                    # 🧩 "-": no module read
@@ -1233,7 +1234,7 @@ def test_guide_site_builds_the_guide_as_the_pages_workflow_does(tmp_path):
         assert (hosted / "vendor/pswb/js" / name).read_text(encoding="utf-8") == pysaiyanweboo.js_source(name)
     import pytest
     with pytest.raises(ValueError, match="not both"):
-        pysaiyanweboo.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
+        guidelib.guide_site(repo / "page.json", site, features=["st.py"], features_config=repo / "page.json")
 
 
 @pytest.mark.parametrize("icon", [None, "missing", "present"])
@@ -1260,7 +1261,7 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
         (site / "icon.png").write_bytes(studio.studio_png_encode(1, 1, b"\xff\x00\x00\xff"))
     original = json.dumps(spec, ensure_ascii=False)
     source.write_text(original, encoding="utf-8")
-    pysaiyanweboo.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])
+    guidelib.guide_site(source, site, repository="example/widget", root=tmp_path, features=[module])
 
     published = json.loads((site / "guide.page.json").read_text(encoding="utf-8"))
     tabs = published["blocks"][0]["tabs"]
@@ -1276,7 +1277,7 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
         pytest.fail("a final-artifact overlay must reuse the recorded runbook results")
 
     monkeypatch.setattr(pysaiyanweboo, "run_steps", no_run)
-    model = pysaiyanweboo.guide_model(published, "example/widget")
+    model = guidelib.guide_model(published, "example/widget")
     assert "widget.py" in model and "observed-once" in model
     rebuilt = pagelib.add_back_nav(pagelib.page_document(published), "example/widget", chrome=True)
     assert rebuilt == (site / "index.html").read_text(encoding="utf-8")
@@ -1293,23 +1294,23 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
         "      artifact_path: _site\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: docs/evidence/browser.gif=demos/browser.gif docs/shots=shots   # 🎞 the GIF tab\n"
         "      guide_features: \"-\"\n      guide_dir: guide\n      guide_hosted_modules: true\n", encoding="utf-8")
-    assert pysaiyanweboo.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
+    assert guidelib.guide_inputs(tmp_path) == {"page": tmp_path / "docs/guide.page.json", "assets": ["docs/evidence/browser.gif=demos/browser.gif", "docs/shots=shots"],
                                                     "features": ["-"], "dir": "guide", "hosted_modules": True}
-    assert pysaiyanweboo.guide_inputs(tmp_path / "nowhere") == {}
+    assert guidelib.guide_inputs(tmp_path / "nowhere") == {}
     folded = tmp_path / "folded"
     (folded / ".github/workflows").mkdir(parents=True)
     (folded / ".github/workflows/pages.yml").write_text(
         "jobs:\n  pages:\n    uses: o/r/.github/workflows/reusable-pages-static.yml@main\n    with:\n      guide_page: docs/guide.page.json\n"
         "      guide_assets: >-\n        docs/demos=demos\n        favicon.ico=favicon.ico\n      guide_brand: X\n", encoding="utf-8")
-    assert pysaiyanweboo.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
-    assert pysaiyanweboo.guide_inputs(folded)["brand"] == "X"
+    assert guidelib.guide_inputs(folded)["assets"] == ["docs/demos=demos", "favicon.ico=favicon.ico"]   # FFSS's >- list
+    assert guidelib.guide_inputs(folded)["brand"] == "X"
     (tmp_path / "docs/evidence").mkdir(parents=True)
     (tmp_path / "docs/shots").mkdir()
     (tmp_path / "docs/evidence/browser.gif").write_bytes(b"GIF89a")
     (tmp_path / "docs/shots/a.png").write_bytes(b"png")
     (tmp_path / "docs/guide.page.json").write_text(json.dumps({"schema": "pswb-page/1", "title": "W",
                                                                 "blocks": [{"type": "image", "src": "./demos/browser.gif", "alt": "demo"}]}), encoding="utf-8")
-    written = pysaiyanweboo.guide_site(site=tmp_path / "site", root=tmp_path, **pysaiyanweboo.guide_inputs(tmp_path))
+    written = guidelib.guide_site(site=tmp_path / "site", root=tmp_path, **guidelib.guide_inputs(tmp_path))
     assert (tmp_path / "site/guide/demos/browser.gif").read_bytes() == b"GIF89a" and (tmp_path / "site/guide/shots/a.png").is_file()
     assert tmp_path / "site/guide/index.html" in written
     store = tmp_path / "cccc/cacherecycle.py"                       # ♻️ guide_brand: CaChereCyCle's sync, as the workflow runs it
@@ -1317,7 +1318,7 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
     store.write_text("import sys, pathlib\nargs = sys.argv[2:]\ncache = pathlib.Path(args[args.index('--cache') + 1])\n"
                      "for pair in args[:args.index('--cache')]:\n    (cache / pair.split('=')[0]).write_text(pair)\n"
                      "(cache / '.cacherecycle.json').write_text('{}')\n", encoding="utf-8")
-    pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
+    guidelib.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "branded", root=tmp_path, brand="X", cacherecycle=store)
     assert (tmp_path / "branded/favicon.png").read_text() == "favicon.png=X.favicon" and (tmp_path / "branded/icon-512.png").is_file()
     assert not (tmp_path / "branded/.cacherecycle.json").exists()
     # Unspecified source resolves exactly one declared entry from the staged provider.
@@ -1329,17 +1330,17 @@ def test_guide_inputs_read_the_pages_workflow_and_guide_site_places_the_assets(t
         canonical = provider / f"{module}.py"
         canonical.write_bytes(store.read_bytes())
         destination = tmp_path / f"brand-{module}"
-        pysaiyanweboo._brand_icons("X", destination, None, tmp_path, None)
+        guidelib._brand_icons("X", destination, None, tmp_path, None)
         assert (destination / "favicon.png").read_text() == "favicon.png=X.favicon"
         assert (destination / "icon-512.png").is_file()
         assert not (destination / ".cacherecycle.json").exists()
         canonical.unlink()
     import pytest
     with pytest.raises(FileNotFoundError):
-        pysaiyanweboo._brand_icons("X", tmp_path / "missing-brand", None, tmp_path, None)
+        guidelib._brand_icons("X", tmp_path / "missing-brand", None, tmp_path, None)
     for bad in ({"assets": ["nodest"]}, {"dir": "../out"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
+            guidelib.guide_site(tmp_path / "docs/guide.page.json", tmp_path / "site", root=tmp_path, **bad)
 
 
 def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
@@ -1353,7 +1354,7 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     workflow.touch()
     (tmp_path / "demo.gif").touch()
     site = tmp_path / "site"
-    pysaiyanweboo.guide_site(source, site, repository="example/Aoi", root=tmp_path,
+    guidelib.guide_site(source, site, repository="example/Aoi", root=tmp_path,
                              assets=["demo.gif=demos/browser.gif"])
     page = (site / "index.html").read_text(encoding="utf-8")
     labels = re.findall(r'<label class="ui-tab"[^>]*>(.*?)</label>', page)
@@ -1362,18 +1363,18 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     # 🎞 every guide has the tab: words that wait for the GIF when there is none, and the GIF in their place once it is there
     wait = "🎞 まだ GIF はありません。ブラウザテストや実行の様子を GIF にしたら、ここに並びます。"
     (tmp_path / "demo.gif").unlink()
-    pysaiyanweboo.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
+    guidelib.guide_site(source, tmp_path / "bare", repository="example/Aoi", root=tmp_path)
     assert wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")
     spec = json.loads(source.read_text(encoding="utf-8"))
     assert '<p class="ui-muted">' + wait in (tmp_path / "bare/index.html").read_text(encoding="utf-8")   # 🎞 quiet, as the specs wrote it
     spec["blocks"][0]["tabs"].append({"label": "🎞 GIF デモ", "blocks": [{"type": "text", "text": wait, "muted": True}]})
     source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "demo.gif").touch()
-    pysaiyanweboo.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    guidelib.guide_site(source, tmp_path / "now", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
     now = (tmp_path / "now/index.html").read_text(encoding="utf-8")
     assert 'src="./demos/browser.gif"' in now and wait not in now
     spec["blocks"][0]["tabs"][-1]["blocks"] = [{"type": "text", "text": "🎞 動く様子はポートフォリオにあります。"}]
     source.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    pysaiyanweboo.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
+    guidelib.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
     own = (tmp_path / "own/index.html").read_text(encoding="utf-8")
     assert "ポートフォリオにあります" in own and 'src="./demos/browser.gif"' not in own   # the repository's own words stay
