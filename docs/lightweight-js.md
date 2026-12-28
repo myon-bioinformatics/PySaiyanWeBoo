@@ -204,7 +204,8 @@ master, layout, theme) stays the consumer's (Ironmate generates its own with Ppt
 
 For an existing **trusted static export**, Python can reuse presentation in one
 call instead of cloning the theme: `adopt_document(page,
-class_aliases={"old-page":"ui-page"}, remove_stylesheets=("legacy.css",))`.
+class_aliases={"old-page":"ui-page"}, remove_stylesheets=("legacy.css",))`
+(`adopt_document` lives in `pswlib.html_import`, not in `pysaiyanweboo`).
 It requires audited double-quoted export markup, preserves IDs/scripts/report
 contents and adds shared control classes. It is not an HTML sanitizer or an
 input parser. The consumer must preserve original source hashes and record the
