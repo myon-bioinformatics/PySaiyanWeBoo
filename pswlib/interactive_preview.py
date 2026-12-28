@@ -151,6 +151,7 @@ function bindPreview(root) {
 
 def preview_html(value, draw, names, *, id):
     import pysaiyanweboo as ui
+    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
     from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 
     spec = preview_spec(value, names)
@@ -193,7 +194,7 @@ def preview_html(value, draw, names, *, id):
             + "".join(controls) + "</fieldset></section>")
     # Same UI and save codec already used by the other PSWB components.
     source = ui.js_source("records.js") + "\n" + _BIND
-    return html + ui.module_script(source + f'\nbindPreview(document.getElementById({json.dumps(id)}));')
+    return html + sharedlib.module_script(source + f'\nbindPreview(document.getElementById({json.dumps(id)}));')
 
 
 def preview_text(value, draw, names):

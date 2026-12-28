@@ -45,7 +45,7 @@ def counter_garden(seed: int, actions: list[int]) -> dict[str, Any]:
     farming); the resulting bit mask and specimens can be reused as test inputs.
     Undo is replay with the last action removed, reset is replay with no actions.
     """
-    from pysaiyanweboo import _bounded_int
+    from pswlib.shared import _bounded_int
     _bounded_int(seed, "seed", 0, 0xFFFFFFFF)
     if not isinstance(actions, list) or len(actions) > 4096:
         raise ValueError("actions must be a list of at most 4096 steps")
@@ -70,7 +70,7 @@ def counter_garden(seed: int, actions: list[int]) -> dict[str, Any]:
 
 def irony_round(seed: int, round_index: int) -> dict[str, Any]:
     """A shuffled six-card deck, three shuffled choices, no adjacent repeated cards across decks."""
-    from pysaiyanweboo import _bounded_int
+    from pswlib.shared import _bounded_int
     _bounded_int(seed, "seed", 0, 0xFFFFFFFF)
     _bounded_int(round_index, "round", 0, 4095)
     state, previous, order = seed, None, []
@@ -97,7 +97,7 @@ def timeline_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     Does not implement booking, notifications, recurring schedules, or persistence.
     """
-    from pysaiyanweboo import _bounded_int, _id_field, _text_field
+    from pswlib.shared import _bounded_int, _id_field, _text_field
     import datetime as dt
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     if not isinstance(entries, list) or len(entries) > 256:
@@ -122,7 +122,7 @@ def timeline_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def timeline_wall_to_utc(wall: str, zone: str, *, fold: int | None = None) -> int:
     """Convert a local appointment to UTC. Reject missing times; require fold for ambiguous times."""
-    from pysaiyanweboo import _bounded_int
+    from pswlib.shared import _bounded_int
     import datetime as dt
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     if not isinstance(wall, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", wall):
@@ -148,7 +148,8 @@ def timeline_wall_to_utc(wall: str, zone: str, *, fold: int | None = None) -> in
 
 
 def play_document() -> str:
-    from pysaiyanweboo import _JS, bundled_css, module_script
+    from pysaiyanweboo import _JS, bundled_css
+    from pswlib.shared import module_script
     from pswlib.page import render_document
     body = ('<main class="ui-page" data-play><h1>Play studio</h1>'
             '<p>押して庭を育て、スタンプを集める。結果はシードと操作から再現できます。保存・送信はしません。</p>'
@@ -169,7 +170,8 @@ def play_document() -> str:
 
 
 def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
-    from pysaiyanweboo import _JS, bundled_css, module_script, script_json
+    from pysaiyanweboo import _JS, bundled_css
+    from pswlib.shared import module_script, script_json
     from pswlib.page import render_document
     rows = timeline_events([] if entries is None else entries)
     data = script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])

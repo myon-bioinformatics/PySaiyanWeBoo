@@ -14,7 +14,8 @@ from html import escape
 from typing import Any
 from urllib.parse import urlsplit
 
-from pysaiyanweboo import _SLUG40, STEP_STATUSES, _spec_text, script_json
+from pysaiyanweboo import STEP_STATUSES
+from pswlib.shared import _SLUG40, _spec_text, script_json
 
 # --- 🧾 Journal: entries a person records in the page — a form of typed fields kept in this browser, beside the page's own entries — with a facet,
 # search and order, ratios of two counts, a pair table, ✏️ 🗑️ and ↓↑ JSON. A pswb-page/1 block; journal.js checkEntry agrees with journal_entry.

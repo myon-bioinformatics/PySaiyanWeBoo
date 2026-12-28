@@ -29,14 +29,13 @@ from urllib.parse import urljoin, urlsplit
 
 
 import pysaiyanweboo
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 import pysaiyanweboo as ui
 from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import pylab   # 🐍 #710: the Python lab lives in pswlib/pylab.py
-from pysaiyanweboo import (
-    EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script,
-    shared_scripts,
-)
+from pysaiyanweboo import EMBEDDED_UI_JS, bundled_css, module_asset, shared_scripts
+from pswlib.shared import module_csp_hash, module_script
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
@@ -138,7 +137,7 @@ class PythonWrapperTests(unittest.TestCase):
                             stylesheets=('https://example.test/main.css?v=1',)),
             '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'{pysaiyanweboo.generator_meta()}'
+            f'{sharedlib.generator_meta()}'
             '<title>Title</title><link rel="stylesheet" href="https://example.test/main.css?v=1">'
             '<style>body{color:red}</style></head><body data-ui-theme="modern">'
             '<main class="ui-page"><section class="ui-panel"><h1 class="ui-title">Title</h1>'
@@ -306,7 +305,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertEqual(len(blocks), 3)
         self.assertTrue(blocks[-1].startswith(".ui-tool{--ui-bg:"))
         self.assertTrue(blocks[-1].endswith(pagelib._unlayer(css)))
-        self.assertIn(ui.module_csp_hash(blocks[-1]), built)
+        self.assertIn(sharedlib.module_csp_hash(blocks[-1]), built)
 
     def test_add_part_brings_its_colours_and_hashes_to_another_repositorys_strict_page(self):
         """🎨 A page with its own sheet gets the tokens under the part's root and plain (unlayered) rules; 🔒 a CSP that lists its
@@ -318,7 +317,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         sheet = re.findall(r"<style>(.*?)</style>", built)[-1]
         tokens = re.search(r":root\s*\{([^}]*)\}", pysaiyanweboo.css_source("tokens.css"))[1]
         self.assertEqual(sheet, ".ui-x{" + tokens + "}.ui-x{color:var(--ui-fg)}@media(min-width:960px){.ui-x{gap:8px}}")
-        self.assertIn(f"script-src 'self' {pysaiyanweboo.module_csp_hash('console.log(1)')}; style-src 'self' {pysaiyanweboo.module_csp_hash(sheet)}\"", built)
+        self.assertIn(f"script-src 'self' {sharedlib.module_csp_hash('console.log(1)')}; style-src 'self' {sharedlib.module_csp_hash(sheet)}\"", built)
         loose = strict.replace("script-src 'self'; style-src 'self'", "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
         self.assertNotIn("sha256-", pagelib.add_part(loose, part, scope=".ui-x"))
         self.assertEqual(pagelib._unlayer("a{x:1}@layer b.c{d{y:2}@media(x){e{z:3}}}f{w:4}"), "a{x:1}d{y:2}@media(x){e{z:3}}f{w:4}")
@@ -560,7 +559,7 @@ class BundledCssTests(unittest.TestCase):
                 theme = themelib.theme_palette(hue, dark=dark)
                 for text, minimum in (("fg", 7), ("muted", 4.5), ("accent", 4.5), ("danger", 4.5)):
                     for ground in ("bg", "panel"):
-                        self.assertGreaterEqual(pysaiyanweboo.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"]), minimum, (hue, dark, text))
+                        self.assertGreaterEqual(sharedlib.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"]), minimum, (hue, dark, text))
         self.assertEqual(themelib.theme_palette(0.3), themelib.theme_palette(0.3))
 
     def test_the_auto_theme_hands_its_two_palettes_to_what_is_drawn_once_per_scheme(self):
@@ -572,7 +571,7 @@ class BundledCssTests(unittest.TestCase):
         self.assertIn(";".join(f"{k}:{v}" for k, v in both["light"].items()), pysaiyanweboo.css_source("tokens.css"))
         for scheme, tokens in both.items():
             for text in ("fg", "accent"):
-                self.assertGreaterEqual(pysaiyanweboo.contrast_ratio(tokens[f"--ui-{text}"], tokens["--ui-bg"]), 4.5, (scheme, text))
+                self.assertGreaterEqual(sharedlib.contrast_ratio(tokens[f"--ui-{text}"], tokens["--ui-bg"]), 4.5, (scheme, text))
 
     @unittest.skipUnless(node26(), "Node 26+ not available")
     def test_node_reaches_the_bundle_through_the_shared_launcher(self):
@@ -596,7 +595,7 @@ class FrontPageTests(unittest.TestCase):
             self.assertEqual(theme, themelib.random_theme(seed))
             for text, minimum in (("fg", 7), ("muted", 4.5), ("accent", 4.5), ("danger", 4.5)):
                 for ground in ("bg", "panel"):
-                    ratio = pysaiyanweboo.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"])
+                    ratio = sharedlib.contrast_ratio(theme[f"--ui-{text}"], theme[f"--ui-{ground}"])
                     self.assertGreaterEqual(ratio, minimum, f"seed {seed}: {text} on {ground} {ratio:.2f}")
             seen.add(theme["--ui-bg"])
         self.assertGreater(len(seen), 150)
@@ -626,7 +625,7 @@ class FrontPageTests(unittest.TestCase):
         self.assertNotIn('class="ui-gaze"', plain)
         self.assertIn("&quot;A&quot;", parts["html"])
         page = ui.front_document(main, rooms, title="Demo", gaze_label='まばたき "A"', tools="<i>tool</i>")
-        for fragment in (parts["html"] + "<i>tool</i>", parts["css"], ui.module_script(parts["js"])):
+        for fragment in (parts["html"] + "<i>tool</i>", parts["css"], sharedlib.module_script(parts["js"])):
             self.assertEqual(page.count(fragment), 1)
         done = pswb_cli("--component", "gaze-avatar", "--set", "label=まばたき", timeout=120)
         self.assertEqual((done.returncode, done.stdout), (0, ui.component_document("gaze-avatar", label="まばたき")), done.stderr)
@@ -648,7 +647,7 @@ class FrontPageTests(unittest.TestCase):
         """Nothing in ui.html is written for the page alone: every part is a public builder's output (or an EXAMPLES spec through one)."""
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
         for fragment in (pysaiyanweboo._example_cards("./examples/"), pysaiyanweboo.curl_panel_html(), themelib.theme_switch_html(), pysaiyanweboo.seed_dial_html(), themelib.seed_roll_html(), pysaiyanweboo.front_css(),
-                         pysaiyanweboo.module_script(pysaiyanweboo.js_source("theme.js") + "bindSeed();\n"), pysaiyanweboo.module_script(pysaiyanweboo.js_source("curl.js"))):
+                         sharedlib.module_script(pysaiyanweboo.js_source("theme.js") + "bindSeed();\n"), sharedlib.module_script(pysaiyanweboo.js_source("curl.js"))):
             self.assertIn(fragment, page)
         self.assertEqual(page.count('class="ui-front"'), 1)
         self.assertEqual(page.count('class="ui-room"'), 5)                                                       # the menu and four rooms
@@ -975,7 +974,7 @@ class DoorTests(unittest.TestCase):
     def test_the_example_is_valid_and_validation_is_idempotent(self):
         door = doorlib.door_validate(DOOR)
         self.assertEqual(doorlib.door_validate(door), door)
-        self.assertEqual(len({pysaiyanweboo.emoji_key(p["emoji"]) for p in door["pages"]}), len(door["pages"]))
+        self.assertEqual(len({sharedlib.emoji_key(p["emoji"]) for p in door["pages"]}), len(door["pages"]))
 
     def test_bad_registries_are_refused(self):
         page = lambda e, h, **kw: {"emoji": e, "label": "L", "href": h, **kw}
@@ -2804,19 +2803,19 @@ def test_output_surface_follows_the_theme_with_high_contrast():
                     pysaiyanweboo.css_source("themes/github-like.css")):
         panel = re.search(r"--ui-panel:\s*(#[0-9a-f]{6})", palette).group(1)
         foreground = re.search(r"--ui-fg:\s*(#[0-9a-f]{6})", palette).group(1)
-        assert pysaiyanweboo.contrast_ratio(foreground, panel) >= 7
+        assert sharedlib.contrast_ratio(foreground, panel) >= 7
     # 🎨 Every other palette too (token-only candidates and auto's two schemes), and a theme file that repaints
     # .ui-output keeps it readable against that theme's own foreground (#605: no light block left on a dark theme).
     auto = themelib.auto_theme_tokens()   # auto is modern's dark palette, or github-like's when the browser prefers light
     palettes = {**themelib.theme_palettes(), "modern": auto["dark"], "github-like": auto["light"]}
     for name, palette in palettes.items():
-        assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, name
+        assert sharedlib.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, name
     for source in (name for name in pysaiyanweboo._CSS if name.startswith("themes/")):
         theme = source.removeprefix("themes/").removesuffix(".css")
         foreground = palettes[theme]["--ui-fg"]
         for rule in re.findall(r"\.ui-output\{([^}]+)\}", pysaiyanweboo.css_source(source)):
             if background := re.search(r"background:(?:light-dark\(var\(--ui-panel\),)?(#[0-9a-f]{6})", rule):
-                assert pysaiyanweboo.contrast_ratio(foreground, background.group(1)) >= 7, theme
+                assert sharedlib.contrast_ratio(foreground, background.group(1)) >= 7, theme
     # 🖥️ terminal's darker box is for a dark page only: on paper (and under a light seeded palette) it is the panel like any other.
     assert ".ui-output:not([data-ui-ground]){background:light-dark(var(--ui-panel),#05080a)}" in pysaiyanweboo.css_source("themes/terminal.css")
 
@@ -2826,7 +2825,7 @@ def test_the_terminal_theme_follows_the_browser_as_auto_does():
     assert both["dark"] == themelib.theme_palettes()["terminal"] and list(both["light"]) == list(both["dark"])
     for scheme, palette in both.items():
         assert themelib.check_theme(palette) == [], scheme          # AA 4.5:1 for each text token on both grounds
-        assert pysaiyanweboo.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, scheme
+        assert sharedlib.contrast_ratio(palette["--ui-fg"], palette["--ui-panel"]) >= 7, scheme
     light = ";".join(f"{name}:{value}" for name, value in both["light"].items())
     paper = f'@media(prefers-color-scheme:light){{body[data-ui-theme="terminal"]{{{light};color-scheme:light}}}}'
     assert tokens.count(paper) == 1 and tokens.index('body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;') < tokens.index(paper)
@@ -2850,7 +2849,7 @@ def test_an_output_block_names_its_ground():
         rule = re.search(rf"\.ui-output\[data-ui-ground={name}\]\{{([^}}]+)\}}", sheet).group(1)
         ground, text = (re.search(rf"{token}:(#[0-9a-f]{{6}})", rule).group(1) for token in ("--ui-panel", "--ui-fg"))
         assert (ground, text) == (palette["--ui-panel"], palette["--ui-fg"])
-        assert pysaiyanweboo.contrast_ratio(text, ground) >= 7, name
+        assert sharedlib.contrast_ratio(text, ground) >= 7, name
         assert f"color-scheme:{'light' if name == 'light' else 'dark'}" in rule
     fence = json.dumps([{**block, "theme": "amber"}])
     assert pagelib.page_fence_text(fence) == pagelib.page_fence_text(json.dumps([block]))   # a terminal has its own ground
@@ -2861,7 +2860,7 @@ def test_an_output_block_names_its_ground():
     said = market.caption_text({"runs": [{"text": "a", "tone": "yellow"}, {"text": "b", "tone": "blue"}, {"text": "c", "tone": "red"}]})
     assert "\x1b[38;5;130ma\x1b[0m" in said and "\x1b[38;5;63mb\x1b[0m" in said and "\x1b[31mc\x1b[0m" in said
     for shade in ("#af5f00", "#5f5fff"):                                  # 130 and 63 of the fixed 6x6x6 cube
-        assert min(pysaiyanweboo.contrast_ratio(shade, ground) for ground in ("#000000", "#ffffff")) >= 4.4
+        assert min(sharedlib.contrast_ratio(shade, ground) for ground in ("#000000", "#ffffff")) >= 4.4
 
 
 # --- Definition audit: CSS classes and custom properties may not pile up unnoticed. ---
@@ -3056,14 +3055,14 @@ def token(name):
 
 class FontTests(unittest.TestCase):
     def test_token_matches_the_python_constant_and_puts_meiryo_first(self):
-        self.assertEqual(token("ui-font").replace(" ", ""), pysaiyanweboo.UI_FONT.replace(" ", ""))
-        self.assertTrue(pysaiyanweboo.UI_FONT.startswith("Meiryo"))
+        self.assertEqual(token("ui-font").replace(" ", ""), sharedlib.UI_FONT.replace(" ", ""))
+        self.assertTrue(sharedlib.UI_FONT.startswith("Meiryo"))
         # 🔤 Browser modules that cannot read the CSS token write the stack out; every copy is UI_FONT itself.
         # (The studio text and heatmap label stacks are pinned by tests/fixtures/studio_golden.json instead.)
         # 📦 #710: the browser JS data moved to pswlib/assets is read too
         source = Path(pysaiyanweboo.__file__).read_text(encoding="utf-8") + "".join(
             path.read_text(encoding="utf-8") for path in sorted((Path(pysaiyanweboo.__file__).resolve().parent / "pswlib" / "assets").iterdir()))
-        self.assertIn('const FONT = "%s"' % pysaiyanweboo.UI_FONT, source)
+        self.assertIn('const FONT = "%s"' % sharedlib.UI_FONT, source)
 
     def test_base_follows_the_tokens_and_no_stylesheet_hardcodes_a_face(self):
         base = read("base.css")
@@ -3637,8 +3636,12 @@ def test_pswlib_bind_entry_error_paths(module):
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         module._bound = False
-        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
-            module._bind_entry()
+        if all(hasattr(sharedlib, name) for name in module._ENTRY_NAMES):
+            module._bind_entry()   # 🧩 #710: every helper it binds lives in pswlib/shared.py, so no entry is needed
+            assert module._bound
+        else:
+            with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
+                module._bind_entry()
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         module._bound = saved_bound
@@ -4327,7 +4330,7 @@ def test_the_capture_overlay_is_a_component_and_a_page():
                      "js": ui.js_source("theme.js") + ui.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
     page = overlaylib.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
     assert page == pagelib.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
-                                      + ui.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
+                                      + sharedlib.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
     assert "<title>Capture</title>" in overlaylib.capture_overlay_document() and '<body data-ui-theme="red">' in overlaylib.capture_overlay_document(theme="red")
     with pytest.raises(ValueError):
         overlaylib.capture_overlay_document(None)
@@ -5037,9 +5040,9 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(chromelib._CHROME_WORDS) and "data-tx" not in page
     module = ui.js_source("chrome.js")
     catalogue = json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", module)[1])
-    assert not set(chromelib._CHROME_WORDS) & set(ui._PAGE_WORDS) and set(catalogue) == (set(chromelib._CHROME_WORDS) | set(ui._PAGE_WORDS)) - {"about", "about2"}
-    assert all(len(row) == 11 and all(w.strip() for w in row) for row in ui._PAGE_WORDS.values())          # the body's words: eleven languages too
-    for key, row in ui._PAGE_WORDS.items():                                                       # a format keeps its {0} {1} in each language
+    assert not set(chromelib._CHROME_WORDS) & set(sharedlib._PAGE_WORDS) and set(catalogue) == (set(chromelib._CHROME_WORDS) | set(sharedlib._PAGE_WORDS)) - {"about", "about2"}
+    assert all(len(row) == 11 and all(w.strip() for w in row) for row in sharedlib._PAGE_WORDS.values())          # the body's words: eleven languages too
+    for key, row in sharedlib._PAGE_WORDS.items():                                                       # a format keeps its {0} {1} in each language
         assert {frozenset(re.findall(r"\{\d\}", w)) for w in row} == {frozenset(re.findall(r"\{\d\}", row[0]))}, key
     assert ui.STEP_STATUSES[0] == ("todo", "調査中") and ui.STEP_LABELS["filter"] == ui.STEP_LABELS["status"] == "状態" and ui.STEP_LABELS["record"] == "再現記録"
     carried = lambda built: set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", built.split("bindChrome")[0].rsplit("const CHROME_LANGS=", 1)[1])[1]))
@@ -5265,10 +5268,10 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
 def test_board_clock_projects_one_observed_instant():
     cases = [[0, 0, "00:00:00"], [86399, 540, "08:59:59"],
              [1800000000.7, -210, "04:30:00"], [86399.75, 345, "05:44:59"]]
-    assert [ui.board_clock(n, o)["clock"] for n, o, _ in cases] == [c[2] for c in cases]
+    assert [sharedlib.board_clock(n, o)["clock"] for n, o, _ in cases] == [c[2] for c in cases]
     for n, o in [(True, 0), (float("nan"), 0), (float("inf"), 0), (-1, 0), (0, 841), (0, True), (0, .5)]:
         with pytest.raises(ValueError):
-            ui.board_clock(n, o)
+            sharedlib.board_clock(n, o)
     node26()
     result = node_js(r"""
 import assert from 'node:assert/strict';
@@ -6413,7 +6416,7 @@ class CatalogTests(unittest.TestCase):
             done = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(done.returncode, 0, done.stderr)
             # The copy outside the checkout cannot know its commit; only the generator meta differs.
-            self.assertEqual(ui.GENERATOR_META.sub('', done.stdout), ui.GENERATOR_META.sub('', ui.catalog_document(self.spec())))
+            self.assertEqual(sharedlib.GENERATOR_META.sub('', done.stdout), sharedlib.GENERATOR_META.sub('', ui.catalog_document(self.spec())))
             (root / 'input.json').write_text('{"invalid": true}', encoding='utf-8')
             bad = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(bad.returncode, 2)
@@ -7052,7 +7055,7 @@ def test_front_html_refuses_rooms_it_cannot_open():
 
 def test_front_document_is_one_file_with_the_bundle_the_rules_and_the_icons():
     room = {"id": "a", "emoji": "A", "title": "A", "html": '<p id="a"></p>'}
-    page = ui.front_document("<p>M</p>", [room], title="T", css=".x{}", scripts=ui.module_script("1;"), document_title="Tab", favicon="./f.png", icon="./i.png")
+    page = ui.front_document("<p>M</p>", [room], title="T", css=".x{}", scripts=sharedlib.module_script("1;"), document_title="Tab", favicon="./f.png", icon="./i.png")
     assert "<title>Tab</title>" in page and '<link rel="icon" type="image/png" href="./f.png">' in page and '<link rel="apple-touch-icon" href="./i.png">' in page
     assert ui.front_css() in page and ".x{}" in page and 'rel="stylesheet"' not in page and "<script type=\"module\">1;</script>" in page
 
@@ -8730,7 +8733,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)

@@ -14,21 +14,8 @@ from typing import Any
 from pswlib.page import render_document  # 📄 #710: page documents live in pswlib/page.py
 from pswlib.forms import stat_tiles  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib.runbook import steps_html, steps_validate  # 🤖 #710: runbooks live in pswlib/runbook.py
-from pysaiyanweboo import (
-    CANDIDATE_THEMES,
-    EMBEDDED_UI_JS,
-    THEMES,
-    _ID_RE,
-    _door_href,
-    _id_field,
-    _text_field,
-    bundled_css,
-    js_source,
-    module_script,
-    notice,
-    page_heading,
-    table_html,
-)
+from pysaiyanweboo import CANDIDATE_THEMES, EMBEDDED_UI_JS, THEMES, bundled_css, js_source, notice, page_heading, table_html
+from pswlib.shared import _ID_RE, _door_href, _id_field, _text_field, module_script
 
 
 SHOWCASE_SCHEMA = "pswb-showcase/1"

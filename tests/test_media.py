@@ -16,11 +16,12 @@ import pytest
 from PIL import Image, ImageSequence
 
 import pysaiyanweboo
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 import pysaiyanweboo as ui
 from pswlib.browser import mount_html
-from pysaiyanweboo import classic_script
+from pswlib.shared import classic_script
 from support import node26, node_js
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
@@ -146,9 +147,9 @@ class PinnedAssetTests(unittest.TestCase):
 def test_shared_js_rounding():
     import math
 
-    assert ui._math_round(math.nextafter(0.5, 0.0)) == 0
-    assert ui._math_round(0.5) == 1
-    assert ui._math_round(-1.5) == -1
+    assert sharedlib._math_round(math.nextafter(0.5, 0.0)) == 0
+    assert sharedlib._math_round(0.5) == 1
+    assert sharedlib._math_round(-1.5) == -1
 
 
 # ═══ 🖼️ office xml ═══════════════════════════════════════════════════════════════════════════════════
@@ -575,13 +576,13 @@ console.log(JSON.stringify({
 
 def test_home_label_names_the_shortcut_and_replaces_icons_once():
     page = '<head><title>A very long title</title><meta name="application-name" content="old"><link rel="icon" href="a.ico"></head>'
-    once = pysaiyanweboo.home_label(page, "🎞 GIF", icon="../f.png", touch_icon="../t.png")
-    assert pysaiyanweboo.home_label(once, "🎞 GIF", icon="../f.png", touch_icon="../t.png") == once     # idempotent
+    once = sharedlib.home_label(page, "🎞 GIF", icon="../f.png", touch_icon="../t.png")
+    assert sharedlib.home_label(once, "🎞 GIF", icon="../f.png", touch_icon="../t.png") == once     # idempotent
     assert once.count("application-name") == 1 and "old" not in once and "a.ico" not in once
     assert '</title><meta name="apple-mobile-web-app-title" content="🎞 GIF">' in once
     assert '<link rel="apple-touch-icon" type="image/png" href="../t.png">' in once
     with pytest.raises(ValueError):
-        pysaiyanweboo.home_label("<p>no head</p>", "x")
+        sharedlib.home_label("<p>no head</p>", "x")
 
 
 def test_pixel_grid_rgba_reuses_exact_palette_bytes_for_preview_and_png():

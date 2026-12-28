@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import pysaiyanweboo as ui
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from ironlib.html_structure import tag, trusted_html
 
 __all__ = ["effect_html", "EFFECTS"]
@@ -38,8 +39,8 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
     name) adds 💾, which renders the same sound offline (``renderSfx``) and
     downloads it as 16-bit PCM (``wavBlob``).
     """
-    key = ui._element_id(id)
-    ui._spec_text(title, "title", limit=120, required=True)
+    key = sharedlib._element_id(id)
+    sharedlib._spec_text(title, "title", limit=120, required=True)
     if effect not in EFFECTS:
         raise ValueError("unsupported effect")
     if type(volume) not in (int, float) or not 0 <= volume <= 1:
@@ -54,7 +55,7 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
     # 🧹 One script for every card of its kind (with 💾 or without): each card carries its own values, so a page that shows several
     # cards runs the same text, and a view says it once (#689).
     bindings = ("Sfx", "prepareGlass", "breakGlass") + (("renderSfx", "wavBlob") if wav else ())
-    source = (ui._shared_module_import(module_base, "sfx.js", bindings)
+    source = (sharedlib._shared_module_import(module_base, "sfx.js", bindings)
               + "for(const box of document.querySelectorAll('[data-sfx-effect]:not([data-sfx-bound])"
               + ("[data-sfx-file]" if wav else ":not([data-sfx-file])") + "')){box.dataset.sfxBound='';"
                 "const status=box.querySelector('[data-sfx-status]'),"
@@ -96,7 +97,7 @@ def effect_html(effect: str = "clink", *, id: str, module_base: str,
     return (tag("section", trusted_html(ui.card(title=title, trusted_html=controls)),
                 attrs={"id": key, "data-sfx-effect": effect, "data-sfx-values": json.dumps(values), "data-sfx-volume": json.dumps(volume),
                        **({"data-sfx-file": wav} if wav else {})})
-            + ui.module_script(source, nonce=nonce))
+            + sharedlib.module_script(source, nonce=nonce))
 
 
 def _checked(effect: str, params) -> dict:

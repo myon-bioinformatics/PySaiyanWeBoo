@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from support import cli_args, node_js, pswb_cli
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
@@ -705,7 +706,7 @@ def test_terminal_is_a_token_only_theme():
     assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens
     # 🔤 one text face across themes (Meiryo, UI_FONT): no theme swaps --ui-font for the mono stack
     assert all("--ui-font" not in palette for palette in themelib.theme_palettes().values())
-    assert tokens.count("--ui-font:") == 1 and f"--ui-font:{pysaiyanweboo.UI_FONT.replace(', ', ',')}" in tokens
+    assert tokens.count("--ui-font:") == 1 and f"--ui-font:{sharedlib.UI_FONT.replace(', ', ',')}" in tokens
     assert "color-scheme:dark" in tokens.split('body[data-ui-theme="terminal"]')[1].split("}")[0]
     assert '<body data-ui-theme="terminal">' in pagelib.render_document("x", theme="terminal")
     glyphs = pysaiyanweboo.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
@@ -805,10 +806,10 @@ def test_check_theme_reads_every_palette_we_ship_and_names_what_fails():
 
 def test_every_page_says_which_pswb_drew_it():
     page = pagelib.render_document("x")
-    match = pysaiyanweboo.GENERATOR_META.search(page)
-    assert match and match.group(1) == (pysaiyanweboo.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
+    match = sharedlib.GENERATOR_META.search(page)
+    assert match and match.group(1) == (sharedlib.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
     assert page.index('name="generator"') < page.index("<title>")
-    assert pysaiyanweboo.GENERATOR_META.search(pysaiyanweboo.repository_diagnostics_page("o/r"))
+    assert sharedlib.GENERATOR_META.search(pysaiyanweboo.repository_diagnostics_page("o/r"))
 
 
 def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
@@ -914,7 +915,7 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     assert '<body data-ui-theme="acme">' in branded and 'body[data-ui-theme="acme"]{--ui-bg:#ffffff' in branded
     (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
     done = pswb_cli("--page", tmp_path / "spec.json")
-    assert done.returncode == 0 and pysaiyanweboo.GENERATOR_META.sub("", done.stdout) == pysaiyanweboo.GENERATOR_META.sub("", pagelib.page_document(spec))
+    assert done.returncode == 0 and sharedlib.GENERATOR_META.sub("", done.stdout) == sharedlib.GENERATOR_META.sub("", pagelib.page_document(spec))
 
 
 def test_parts_document_shows_every_theme_in_its_own_frame():

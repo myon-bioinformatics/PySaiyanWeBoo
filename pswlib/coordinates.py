@@ -14,7 +14,7 @@ from html import escape
 from typing import Any
 from urllib.parse import urlencode
 
-from pysaiyanweboo import _attr_json, _shelf_strip
+from pswlib.shared import _attr_json, _shelf_strip
 from pswlib.chrome import _CHROME_TOKEN, _chrome_href, _chrome_text
 
 # --- Coordinates: validate and format a point, read it from a Maps URL, frame a tolerance area, find its XYZ tile --------------------

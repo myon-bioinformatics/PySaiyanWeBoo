@@ -19,15 +19,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from pswlib.chrome import CHROME_LANGS, _chrome_icon, _chrome_icon_notice, _chrome_labels
-from pysaiyanweboo import (
-    _attr_json,
-    _bounded_int,
-    _door_href,
-    _emoji_field,
-    _text_field,
-    emoji_key,
-    DOOR_SCHEMA,
-)
+from pswlib.shared import _attr_json, _bounded_int, _door_href, _emoji_field, _text_field, emoji_key, DOOR_SCHEMA
 
 # --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
 # Absorbs flutter_navigation_basic's page identities (python/generate_page_identities.py, docs/testing/page-identities.md), its "A -> B / A <-> B"

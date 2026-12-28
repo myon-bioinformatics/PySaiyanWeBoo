@@ -1252,16 +1252,8 @@ def _studio_js_constants() -> str:
 
 # ⬇️ The shared helpers, imported after the definitions above: importing this module first then finishes it before
 # pysaiyanweboo (which imports it back for imagestudio.js) asks for its names.
-from pysaiyanweboo import (
-    _PART_HEX6,
-    _element_id,
-    _finite_number,
-    _json_finite_float,
-    _json_nonfinite,
-    _math_round,
-    _say,
-    _spec_text,
-)
+from pysaiyanweboo import _say
+from pswlib.shared import _PART_HEX6, _element_id, _finite_number, _json_finite_float, _json_nonfinite, _math_round, _spec_text
 
 
 # 🖌️ The image-studio browser program is assembled only when requested.

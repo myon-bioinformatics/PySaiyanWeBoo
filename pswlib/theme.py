@@ -34,10 +34,12 @@ def _bind_entry() -> None:
     entry = sys.modules.get("pysaiyanweboo")
     if entry is None or not hasattr(entry, "bundled_css"):
         import pysaiyanweboo as entry  # noqa: F811
-    missing = [name for name in _ENTRY_NAMES if not hasattr(entry, name)]
+    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
+    sources = {name: (sharedlib if hasattr(sharedlib, name) else entry) for name in _ENTRY_NAMES}
+    missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
-    globals().update({name: getattr(entry, name) for name in _ENTRY_NAMES})
+    globals().update({name: getattr(src, name) for name, src in sources.items()})
     _bound = True
 
 

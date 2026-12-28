@@ -58,7 +58,7 @@ def parts(html):
 class TetrisBoardTests(unittest.TestCase):
     def test_shared_json_helpers_keep_legacy_and_compact_canvas_contracts(self):
         from html import escape
-        from pysaiyanweboo import _attr_json, script_json
+        from pswlib.shared import _attr_json, script_json
 
         value = {"name": "日本語 </script> & \"'", "number": 1}
         for ensure_ascii in (False, True):
