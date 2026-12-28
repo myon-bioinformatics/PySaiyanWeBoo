@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from xml.etree import ElementTree
 from pswlib import chrome_icons as icons
 import pysaiyanweboo as ui
+from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 
 
 def test_pinned_inline_shapes_are_inert_and_keep_glyph_identity():
@@ -48,17 +49,17 @@ def test_icon_scope_names_and_original_door_options():
     assert 'href="#toy" aria-label="Toy" title="Toy">🎲</a>' in chrome
     assert '<span hidden aria-hidden="true">🔗</span>' in chrome
     assert 'Copyright (c) 2026 UV Foundry LLC' in chrome
-    door = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+    door = {"schema": doorlib.DOOR_SCHEMA, "k": 0, "pages": [
         {"emoji": "🏠", "label": "Tools", "href": "/"},
         {"emoji": "🐉", "label": "World", "href": "/#world"},
     ]}
     links = [{"emoji": "🔗", "label": "Link", "href": "https://example.com/"}]
-    default_foot = ui.door_html(door, foot=True, links=links)
+    default_foot = doorlib.door_html(door, foot=True, links=links)
     assert Probe(default_foot).icons == [] and ">🔗</a>" in default_foot
-    assert default_foot == ui.door_html(door, foot=True, links=links, svg_icons=False)
-    foot = ui.door_html(door, foot=True, links=links, svg_icons=True)
+    assert default_foot == doorlib.door_html(door, foot=True, links=links, svg_icons=False)
+    foot = doorlib.door_html(door, foot=True, links=links, svg_icons=True)
     assert Probe(foot).icons == ["log-out", "link"]
-    assert Probe(ui.door_html(door)).icons == []
+    assert Probe(doorlib.door_html(door)).icons == []
     assert '<option value="/#world">🐉 World</option>' in foot
     assert 'Copyright (c) 2026 UV Foundry LLC' in foot
     assert '<span hidden aria-hidden="true">🔗</span>' in foot
@@ -76,7 +77,7 @@ PINNED_MARKS = {
 NOTICE = "Copyright (c) 2026 UV Foundry LLC"
 LINK = {"emoji": "🔗", "label": "Link", "href": "https://example.com/"}
 CARD = {"emoji": "⭐", "label": "About", "text": "Hello", "links": [{"label": "🐙 GitHub", "href": "https://github.com/me"}]}
-DOOR = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "/"},
+DOOR = {"schema": doorlib.DOOR_SCHEMA, "k": 0, "pages": [{"emoji": "🏠", "label": "Home", "href": "/"},
                                                     {"emoji": "🐉", "label": "World", "href": "/#world"}]}
 
 
@@ -131,20 +132,20 @@ def test_header_custom_tools_and_chat_menu_get_svg():
 
 
 def test_footer_card_button_and_doorless_footer_notice():
-    foot = ui.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True)
+    foot = doorlib.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True)
     button = foot[foot.index('<button type="button" class="ui-door-card-open"'):]
     button = button[:button.index("</button>")]
     assert 'data-ui-chrome-icon="star" ' in button and '<span hidden aria-hidden="true">⭐</span>' in button
     assert _names(foot) == ["star", "link"]
     # 🚪 no pull-down: the notice is emitted by the foot itself, once, only when an SVG was placed
     assert foot.startswith('<footer class="ui-door-foot"><!-- Omakase Icons 1.0.0;') and foot.count(NOTICE) == 1
-    unknown = ui.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}], svg_icons=True)
+    unknown = doorlib.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}], svg_icons=True)
     assert NOTICE not in unknown and _names(unknown) == [] and ">🐦</a>" in unknown
-    assert unknown == ui.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}])
-    plain = ui.door_html(None, foot=True, links=[CARD, LINK])
+    assert unknown == doorlib.door_html(None, foot=True, links=[{"emoji": "🐦", "label": "Bird", "href": "https://x.example/"}])
+    plain = doorlib.door_html(None, foot=True, links=[CARD, LINK])
     assert NOTICE not in plain and ">⭐</button>" in plain
     # with a pull-down the compact door carries the notice, still once
-    with_door = ui.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True)
+    with_door = doorlib.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True)
     assert with_door.count(NOTICE) == 1 and _names(with_door) == ["log-out", "star", "link"]
 
 
@@ -183,9 +184,9 @@ def test_bare_file_without_pswlib_keeps_emoji_when_svg_requested():
 
     calls = [
         lambda: ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}}, svg_icons=True),
-        lambda: ui.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True),
-        lambda: ui.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True),
-        lambda: ui.door_html(DOOR, compact=True, svg_icons=True),
+        lambda: doorlib.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True),
+        lambda: doorlib.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True),
+        lambda: doorlib.door_html(DOOR, compact=True, svg_icons=True),
     ]
     expected = [call() for call in calls]
     assert all(_names(text) for text in expected)
@@ -202,9 +203,9 @@ def test_bare_file_without_pswlib_keeps_emoji_when_svg_requested():
     for text, svg in zip(bare, expected):
         assert _names(text) == [] and NOTICE not in text
     assert bare[0] == ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}})
-    assert bare[1] == ui.door_html(DOOR, foot=True, links=[CARD, LINK])
-    assert bare[2] == ui.door_html(None, foot=True, links=[CARD, LINK])
-    assert bare[3] == ui.door_html(DOOR, compact=True)
+    assert bare[1] == doorlib.door_html(DOOR, foot=True, links=[CARD, LINK])
+    assert bare[2] == doorlib.door_html(None, foot=True, links=[CARD, LINK])
+    assert bare[3] == doorlib.door_html(DOOR, compact=True)
     assert "data-ui-chrome-icon" in ui.chrome_html({"home": "/"}, svg_icons=True)
 
 
@@ -223,10 +224,11 @@ def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
             "            raise ModuleNotFoundError(name)\n"
             "sys.meta_path.insert(0, Missing())\n"
             "import pysaiyanweboo as ui\n"
+            "from pswlib import doors as doorlib\n"   # 🚪 #710: the door lives in pswlib/doors.py, which an installed distribution finds
             "assert ui.__file__.startswith(" + repr(str(tmp_path)) + "), ui.__file__\n"
             "links = [{'emoji': '🔗', 'label': 'Link', 'href': 'https://example.com/'}]\n"
             "assert ui.chrome_html({'home': '/'}, svg_icons=True) == ui.chrome_html({'home': '/'})\n"
-            "assert ui.door_html(None, foot=True, links=links, svg_icons=True) == ui.door_html(None, foot=True, links=links)\n"
+            "assert doorlib.door_html(None, foot=True, links=links, svg_icons=True) == doorlib.door_html(None, foot=True, links=links)\n"
             "assert 'data-ui-chrome-icon' not in ui.chrome_html({'home': '/'}, svg_icons=True)\n")
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr

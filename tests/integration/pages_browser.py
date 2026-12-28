@@ -57,11 +57,12 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import pysaiyanweboo
 import pysaiyanweboo as ui
 from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswlib/html_import.py
+from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
-    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, source_panel_html,
+    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts,
     theme_wall_document, write_js,
 )
 from btk import serve_static
@@ -6485,7 +6486,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         come back in Japanese."""
         from pysaiyanweboo import add_part, component_parts
         gif = ['GIF studio', 'Atelier GIF', 'Taller GIF', 'Oficina GIF', 'استوديو GIF', 'GIF 工坊', 'Студия GIF', 'Studio GIF', 'GIF-Werkstatt', 'Studio ya GIF']
-        door = {'schema': ui.DOOR_SCHEMA, 'k': 0, 'pages': [{'emoji': '🏠', 'label': 'Tools', 'href': './'}, {'emoji': '🎞', 'label': 'GIF工房', 'href': './gif.html'}], 'current': './'}
+        door = {'schema': doorlib.DOOR_SCHEMA, 'k': 0, 'pages': [{'emoji': '🏠', 'label': 'Tools', 'href': './'}, {'emoji': '🎞', 'label': 'GIF工房', 'href': './gif.html'}], 'current': './'}
         built = render_document(trusted_html='<main><h1>t</h1><p><a href="./gif.html">GIF工房 →</a></p>'
                                 '<select id="lift"><option>🧰 道具箱 › 🎞 GIF工房</option><option>知らない › 名前</option></select></main>', title='t', css=bundled_css())
         built = add_part(built, component_parts('chrome', {'words': {'GIF工房': gif}, 'board': {'title': 'T', 'items': [{'text': '🎞 GIF工房'}]}}), at='top', scope='.ui-chrome')
@@ -6794,7 +6795,7 @@ class ChromeBrowserTests(unittest.TestCase):
                       'tools': {'🗼': {'label': 'パラレル都市', 'label_en': 'Parallel cities', 'links': [{'label': '🗼 Tokyo', 'href': './gif.html'}]}}}
             built = ui.add_part(built, ui.component_parts('chrome', chrome), at='top', scope='.ui-chrome')
             foot = ui.component_parts('door', door, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.test/x'}], size=True)
-            return ui.stamp_page_size(ui.add_part(built, foot, scope='.ui-door-foot'))
+            return doorlib.stamp_page_size(ui.add_part(built, foot, scope='.ui-door-foot'))
         return {'gif.html': page('gif.html', '🎞 GIF', ['えらぶ', 'ならべる', 'つくる']), 'flow.html': page('flow.html', '🌊 Flow', [])}
 
     @staticmethod
@@ -6847,7 +6848,7 @@ class ChromeBrowserTests(unittest.TestCase):
               'links': [{'label': '🐙 GitHub', 'href': 'https://example.test/gh'}, {'label': '🌳 Linktree', 'href': 'https://example.test/lt'}]}
         built = ui.render_document(trusted_html='<main class="ui-page"><h1>Card</h1></main>', title='Card', css=ui.bundled_css())
         built = ui.add_part(built, ui.component_parts('chrome', {'board': {'title': 'TOOLS', 'items': [{'text': 'Card'}]}}), at='top', scope='.ui-chrome')
-        built = ui.stamp_page_size(ui.add_part(built, ui.component_parts('door', None, foot=True, links=[me], size=True), scope='.ui-door-foot'))
+        built = doorlib.stamp_page_size(ui.add_part(built, ui.component_parts('door', None, foot=True, links=[me], size=True), scope='.ui-door-foot'))
         with serve_pages({'card.html': built}) as origin, sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
@@ -8273,7 +8274,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
         }
         views = [{"source": f"#{name}", "name": name, "document": html, "title": name, "framed": name == "gif"}
                  for name, html in source.items()]
-        door = {"schema": ui.DOOR_SCHEMA, "k": 0, "pages": [
+        door = {"schema": doorlib.DOOR_SCHEMA, "k": 0, "pages": [
             {"emoji": "🏠", "label": "Home", "href": "./index.html#home"},
             {"emoji": "📝", "label": "Document", "href": "./index.html#document"},
             {"emoji": "🖼️", "label": "Image", "href": "./index.html#image"},
@@ -8641,7 +8642,8 @@ class DoorBrowserTests(unittest.TestCase):
     def test_the_seeded_draw_the_options_and_the_notation_equal_pythons(self):
         import random
         import pysaiyanweboo
-        from pysaiyanweboo import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
+        from pysaiyanweboo import component_document, example_data
+        from pswlib.doors import door_draw, door_options, door_validate, emoji_path, mulberry32   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         door = door_validate(example_data('door'))
         with serve_pages({'door.html': component_document("door", door)}) as origin:
             with sync_playwright() as playwright:
@@ -8696,12 +8698,12 @@ class DoorBrowserTests(unittest.TestCase):
         spec = {'schema': 'pswb-door/1', 'current': './a.html', 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'path': ['🧰 道具']},
             {'emoji': '🅱️', 'label': '地図', 'href': './b.html', 'path': ['🧰 道具', '🪐 エリア']}, {'emoji': '🅱️', 'label': 'C', 'href': './c.html', 'path': ['🚀 Projects']}]}
-        row = pysaiyanweboo.door_html(spec, compact=True)
+        row = doorlib.door_html(spec, compact=True)
         doc = pysaiyanweboo.render_document(trusted_html='<main class="ui-page"><h1>A</h1></main>' + row
                                             + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css())
-        foot = pysaiyanweboo.stamp_page_size(pysaiyanweboo.render_document(      # the same door as the page's foot, with a link and 📦
+        foot = doorlib.stamp_page_size(pysaiyanweboo.render_document(      # the same door as the page's foot, with a link and 📦
             trusted_html='<main class="ui-page"><h1>A</h1></main>'
-            + pysaiyanweboo.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
+            + doorlib.door_html(spec, foot=True, links=[{'emoji': '🐦', 'label': 'X', 'href': 'https://example.com/'}], size=True)
             + pysaiyanweboo.module_script(pysaiyanweboo.js_source('door.js')), title='A', css=pysaiyanweboo.bundled_css()))
         with serve_pages({'a.html': doc, 'foot.html': foot}) as origin:
             with sync_playwright() as playwright:
@@ -8746,7 +8748,7 @@ class DoorBrowserTests(unittest.TestCase):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's
         own way back shows the current page again, the same door opens a second time, and a guard can still stop a trip."""
         import pysaiyanweboo
-        from pysaiyanweboo import door_html
+        from pswlib.doors import door_html   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         pages_of = lambda current: {'schema': 'pswb-door/1', 'current': current, 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html'},
             {'emoji': '🅱️', 'label': 'B', 'href': './b.html'}]}
@@ -8798,7 +8800,8 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
-        from pysaiyanweboo import component_document, door_options, door_validate
+        from pysaiyanweboo import component_document
+        from pswlib.doors import door_options, door_validate   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         spec = {'schema': 'pswb-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🚪', 'label': 'Door', 'href': './door.html'},
             {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'group': 'discover'}, {'emoji': '🅱️', 'label': 'B', 'href': './b.html', 'group': 'discover'},
@@ -11248,7 +11251,7 @@ class RouteTableBrowserTests(unittest.TestCase):
 
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
 #
-# The generic source panel (pysaiyanweboo.source_panel_html + source.js) with the Pokémon spec, offline (file://) and over HTTP: pasted JSON is read with no
+# The generic source panel (doorlib.source_panel_html + source.js) with the Pokémon spec, offline (file://) and over HTTP: pasted JSON is read with no
 # request, Fetch asks the spec's one address once (answered here by the browser's own network layer, never the live site), and every failure is a visible
 # message. Invoked explicitly by the browser CI job; missing Playwright/browser is an error.
 
@@ -11261,7 +11264,7 @@ API = 'https://pokeapi.co/api/v2/pokemon/'
 
 def source_page_files(directory):
     # A classic script, not type=module: browsers block module scripts from file:// (origin null).
-    body = '<main class="ui-page">' + source_panel_html(SOURCE_SPEC) + '</main><script src="./js/source.js"></script>'
+    body = '<main class="ui-page">' + doorlib.source_panel_html(SOURCE_SPEC) + '</main><script src="./js/source.js"></script>'
     root = Path(directory)
     (root / 'index.html').write_text(render_document(trusted_html=body, css=bundled_css()), encoding='utf-8')
     write_js(root)
