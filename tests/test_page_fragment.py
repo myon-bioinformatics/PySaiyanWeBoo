@@ -562,6 +562,9 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_text(json.dumps([cards])).rstrip("\n").split("\n"),
                          ["一覧", "🧰 道具 <b> — 印 <#a?b&c>", "  ▾ Q", "    A", "• 表", "  ▾ Q", "    A", "• 空 <#d>"])
         self.assertIn("[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}", ui.page_fragment_css(fragment))
+        # 📏 the row is the containing block of what its cards hold: a part's visually hidden text (a stepper's ✓) is absolute, and
+        # without this it sits outside the row's own scrolling and widens the whole page by the row's length
+        self.assertIn(".ui-gallery{position:relative;margin:16px 0;overflow-x:auto;", ui.page_fragment_css(fragment))
         for bad in ("x", [{"type": "journal", "id": "j"}], [{"type": "nope"}]):
             with self.subTest(blocks=bad), self.assertRaises(ValueError):
                 ui.page_fragment([{"type": "gallery", "items": [{"title": "t", "blocks": bad}]}])
