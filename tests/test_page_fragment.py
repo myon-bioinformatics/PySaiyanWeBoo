@@ -499,7 +499,7 @@ console.log(JSON.stringify(actual));
         self.assertEqual(ui.page_fence_text(json.dumps([seats])).rstrip("\n").split("\n"), ["🧮 席", " A1       [A2]", "×B10", "計 1"])
         asked = {"type": "tally", "label": "答え", "choices": [{"text": "はい", "value": 2}, {"text": "少し", "value": 1}], "items": [{"text": "一", "count": 2}, {"text": "二"}]}
         fragment = ui.page_fragment([asked])
-        self.assertIn('data-ui-choices-of style="--c1:2;--c2:1;"', fragment)
+        self.assertIn('data-ui-answers style="--c1:2;--c2:1;"', fragment)
         self.assertIn('<span>一</span><select autocomplete="off"><option>—</option><option>はい</option><option selected>少し</option></select>', fragment)
         self.assertEqual(ui.page_fence_text(json.dumps([asked])).rstrip("\n").split("\n"), ["🧮 答え", "[少し] 一", "[—] 二", "計 1  合計 1"])
 

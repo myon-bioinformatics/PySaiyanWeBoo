@@ -1404,7 +1404,7 @@ _CSS["parts.css"] = (
     ".ui-tally li:has(:is(input,option:not(:first-child)):checked){background:var(--ui-panel);font-weight:600}.ui-tally li:has(input:checked){counter-increment:ui-tally-n 1 ui-tally-sum var(--v,0)}"
     ".ui-tally li:has(:disabled){color:var(--ui-muted);text-decoration:line-through}.ui-tally label:has(input:enabled){cursor:pointer}"
     + "".join(f".ui-tally li:has(option:nth-child({k + 1}):checked){{counter-increment:ui-tally-n {k} ui-tally-sum calc(var(--v,0)*{k})}}"
-              f".ui-tally[data-ui-choices-of] li:has(option:nth-child({k + 1}):checked){{counter-increment:ui-tally-n 1 ui-tally-sum var(--c{k},0)}}" for k in range(1, 10)) +
+              f".ui-tally[data-ui-answers] li:has(option:nth-child({k + 1}):checked){{counter-increment:ui-tally-n 1 ui-tally-sum var(--c{k},0)}}" for k in range(1, 10)) +
     ".ui-tally-sum{display:none;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 0;font-variant-numeric:tabular-nums}@supports selector(:has(*)){.ui-tally-sum{display:flex}}"
     ".ui-tally-sum>b{margin-inline-start:auto;font-size:1.25rem}.ui-tally-sum>span>i::before{content:counter(ui-tally-n)}.ui-tally-sum>b>i::before{content:counter(ui-tally-sum)}.ui-tally-sum i{font-style:normal}"
     ".ui-tally-sum>.ui-button{min-inline-size:48px;min-block-size:48px}.ui-tally>small{color:var(--ui-muted);overflow-wrap:anywhere}"
@@ -3775,7 +3775,7 @@ def _page_tally_block(block: Mapping[str, Any]) -> str:
     holder = f'<ul class="ui-tally-cells" style="--n:{spec["columns"]}"' if spec["cells"] else '<ul class="ui-list"'
     note = _row_text(_filled(block), "note", "small")
     # method=dialog: Enter in a box sends nothing anywhere
-    return (f'<form class="ui-tally" method="dialog" aria-label="{label}"{f" data-ui-choices-of style={chr(34)}{points}{chr(34)}" if points else ""}{look}>'
+    return (f'<form class="ui-tally" method="dialog" aria-label="{label}"{f" data-ui-answers style={chr(34)}{points}{chr(34)}" if points else ""}{look}>'
             f'<p><b>{escape(spec["label"])}</b></p>{holder}>{"".join(rows)}</ul>'
             '<p class="ui-tally-sum"><button type="reset" class="ui-button" aria-label="最初に戻す">↺</button><span>計 <i></i></span>'
             + (f'<b>合計 <i></i>{" " if unit else ""}{unit}</b>' if spec["sums"] else "") + f"</p>{note}</form>")
