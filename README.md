@@ -98,7 +98,7 @@ Front page layout: `front_document(main, rooms, title=...)` is one view that fil
 (no script; ✖️ closes). A room is `{"id", "emoji", "title", "text", "html"}`: add one to put something on the page, improve a builder to improve the page.
 `ui.html` (the Pages' front, opened from the usage guide at the top) is exactly that call over the library's builders (🎛️ `theme_switch_html`, `seed_dial_html` and 🎲 `theme_wall` as the main view; 🧩 the example cards, 📋 `curl_panel_html` and 🧭 the way to the portfolio's demos as rooms), and a test
 requires every one of their outputs to be in it. `render_document` takes optional `favicon` / `touch_icon` PNG links for such pages.
-Generate a browser-only HTML import tool with `html_import_files()`. Write its returned path-to-bytes mapping under a static site directory.
+Generate a browser-only HTML import tool with `html_import_files()` (it lives in `pswlib.html_import`, not in `pysaiyanweboo`). Write its returned path-to-bytes mapping under a static site directory.
 The tool accepts pasted HTML and UTF-8 files, extracts text, headings and links, and downloads JSON. To reuse an existing PSWB asset directory,
 pass `shared_base="../vendor/pswb"`. This emits only `index.html` and `extract.mjs`.
 
@@ -1081,7 +1081,7 @@ its scripts or styles without `'unsafe-inline'` gets the two hashes added to tha
 ```python
 page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", {"home": "../../index.html#tools", "board": {"title": "TOOLS", "items": [{"text": "🎞 GIF"}]}}), at="top", scope=".ui-chrome")
 page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("door", door, foot=True, links=[{"emoji": "🐦", "label": "X", "href": "https://x.com/me"}], size=True), scope=".ui-door-foot")
-page = pysaiyanweboo.stamp_page_size(page)
+page = pswlib.doors.stamp_page_size(page)   # Door-to-Door lives in pswlib.doors
 ```
 
 ![🧰 chrome and 🚪 the door's foot: ☆ a section, 🌐 English, the door to the next page keeps both, ⭐ leads back, ⋯ ⬇️](docs/evidence/component-chrome.gif)

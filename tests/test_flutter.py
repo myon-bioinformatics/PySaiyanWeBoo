@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
+from pswlib import play   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
 from support import node26, node_value
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,35 +22,35 @@ def js_call(module, expression, payload):
 
 
 def test_garden_golden_rewards_noop_and_replay():
-    assert u.play_random(42) == 11355432
-    r = u.counter_garden(42, [1] * 20)
+    assert play.play_random(42) == 11355432
+    r = play.counter_garden(42, [1] * 20)
     assert r['mask'] == '21040318072b0018'
     assert r['rewards'] == ['⭐', '🎵']
     assert r['value'] == 20 and len(r['cells']) == 16
-    assert u.counter_garden(42, [10] * 10) == {**u.counter_garden(42, [10] * 11), 'actions': [10] * 10}
-    assert u.counter_garden(42, [1, -1])['value'] == 0
-    assert u.counter_garden(42, [])['mask'] == '0000000000000000'
+    assert play.counter_garden(42, [10] * 10) == {**play.counter_garden(42, [10] * 11), 'actions': [10] * 10}
+    assert play.counter_garden(42, [1, -1])['value'] == 0
+    assert play.counter_garden(42, [])['mask'] == '0000000000000000'
     for seed, actions in [(True, []), (2**32, []), (1, [True]), (1, [2]), (1, [1]*4097), (1, None)]:
         with pytest.raises(ValueError):
-            u.counter_garden(seed, actions)
+            play.counter_garden(seed, actions)
 
 
 def test_garden_and_quest_cross_runtime():
     rng = random.Random(20261103)
     cases = [[rng.randrange(2**32), [rng.choice([-10,-5,-1,1,5,10]) for _ in range(rng.randrange(150))]] for _ in range(250)]
-    assert js_call('play.js', 'data.map(c=>m.counterGarden(...c))', cases) == [u.counter_garden(*c) for c in cases]
+    assert js_call('play.js', 'data.map(c=>m.counterGarden(...c))', cases) == [play.counter_garden(*c) for c in cases]
     rounds = [[seed, i] for seed in (0, 1, 42, 2**32-1) for i in range(36)]
-    assert js_call('play.js', 'data.map(c=>m.ironyRound(...c))', rounds) == [u.irony_round(*c) for c in rounds]
+    assert js_call('play.js', 'data.map(c=>m.ironyRound(...c))', rounds) == [play.irony_round(*c) for c in rounds]
     for seed in (0, 1, 42):
-        cards = [u.irony_round(seed, i)['card'] for i in range(60)]
+        cards = [play.irony_round(seed, i)['card'] for i in range(60)]
         assert all(a != b for a,b in zip(cards,cards[1:]))
         assert all(len(set(cards[i:i+6])) == 6 for i in range(0,60,6))
 
 
 def test_quest_replay_rejects_modified_shape():
-    cases = [None, {}, {'schema': u.PLAY_SCHEMA, 'seed': 42, 'actions': [], 'answers': [3]},
-             {'schema': u.PLAY_SCHEMA, 'seed': 42, 'actions': [True], 'answers': []},
-             {'schema': u.PLAY_SCHEMA, 'seed': 42, 'actions': [], 'answers': [], 'reward': 999}]
+    cases = [None, {}, {'schema': play.PLAY_SCHEMA, 'seed': 42, 'actions': [], 'answers': [3]},
+             {'schema': play.PLAY_SCHEMA, 'seed': 42, 'actions': [True], 'answers': []},
+             {'schema': play.PLAY_SCHEMA, 'seed': 42, 'actions': [], 'answers': [], 'reward': 999}]
     assert js_call('play.js', 'data.map(c=>{try{m.validateReplay(c);return false}catch{return true}})', cases) == [True]*len(cases)
 
 
@@ -295,31 +296,31 @@ def test_audio_player_restart_ignores_old_position_and_end_callbacks():
 def test_timeline_is_utc_ordered_even_across_local_dates():
     rows=[{'id':'ny','title':'NY','zone':'America/New_York','utc_ms':1793512800000},
           {'id':'jp','title':'JP','zone':'Asia/Tokyo','utc_ms':1793509200000}]
-    expected=u.timeline_events(rows)
+    expected=play.timeline_events(rows)
     assert [r['id'] for r in expected]==['jp','ny']
     assert [r['id'] for r in js_call('timeline.js','m.timelineEvents(data)',rows)]==['jp','ny']
-    assert u.timeline_wall_to_utc('2026-11-03T12:00','Asia/Tokyo')==1793674800000
-    assert u.timeline_wall_to_utc('2039-12-31T23:59','UTC')==2208988740000
-    assert u.timeline_wall_to_utc('2026-11-01T01:30','America/New_York',fold=1)-u.timeline_wall_to_utc('2026-11-01T01:30','America/New_York',fold=0)==3600000
+    assert play.timeline_wall_to_utc('2026-11-03T12:00','Asia/Tokyo')==1793674800000
+    assert play.timeline_wall_to_utc('2039-12-31T23:59','UTC')==2208988740000
+    assert play.timeline_wall_to_utc('2026-11-01T01:30','America/New_York',fold=1)-play.timeline_wall_to_utc('2026-11-01T01:30','America/New_York',fold=0)==3600000
     for wall,zone in [('2026-03-08T02:30','America/New_York'),('2026-11-01T01:30','America/New_York'),('2026-02-30T12:00','Asia/Tokyo')]:
-        with pytest.raises(ValueError):u.timeline_wall_to_utc(wall,zone)
+        with pytest.raises(ValueError):play.timeline_wall_to_utc(wall,zone)
     cases=[[wall,zone,fold] for wall,zone in [('2026-11-03T12:00','Asia/Tokyo'),('2026-11-01T01:30','America/New_York'),('2026-04-05T01:45','Australia/Lord_Howe')] for fold in (0,1)]
-    assert js_call('timeline.js','data.map(c=>m.wallToUtc(...c))',cases)==[u.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
+    assert js_call('timeline.js','data.map(c=>m.wallToUtc(...c))',cases)==[play.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
     # Temporal (Baseline newly available 2026-12-14) and the Intl fallback must agree, errors included:
     # hiding the global exercises the path old browsers take.
     probe=js_call('timeline.js',"""(()=>{const run=()=>{const out={values:data.map(c=>m.wallToUtc(...c)),errors:[]};for(const c of [['2026-03-08T02:30','America/New_York',null],['2026-11-01T01:30','America/New_York',null],['2026-02-30T12:00','Asia/Tokyo',null]]){try{m.wallToUtc(...c);out.errors.push(null)}catch(e){out.errors.push(e.message)}}return out};const withTemporal=run(),saved=globalThis.Temporal;globalThis.Temporal=undefined;try{return{temporal:typeof saved,withTemporal,withoutTemporal:run()}}finally{globalThis.Temporal=saved}})()""",cases)
     assert probe['temporal']=='object'
     assert probe['withTemporal']==probe['withoutTemporal']
-    assert probe['withTemporal']['values']==[u.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
+    assert probe['withTemporal']['values']==[play.timeline_wall_to_utc(w,z,fold=f) for w,z,f in cases]
     assert probe['withTemporal']['errors']==['this local time does not exist in that zone',
                                               'this local time occurs twice; choose Earlier or Later','invalid date']
     for rows in [[{'id':'x','title':'x','zone':'../UTC','utc_ms':1793674800000}],[{'id':'x','title':'x','zone':'UTC','utc_ms':True}]]:
-        with pytest.raises(ValueError):u.timeline_events(rows)
+        with pytest.raises(ValueError):play.timeline_events(rows)
 
 
 def test_optional_audio_not_in_default_shared_modules_and_no_runtime_network_in_games():
     assert not any('tone-studio.min.js' in path for path in u.example_pages())
-    assert 'tone-studio.min.js' not in u.play_document()
+    assert 'tone-studio.min.js' not in play.play_document()
     for name in ('play.js','timeline.js'):
         for forbidden in ('fetch(', 'localStorage', 'sessionStorage', 'XMLHttpRequest'):
             assert forbidden not in u.js_modules()[name]

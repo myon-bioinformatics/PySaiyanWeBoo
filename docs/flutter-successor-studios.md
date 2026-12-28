@@ -44,7 +44,7 @@ server, recurrence engine, notification service, or persistent calendar.
 
 ## Play, rewards and reproducibility
 
-`examples/play-studio.html` has Counter garden and Irony quest. Seed is uint32;
+`examples/play-studio.html` has Counter garden and Irony quest. The Play studio and zoned timeline functions (`play_random`, `counter_garden`, `irony_round`, `play_document`, `timeline_events`, `timeline_wall_to_utc`, `timeline_document`) live in `pswlib.play`, not in `pysaiyanweboo`. Seed is uint32;
 `pswb-play/1` fixes xorshift32, palettes, action rules and quiz cards. Changing
 these semantics requires a new schema/version. Zero seed has a defined nonzero
 initial state. +/- steps are logged; saturating steps are no-ops. Undo removes the

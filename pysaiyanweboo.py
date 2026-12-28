@@ -4488,6 +4488,7 @@ def board_sentences(text: str, limit: int = 3) -> list[dict[str, str]]:
 
 
 def _site_chrome_doors(site: dict[str, Any], page: str, home: Any, places: list[tuple[str, str, str]]) -> list[dict[str, Any]]:
+    from pswlib.doors import page_doors   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
     tops = [home] if isinstance(home, str) else [r["href"] for r in home] if isinstance(home, list) else []
     own = {urlsplit(h).netloc for h in tops if h.startswith(("http://", "https://"))}
     known = {*tops, *(href for _, _, href in places)}
@@ -4535,6 +4536,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     ``door_html``'s), ``doors`` (more rows for the side's 🚪 after the page's own outside links, each ``{label, href}``: 📜 the OSS
     its modules are built from, as MAKIMONO's ``oss()`` lists them), ``spell`` (the site’s explicit recovery scope and storage keys, see ``chrome_validate``) and ``settings`` (⚙️ rows every page of
     the site has, before the page's own; a row with ``on`` is listed under 🔘: a switch such as ``{"label": "🧭 SI base units", "key": "si", "on": True}``)."""
+    from pswlib.doors import stamp_page_size   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
     if '<footer class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
@@ -7172,41 +7174,6 @@ __SOURCE_LINK__
 _HTML_IMPORT_CSS = 'label{display:block;margin:1rem 0 .3rem}input,textarea,select{width:100%;max-width:100%}button{margin:.3rem 0;min-height:44px}pre{overflow-wrap:anywhere}h1{font-size:1.8rem}'
 
 
-def html_import_files(*, shared_base: str | None = None, docs_href: str | None = None) -> dict[str, bytes]:
-    """Build the Japanese HTML import tool. Write the returned relative paths under one directory.
-    With shared_base, reuse an existing PSWB css/ and js/ deployment relative to the tool.
-    Without it, include the required browser helpers and inline the core stylesheet.
-    """
-    files = {}
-    base = "." if shared_base is None else shared_base.rstrip("/")
-    if shared_base is not None:
-        _require_local_script_path(shared_base, label="shared_base")
-        if base and not base.startswith(("./", "../", "/")) and base not in (".", ".."):
-            base = "./" + base
-    stylesheets = ()
-    css = _HTML_IMPORT_CSS
-    if shared_base is None:
-        for name in ("ui.js", "navigation.js"):
-            files["js/" + name] = js_source(name).encode()
-        css = core_css() + css
-    else:
-        stylesheets = (f"{base}/css/core.css",)
-    link = ""
-    if docs_href is not None:
-        link = f'<a href="{escape(_spec_href(docs_href), quote=True)}">抽出契約と検証方法</a>'
-    document = render_document(title="HTML文書取込", trusted_html=_HTML_IMPORT_BODY.replace(
-        "__SOURCE_LINK__", source_link("source-url")).replace("__DOCS_LINK__", link),
-        css=css, stylesheets=stylesheets, scripts=("./extract.mjs",))
-    csp = (
-        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; "
-        "base-uri 'none'; form-action 'none'"
-    )
-    document = document.replace("<head>", '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">', 1)
-    files["index.html"] = document.replace('<html lang="en">', '<html lang="ja">', 1).encode()
-    module = _HTML_IMPORT_JS.replace("__UI_MODULE__", json.dumps(f"{base}/js/ui.js"))
-    files["extract.mjs"] = module.replace("__NAV_MODULE__", json.dumps(f"{base}/js/navigation.js")).encode()
-    return files
 
 
 def source_link(input_id: str, *, link_id: str = "source-open", label: str = "取得元サイトを新しいタブで開く ↗") -> str:
@@ -7287,55 +7254,6 @@ def route_links(registry, *, routing: str = "hash", label: str = "Pages") -> str
             f'<script type="application/json" id="ui-route-table" data-ui-routing="{routing}">{payload}</script>')
 
 
-def adopt_document(page: str, *, class_aliases: dict[str, str] | None = None,
-                   remove_stylesheets: tuple[str, ...] = (), theme: str = "modern") -> str:
-    """Apply shared presentation to an audited, double-quoted static export.
-
-    Preserve IDs, routes, script bodies and report content. This is not a
-    visitor-input sanitizer or a general HTML parser. Consumers keep original
-    hashes and label the transformed publication separately. The shared CSS is
-    embedded (bundled_css()).
-    """
-    if not _theme_name(theme):
-        raise ValueError("unknown theme")
-    aliases = class_aliases or {}
-    if any(not re.fullmatch(r"[A-Za-z_][\w-]*", key) or
-           any(not re.fullmatch(r"[A-Za-z_][\w-]*", value) for value in values.split())
-           for key, values in aliases.items()):
-        raise ValueError("class aliases must be CSS class identifiers")
-    for name in remove_stylesheets:
-        page = re.sub(r'<link\b[^>]*href="' + re.escape(name) + r'(?:\?[^"]*)?"[^>]*>', '', page)
-    # Code typography belongs to the chosen shared theme; other Markdown CSS stays.
-    def transform(match):
-        tag, attrs = match.group(1), match.group(2)
-        classes = re.search(r'\s+class="([^"]*)"', attrs)
-        names = []
-        if classes:
-            names = [part for name in classes[1].split() for part in aliases.get(name, name).split()]
-            attrs = attrs[:classes.start()] + attrs[classes.end():]
-        required = {"button": "ui-button", "input": "ui-input", "textarea": "ui-input",
-                    "select": "ui-input", "pre": "ui-output"}.get(tag)
-        if required and required not in names:
-            names.append(required)
-        if tag == "body":
-            attrs = re.sub(r'\sdata-ui-theme="[^"]*"', '', attrs) + f' data-ui-theme="{theme}"'
-        if names:
-            attrs += ' class="' + ' '.join(dict.fromkeys(names)) + '"'
-        return '<' + tag + attrs + '>'
-    chunks = re.split(r'(<(?:script|style)\b[^>]*>.*?</(?:script|style)\s*>)', page, flags=re.S)
-    for index in range(1, len(chunks), 2):
-        if chunks[index].startswith('<style'):
-            chunks[index] = re.sub(r'(pre, code\s*\{)\s*font-family:[^;]*;\s*(\})', r'\1 font-family: inherit; \2', chunks[index])
-    for index in range(0, len(chunks), 2):
-        chunks[index] = re.sub(r'<(body|main|header|div|section|span|p|h[1-6]|pre|input|select|textarea|button)\b([^>]*)>',
-                               transform, chunks[index])
-    page = ''.join(chunks)
-    style = '<style data-shared-ui="pysaiyanweboo">' + bundled_css() + '</style>'
-    if 'data-shared-ui="pysaiyanweboo"' not in page:
-        if '</head>' not in page:
-            raise ValueError("shared presentation requires a document head")
-        page = page.replace('</head>', style + '</head>', 1)
-    return page
 
 
 # --- Shared field checks (ids, tokens, text, emoji, bounded ints), WCAG contrast, the rotary dial and the theme wall --------------------
@@ -9683,6 +9601,14 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         from pswlib.coordinates import coordinates_html
 
         html = coordinates_html(*args, **kwargs)
+    elif part["html"] == "door_html":                                      # 🚪 #710: Door-to-Door lives in pswlib/doors.py
+        from pswlib.doors import door_html
+
+        html = door_html(*args, **kwargs)
+    elif part["html"] == "source_panel_html":                              # 🔎 #710: the source panel lives in pswlib/doors.py
+        from pswlib.doors import source_panel_html
+
+        html = source_panel_html(*args, **kwargs)
     elif part["html"] == "pylab_html":                                     # 🐍 #710: the Python lab lives in pswlib/pylab.py
         from pswlib.pylab import pylab_html
 
@@ -10304,10 +10230,6 @@ _CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:w
                       "min-height:48px;white-space:normal;overflow-wrap:anywhere;text-align:start;box-sizing:border-box}}")
 
 
-# --- Door-to-Door and emoji transitions: one emoji per page, a go/return notation, a seeded draw, a pull-down ----------------------------
-# Absorbs flutter_navigation_basic's page identities (python/generate_page_identities.py, docs/testing/page-identities.md), its "A -> B / A <-> B"
-# transition notation, Home discovery (python/home_discovery.py) and the Door-to-Door selector (tool_door_selector.dart, HomeDoorCatalog).
-# Python is the reference; the page's ``door.js`` must agree, including the seeded draw.
 
 DOOR_SCHEMA = "pswb-door/1"
 _DOOR_DROP = "︎️ \t\n\v\f\r\x1c\x1d\x1e\x1f\x85\xa0                　"
@@ -10327,112 +10249,6 @@ def _door_href(value: Any) -> str:
     if parts.scheme not in ("", "http", "https") or (not parts.scheme and (parts.netloc or value.startswith("//"))) or (parts.scheme and not parts.netloc):
         raise ValueError(f"href must be a relative path or an http(s) address: {value!r}")
     return value
-
-
-def door_validate(spec: Any) -> dict[str, Any]:
-    """Checked copy of a ``pswb-door/1`` spec: ``pages`` (``emoji``, ``label``, ``href``, ``group`` of ``stable`` or ``discover``, and
-    ``labels``: language code → the label in that language, which a chrome's 🌐 shows; ``path``: up to two headings the page stands
-    under, outermost first), optional ``current`` href, ``k`` pages drawn from the discoverable ones and the draw ``seed``. Two pages
-    may not share an href, nor, without a ``path``, an emoji (variation selectors and spaces do not count): the transition notation
-    finds a page by its emoji, the first one that has it."""
-    if not isinstance(spec, dict) or spec.get("schema") != DOOR_SCHEMA:
-        raise ValueError(f"expected schema {DOOR_SCHEMA}")
-    if set(spec) - {"schema", "pages", "current", "k", "seed"}:
-        raise ValueError("a door has schema, pages, current, k and seed")
-    pages_in = spec.get("pages")
-    if not isinstance(pages_in, list) or not 1 <= len(pages_in) <= 512:
-        raise ValueError("a door lists 1..512 pages")
-    seen_emoji: set[str] = set()
-    seen_href: set[str] = set()
-    pages = []
-    for page in pages_in:
-        if not isinstance(page, dict) or set(page) - {"emoji", "label", "href", "group", "labels", "path"}:
-            raise ValueError("a page has emoji, label, href, group, labels and path")
-        path = page.get("path", [])
-        if not isinstance(path, (list, tuple)) or len(path) > 2:
-            raise ValueError("path lists up to two headings")
-        path = [_text_field(heading, "heading", 60) for heading in path]
-        emoji = _emoji_field(page.get("emoji"))
-        key = emoji_key(emoji)
-        group = page.get("group", "stable")
-        if not key or group not in ("stable", "discover"):
-            raise ValueError("a page needs an emoji and a group of stable or discover")
-        href = _door_href(page.get("href"))
-        if (not path and key in seen_emoji) or href in seen_href:
-            raise ValueError(f"two pages share {'an href' if href in seen_href else 'an emoji'}: {emoji!r} {href!r}")
-        seen_emoji.update([] if path else [key])
-        seen_href.add(href)
-        pages.append({"emoji": emoji, "label": _text_field(page.get("label"), "label", 40), "href": href, "group": group, **({"path": path} if path else {}),
-                      **({"labels": _chrome_labels(page["labels"], "labels", 40, [code for code, _ in CHROME_LANGS][1:])} if page.get("labels") else {})})
-    if not any(p["group"] == "stable" for p in pages):
-        raise ValueError("a door needs at least one stable page (the first is Home)")
-    current = spec.get("current")
-    if current is not None and current not in seen_href:
-        raise ValueError("current must be the href of one of the pages")
-    discoverable = sum(p["group"] == "discover" for p in pages)
-    k = _bounded_int(spec.get("k", 3), "k", 0, 8)
-    if k > discoverable:
-        raise ValueError(f"k is {k} but only {discoverable} pages can be drawn")
-    return {"schema": DOOR_SCHEMA, "pages": pages, "current": current, "k": k, "seed": _bounded_int(spec.get("seed", 0), "seed", 0, 2**32 - 1)}
-
-
-def emoji_path(notation: str, pages: list[dict[str, Any]]) -> list[str]:
-    """Hrefs visited by ``A → B`` (go) and ``A ↔ B`` (go and come back), left to right, from the pages' emoji. Spaces and variation selectors are
-    ignored; an unknown emoji raises ``ValueError`` and nothing is returned. ``🏠 → 🗺️ → 🌍 ↔ 🕶️`` visits all four pages and returns to 🌍."""
-    by_key: dict[str, str] = {}
-    for p in pages:
-        by_key.setdefault(emoji_key(p["emoji"]), p["href"])              # the first page that has the emoji
-    parts = re.split("([→↔])", emoji_key(notation))
-    path = [parts[0]]
-    for arrow, there in zip(parts[1::2], parts[2::2]):
-        path.extend([there] if arrow == "→" else [there, path[-1]])
-    try:
-        return [by_key[key] for key in path]
-    except KeyError as error:
-        raise ValueError(f"unknown page emoji: {error.args[0]!r}") from None
-
-
-def mulberry32(seed: int):
-    """The seeded generator both languages share (32-bit integer arithmetic, floats in [0, 1)): a draw is the same in Python and in the page."""
-    a, mask = seed & 0xFFFFFFFF, 0xFFFFFFFF
-    while True:
-        a = (a + 0x6D2B79F5) & mask
-        t = ((a ^ (a >> 15)) * (a | 1)) & mask
-        t = ((t + (((t ^ (t >> 7)) * (t | 61)) & mask)) & mask) ^ t
-        yield ((t ^ (t >> 14)) & mask) / 4294967296
-
-
-def door_draw(seed: int, count: int, k: int) -> list[int]:
-    """``k`` distinct indices out of ``count``, chosen by a partial shuffle driven by ``mulberry32(seed)``; the same seed always gives the same draw."""
-    if not 0 <= k <= count:
-        raise ValueError("k must be from 0 to count")
-    rng, order = mulberry32(seed), list(range(count))
-    for i in range(k):
-        j = i + math.floor(next(rng) * (count - i))
-        order[i], order[j] = order[j], order[i]
-    return order[:k]
-
-
-def door_options(spec: Any, seed: int | None = None) -> list[dict[str, Any]]:
-    """The pull-down in order: the first stable page (Home), the drawn discoveries, then the other stable pages, each marked ``current`` or not."""
-    door = door_validate(spec)
-    stable = [p for p in door["pages"] if p["group"] == "stable"]
-    found = [p for p in door["pages"] if p["group"] == "discover"]
-    drawn = [found[i] for i in door_draw(door["seed"] if seed is None else seed, len(found), door["k"])]
-    return [{**p, "current": p["href"] == door["current"], "drawn": p in drawn} for p in [stable[0], *drawn, *stable[1:]]]
-
-
-def _is_door_card(item: dict[str, Any]) -> bool:
-    return (set(item) == {"emoji", "label", "text", "links"}
-            and isinstance(item["links"], (list, tuple)) and 0 < len(item["links"]) <= 8
-            and all(isinstance(r, dict) and set(r) == {"label", "href"} for r in item["links"])
-            and (isinstance(item["text"], str) or isinstance(item["text"], dict) and item["text"] and all(isinstance(t, str) for t in item["text"].values())))
-
-
-def _door_validate_links(links: Any) -> None:
-    if not isinstance(links, (list, tuple)) or len(links) > 8 or any(not isinstance(l, dict) or set(l) != {"emoji", "label", "href"} and not _is_door_card(l) for l in links):
-        raise ValueError("links lists up to 8 {emoji, label, href} or {emoji, label, text, links}")
-
 
 def _chrome_icon(glyph: str, svg_icons: bool = False) -> str:
     """Presentation of an already escaped common-control glyph; bare-file consumers keep the emoji."""
@@ -10456,162 +10272,6 @@ def _chrome_icon_notice(svg_icons: bool = False) -> str:
     return license_html()
 
 
-def _door_foot_html(spec: Any, links: Any, size: bool, lang: str, svg_icons: bool) -> str:
-    apart = ' target="_blank" rel="noopener noreferrer"'                     # an address of another site opens apart
-
-    def foot_link(href: str, label: Any, inner: str) -> str:
-        return (f'<a href="{escape(_door_href(href), quote=True)}" title="{escape(str(label)[:80], quote=True)}" '
-                f'aria-label="{escape(str(label)[:80], quote=True)}"{apart if urlsplit(href).scheme else ""}>{inner}</a>')
-
-    extra, cards = "", ""
-    for n, l in enumerate(links):
-        name, mark = escape(str(l["label"])[:80], quote=True), escape(str(l["emoji"])[:16])
-        if "href" in l:
-            extra += foot_link(l["href"], l["label"], _chrome_icon(mark, svg_icons))
-            continue
-        texts = l["text"] if isinstance(l["text"], dict) else {"": l["text"]}
-        said = f' data-texts="{_attr_json(texts)}"' if "" not in texts else ""
-        extra += f'<button type="button" class="ui-door-card-open" popovertarget="ui-door-card-{n}" title="{name}" aria-label="{name}">{_chrome_icon(mark, svg_icons)}</button>'
-        cards += (f'<div class="ui-door-card" id="ui-door-card-{n}" popover aria-label="{name}"><p dir="auto"{said}>{escape(texts.get(lang) or texts.get("en") or texts.get("ja") or next(iter(texts.values())))}</p>'
-                  '<ul>' + "".join(f'<li>{foot_link(r["href"], r["label"], escape(str(r["label"])[:80]))}</li>' for r in l["links"]) + '</ul></div>')
-    extra += '<span class="ui-door-size" data-page-size title="HTML" data-t="size">📦</span>' if size else ""
-    return ('<footer class="ui-door-foot">' + (
-        _chrome_icon_notice(svg_icons) if spec is None and 'data-ui-chrome-icon' in extra else "" if spec is None else door_html(spec, compact=True, svg_icons=svg_icons))
-        + (f'<p class="ui-door-extras">{extra}</p>' if extra else "") + cards + '</footer>')
-
-
-def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: Any = (), size: bool = False, lang: str = "ja", svg_icons: bool = False) -> str:
-    """The Door-to-Door pull-down, a way to try the transition notation, and the data the page script needs (escaped).
-
-    ``compact=True`` is the pull-down alone, as one 56px row (🚪 and the select): for a page's header or footer, where the panel's
-    words, the draw button and the notation have no room. The same ``door.js`` binds both; ``k`` pages are still drawn.
-
-    ``foot=True`` is that row as the page's foot (``.ui-door-foot``: it stays at the window's foot), followed by ``links``
-    (``[{"emoji", "label", "href"}]``, up to 8: an icon each, ``label`` read and shown on hover; an address of another site opens
-    apart) and, with ``size=True``, 📦 this page's HTML size, which ``stamp_page_size`` writes once the page is whole. A link may
-    instead be ``{"emoji", "label", "text", "links"}``: its icon is a button that opens a card (HTML's ``popover``, no script) with
-    ``text`` (a string, or ``{language: text}`` that follows ⚙️'s language and is first shown in ``lang``, the page's, else English,
-    else Japanese) and its own ``links`` (``[{"label", "href"}]``, up to 8),
-    say 🐦 who made the site and where else to find them. A foot with ``spec=None`` has no pull-down: a page whose only ways out are
-    the header's own (🏠 🐙) needs no 🚪 to repeat them. ``svg_icons=True`` opts into local SVGs for compact controls."""
-    if (links or size) and not foot:
-        raise ValueError("links and size belong to the door's foot (foot=True)")
-    _door_validate_links(links)
-    if foot:
-        return _door_foot_html(spec, links, size, lang, svg_icons)
-    door = door_validate(spec)
-    options, heading = "", ""                                               # 🧭 a page under headings: its first is the group, its second leads its name
-    for o in door_options(door):
-        first, *second = o.get("path", [""])
-        if first != heading:
-            options += ("</optgroup>" if heading else "") + (f'<optgroup label="{escape(first, quote=True)}">' if first else "")
-            heading = first
-        options += (f'<option value="{escape(o["href"], quote=True)}"{" selected disabled" if o["current"] else ""}>{escape("".join(h + " › " for h in second))}'
-                    f'{escape(o["emoji"])} {escape(o["label"])}{" (current)" if o["current"] else ""}</option>')
-    options += "</optgroup>" if heading else ""
-    data = _attr_json({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]})
-    if compact:
-        return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
-                f'<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">{_chrome_icon("🚪", svg_icons)}</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
-                f'{_chrome_icon_notice(svg_icons)}<select class="ui-input" id="door-select" data-door-select>{options}</select></div>')
-    return ('<section class="ui-panel ui-door" id="door" data-ui-door data-door-draws="0" data-door="' + data + '"><h2>Door-to-Door</h2>'
-            '<p class="ui-muted">Jump to another tool without going Home first. Some entries are drawn at random; the same seed draws the same ones in Python and here.</p>'
-            f'<label for="door-select">Door-to-Door tools</label><div class="ui-door-row"><select class="ui-input" id="door-select" data-door-select>{options}</select> '
-            '<button class="ui-button" type="button" data-door-draw>Draw again</button></div>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-door-status>Pick a destination.</p>'
-            '<h3>Transitions by emoji</h3><p class="ui-muted"><code>A → B</code> goes, <code>A ↔ B</code> goes and comes back. Spaces and variation selectors are ignored.</p>'
-            '<label for="door-notation">Notation</label><input class="ui-input" id="door-notation" data-door-notation value="🏠 ↔ 🧭" autocomplete="off">'
-            '<ol class="ui-door-path" data-door-path></ol><p class="ui-muted" role="status" data-door-note></p></section>')
-
-
-class _DoorReader(HTMLParser):
-    """A page read in document order (a ``<template>``'s content where it stands): each link with the headings above it. A heading
-    holds for the element it stands in (a card's ``<h3>`` ends with the card)."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.open: list[str] = []                                          # the elements open now
-        self.headings: dict[int, list] = {}                                # level → [text, depth of the element it stands in]
-        self.found: list[tuple[list, str, str, bool]] = []                 # (headings above, label, href, the heading's own link)
-        self.quiet, self.heading, self.link, self.text = 0, 0, None, ""
-        self.hidden: list[int] = []                                        # where an aria-hidden element opened: its words are not said
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self.quiet += 1
-        elif re.fullmatch(r"h[1-6]", tag):
-            self.heading, self.text = int(tag[1]), ""
-            self.headings = {level: said for level, said in self.headings.items() if level < self.heading}
-            self.headings[self.heading] = ["", len(self.open)]
-        elif tag == "a" and dict(attrs).get("href"):
-            said = dict(attrs)
-            self.link, self.text = [said["href"], said.get("aria-label") or said.get("title") or "", self.text], self.text if self.heading else ""
-        if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"):
-            if dict(attrs).get("aria-hidden") == "true":
-                self.hidden.append(len(self.open))
-            self.open.append(tag)
-
-    def handle_endtag(self, tag):
-        if tag in self.open:                                               # an element left open (<p>, <li>) ends with the one around it
-            del self.open[len(self.open) - 1 - self.open[::-1].index(tag):]
-            self.hidden = [depth for depth in self.hidden if depth < len(self.open)]
-            self.headings = {level: said for level, said in self.headings.items() if said[1] <= len(self.open) or level == self.heading}
-        if tag in ("script", "style"):
-            self.quiet -= 1
-        elif self.heading and tag == f"h{self.heading}":
-            self.headings[self.heading][0] = " ".join(self.text.split())
-            self.heading = 0
-        elif tag == "a" and self.link:
-            href, named, before = self.link
-            self.link = None
-            label = " ".join(self.text.split()) or " ".join(named.split())
-            self.text = self.text if self.heading else before
-            self.found.append(([said for level, said in sorted(self.headings.items()) if level > 1], label, href, bool(self.heading)))
-
-    def handle_data(self, data):
-        if not self.quiet and not self.hidden:
-            self.text += data
-
-
-def page_doors(page: str) -> list[dict[str, Any]]:
-    """🚪 Every place a page leads to in one step, as a door's pages (``door_validate``: ``emoji``, ``label``, ``href`` and ``path``),
-    read from the page itself, so a link added to it is a door: in the page's order, each address once (links to the page's own
-    ``#parts`` and other schemes left out). A page is named by the headings it stands under, three names at most: ``path`` holds
-    the first two (``<h2>`` and below, each for the element it stands in; an ``<h1>`` starts anew) and ``label`` the link's words.
-    A link that is its heading's place takes the heading's words, with the headings above as its ``path``: the heading's own link
-    (``<h3><a>``), and one that only says to go (``開く →``: words ending in →, no emoji). An address written out loses its
-    scheme. Its emoji is its label's, else its nearest heading's, else 🔗. ``<template>`` content is read where it stands."""
-    reader = _DoorReader()
-    reader.feed(page)
-    mark = lambda words: next((token for token in words.split(" ")[:1] if token and not any(c.isascii() or c.isalnum() for c in token) and len(token) <= 16), "")
-    pages, seen = [], set()
-    for above, label, href, own in reader.found:
-        above = [said[0] for said in above if said[0]]
-        if above and (own or (label.endswith("→") and not mark(label))):  # the heading's place
-            label = above.pop()
-        label = re.sub(r"^https?://", "", re.sub(r"\s*[→↗]\s*$", "", label)).strip().rstrip("/")
-        try:
-            href = _door_href(href)
-        except ValueError:
-            continue
-        if not label or href.startswith("#") or href in seen or len(pages) == 512:
-            continue
-        seen.add(href)
-        emoji = mark(label) or next((mark(heading) for heading in reversed(above) if mark(heading)), "") or "🔗"
-        pages.append({"emoji": emoji, "label": (label[len(mark(label)):].strip() or label)[:40], "href": href,
-                      **({"path": [heading[:60] for heading in above[:2]]} if above else {})})
-    return pages
-
-
-def stamp_page_size(page: str) -> str:
-    """📦 The page with its own HTML size (KB, what the browser downloads first) written into the door's foot
-    (``door_html(..., foot=True, size=True)``). Call it once more after a step that changes the page: it rewrites the number."""
-    for _ in range(3):   # the number is part of the page: measure again until the page it is written into says the same
-        stamped = re.sub(r'(<span class="ui-door-size"[^>]*>)[^<]*(</span>)', lambda m: f'{m[1]}📦 {len(page.encode("utf-8")) / 1024:.0f} KB{m[2]}', page)
-        if stamped == page:
-            break
-        page = stamped
-    return page
 
 
 # ── 🧰 The chrome: the header and side of a page that is not a world ───────────────────────────────────────────────────────────────
@@ -12875,6 +12535,8 @@ _CSS["chrome.css"] = (
     "@media(max-width:600px){.ui-chrome .ui-world-tools{width:auto;flex:1}"
     ".ui-chrome .ui-world-side{flex-basis:100%;flex-wrap:wrap;justify-content:flex-end}}"
     "@media not all and (max-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
+    # the page's column ends before the side bar (72px, as the panels do); where its own centring leaves more, it stays centred
+    ".ui-chrome~.ui-page,.ui-chrome~* .ui-page{margin-inline-end:max(72px,(100% - var(--ui-max,960px))/2)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-tools .ui-world-panel{right:72px}"   # a header menu drops beside the side bar, not over its emoji
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
@@ -13855,7 +13517,7 @@ if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindView
 """
 
 
-_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pysaiyanweboo.door_options, emoji_path, door_draw) is the reference. */
+_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pswlib.doors.door_options, emoji_path, door_draw) is the reference. */
 export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
@@ -13988,178 +13650,12 @@ def curl_panel_html(sample: str = CURL_SAMPLE, *, heading_level: int = 2) -> str
             '<button class="ui-button" type="button" data-curl-run>Parse</button><pre class="ui-output" data-curl-output aria-live="polite"></pre></section>')
 
 
-# --- Source panel: a name (one GET) or pasted JSON, read through a declarative spec into tables -----------------------------------
-SOURCE_LIMIT = 2 * 1024 * 1024
-_SOURCE_PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)\}")
-
-
-def source_spec(spec: Any) -> dict[str, Any]:
-    """Check a source-panel spec (a consumer's JSON) and return it. The consumer keeps the protocol: only the shape is checked here.
-
-    ``id`` (panel id), ``label``, ``name`` (regex a trimmed lower-cased name must match), ``url`` (https, one ``{name}``), ``title`` (``{key}`` takes a
-    top-level value), ``tables``: each ``{headers, rows: [[cell...]]}`` (one row) or ``{headers, each: path, sort?, cells: [cell...]}`` (one row per
-    list item). A cell is ``{key: path}`` (dot path, objects only) plus at most one of ``pick``/``sort``/``sep`` (a list: sort by number, pick a path,
-    join with ``sep``, default ``", "``), ``div`` (a number divided; one decimal when whole) or ``yes`` (a boolean shown as this text, else empty)."""
-    if not isinstance(spec, dict):
-        raise ValueError("a source spec is an object")
-    known = {"id", "label", "heading", "note", "placeholder", "name", "url", "title", "tables", "limit", "error", "missing"}
-    if set(spec) - known or not {"id", "label", "name", "url", "title", "tables"} <= set(spec):
-        raise ValueError("a source spec has id, label, name, url, title and tables (and heading, note, placeholder, limit, error, missing)")
-    def text(key: str, size: int) -> bool:
-        return isinstance(spec.get(key, ""), str) and len(spec.get(key, "")) <= size
-    if not (isinstance(spec["id"], str) and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", spec["id"])):
-        raise ValueError("id is a lower-case token")
-    if not all(text(k, 400) for k in ("label", "heading", "note", "placeholder", "title", "error", "missing")):
-        raise ValueError("source spec texts are at most 400 characters")
-    pattern = spec["name"]
-    if not (isinstance(pattern, str) and 0 < len(pattern) <= 200 and pattern.isascii() and pattern.isprintable() and "(?" not in pattern):
-        raise ValueError("name is a plain ASCII pattern of at most 200 characters, without groups that start with (?")
-    try:
-        re.compile(pattern, re.ASCII)
-    except re.error:
-        raise ValueError("name is not a valid pattern") from None
-    url = spec["url"]
-    if not (isinstance(url, str) and url.startswith("https://") and url.count("{name}") == 1 and not re.search(r"[\s\\]", url)
-            and "@" not in url.split("/", 3)[2]):
-        raise ValueError("url is an https address with one {name} and no credentials")
-    limit = spec.get("limit", SOURCE_LIMIT)
-    if type(limit) is not int or not 1 <= limit <= SOURCE_LIMIT:
-        raise ValueError("limit is 1 byte to 2 MiB")
-    tables = spec["tables"]
-    if not (isinstance(tables, list) and 1 <= len(tables) <= 8):
-        raise ValueError("tables are one to eight")
-    for table in tables:
-        if not isinstance(table, dict) or not (isinstance(table.get("headers"), list) and 1 <= len(table["headers"]) <= 12
-                                               and all(isinstance(h, str) for h in table["headers"])):
-            raise ValueError("a table has one to twelve text headers")
-        each = "each" in table
-        if each == ("rows" in table) or set(table) - ({"headers", "each", "sort", "cells"} if each else {"headers", "rows"}):
-            raise ValueError("a table is {headers, rows} or {headers, each, sort?, cells}")
-        if each and not (isinstance(table["each"], str) and table["each"] and isinstance(table["cells"], list)):
-            raise ValueError("each is a path and cells a list")
-        rows = [table["cells"]] if each else table["rows"]
-        if not (isinstance(rows, list) and len(rows) <= 64 and all(isinstance(r, list) and len(r) == len(table["headers"]) for r in rows)):
-            raise ValueError("every row has one cell per header")
-        for row in rows:
-            for cell in row:
-                if not (isinstance(cell, dict) and isinstance(cell.get("key"), str) and cell["key"] and set(cell) <= {"key", "pick", "sort", "sep", "div", "yes"}):
-                    raise ValueError("a cell is {key, pick?, sort?, sep?, div?, yes?}")
-                if "div" in cell and (type(cell["div"]) not in (int, float) or cell["div"] == 0):
-                    raise ValueError("div is a nonzero number")
-    return spec
-
-
-def source_name(spec: Any, text: Any) -> str:
-    """The name to ask for: ASCII-blank-trimmed, lower-cased, and the whole of it must match ``spec["name"]`` (a pattern both Python and JavaScript read the same); else empty."""
-    value = str(text if text is not None else "").strip(" \t\n\r\f\v").lower()  # ASCII blanks only: JavaScript's trim() would differ
-    return value if re.fullmatch(source_spec(spec)["name"], value, re.ASCII) else ""
-
-
-def source_url(spec: Any, name: Any) -> str:
-    """The one address a name is read from, the name percent-encoded as encodeURIComponent does (empty for an invalid name)."""
-    clean = source_name(spec, name)
-    return source_spec(spec)["url"].replace("{name}", quote(clean, safe="!'()*")) if clean else ""  # as encodeURIComponent
-
-
-def _source_get(data: Any, path: str) -> Any:
-    for part in path.split("."):
-        if not (isinstance(data, dict) and part in data):
-            raise ValueError("missing " + path)
-        data = data[part]
-    return data
-
-
-def _source_scalar(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if value is None:
-        return ""
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):  # a whole 1.0 reads as the integer 1, as JavaScript reads it
-        return str(int(value)) if value.is_integer() else str(value)
-    raise ValueError("not a scalar")
-
-
-def _source_number(value: Any) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("not a number")
-    return value
-
-
-def _source_cell(cell: dict[str, Any], context: Any) -> str:
-    value = _source_get(context, cell["key"])
-    if isinstance(value, list):
-        if "sort" in cell:
-            value = sorted(value, key=lambda row: _source_number(_source_get(row, cell["sort"])))
-        return cell.get("sep", ", ").join(_source_scalar(_source_get(row, cell["pick"]) if "pick" in cell else row) for row in value)
-    if "yes" in cell:
-        if not isinstance(value, bool):
-            raise ValueError("not a boolean")
-        return cell["yes"] if value else ""
-    if "div" in cell:
-        result = _source_number(value) / cell["div"]
-        return f"{result:.1f}" if result == int(result) else str(result)
-    return _source_scalar(value)
-
-
-def source_extract(spec: Any, source: Any) -> dict[str, Any]:
-    """``{title, tables: [{headers, rows}]}`` from JSON text (or an object) through ``spec``; ValueError says what was wrong."""
-    spec = source_spec(spec)
-    data = source
-    if isinstance(source, str):
-        limit = spec.get("limit", SOURCE_LIMIT)
-        if len(source.encode("utf-8")) > limit:
-            raise ValueError(f"source exceeds {limit} bytes")
-        try:
-            data = json.loads(source)
-        except (ValueError, RecursionError):  # a pathologically deep document is refused like any non-JSON
-            raise ValueError("source is not JSON") from None
-    try:
-        title = _SOURCE_PLACEHOLDER.sub(lambda m: _source_scalar(_source_get(data, m.group(1))), spec["title"])
-        tables = []
-        for table in spec["tables"]:
-            if "each" in table:
-                items = _source_get(data, table["each"])
-                if not isinstance(items, list):
-                    raise ValueError("not a list")
-                if "sort" in table:
-                    items = sorted(items, key=lambda row: _source_number(_source_get(row, table["sort"])))
-                rows = [[_source_cell(cell, item) for cell in table["cells"]] for item in items]
-            else:
-                rows = [[_source_cell(cell, data) for cell in row] for row in table["rows"]]
-            tables.append({"headers": list(table["headers"]), "rows": rows})
-    except (ValueError, TypeError, RecursionError):
-        raise ValueError(spec.get("error") or "not the expected response") from None
-    return {"title": title, "tables": tables}
-
-
-def source_panel_html(spec: Any, *, heading_level: int = 2) -> str:
-    """The panel ``source.js`` binds: Fetch asks one address once, Open shows it, and pasted JSON is read with no network. The spec rides in an attribute."""
-    spec = source_spec(spec)
-    level = heading_level if type(heading_level) is int and 1 <= heading_level <= 6 else 2
-    pid = spec["id"]
-    data = _attr_json(spec)
-    return (f'<section class="ui-panel ui-source" id="source-{pid}" data-ui-source data-source-spec="{data}">'
-            f'<h{level}>{escape(spec.get("heading") or spec["label"])}</h{level}>'
-            + (f'<p class="ui-muted">{escape(spec["note"])}</p>' if spec.get("note") else "")
-            + f'<label for="{pid}-name">{escape(spec["label"])}</label><div class="ui-source-row">'
-            f'<input class="ui-input" id="{pid}-name" data-source-name placeholder="{escape(spec.get("placeholder", ""), quote=True)}" autocomplete="off"> '
-            '<button class="ui-button" type="button" data-source-fetch>Fetch</button> '
-            '<button class="ui-button" type="button" data-source-open>Open JSON</button></div>'
-            f'<label for="{pid}-text">Pasted JSON</label><textarea class="ui-input" id="{pid}-text" data-source-text rows="8"></textarea>'
-            '<button class="ui-button" type="button" data-source-extract>Extract</button>'
-            '<p class="ui-muted" role="status" aria-live="polite" data-source-status></p>'
-            '<p class="ui-source-error" role="alert" data-source-error hidden></p><pre class="ui-output" data-source-output hidden></pre></section>')
-
 
 _CSS["source.css"] = ("@layer components{.ui-source label{display:block;margin:8px 0 4px}.ui-source-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}"
                       ".ui-source-row .ui-input{flex:1 1 192px;min-width:0}.ui-source>textarea.ui-input{width:100%;box-sizing:border-box;margin-bottom:8px}"
                       ".ui-source-error{margin:8px 0;color:var(--ui-danger);font-weight:600;overflow-wrap:anywhere}.ui-source-error[hidden],.ui-source .ui-output[hidden]{display:none}}")
 
-_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) extracts; Markdown tables are markdown.table's, and this must agree. */
+_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pswlib.doors.source_*) extracts; Markdown tables are markdown.table's, and this must agree. */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;
@@ -14702,10 +14198,7 @@ _JS["chrome.js"] = (shell_js() + f"const SESSION_CLIP_MAX_ENTRIES={SESSION_CLIP_
 """ + _JS["chrome.js"].removeprefix(shell_js()))   # after the shell it shares with a world
 
 
-# Successor tools: portable, versioned replay data; no storage or network in the models.
-PLAY_SCHEMA = "pswb-play/1"
-GARDEN_GLYPHS = ("🌱", "🌷", "🌳", "🍄", "🌻", "🪨")
-GARDEN_REWARDS = ("⭐", "🎵", "🎨", "🏆", "🌈", "💎", "🚀", "👑")
+# 🎮 #710: the Play studio's rules live in pswlib/play.py; the cards stay here because play.js is built from them at import, and a lone pysaiyanweboo.py runs without pswlib
 IRONY_CARDS = (
     ("会議を減らす会議を開いた。", "会議が一つ増えた", "議事録が短くなった", "時計を見た", "目的と手段が逆になっています。"),
     ("自動化の進捗報告を毎日手入力する。", "自動化の管理が手作業", "入力欄が青い", "報告が朝にある", "自動化と手作業の対比です。"),
@@ -14714,153 +14207,6 @@ IRONY_CARDS = (
     ("節約の成果を祝って、予算を使い切った。", "お祝いが節約を帳消しにする", "予算は数字で表す", "お祝いで拍手する", "成果を祝う手段が成果を消しています。"),
     ("自由な発想の提出形式は厳密に一種類。", "自由を求めながら形を縛る", "形式には名前がある", "提出には締切がある", "自由と制約の対比です。"),
 )
-
-
-def play_random(state: int) -> int:
-    """xorshift32 word, identical in Python and JS; zero is mapped to a fixed nonzero state."""
-    x = state or 0x6D2B79F5
-    x ^= (x << 13) & 0xFFFFFFFF
-    x ^= x >> 17
-    x ^= (x << 5) & 0xFFFFFFFF
-    return x & 0xFFFFFFFF
-
-
-def counter_garden(seed: int, actions: list[int]) -> dict[str, Any]:
-    """Each accepted +/-1/5/10 changes the counter and plants one reproducible cell.
-
-    Saturation is a no-op. Rewards depend on unique occupied cells (not counter
-    farming); the resulting bit mask and specimens can be reused as test inputs.
-    Undo is replay with the last action removed, reset is replay with no actions.
-    """
-    _bounded_int(seed, "seed", 0, 0xFFFFFFFF)
-    if not isinstance(actions, list) or len(actions) > 4096:
-        raise ValueError("actions must be a list of at most 4096 steps")
-    state, value, cells, history = seed, 0, {}, [0]
-    for delta in actions:
-        if type(delta) is not int or delta not in (-10, -5, -1, 1, 5, 10):
-            raise ValueError("a step is +/-1, +/-5 or +/-10")
-        next_value = max(-100, min(100, value + delta))
-        if next_value == value:
-            continue
-        value = next_value
-        history = ([value] + history)[:8]
-        state = play_random(state)
-        cell = state % 64
-        state = play_random(state)
-        cells[cell] = GARDEN_GLYPHS[state % len(GARDEN_GLYPHS)]
-    mask = sum(1 << cell for cell in cells)
-    return {"schema": PLAY_SCHEMA, "seed": seed, "value": value, "history": history,
-            "cells": [[cell, cells[cell]] for cell in sorted(cells)], "mask": f"{mask:016x}",
-            "rewards": list(GARDEN_REWARDS[:len(cells) // 8]), "actions": list(actions)}
-
-
-def irony_round(seed: int, round_index: int) -> dict[str, Any]:
-    """A shuffled six-card deck, three shuffled choices, no adjacent repeated cards across decks."""
-    _bounded_int(seed, "seed", 0, 0xFFFFFFFF)
-    _bounded_int(round_index, "round", 0, 4095)
-    state, previous, order = seed, None, []
-    for _ in range(round_index // len(IRONY_CARDS) + 1):
-        order = list(range(len(IRONY_CARDS)))
-        for i in range(len(order) - 1, 0, -1):
-            state = play_random(state)
-            j = state % (i + 1)
-            order[i], order[j] = order[j], order[i]
-        if previous == order[0]:
-            order[0], order[1] = order[1], order[0]
-        previous = order[-1]
-    index = order[round_index % len(order)]
-    prompt, answer, wrong1, wrong2, explanation = IRONY_CARDS[index]
-    state = play_random(state ^ round_index)
-    correct = state % 3
-    choices = [wrong1, wrong2]
-    choices.insert(correct, answer)
-    return {"card": index, "prompt": prompt, "choices": choices, "correct": correct, "explanation": explanation}
-
-
-def timeline_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Explicit UTC instants, shown in each named IANA zone; stable UTC ordering.
-
-    Does not implement booking, notifications, recurring schedules, or persistence.
-    """
-    import datetime as dt
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-    if not isinstance(entries, list) or len(entries) > 256:
-        raise ValueError("provide at most 256 events")
-    result, ids = [], set()
-    for row in entries:
-        if not isinstance(row, dict) or set(row) != {"id", "title", "zone", "utc_ms"}:
-            raise ValueError("an event has id, title, zone and utc_ms")
-        identifier = _id_field(row["id"], "event id", ids)
-        title = _text_field(row["title"], "title", 120)
-        zone = row["zone"]
-        if not isinstance(zone, str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", zone):
-            raise ValueError("zone must be an IANA name")
-        millis = _bounded_int(row["utc_ms"], "utc_ms", 1577836800000, 2208988799999)
-        try:
-            local = dt.datetime.fromtimestamp(millis / 1000, dt.timezone.utc).astimezone(ZoneInfo(zone))
-        except ZoneInfoNotFoundError as exc:
-            raise ValueError("unknown zone or missing system tzdata") from exc
-        result.append({**row, "id": identifier, "title": title, "local": local.isoformat(timespec="milliseconds")})
-    return sorted(result, key=lambda row: row["utc_ms"])
-
-
-def timeline_wall_to_utc(wall: str, zone: str, *, fold: int | None = None) -> int:
-    """Convert a local appointment to UTC. Reject missing times; require fold for ambiguous times."""
-    import datetime as dt
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-    if not isinstance(wall, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", wall):
-        raise ValueError("local time must be YYYY-MM-DDTHH:MM")
-    if fold is not None and (type(fold) is not int or fold not in (0, 1)):
-        raise ValueError("fold must be 0 or 1")
-    # Reuse the public event validator's zone policy and supported window.
-    timeline_events([{"id": "check", "title": "check", "zone": zone, "utc_ms": 1577836800000}])
-    local, tz = dt.datetime.fromisoformat(wall), ZoneInfo(zone)
-    candidates = []
-    for f in (0, 1):
-        instant = local.replace(tzinfo=tz, fold=f).astimezone(dt.timezone.utc)
-        if instant.astimezone(tz).replace(tzinfo=None) == local:
-            candidates.append((instant - dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)) // dt.timedelta(milliseconds=1))
-    candidates = sorted(set(candidates))
-    if not candidates:
-        raise ValueError("this local time does not exist in that zone")
-    if len(candidates) == 2 and fold is None:
-        raise ValueError("this local time occurs twice; choose fold=0 or fold=1")
-    millis = candidates[fold or 0] if len(candidates) == 2 else candidates[0]
-    _bounded_int(millis, "utc_ms", 1577836800000, 2208988799999)
-    return millis
-
-
-def play_document() -> str:
-    body = ('<main class="ui-page" data-play><h1>Play studio</h1>'
-            '<p>押して庭を育て、スタンプを集める。結果はシードと操作から再現できます。保存・送信はしません。</p>'
-            '<label>Seed <input class="ui-input" data-seed type="number" min="0" max="4294967295" value="42"></label>'
-            '<section class="ui-panel"><h2>Counter garden</h2><p data-value role="status"></p>'
-            '<div class="ui-studio-row"><label>Step <select data-step><option>1</option><option>5</option><option>10</option></select></label>'
-            '<button class="ui-button" data-delta="1">+ step</button><button class="ui-button" data-delta="-1">− step</button>'
-            '<button class="ui-button" data-undo>Undo</button><button class="ui-button" data-reset>Reset</button></div>'
-            '<div data-garden style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px" aria-label="Generated garden"></div>'
-            '<p data-rewards></p><details><summary>Replay and generated data</summary><button class="ui-button" data-generated-export>Export generated test input</button>'
-            '<pre class="ui-output" data-generated style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><label>Replay JSON<textarea class="ui-input" data-replay rows="4" style="width:100%;box-sizing:border-box"></textarea></label>'
-            '<button class="ui-button" data-export>Export to text</button> <button class="ui-button" data-import>Replay from text</button>'
-            '<p data-play-status role="status"></p></details></section>'
-            '<section class="ui-panel"><h2>Irony quest</h2><p>矛盾している点を選ぶと1点。6問で一周します。</p><p data-irony></p>'
-            '<div data-choices class="ui-studio-row"></div><p data-score></p><p data-explanation role="status"></p>'
-            '<button class="ui-button" data-next>Next card</button></section></main>')
-    return render_document(trusted_html=body + module_script(_JS["play.js"]), title="Play studio", css=bundled_css())
-
-
-def timeline_document(entries: list[dict[str, Any]] | None = None) -> str:
-    rows = timeline_events([] if entries is None else entries)
-    data = script_json([{k: row[k] for k in ("id", "title", "zone", "utc_ms")} for row in rows])
-    body = ('<main class="ui-page" data-timeline><h1>Zoned timeline</h1><p>UTCの時点で並べ、各予定のタイムゾーンを明示します。予約送信・通知・保存は行いません。</p>'
-            '<form data-add-event class="ui-panel" style="display:grid;gap:12px"><label style="display:grid;gap:4px">Title <input class="ui-input" name="title" required maxlength="120"></label> '
-            '<label style="display:grid;gap:4px">Local date and time <input class="ui-input" name="wall" type="datetime-local" required min="2020-01-01T00:00" max="2039-12-31T23:59"></label> '
-            '<label style="display:grid;gap:4px">IANA zone <input class="ui-input" name="zone" required value="Asia/Tokyo"></label> '
-            '<label style="display:grid;gap:4px">Repeated local time <select name="fold"><option value="">Ask if ambiguous</option><option value="0">Earlier</option><option value="1">Later</option></select></label> '
-            '<button class="ui-button" type="submit">Add event</button></form><details><summary>Import / export events</summary>'
-            '<label style="display:grid;gap:4px">Events JSON<textarea class="ui-input" data-events rows="8" style="width:100%;box-sizing:border-box">' + escape(data) + '</textarea></label>'
-            '<button class="ui-button" data-render-events>Show timeline</button></details><p role="status" data-events-status></p><ol data-event-list></ol></main>')
-    return render_document(trusted_html=body + module_script(_JS["timeline.js"]), title="Zoned timeline", css=bundled_css())
 
 
 _JS["play.js"] = r"""
@@ -15456,6 +14802,7 @@ def example_pages() -> dict[str, str]:
         '<section class="ui-grid"><article class="ui-card"><h2>Card</h2><p>Consumer-owned content.</p></article></section>'
         '<pre class="ui-output">text-safe output</pre></main>')
     from pswlib.showcase import showcase_document   # 🎨 #711 Phase 4: the showcase lives in pswlib/showcase.py
+    from pswlib.play import play_document, timeline_document   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
     return {
         "examples/index.html": page('<main class="ui-page"><h1 class="ui-title">PySaiyanWeBoo</h1><p class="ui-muted">Shared static UI contract for '
                                     'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
