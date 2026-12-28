@@ -28,7 +28,7 @@ _ENTRY_NAMES = (
     "TOOL_SCREEN_PATTERNS", "_PageStyles", "_REGISTERED_THEME_CSS", "_RUNBOOK_IMPORTS", "_SLUG40", "_component_source",
     "_css_once", "_element_id", "_home_spec", "_js_join", "_media_active", "_native_parameter_fields",
     "_refuse_style_end", "_require_local_or_https", "_require_local_script_path", "_shared_module_import",
-    "_spec_href", "_spec_text", "_theme_name", "core_css", "css_source", "details", "file_capacity_html",
+    "_spec_href", "_spec_text", "_theme_name", "core_css", "css_source", "file_capacity_html",
     "generator_meta", "js_modules", "js_source", "layout_presets_css", "layout_switch_html", "media_timeline_css",
     "media_timeline_html", "media_timeline_spec", "mode_panels_css", "mode_panels_html", "module_asset",
     "module_csp_hash", "module_script", "notice", "output_palettes", "parameter_controls_html", "progress_html",
@@ -152,13 +152,13 @@ def render_document(
 PAGE_SCHEMA = "pswb-page/1"
 
 
-PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
+PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
                "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
                "nav", "menu", "pager", "search", "tally")
 
 
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
-                                 "badges", "section", "tabs", "mode-panels", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
+                                 "badges", "section", "tabs", "mode-panels", "stats", "progress", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
                                  "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
                                  "nav", "menu", "pager", "search", "tally"})
 
@@ -830,7 +830,6 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "search": {"label", "action", "name", "placeholder", "value", "button", "hidden"},
         "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
         "revision": {"old", "new", "old_label", "new_label", "id"},
-        "details": {"summary", "open", "look", "blocks"},
         "study": {"id", "title", "questions", "page_size"},
         "quiz": {"id", "title", "questions"},
         "mode-panels": {"id", "panels", "labels"},
@@ -1015,14 +1014,6 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             title=block.get("title"),
             id=block.get("id"),
         )
-    if kind == "details":
-        opened = block.get("open", False)
-        if type(opened) is not bool:
-            raise ValueError("details open must be boolean")
-        body = "".join(_page_block(b, depth=depth + 1, static_only=static_only)
-                       for b in _blocks(block.get("blocks", []), depth))
-        made = details(_spec_text(block.get("summary"), "details summary", limit=300, required=True), open=opened, trusted_html=body)
-        return made.replace("<details", "<details" + _block_look(block), 1)
     if kind == "runbook":
         return runbook_html(block)
     if kind == "journal":
@@ -1228,8 +1219,6 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
         inner = ([block["text"]] if "text" in block else []) + _terminal_nested(block.get("blocks", []), room - 2)
         inner += (block["note"].split("\n") if block.get("note", "").strip() else []) + ([f"[{block['action']}] <{block['href']}>"] if "action" in block else [])
         return _terminal_box(block.get("title", ""), inner, room)
-    if kind == "details":
-        return ["▾ " + block["summary"]] + ["  " + line for line in _terminal_nested(block.get("blocks", []), room - 2)]
     if kind == "tabs":
         out = []
         for tab in block["tabs"]:
@@ -1609,7 +1598,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``look: sticky`` keeps it at the top), ``menu`` (a button that opens a list of links beside it), ``pager`` (prev, next and up of a series, each with its ``_href``), ``search`` (a GET form to an
     https site's search: label, action, name, placeholder, value, button and hidden name–value pairs; it opens in a new tab), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
     ``tabs`` also take ``segments`` and ``links`` ``buttons``. In ``items``, an empty cell is a field left out,
-    ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``details`` (summary, open, nested blocks), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
+    ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.
     🎞 GIF demo / 🧩 features; optional ``id`` when two tabs blocks on a page are identical) and ``runbook`` (🔬 a verification
     guide, see ``runbook_html``), ``journal``, ``study`` (interactive question cards), ``quiz`` (choice or number items with
     immediate grading), ``mode-panels`` (simulation / explanation / quiz in one tabbed region), and ``file-capacity``

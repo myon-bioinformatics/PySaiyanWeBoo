@@ -111,7 +111,7 @@ console.log(JSON.stringify(actual));
         blocks = [
             {"type": "stats", "items": [["全体", 24], ["成功", 21], ["残り", 3, "未完了"]]},
             {"type": "progress", "id": "done", "label": "処理状況", "value": 21, "maximum": 24},
-            {"type": "details", "summary": "詳細", "blocks": [{"type": "text", "text": "<script>"}]},
+            {"type": "accordion", "items": [{"text": "詳細", "blocks": [{"type": "text", "text": "<script>"}]}]},
             {"type": "tabs", "id": "sample", "tabs": [
                 {"label": "結果", "blocks": [{"type": "text", "text": "結果A"}]},
                 {"label": "根拠", "blocks": [{"type": "table", "headers": ["項目"], "rows": [["例"]]}]}]},
@@ -213,7 +213,7 @@ console.log(JSON.stringify(actual));
     def test_static_only_is_recursive(self):
         for dynamic in ("journal", "runbook"):
             for block in ({"type": dynamic}, {"type": "card", "blocks": [{"type": dynamic}]},
-                          {"type": "details", "summary": "x", "blocks": [{"type": dynamic}]},
+                          {"type": "accordion", "items": [{"text": "x", "blocks": [{"type": dynamic}]}]},
                           {"type": "tabs", "id": "x", "tabs": [
                               {"label": "one", "blocks": [{"type": dynamic}]},
                               {"label": "two", "blocks": []}]}):
@@ -242,7 +242,7 @@ console.log(JSON.stringify(actual));
                        '[{"type":"stats","items":[["bad",NaN]]}]',
                        '[{"type":"stats","items":[["bad",1e999]]}]',
                        '[{"type":"progress","id":"x","label":"x","value":9,"maximum":3}]',
-                       '[{"type":"details","summary":"x","open":"yes"}]',
+                       '[{"type":"details","summary":"x"}]',
                        " " * (256 * 1024 + 1)):
             for render in (pagelib.page_fence_html, pagelib.page_fence_text):
                 with self.subTest(render=render.__name__, source=source[:120]), self.assertRaises(ValueError):
@@ -648,7 +648,7 @@ console.log(JSON.stringify(actual));
 
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
-        boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "details", "summary": "s"}, {"type": "accordion", "items": rows},
+        boxes = [{"type": "card"}, {"type": "section", "title": "t"}, {"type": "accordion", "items": rows},
                  {"type": "list", "items": rows}, {"type": "checklist", "items": rows}, {"type": "gallery", "items": [{"title": "t"}]},
                  {"type": "dialog", "id": "d", "title": "t"}, {"type": "screen", "title": "t"}, {"type": "tabs", "id": "t", "tabs": tabs},
                  {"type": "switch", "id": "s", "label": "s", "off": [{"type": "divider"}]}, {"type": "filter", "tags": ["x"], "items": rows}]
@@ -1021,7 +1021,7 @@ class PageTextTests(unittest.TestCase):
             {"type": "links", "items": [{"label": "GitHub", "href": "https://github.com/"}]},
             {"type": "badges", "items": ["新", {"text": "CI", "status": "pass"}]},
             {"type": "progress", "id": "p1", "label": "進み", "value": 3, "maximum": 10},
-            {"type": "details", "summary": "詳しく", "blocks": [{"type": "output", "text": "ok"}]},
+            {"type": "accordion", "items": [{"text": "詳しく", "blocks": [{"type": "output", "text": "ok"}]}]},
             {"type": "revision", "old": "1.0", "new": "1.1"},
         ]
         text = pagelib.page_fence_text(json.dumps(blocks, ensure_ascii=False), width=40)
