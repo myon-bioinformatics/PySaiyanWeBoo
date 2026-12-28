@@ -2,7 +2,7 @@
 
 Pixel values in a layout are choices, not facts. PSWB keeps them as **presets**: named
 sets of CSS custom properties in one JSON file (`pswb-layout-presets/1`, for example
-`pysaiyanweboo.EXAMPLES["layout-presets"]`; `python -S pysaiyanweboo.py --example layout-presets` prints it). Any preset may be the right one for a screen; the page
+`pswlib.site.EXAMPLES["layout-presets"]`; `python -S pysaiyanweboo.py --example layout-presets` prints it). Any preset may be the right one for a screen; the page
 lets people switch, and tests try them all.
 
 ## The page itself is a preset too
@@ -21,8 +21,8 @@ BrowserTestKit (`btklib.layout_presets`).
 
 ```sh
 python -S pysaiyanweboo.py --example layout-presets > layout-presets.json
-python -S -c 'import json, pysaiyanweboo as ui; print(ui.layout_presets_css(json.load(open("layout-presets.json"))), end="")'
-python -S -c 'import json, pysaiyanweboo as ui; print(ui.layout_switch_html(json.load(open("layout-presets.json"))))'
+python -S -c 'import json, pswlib.theme; print(pswlib.theme.layout_presets_css(json.load(open("layout-presets.json"))), end="")'
+python -S -c 'import json, pswlib.theme; print(pswlib.theme.layout_switch_html(json.load(open("layout-presets.json"))))'
 ```
 
 `layout_presets_css` writes the default preset on `:root` and one
@@ -56,8 +56,8 @@ by clicking the radios.
 
 ## On the Pages front page
 
-`index.html` carries a live demo in its 🎛️ Try it room (open `index.html#try`): the generated `<style>` (`layout_presets_css`) and the radios (`layout_switch_html`, labeled from the sweep result kept in `pysaiyanweboo._INDEX_LAYOUT_CANDIDATES`). `index.html` itself is
-written by `pysaiyanweboo.example_pages()` (`front_document()` over the library's builders) and a test keeps them equal; unit tests keep the CSS and the radios equal
+`index.html` carries a live demo in its 🎛️ Try it room (open `index.html#try`): the generated `<style>` (`layout_presets_css`) and the radios (`layout_switch_html`, labeled from the sweep result kept in `pswlib.site._INDEX_LAYOUT_CANDIDATES`). `index.html` itself is
+written by `pswlib.site.example_pages()` (`front_document()` over the library's builders) and a test keeps them equal; unit tests keep the CSS and the radios equal
 to the presets. After changing the presets or the page, run the sweep, update the labels, and regenerate:
 
 ```sh

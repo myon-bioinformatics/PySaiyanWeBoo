@@ -160,7 +160,7 @@ def test_shared_js_rounding():
 
 def test_python_source_does_not_assemble_office_xml():
     """No Office XML in pysaiyanweboo.py: 🐍 the studio's deck goes through Ironmate's ``page_ooxml.deck_pptx`` (vendored in pswlib/)."""
-    source = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
+    source = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8") + (ROOT / "pswlib" / "slide_deck.py").read_text(encoding="utf-8")   # 📽️ #710: slide decks live in pswlib/slide_deck.py
     for marker in ("p:spTree", "a:xfrm", "[Content_Types]", "ppt/slides"):
         assert marker not in source
     assert "page_ooxml.deck_pptx(" in source

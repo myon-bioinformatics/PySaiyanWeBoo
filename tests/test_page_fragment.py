@@ -4,6 +4,7 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
+from pswlib import components as componentslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
@@ -692,14 +693,14 @@ console.log(JSON.stringify(actual));
         menu = {"type": "menu", "items": [{"text": "a", "href": "#x"}]}
         page = pagelib.page_document({"schema": "pswb-page/1", "title": "t", "blocks": [menu]})
         views = [{"source": f"tools/#{name}", "document": page} for name in ("a", "b")]
-        parts = ui.component_parts("views", views)
+        parts = componentslib.component_parts("views", views)
         ids = re.findall(r'id="(ui-menu-[^"]+)"', parts["html"])
         self.assertEqual([key[-2:] for key in ids], ["-a", "-b"])
         self.assertEqual(re.findall(r'popovertarget="([^"]+)"', parts["html"]), ids)
         self.assertIn(sourceslib.js_source("sheet.js"), parts["js"])
         self.assertIn("""closest('[popover] a[href^="#"]')""", sourceslib.js_source("sheet.js"))
         plain = [{**view, "document": page.replace("ui-menu-", "other-")} for view in views[:1]]
-        self.assertNotIn(sourceslib.js_source("sheet.js"), ui.component_parts("views", plain)["js"])
+        self.assertNotIn(sourceslib.js_source("sheet.js"), componentslib.component_parts("views", plain)["js"])
 
     def test_dialog_label_ids_cannot_collide_with_distinct_authored_ids(self):
         for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):

@@ -39,7 +39,7 @@ A formula inside a sentence is written `$...$` (one line; `\\(...\\)` too): Mark
 stay as written.
 
 Markdown builds the document's headings, tables, disclosures
-and authored containers; `pysaiyanweboo.render_document(trusted_html=...)`
+and authored containers; `pswlib.page.render_document(trusted_html=...)`
 embeds the completed HTML. The existing CI workflow runs the isolated integration
 regression to assemble reports from SHA-verified providers and test-only inputs.
 There is no examples directory, standalone report generator, or demo CLI.
@@ -69,13 +69,13 @@ import markdown as md
 import ascii_artist as aa
 import dragowing as dw
 import toon_format
-import pysaiyanweboo as ui
+import pswlib.theme
 from pswlib import render_market as market
 
 body = md.markdown_to_html(source, fence_renderers=market.fence_renderers(
     markdown=md, ascii_artist=aa, dragowing=dw, toon=toon_format))
-page = ui.render_document(title="RenderMarket", theme="github-like", trusted_html=body,
-                          css=ui.core_css("github-like") + market.fragment_css(
+page = pswlib.page.render_document(title="RenderMarket", theme="github-like", trusted_html=body,
+                          css=pswlib.theme.core_css("github-like") + market.fragment_css(
                               body, ascii_artist=aa, theme="github-like"))
 ```
 
@@ -113,13 +113,13 @@ Caption &lt;source&gt; &amp; value.
 """
 body = md.markdown_to_html(source, raw_html=True, attr_list=True,
     fence_renderers=market.fence_renderers(markdown=md, toon=toon_format))
-page = ui.render_document(title="Report", theme="github-like", trusted_html=body,
-                          css=ui.core_css("github-like") + ui.page_fragment_css(body))
-views = ui.component_parts("views", [{"source": "tools/#report", "document": page}],
+page = pswlib.page.render_document(title="Report", theme="github-like", trusted_html=body,
+                          css=pswlib.theme.core_css("github-like") + pswlib.page.page_fragment_css(body))
+views = pswlib.components.component_parts("views", [{"source": "tools/#report", "document": page}],
                            at="tools/index.html")
-screen = ui.render_document(title="Tools", theme="github-like",
+screen = pswlib.page.render_document(title="Tools", theme="github-like",
                             trusted_html=views["html"], css=views["css"])
-screen = ui.add_part(screen, {"js": views["js"]})
+screen = pswlib.page.add_part(screen, {"js": views["js"]})
 ````
 
 `raw_html` and `attr_list` are explicit trusted-input options; ordinary
@@ -401,7 +401,7 @@ Markdown source and providers, drawn by Markdown's `markdown_to_terminal`.
 its figures as ANSI, or plain text with `color=False`, through `figure_render`
 (the `ascii-figure` fence and the TOON figure names alike). DRAgoWing draws its
 charts with `figure_fence_text` (█ bars, ▁▂▃ series, shaded grids, edge lists),
-PSWB draws page blocks with `ui.page_fence_text` (boxes, ruled tables through
+PSWB draws page blocks with `pswlib.page.page_fence_text` (boxes, ruled tables through
 ascii_artist's `render_table` — emoji-aware widths, centred headers — ▕██░░▏
 progress) and captions with `caption_text` (tone colors only with `color=True`),
 and math reads as one line through Ironmate's `mathml_text` (`x₁/2`, `E = mc²`),
@@ -753,11 +753,11 @@ simultaneous clips. No asset is opened or transmitted.
 
 ```python
 from ssislib.signal import note_plan  # SciSeqInfSuites, pinned by the host
-tracks = [ui.media_audio_track(note_plan("A4 C5 D5 E5")),
-          ui.media_frame_track([200, 300, 500])]   # each frame's hold in ms
+tracks = [pswlib.study_media.media_audio_track(note_plan("A4 C5 D5 E5")),
+          pswlib.study_media.media_frame_track([200, 300, 500])]   # each frame's hold in ms
 block = {"type": "media-timeline", "tracks": tracks,
          "duration_us": 1_000_000, "position_us": 500_000}
-fragment = ui.page_fragment([block])
+fragment = pswlib.page.page_fragment([block])
 ```
 
 The existing `pswb-blocks` fence and page host supply CSS; no extra renderer or
@@ -781,7 +781,7 @@ needs a separate clock or scheduler.
 ### Reading simultaneous clips
 
 Use the same `tracks` and `duration_us` with
-`ui.media_timeline_at(tracks, duration_us=1_000_000, position_us=500_000)`.
+`pswlib.study_media.media_timeline_at(tracks, duration_us=1_000_000, position_us=500_000)`.
 The result maps each active track ID to its clip ID. A clip is active on
 `[start_us, start_us + duration_us)`. Gaps and the final endpoint select nothing.
 Split a wraparound clip at the cycle boundary. The caller chooses whether to loop.

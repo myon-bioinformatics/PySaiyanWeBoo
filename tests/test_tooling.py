@@ -19,6 +19,8 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import site as sitelib  # #710: split out of pysaiyanweboo.py
+from pswlib import components as componentslib  # #710: split out of pysaiyanweboo.py
 from pswlib import diagnostics as diagnosticslib  # #710: split out of pysaiyanweboo.py
 from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
@@ -617,7 +619,7 @@ def test_the_page_body_is_also_the_component():
     page = diagnosticslib.repository_diagnostics_page("myon-bioinformatics/ascii_artist")
     assert '<main class="ui-page">' + body + "</main>" in page and "<script" not in body
     assert body.startswith('<img src="./icon.png" width="80" height="80"') and 'id="metadata"' in body and 'id="observations"' in body
-    parts = pysaiyanweboo.component_parts("repository-diagnostics", "x/y")
+    parts = componentslib.component_parts("repository-diagnostics", "x/y")
     assert parts["html"] == diagnosticslib.repository_diagnostics_body("x/y") and parts["css"] == CSS
     assert parts["js"] == JS + '\nRepositoryDiagnostics.mount(document, "./repository-diagnostics.json");\n'
     for bad in ({"icon": "data:image/png;base64,AAAA"}, {"json_name": "../x.json?y"}):
@@ -893,8 +895,8 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
     import pytest
     import subprocess
     import sys
-    spec = pysaiyanweboo.EXAMPLES["page"]
-    page = pagelib.page_document(spec, layouts=pysaiyanweboo.EXAMPLES["page-layouts"])
+    spec = sitelib.EXAMPLES["page"]
+    page = pagelib.page_document(spec, layouts=sitelib.EXAMPLES["page-layouts"])
     assert page.startswith("<!doctype html>") and '<h1 class="ui-title">Run report</h1>' in page
     assert '<span class="ui-tag ui-pass">12 pass</span>' in page and '<dl class="ui-kv"><dt>commit</dt><dd>abc1234</dd>' in page
     assert '<caption>per environment</caption>' in page and '<section class="ui-panel"><h2>Detail</h2><p class="ui-muted">Two paragraphs,</p><p class="ui-muted">separated' in page
@@ -933,7 +935,7 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
     assert partslib.parts_document(themes=("modern", "acme")).count("<iframe") == 2
     with pytest.raises(ValueError):
         partslib.parts_document(themes=("never",))
-    assert "examples/parts.html" in pysaiyanweboo.example_pages()
+    assert "examples/parts.html" in sitelib.example_pages()
 
 
 # ═══ 📄 single file ═══════════════════════════════════════════════════════════════════════════════════════
@@ -943,7 +945,7 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
     shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
-    code = ("import pysaiyanweboo as u\nu.shutil.which = lambda *a: None\nfrom pswlib import page as pagelib\nassert 'hello' in pagelib.render_document('hello')\n"
+    code = ("import shutil\nshutil.which = lambda *a: None\nfrom pswlib import page as pagelib\nassert 'hello' in pagelib.render_document('hello')\n"
             "assert 'hello' in pagelib.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import components as componentslib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -35,7 +36,7 @@ def test_quiz_page_and_component_share_question_markup():
     assert 'data-quiz-explain-slot' in html
     assert '<script>alert(1)</script>' not in html and '&lt;script&gt;' in html
     assert 'data-quiz-controls hidden' in html
-    parts = ui.component_parts("quiz", SPEC)
+    parts = componentslib.component_parts("quiz", SPEC)
     assert parts["html"] == html and "function bindQuiz" in parts["js"]
     assert "function setProgress(" in parts["js"]
     assert quiz.quiz_css() in parts["css"] and quiz.quiz_css() not in sourceslib.bundled_css()
@@ -87,7 +88,7 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
     assert html.count('data-ui-mode="simulation"') == 1
     assert 'data-ui-mode="explanation"' in html and 'data-ui-mode="quiz"' in html
     assert "シミュレーション" in html and "解説" in html and "クイズ" in html
-    parts = ui.component_parts("mode-panels", {
+    parts = componentslib.component_parts("mode-panels", {
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"}, id="lab")
     assert parts["js"] == "" and studylib.mode_panels_css() in parts["css"]
     assert quiz.quiz_css() not in sourceslib.bundled_css() and ".ui-mode-panels{" not in sourceslib.bundled_css()

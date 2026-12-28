@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import json
 
-from pysaiyanweboo import _validate_part_scope
+from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import _refuse_style_end, script_json
 from pswlib.theme import _attr_labels, _attr_text, _design_regions, _game_stage_css, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
 

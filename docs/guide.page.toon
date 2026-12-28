@@ -61,7 +61,7 @@ blocks[3]:
           - type: section
             title: 🐍 Python・🟩 Node から呼ぶ
             blocks[2]{type,text}:
-              output,"import pysaiyanweboo as PSWB\nhtml = PSWB.page_document(spec)                  # 📄\nspec = PSWB.add_features(spec, \"xprobe.py\")      # 📚"
+              output,"import pswlib.page, pswlib.guide\nhtml = pswlib.page.page_document(spec)                  # 📄\nspec = pswlib.guide.add_features(spec, \"xprobe.py\")      # 📚"
               output,"const { call } = require(\"./vendor/py_launch.cjs\");\ncall(\"pysaiyanweboo.py\", \"page_document\", { args: [spec] });"
           - type: section
             title: 🧩 RenderMarketの共通UI
@@ -69,7 +69,7 @@ blocks[3]:
               - type: text
                 text: 既存のpswb-page/1ブロックをMarkdownフェンスに渡せます。stats / progress / details は既存の数値タイル・進捗・折りたたみを呼ぶだけです。Markdownは明示登録した関数へ渡し、図やグラフはascii_artist・DRAgoWingの既存APIを使います。
               - type: output
-                text: "from markdown import markdown_to_html\nfrom pysaiyanweboo import page_fence_html\nhtml = markdown_to_html(source, fence_renderers={\"pswb-blocks\": page_fence_html})"
+                text: "from markdown import markdown_to_html\nfrom pswlib.page import page_fence_html\nhtml = markdown_to_html(source, fence_renderers={\"pswb-blocks\": page_fence_html})"
               - type: links
                 items[1]{label,href}:
                   リポジトリ横断の描画契約,"https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/docs/render-market.md"

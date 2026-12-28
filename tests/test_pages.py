@@ -29,6 +29,12 @@ from urllib.parse import urljoin, urlsplit
 
 
 import pysaiyanweboo
+from pswlib import btk_adapters as btkadapterlib  # #710: split out of pysaiyanweboo.py
+from pswlib import counter_orbs as counterlib  # #710: split out of pysaiyanweboo.py
+from pswlib import site as sitelib  # #710: split out of pysaiyanweboo.py
+from pswlib import components as componentslib  # #710: split out of pysaiyanweboo.py
+from pswlib import object_part_colors as objectpartslib  # #710: split out of pysaiyanweboo.py
+from pswlib import slide_deck as slidedecklib  # #710: split out of pysaiyanweboo.py
 from pswlib import gif as giflib  # #710: split out of pysaiyanweboo.py
 from pswlib import diagnostics as diagnosticslib  # #710: split out of pysaiyanweboo.py
 from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
@@ -282,14 +288,14 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         page = pagelib.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=themelib.core_css("modern"))
         confirm = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
         for name, args, kw in (("sheet", ("<p>x</p>",), {"id": "s", "title": "T"}), ("confirm", (), confirm), ("toast", (), {})):
-            page = pagelib.add_part(page, pysaiyanweboo.component_parts(name, *args, **kw))
+            page = pagelib.add_part(page, componentslib.component_parts(name, *args, **kw))
         page = pagelib.add_back_nav(page, "o/r", chrome=True)
         for rule in (".ui-visually-hidden{", ".ui-sheet-close{", ".ui-sheet::backdrop{", "body:has(.ui-sheet:modal)", "):focus-visible{"):
             self.assertEqual(page.count(rule), 1, rule)
         both = pagelib.page_fragment_css('<div class="ui-revision"></div><div data-ui-tool-screen="history"></div>')
         for name in ("shared.css", "revision.css"):
             self.assertEqual(both.count(sourceslib.css_source(name).strip()), 1, name)
-        self.assertEqual(pysaiyanweboo.component_parts("confirm", **confirm)["css"].count(".ui-visually-hidden{"), 1)
+        self.assertEqual(componentslib.component_parts("confirm", **confirm)["css"].count(".ui-visually-hidden{"), 1)
 
     def test_add_part_does_not_count_inert_or_conditional_css_as_held(self):
         css = sourceslib.css_source("shared.css")
@@ -331,13 +337,13 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
     def test_front_page_keeps_the_way_back_behind_the_door(self):
         """🚪 A front page's way back is first in the door menu: the view under the bar stays one screen."""
         ROOM = [{"id": "one", "emoji": "1️⃣", "title": "One", "html": "<p id=\"one\">1</p>"}]
-        page = pysaiyanweboo.front_html("<p>view</p>", ROOM, title="T", back="o/r")
+        page = sitelib.front_html("<p>view</p>", ROOM, title="T", back="o/r")
         main, menu = page.split("</main>", 1)
         self.assertNotIn("data-ui-back", main)
         self.assertIn('id="rooms"><nav class="ui-room-bar" aria-label="Rooms">', menu)
         self.assertLess(menu.index("data-ui-back"), menu.index('<header class="stub-header">'))
-        self.assertNotIn("data-ui-back", pysaiyanweboo.front_html("<p>view</p>", ROOM, title="T"))
-        self.assertEqual(pysaiyanweboo.example_pages()["ui.html"].count("data-ui-back"), 1)
+        self.assertNotIn("data-ui-back", sitelib.front_html("<p>view</p>", ROOM, title="T"))
+        self.assertEqual(sitelib.example_pages()["ui.html"].count("data-ui-back"), 1)
 
     def test_site_chrome_gives_a_built_page_the_header_side_and_foot_once(self):
         """🧰 add_site_chrome (and add_back_nav(chrome=True), --page --repository): the board says what the page is and where the links
@@ -625,21 +631,21 @@ class FrontPageTests(unittest.TestCase):
 
     def test_front_avatar_is_opt_in_and_uses_the_shared_component(self):
         main, rooms = args_for("front")[0]
-        parts = ui.component_parts("gaze-avatar", label='まばたき "A"')
-        plain = ui.front_document(main, rooms, title="Demo")
+        parts = componentslib.component_parts("gaze-avatar", label='まばたき "A"')
+        plain = sitelib.front_document(main, rooms, title="Demo")
         self.assertNotIn(parts["js"], plain)
         self.assertNotIn('class="ui-gaze"', plain)
         self.assertIn("&quot;A&quot;", parts["html"])
-        page = ui.front_document(main, rooms, title="Demo", gaze_label='まばたき "A"', tools="<i>tool</i>")
+        page = sitelib.front_document(main, rooms, title="Demo", gaze_label='まばたき "A"', tools="<i>tool</i>")
         for fragment in (parts["html"] + "<i>tool</i>", parts["css"], sharedlib.module_script(parts["js"])):
             self.assertEqual(page.count(fragment), 1)
         done = pswb_cli("--component", "gaze-avatar", "--set", "label=まばたき", timeout=120)
-        self.assertEqual((done.returncode, done.stdout), (0, ui.component_document("gaze-avatar", label="まばたき")), done.stderr)
+        self.assertEqual((done.returncode, done.stdout), (0, componentslib.component_document("gaze-avatar", label="まばたき")), done.stderr)
 
     def test_front_page_is_what_the_generator_writes(self):
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
-        self.assertEqual(page, pysaiyanweboo.example_pages()["ui.html"])
-        for fragment in (themelib.theme_wall(range(12)), themelib.theme_switch_html(), pysaiyanweboo.front_css()):
+        self.assertEqual(page, sitelib.example_pages()["ui.html"])
+        for fragment in (themelib.theme_wall(range(12)), themelib.theme_switch_html(), sitelib.front_css()):
             self.assertIn(fragment, page)
 
     def test_title_balances_its_lines_and_still_breaks_long_tokens(self):
@@ -652,7 +658,7 @@ class FrontPageTests(unittest.TestCase):
     def test_front_page_is_assembled_from_the_librarys_own_builders(self):
         """Nothing in ui.html is written for the page alone: every part is a public builder's output (or an EXAMPLES spec through one)."""
         page = (ROOT / "ui.html").read_text(encoding="utf-8")
-        for fragment in (pysaiyanweboo._example_cards("./examples/"), partslib.curl_panel_html(), themelib.theme_switch_html(), partslib.seed_dial_html(), themelib.seed_roll_html(), pysaiyanweboo.front_css(),
+        for fragment in (sitelib._example_cards("./examples/"), partslib.curl_panel_html(), themelib.theme_switch_html(), partslib.seed_dial_html(), themelib.seed_roll_html(), sitelib.front_css(),
                          sharedlib.module_script(sourceslib.js_source("theme.js") + "bindSeed();\n"), sharedlib.module_script(sourceslib.js_source("curl.js"))):
             self.assertIn(fragment, page)
         self.assertEqual(page.count('class="ui-front"'), 1)
@@ -665,7 +671,7 @@ class FrontPageTests(unittest.TestCase):
         wall = themelib.theme_wall(range(12))
         self.assertEqual(wall.count('class="ui-wall-cell"'), 12)
         self.assertIn("--ui-radius:", wall)
-        self.assertEqual(json.loads(pswb_cli("--example", "door", cwd=ROOT, timeout=60).stdout), pysaiyanweboo.example_data("door"))
+        self.assertEqual(json.loads(pswb_cli("--example", "door", cwd=ROOT, timeout=60).stdout), sitelib.example_data("door"))
         self.assertEqual(pswb_cli("--example", "nope", cwd=ROOT, timeout=60).returncode, 2)
         self.assertEqual(pswb_cli("--theme-wall", "3", cwd=ROOT, timeout=60).stdout, themelib.theme_wall_document(3))
         self.assertEqual(pswb_cli("--world", "-", cwd=ROOT, timeout=60).returncode, 2)          # 🌍 moved to the portfolio: scripts/world.py page -
@@ -674,10 +680,10 @@ class FrontPageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             done = pswb_cli("--site", out, cwd=ROOT, timeout=60)
             self.assertEqual(done.returncode, 0, done.stderr)
-            pages = pysaiyanweboo.example_pages()
+            pages = sitelib.example_pages()
             modules = {f"js/{name}": source for name, source in sourceslib.js_modules().items()}
             data = {f"examples/{name}.json": json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
-                    for name, spec in pysaiyanweboo.EXAMPLES.items()}
+                    for name, spec in sitelib.EXAMPLES.items()}
             self.assertEqual(sorted(done.stdout.split()), sorted([*pages, *modules, *data, "docs/brand/icon.png", "docs/brand/favicon.png"]))
             for name, text in {**pages, **modules, **data}.items():
                 self.assertEqual((Path(out) / name).read_text(encoding="utf-8"), text)
@@ -813,7 +819,7 @@ class CoordinatesTests(unittest.TestCase):
         self.assertGreater(sum(f is None for f in found), 100)
 
 
-DOOR = pysaiyanweboo.example_data("door")
+DOOR = sitelib.example_data("door")
 
 
 class ChatTests(unittest.TestCase):
@@ -880,9 +886,9 @@ class ChatTests(unittest.TestCase):
                     {"reactions": ()}, {"reactions": ("👍", "👍")}, {"reactions": ("",)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 chatlib.chat_html(**bad)
-        self.assertEqual(pysaiyanweboo.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["async-task.js", "chat.js"],
+        self.assertEqual(componentslib.components()["chat"], {"html": "chat_html", "css": ["chat.css", "busy.css"], "js": ["async-task.js", "chat.js"],
                                                               "mount": "", "classic": False})   # busy.css: the gauge; async-task.js: 🐍 the shared room
-        page = pysaiyanweboo.component_document("chat", chips=("/help",))
+        page = componentslib.component_document("chat", chips=("/help",))
         self.assertIn("globalThis.pswbChat", page)
         self.assertIn(".ui-chat-reaction[aria-pressed=true]", page)
         self.assertIn("chat.js", sourceslib.js_modules())
@@ -1049,8 +1055,8 @@ class DoorTests(unittest.TestCase):
         self.assertNotIn("<b>", html)
         self.assertEqual(html.count("selected disabled"), 1)
         self.assertIn("(current)", html)
-        self.assertEqual(pysaiyanweboo.component_document("door", DOOR).count("<script"), 1)
-        self.assertNotIn("<link", pysaiyanweboo.component_document("door", DOOR))
+        self.assertEqual(componentslib.component_document("door", DOOR).count("<script"), 1)
+        self.assertNotIn("<link", componentslib.component_document("door", DOOR))
 
     def test_the_door_as_a_pages_foot_carries_its_links_and_size(self):
         """🚪 door_html(foot=True): the compact row as the page's foot, its links (another site's opens apart) and 📦 the page's size."""
@@ -1151,13 +1157,13 @@ class DoorTests(unittest.TestCase):
         css, js = sourceslib.css_source("door.css"), sourceslib.js_source("door.js")
         self.assertIn(".ui-door-compact{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:56px;padding:8px}", css)
         self.assertIn(".ui-visually-hidden{position:absolute;width:1px;height:1px;", sourceslib.css_source("shared.css"))   # read, not drawn
-        self.assertEqual(pysaiyanweboo.COMPONENTS["door"]["css"], ("shared.css", "door.css"))   # 🙈 the shared sheet comes with the door
+        self.assertEqual(componentslib.COMPONENTS["door"]["css"], ("shared.css", "door.css"))   # 🙈 the shared sheet comes with the door
         self.assertEqual([int(px) % 8 for px in re.findall(r"(\d+)px", css[css.index(".ui-door-compact{"):css.index(".ui-door-foot{")]) if px != "1"], [0, 0, 0, 0, 0])
         self.assertIn('addEventListener("pageshow",fill)', js)                                                   # the way back shows the current page again
         self.assertIn('$("[data-door-draw]")?.addEventListener', js)                                             # the panel's parts are optional
 
 
-SHOWCASE = pysaiyanweboo.example_data("showcase")
+SHOWCASE = sitelib.example_data("showcase")
 
 
 class ShowcaseTests(unittest.TestCase):
@@ -1295,29 +1301,28 @@ class BtkAdapterTests(unittest.TestCase):
     """BrowserTestKit's platform adapters, written from Python: valid by its contract, one per page that has state to observe."""
 
     def test_adapters_meet_the_contract_and_name_real_pages(self):
-        w = pysaiyanweboo
-        pages = w.example_pages()
-        self.assertEqual(sorted(w.BTK_ADAPTERS), ["pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-showcase"])
-        for adapter_id in w.BTK_ADAPTERS:
-            config = w.btk_adapter(adapter_id)
+        pages = sitelib.example_pages()
+        self.assertEqual(sorted(btkadapterlib.BTK_ADAPTERS), ["pswb-coordinates", "pswb-current-item", "pswb-door", "pswb-image-stamp", "pswb-image-studio", "pswb-showcase"])
+        for adapter_id in btkadapterlib.BTK_ADAPTERS:
+            config = btkadapterlib.btk_adapter(adapter_id)
             with self.subTest(adapter_id):
                 self.assertEqual(len(config["elements"]), len(set(config["elements"])))
                 self.assertEqual(config["id"], adapter_id)
-                self.assertIn("examples/" + w.BTK_ADAPTERS[adapter_id]["page"], pages)
-                self.assertEqual(config["url"], w.btk_adapter_url(w.BTK_ADAPTERS[adapter_id]))
-                self.assertTrue(config["url"].startswith("http://127.0.0.1:8000/examples/" + w.BTK_ADAPTERS[adapter_id]["page"]))
-        self.assertEqual(w.btk_adapter("pswb-door", "http://localhost:9/x.html")["url"], "http://localhost:9/x.html")
-        self.assertEqual(w.btk_adapter("pswb-coordinates")["url"], "http://127.0.0.1:8000/examples/coordinates.html")
-        self.assertEqual(w.btk_adapter("pswb-door")["url"], "http://127.0.0.1:8000/examples/door.html")
-        self.assertIsNot(w.btk_adapter("pswb-door")["elements"], w.BTK_ADAPTERS["pswb-door"]["elements"])      # a copy: callers cannot change the table
+                self.assertIn("examples/" + btkadapterlib.BTK_ADAPTERS[adapter_id]["page"], pages)
+                self.assertEqual(config["url"], btkadapterlib.btk_adapter_url(btkadapterlib.BTK_ADAPTERS[adapter_id]))
+                self.assertTrue(config["url"].startswith("http://127.0.0.1:8000/examples/" + btkadapterlib.BTK_ADAPTERS[adapter_id]["page"]))
+        self.assertEqual(btkadapterlib.btk_adapter("pswb-door", "http://localhost:9/x.html")["url"], "http://localhost:9/x.html")
+        self.assertEqual(btkadapterlib.btk_adapter("pswb-coordinates")["url"], "http://127.0.0.1:8000/examples/coordinates.html")
+        self.assertEqual(btkadapterlib.btk_adapter("pswb-door")["url"], "http://127.0.0.1:8000/examples/door.html")
+        self.assertIsNot(btkadapterlib.btk_adapter("pswb-door")["elements"], btkadapterlib.BTK_ADAPTERS["pswb-door"]["elements"])      # a copy: callers cannot change the table
         with self.assertRaises(ValueError):
-            w.btk_adapter("flutter-home")
+            btkadapterlib.btk_adapter("flutter-home")
 
     def test_the_command_line_prints_them(self):
         listed = pswb_cli("--btk-adapter", "list", cwd=ROOT, timeout=30)
-        self.assertEqual((listed.returncode, listed.stdout.split()), (0, sorted(pysaiyanweboo.BTK_ADAPTERS)))
+        self.assertEqual((listed.returncode, listed.stdout.split()), (0, sorted(btkadapterlib.BTK_ADAPTERS)))
         one = pswb_cli("--btk-adapter", "pswb-coordinates", "--url", "http://127.0.0.1:9/p.html", cwd=ROOT, timeout=30)
-        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, pysaiyanweboo.btk_adapter("pswb-coordinates", "http://127.0.0.1:9/p.html")))
+        self.assertEqual((one.returncode, json.loads(one.stdout)), (0, btkadapterlib.btk_adapter("pswb-coordinates", "http://127.0.0.1:9/p.html")))
         bad = pswb_cli("--btk-adapter", "nope", cwd=ROOT, timeout=30)
         self.assertEqual(bad.returncode, 2)
         self.assertIn("unknown adapter", bad.stderr)
@@ -1348,16 +1353,16 @@ class KeptHelpersTests(unittest.TestCase):
         self.assertEqual(many.count("entry 15"), 1)
 
     def test_the_battle_effect_dart_tests(self):
-        self.assertEqual(pysaiyanweboo.counter_effect(0), {"counter": 0, "amount": 0, "heal": False, "idle": True, "orbs": []})
-        damage = pysaiyanweboo.counter_effect(3)
+        self.assertEqual(counterlib.counter_effect(0), {"counter": 0, "amount": 0, "heal": False, "idle": True, "orbs": []})
+        damage = counterlib.counter_effect(3)
         self.assertEqual((damage["heal"], damage["amount"], damage["orbs"]), (False, 3, ["🔥", "💧", "🌳"]))
-        heal = pysaiyanweboo.counter_effect(-2)
+        heal = counterlib.counter_effect(-2)
         self.assertEqual((heal["heal"], heal["amount"], heal["orbs"]), (True, 2, ["❤️", "💚"]))
-        big = pysaiyanweboo.counter_effect(20)
-        self.assertEqual((big["amount"], len(big["orbs"])), (20, pysaiyanweboo.COUNTER_MAX_ORBS))
-        self.assertEqual(pysaiyanweboo.counter_effect(7)["orbs"], ["🔥", "💧", "🌳", "💡", "🔮", "🔥"])
-        self.assertEqual(pysaiyanweboo.counter_effect(-7)["orbs"], ["❤️", "💚", "✨", "❤️", "💚", "✨"])
-        self.assertEqual([pysaiyanweboo.counter_label(n) for n in (1, -1, 0, 20, -100)], ["💥 Damage 1", "💚 Heal 1", "Orbs ready…", "💥 Damage 20", "💚 Heal 100"])
+        big = counterlib.counter_effect(20)
+        self.assertEqual((big["amount"], len(big["orbs"])), (20, counterlib.COUNTER_MAX_ORBS))
+        self.assertEqual(counterlib.counter_effect(7)["orbs"], ["🔥", "💧", "🌳", "💡", "🔮", "🔥"])
+        self.assertEqual(counterlib.counter_effect(-7)["orbs"], ["❤️", "💚", "✨", "❤️", "💚", "✨"])
+        self.assertEqual([counterlib.counter_label(n) for n in (1, -1, 0, 20, -100)], ["💥 Damage 1", "💚 Heal 1", "Orbs ready…", "💥 Damage 20", "💚 Heal 100"])
 
 
 def typed(value):
@@ -1702,31 +1707,31 @@ assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#
     def test_scenes_become_one_deck_with_page_operations_and_an_editable_pptx(self):
         """📽️ slide_deck_validate / _text / _parse / _edit, slide_template, slide_layer_native, zip_stored, slide_deck_pptx (Ironmate's slide studio)."""
         ui = pysaiyanweboo
-        page = ui.slide_template(1280, 720, "Title <>&", "本文\nSecond line")
+        page = slidedecklib.slide_template(1280, 720, "Title <>&", "本文\nSecond line")
         self.assertEqual([(l["id"], l["x"], l["y"], l["w"], l["h"], l["fontSize"], l["bold"], l["wrap"]) for l in page["layers"]],
                          [("title", 96, 720 * 0.08, 1088, 720 * 0.16, 1280 * 0.045, True, True), ("body", 96, 216, 1088, 720 * 0.55, 1280 * 0.027, False, True)])   # 7.5 % in, 85 % wide
-        deck = {"schema": ui.SLIDE_DECK_SCHEMA, "slides": [page]}
-        checked = ui.slide_deck_validate(deck)
+        deck = {"schema": slidedecklib.SLIDE_DECK_SCHEMA, "slides": [page]}
+        checked = slidedecklib.slide_deck_validate(deck)
         self.assertEqual((checked["title"], list(checked)), ("Ironmate", ["schema", "title", "slides"]))   # a deck without a title gets one
         plain = {**page, "layers": [{k: v for k, v in page["layers"][0].items() if k != "wrap"}]}
-        self.assertIs(ui.slide_deck_validate({**deck, "slides": [plain]})["slides"][0]["layers"][0]["wrap"], True)   # a text box wraps unless it says otherwise
-        self.assertEqual(ui.slide_deck_parse(ui.slide_deck_text(deck)), checked)                           # the saved file opens as the same deck
-        two, at = ui.slide_deck_edit(deck, "add")                                                          # a blank page of the same size after this one
+        self.assertIs(slidedecklib.slide_deck_validate({**deck, "slides": [plain]})["slides"][0]["layers"][0]["wrap"], True)   # a text box wraps unless it says otherwise
+        self.assertEqual(slidedecklib.slide_deck_parse(slidedecklib.slide_deck_text(deck)), checked)                           # the saved file opens as the same deck
+        two, at = slidedecklib.slide_deck_edit(deck, "add")                                                          # a blank page of the same size after this one
         self.assertEqual((at, [len(scene["layers"]) for scene in two["slides"]], two["slides"][1]["width"], two["slides"][1]["background"]), (1, [2, 0], 1280, "#FFFFFF"))
-        three, at = ui.slide_deck_edit(two, "duplicate", 0)
+        three, at = slidedecklib.slide_deck_edit(two, "duplicate", 0)
         self.assertEqual((at, [len(scene["layers"]) for scene in three["slides"]]), (1, [2, 2, 0]))
-        self.assertEqual([len(x["layers"]) for x in ui.slide_deck_edit(three, "down", 1)[0]["slides"]], [2, 0, 2]); self.assertEqual(ui.slide_deck_edit(three, "down", 1)[1], 2)
-        self.assertEqual(ui.slide_deck_edit(three, "up", 2), ({**three, "slides": [three["slides"][0], three["slides"][2], three["slides"][1]]}, 1))
-        self.assertEqual(ui.slide_deck_edit(three, "up", 0), (three, 0)); self.assertEqual(ui.slide_deck_edit(three, "down", 2), (three, 2))   # the ends do not wrap
-        self.assertEqual(ui.slide_deck_edit(three, "delete", 2)[1], 1); self.assertEqual(ui.slide_deck_edit(checked, "delete", 0), (checked, 0))  # the last page stays
+        self.assertEqual([len(x["layers"]) for x in slidedecklib.slide_deck_edit(three, "down", 1)[0]["slides"]], [2, 0, 2]); self.assertEqual(slidedecklib.slide_deck_edit(three, "down", 1)[1], 2)
+        self.assertEqual(slidedecklib.slide_deck_edit(three, "up", 2), ({**three, "slides": [three["slides"][0], three["slides"][2], three["slides"][1]]}, 1))
+        self.assertEqual(slidedecklib.slide_deck_edit(three, "up", 0), (three, 0)); self.assertEqual(slidedecklib.slide_deck_edit(three, "down", 2), (three, 2))   # the ends do not wrap
+        self.assertEqual(slidedecklib.slide_deck_edit(three, "delete", 2)[1], 1); self.assertEqual(slidedecklib.slide_deck_edit(checked, "delete", 0), (checked, 0))  # the last page stays
         self.assertEqual(len(deck["slides"]), 1)                                                           # the deck handed in is never changed
         shape = lambda kind, **more: {"id": kind, "kind": kind, "x": 128, "y": 64, "w": 256, "h": 128, "rotation": 90, "opacity": 0.5, "fill": "#ff8800", "stroke": "#000000", "strokeWidth": 2, **more}
         picture = studio.studio_image_layer("data:image/png;base64," + base64.b64encode(studio.studio_png_encode(1, 1, bytes(4))).decode(), 1, 1, "pic", name="Photo")
-        self.assertEqual([ui.slide_layer_native(l) for l in (shape("rect"), shape("arrow"), shape("arrow", headStyle="beginner"), page["layers"][0], {**page["layers"][0], "mono": True}, picture)],
+        self.assertEqual([slidedecklib.slide_layer_native(l) for l in (shape("rect"), shape("arrow"), shape("arrow", headStyle="beginner"), page["layers"][0], {**page["layers"][0], "mono": True}, picture)],
                          [True, True, False, True, False, False])
         scene = {**page, "layers": [page["layers"][0], page["layers"][1], shape("rect"), shape("arrow"), picture, {**picture, "id": "pic2"}]}
         png = studio.studio_png_encode(1, 1, bytes(4))
-        made = ui.slide_deck_pptx({"schema": ui.SLIDE_DECK_SCHEMA, "title": "A$$B $& <1>", "slides": [scene, {**page, "layers": [picture]}]}, self._slide_shell(), lambda layer, scene: png)
+        made = slidedecklib.slide_deck_pptx({"schema": slidedecklib.SLIDE_DECK_SCHEMA, "title": "A$$B $& <1>", "slides": [scene, {**page, "layers": [picture]}]}, self._slide_shell(), lambda layer, scene: png)
         self.assertEqual({k: made[k] for k in ("native", "images", "slides")}, {"native": 5, "images": 3, "slides": 2})   # an arrow is a shaft and a head
         with zipfile.ZipFile(io.BytesIO(made["data"])) as package:
             self.assertIsNone(package.testzip())
@@ -1747,7 +1752,7 @@ assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#
         title = slide.find(".//p:sp/p:txBody/a:p/a:r/a:rPr", ns)                                           # 57.6 px of 1280 across 10 inches is 32.4 pt
         self.assertEqual((title.get("sz"), title.get("b"), title.find("a:latin", ns).get("typeface")), ("3240", "1", "Meiryo"))
         self.assertIsNone(title.get("i"))                                                                  # italic is written only when a text box has it
-        slanted = ui.slide_deck_pptx({**deck, "slides": [{**page, "layers": [{**page["layers"][1], "italic": True}]}]}, self._slide_shell())["data"]
+        slanted = slidedecklib.slide_deck_pptx({**deck, "slides": [{**page, "layers": [{**page["layers"][1], "italic": True}]}]}, self._slide_shell())["data"]
         self.assertIn(b'b="0" i="1">', slanted)
         rect = slide.findall("p:cSld/p:spTree/p:sp", ns)[2].find("p:spPr", ns)                             # 1 px is 7143.75 EMU: 128 px is 914400, a tenth of the slide
         self.assertEqual((rect.find("a:xfrm", ns).get("rot"), rect.find("a:xfrm/a:off", ns).attrib, rect.find("a:xfrm/a:ext", ns).attrib),
@@ -1755,19 +1760,19 @@ assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#
         self.assertEqual((rect.find("a:solidFill/a:srgbClr", ns).get("val"), rect.find("a:solidFill/a:srgbClr/a:alpha", ns).get("val"), rect.find("a:ln", ns).get("w")), ("FF8800", "50000", "14288"))
         group = slide.find(".//p:grpSp", ns)
         self.assertEqual(([sp.find("p:nvSpPr/p:cNvPr", ns).get("name") for sp in group.findall("p:sp", ns)], len(group.findall(".//a:custGeom//a:lnTo", ns))), (["Arrow shaft", "Arrow head"], 2))
-        self.assertEqual(ui.slide_deck_pptx(deck, self._slide_shell())["native"], 2)                       # nothing to draw: no picture maker needed
+        self.assertEqual(slidedecklib.slide_deck_pptx(deck, self._slide_shell())["native"], 2)                       # nothing to draw: no picture maker needed
         twenty = {**deck, "slides": [page] * 20}
-        for call, message in ((lambda: ui.slide_deck_validate({**deck, "slides": []}), "1〜20枚"), (lambda: ui.slide_deck_validate({**deck, "slides": [page] * 21}), "1〜20枚"),
-                              (lambda: ui.slide_deck_validate({**deck, "schema": "x"}), "1〜20枚"), (lambda: ui.slide_deck_validate(None), "1〜20枚"),
-                              (lambda: ui.slide_deck_validate({**deck, "slides": [page, ui.slide_template(800, 600)]}), "同じ幅・高さ"),
-                              (lambda: ui.slide_deck_validate({**deck, "title": "x" * 201}), "200文字"), (lambda: ui.slide_deck_parse(b"{}"), "32MiB"),
-                              (lambda: ui.slide_deck_edit(twenty, "add"), "最大20枚"), (lambda: ui.slide_deck_edit(twenty, "duplicate"), "最大20枚"),
-                              (lambda: ui.slide_deck_edit(deck, "shuffle"), "操作"), (lambda: ui.slide_deck_edit(deck, "add", 1), "位置"), (lambda: ui.slide_deck_edit(deck, "add", True), "位置"),
-                              (lambda: ui.slide_deck_pptx({**deck, "slides": [scene]}, self._slide_shell()), "画像化"),
-                              (lambda: ui.slide_deck_pptx({**deck, "slides": [scene]}, self._slide_shell(), lambda layer, scene: b"GIF89a.."), "PNG"),
-                              (lambda: ui.slide_deck_pptx({**deck, "title": "bad\x01"}, self._slide_shell()), "制御文字"),
-                              (lambda: ui.slide_deck_pptx({**deck, "slides": [{**ui.slide_template(4096, 64), "layers": [{**page["layers"][0], "fontSize": 4}]}]}, self._slide_shell()), "文字サイズ"),
-                              (lambda: ui.slide_deck_pptx(deck, {}), "空パッケージ"), (lambda: ui.zip_stored({"a": 1}), "ZIP")):
+        for call, message in ((lambda: slidedecklib.slide_deck_validate({**deck, "slides": []}), "1〜20枚"), (lambda: slidedecklib.slide_deck_validate({**deck, "slides": [page] * 21}), "1〜20枚"),
+                              (lambda: slidedecklib.slide_deck_validate({**deck, "schema": "x"}), "1〜20枚"), (lambda: slidedecklib.slide_deck_validate(None), "1〜20枚"),
+                              (lambda: slidedecklib.slide_deck_validate({**deck, "slides": [page, slidedecklib.slide_template(800, 600)]}), "同じ幅・高さ"),
+                              (lambda: slidedecklib.slide_deck_validate({**deck, "title": "x" * 201}), "200文字"), (lambda: slidedecklib.slide_deck_parse(b"{}"), "32MiB"),
+                              (lambda: slidedecklib.slide_deck_edit(twenty, "add"), "最大20枚"), (lambda: slidedecklib.slide_deck_edit(twenty, "duplicate"), "最大20枚"),
+                              (lambda: slidedecklib.slide_deck_edit(deck, "shuffle"), "操作"), (lambda: slidedecklib.slide_deck_edit(deck, "add", 1), "位置"), (lambda: slidedecklib.slide_deck_edit(deck, "add", True), "位置"),
+                              (lambda: slidedecklib.slide_deck_pptx({**deck, "slides": [scene]}, self._slide_shell()), "画像化"),
+                              (lambda: slidedecklib.slide_deck_pptx({**deck, "slides": [scene]}, self._slide_shell(), lambda layer, scene: b"GIF89a.."), "PNG"),
+                              (lambda: slidedecklib.slide_deck_pptx({**deck, "title": "bad\x01"}, self._slide_shell()), "制御文字"),
+                              (lambda: slidedecklib.slide_deck_pptx({**deck, "slides": [{**slidedecklib.slide_template(4096, 64), "layers": [{**page["layers"][0], "fontSize": 4}]}]}, self._slide_shell()), "文字サイズ"),
+                              (lambda: slidedecklib.slide_deck_pptx(deck, {}), "空パッケージ"), (lambda: slidedecklib.zip_stored({"a": 1}), "ZIP")):
             with self.assertRaisesRegex(studio.StudioError, message):
                 call()
 
@@ -2570,7 +2575,7 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     # --- the page ------------------------------------------------------------------------------------------------------------------------------
     def test_the_page_is_one_self_contained_document_with_every_control_the_script_uses(self):
-        page = pysaiyanweboo.component_document("imagestudio")
+        page = componentslib.component_document("imagestudio")
         self.assertEqual(page.count('<script type="module">'), 1)
         self.assertEqual(page.count('id="imagestudio"'), 1)
         self.assertNotRegex(page, r"https?://(?!www\.w3\.org/2000/svg)")
@@ -2586,8 +2591,8 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
         self.assertIn("globalThis.pswbImageStudio=api", page)
         self.assertIn(".ui-imagestudio", sourceslib.bundled_css())
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", sourceslib._CSS["imagestudio.css"])), "pixel sizes are multiples of 8")
-        self.assertIn("examples/image-studio.html", pysaiyanweboo.example_pages())
-        self.assertIn('href="./image-studio.html"', pysaiyanweboo.example_pages()["examples/index.html"])
+        self.assertIn("examples/image-studio.html", sitelib.example_pages())
+        self.assertIn('href="./image-studio.html"', sitelib.example_pages()["examples/index.html"])
         self.assertNotIn("</script", source.lower())
         self.assertNotIn('"""', source)
 
@@ -2614,12 +2619,12 @@ for(const palette of [null,[],["#112233",null],["#112233","#445566\\n"]]){
 
     def test_the_platform_adapters_check_the_page(self):
         for name, fragment in (("pswb-image-studio", None), ("pswb-image-stamp", "is-tools-title")):
-            adapter = pysaiyanweboo.btk_adapter(name)
+            adapter = btkadapterlib.btk_adapter(name)
             self.assertEqual(adapter["url"], "http://127.0.0.1:8000/examples/image-studio.html" + ("" if fragment is None else "#" + fragment))
             self.assertNotEqual(adapter["click"]["before"], adapter["click"]["after"])
             self.assertTrue(all("imagestudio" in selector or selector.startswith("#is-") for selector in adapter["elements"]))
             self.assertFalse(any(selector.startswith("select") or "[data-is=\"scale\"]" in selector for selector in adapter["elements"]), "a select is covered through its label")
-        self.assertEqual(len(studio.studio_demo_scene()["layers"]), int(pysaiyanweboo.BTK_ADAPTERS["pswb-image-studio"]["click"]["before"]))
+        self.assertEqual(len(studio.studio_demo_scene()["layers"]), int(btkadapterlib.BTK_ADAPTERS["pswb-image-studio"]["click"]["before"]))
 
     def test_random_scenes_survive_validation_and_a_workspace_round_trip(self):
         rng = random.Random(2026)
@@ -2644,7 +2649,7 @@ sys.path.insert(0, str(ROOT))
 import pysaiyanweboo  # noqa: E402
 
 CONTRACT = ROOT / "contract" / "v1"
-PAGES = pysaiyanweboo.example_pages()  # the example pages are built in memory; there are no examples/*.html files
+PAGES = sitelib.example_pages()  # the example pages are built in memory; there are no examples/*.html files
 
 
 def _relative_luminance(hex_color):
@@ -2942,7 +2947,7 @@ def test_text_tokens_meet_wcag_aa_in_every_theme():
 # Contracts of the Python-only build, without reintroducing source-file twins.
 
 def test_generated_site_local_assets_and_links_exist(tmp_path):
-    written = pysaiyanweboo.write_site(tmp_path)
+    written = sitelib.write_site(tmp_path)
     assert len(written) == len(set(written))
     for name in written:
         path = tmp_path / name
@@ -2971,7 +2976,7 @@ def test_generated_site_local_assets_and_links_exist(tmp_path):
 @pytest.mark.parametrize('attribute,tag', (('src', 'img'), ('href', 'a')))
 @pytest.mark.parametrize('first_exists', (True, False))
 def test_generated_site_checks_every_repeated_asset_reference(tmp_path, monkeypatch, attribute, tag, first_exists):
-    write_site = pysaiyanweboo.write_site
+    write_site = sitelib.write_site
     first = 'docs/brand/icon.png' if first_exists else 'missing-local-asset.png'
 
     def write_with_repeated_reference(target):
@@ -2983,7 +2988,7 @@ def test_generated_site_checks_every_repeated_asset_reference(tmp_path, monkeypa
         page.write_text(page.read_text() + extra)
         return written
 
-    monkeypatch.setattr(pysaiyanweboo, 'write_site', write_with_repeated_reference)
+    monkeypatch.setattr(sitelib, 'write_site', write_with_repeated_reference)
     if first_exists:
         test_generated_site_local_assets_and_links_exist(tmp_path)
     else:
@@ -3087,7 +3092,7 @@ class FontTests(unittest.TestCase):
 def args_for(name):
     source_spec = {"id": "t", "label": "Name", "name": "[a-z]+", "url": "https://example.test/{name}", "title": "T", "tables": [{"headers": ["a"], "rows": [[{"key": "a"}]]}]}
     room = {"id": "notes", "emoji": "📝", "title": "Notes", "html": '<div id="notes"><p>notes</p></div>'}
-    return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((ui.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((ui.example_data("showcase"),), {}),
+    return {"dial": (("level",), {"maximum": 11, "label": "Level"}), "door": ((sitelib.example_data("door"),), {}), "source": ((source_spec,), {}), "showcase": ((sitelib.example_data("showcase"),), {}),
             "front": (("<p>main</p>", [room]), {"title": "Front"}), "scroll": (("<button>a</button>",), {"label": "Views"}), "repository-diagnostics": (("myon-bioinformatics/PySaiyanWeBoo",), {}),
             "current-item": ((["Prepare", "Verify"],), {"index": 0}),
             "highlight": (("Key words",), {}),
@@ -3138,21 +3143,21 @@ def args_for(name):
             }.get(name, ((), {}))
 
 
-@pytest.mark.parametrize("name", sorted(ui.COMPONENTS))
+@pytest.mark.parametrize("name", sorted(componentslib.COMPONENTS))
 def test_every_component_gives_html_css_and_a_module_that_mounts(name):
     args, kwargs = args_for(name)
-    parts = ui.component_parts(name, *args, **kwargs)
-    assert set(parts) == {"html", "css", "js"} and parts["html"].startswith("<") and (parts["js"] or not ui.COMPONENTS[name]["js"])
-    for sheet in ui.COMPONENTS[name]["css"]:
-        assert (sourceslib.css_source(sheet) if sheet.endswith(".css") else ui._COMPONENT_CSS[sheet](*args)) in parts["css"]
-    page = ui.component_document(name, *args, document_title=f"{name} demo", **kwargs)
-    own = ui.COMPONENTS[name].get("title")
+    parts = componentslib.component_parts(name, *args, **kwargs)
+    assert set(parts) == {"html", "css", "js"} and parts["html"].startswith("<") and (parts["js"] or not componentslib.COMPONENTS[name]["js"])
+    for sheet in componentslib.COMPONENTS[name]["css"]:
+        assert (sourceslib.css_source(sheet) if sheet.endswith(".css") else componentslib._COMPONENT_CSS[sheet](*args)) in parts["css"]
+    page = componentslib.component_document(name, *args, document_title=f"{name} demo", **kwargs)
+    own = componentslib.COMPONENTS[name].get("title")
     shown = re.sub(rf"(<h[12][^>]*>){re.escape(html.escape(own))}(</h[12]>)", rf"\g<1>{name} demo\g<2>", parts["html"], count=1) if own else parts["html"]
     assert page.startswith("<!doctype html>") and shown in page and parts["js"] in page and f"<title>{name} demo</title>" in page   # 🏷 one name
-    assert ("<script>" + parts["js"] + "</script>" in page) == bool(ui.COMPONENTS[name].get("classic"))      # a classic script, or a module
+    assert ("<script>" + parts["js"] + "</script>" in page) == bool(componentslib.COMPONENTS[name].get("classic"))      # a classic script, or a module
     assert sourceslib.bundled_css().split("\n")[0] in page                                              # the shared tokens, base and components come first
-    mount = ui.COMPONENTS[name].get("mount")
-    if not ui.COMPONENTS[name]["js"]:
+    mount = componentslib.COMPONENTS[name].get("mount")
+    if not componentslib.COMPONENTS[name]["js"]:
         assert "<script" not in page                                                               # a component without a module ships none
     elif mount:
         assert parts["js"].rstrip().endswith(mount)
@@ -3173,7 +3178,7 @@ def test_a_notice_band_has_a_label_text_and_an_optional_link():
         '<strong class="ui-notice-label">お知らせ &quot;1&quot;</strong><span class="ui-notice-text">t</span>'
         '<a class="ui-notice-link" href="news/?a=1&amp;b=2">&lt;詳細&gt;</a></section>')
     assert controlslib.notice_html("t", link_label="").endswith('<span class="ui-notice-text">t</span></section>')   # no link, no name needed
-    parts = ui.component_parts("notice", "x")
+    parts = componentslib.component_parts("notice", "x")
     assert parts["css"] == sourceslib.css_source("notice.css") and parts["js"] == ""
     assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
 
@@ -3249,7 +3254,7 @@ def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
     assert controlslib.rows_html([], label="L").count("<li") == 0 and controlslib.rows_html(("A",), label="L").count("<li") == 1
     one = controlslib.rows_html(["A"], label="L")
     assert 'data-ui-row-act="up" aria-label="Move up: A" title="Move up" disabled' in one and 'aria-label="Move down: A" title="Move down" disabled' in one
-    parts = ui.component_parts("rows", ["A", "B"], label="L")
+    parts = componentslib.component_parts("rows", ["A", "B"], label="L")
     assert parts["css"] == sourceslib.css_source("shared.css") + sourceslib.css_source("rows.css") and parts["js"] == sourceslib.js_source("rows.js") and "if(typeof document!==\"undefined\")bindRows();" in parts["js"]
     assert "min-width:48px;min-height:48px" in parts["css"] and ":hover" not in parts["css"]       # finger-sized, nothing behind a hover
 
@@ -3300,7 +3305,7 @@ def test_a_highlight_marks_each_phrase_with_the_themes_marker():
     assert partslib.highlight_html("a.b a+b", ["a.b"]) == '<mark class="ui-highlight">a.b</mark> a+b'                                     # phrases are literal
     assert partslib.highlight_html("Deadline <b>", tone="warn") == '<mark class="ui-highlight" data-ui-tone="warn">Deadline &lt;b&gt;</mark>'
     assert partslib.highlight_html("none here", ["x", "x"]) == "none here"
-    parts = ui.component_parts("highlight", "Key", ["Key"])
+    parts = componentslib.component_parts("highlight", "Key", ["Key"])
     assert parts == {"html": '<mark class="ui-highlight">Key</mark>', "css": sourceslib.css_source("highlight.css"), "js": ""}
     assert "box-decoration-break:clone" in parts["css"] and "forced-colors:active" in parts["css"] and "animation" not in parts["css"]
 
@@ -3339,7 +3344,7 @@ def test_still_annotations_are_in_the_flow_with_hidden_strokes_and_readable_word
         assert still not in css and still not in sourceslib.css_source("highlight.css")
     assert css.count("pointer-events:none") == 2 and css.count("linear-gradient(") == 8 and "forced-colors:active" in css
     for name, args in (("leader", ("x", "n")), ("brackets", ("x",)), ("arrow", ())):
-        assert ui.component_parts(name, *args) == {"html": getattr(partslib, f"{name}_html")(*args), "css": css, "js": ""}
+        assert componentslib.component_parts(name, *args) == {"html": getattr(partslib, f"{name}_html")(*args), "css": css, "js": ""}
 
 
 @pytest.mark.parametrize("call,word", [
@@ -3366,7 +3371,7 @@ def test_tabs_need_no_script_and_the_page_block_uses_them():
     block = pagelib._page_block({"type": "tabs", "id": "profile", "tabs": [{"label": "About", "blocks": [{"type": "text", "text": "a"}]},
                                                                       {"label": "Skills <b>", "blocks": [{"type": "text", "text": "b"}]}]}, depth=0)
     assert block == html
-    css = ui.component_parts("tabs", [("A", ""), ("B", "")], id="t")["css"]
+    css = componentslib.component_parts("tabs", [("A", ""), ("B", "")], id="t")["css"]
     assert (".ui-tabs:has(>.ui-tab-row>span:nth-child(2)>.ui-tab-input:checked,>.ui-tab-row>select>option:nth-child(2):checked)"
             ">.ui-tab-panel:nth-child(3){display:block}") in css == pagelib.tabs_css()
     assert (".ui-tab-input{position:absolute;inset:0;box-sizing:border-box;inline-size:100%;block-size:100%;margin:0;opacity:0;pointer-events:none}") in css
@@ -3401,7 +3406,7 @@ def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
     assert " disabled" not in wrapped and "data-ui-carousel data-ui-carousel-wrap>" in wrapped
     single = controlslib.carousel_html(CAROUSEL_SLIDES[:1], label="P", wrap=True)
     assert single.count(" disabled") == 2 and "1/1</output>" in single                  # one slide: nowhere to go, even with wrap
-    parts = ui.component_parts("carousel", CAROUSEL_SLIDES, label="P")
+    parts = componentslib.component_parts("carousel", CAROUSEL_SLIDES, label="P")
     assert parts["css"] == sourceslib.css_source("shared.css") + sourceslib.css_source("carousel.css") and parts["js"] == sourceslib.js_source("carousel.js") and parts["js"].rstrip().endswith('if(typeof document!=="undefined")bindCarousel();')
     assert "touch-action:pan-y" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
 
@@ -3465,7 +3470,7 @@ def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
         '<div class="ui-bubble" role="note" data-ui-side="start" id="say" aria-label="Ren &quot;R&quot; &lt;3">'
         f'<p class="ui-bubble-who">Ren &quot;R&quot; &lt;3</p><div class="ui-bubble-slot" data-ui-slot>{card}</div></div>')
     assert formslib.bubble_html(trusted_html="").endswith("data-ui-slot></div></div>")
-    parts = ui.component_parts("bubble", "x")
+    parts = componentslib.component_parts("bubble", "x")
     assert parts["css"] == sourceslib.css_source("bubble.css") and parts["js"] == "" and "animation" not in parts["css"] and "transition" not in parts["css"]
 
 
@@ -3574,8 +3579,8 @@ def test_chrome_bind_entry_imports_the_entry_and_reports_missing_names():
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         chromelib._bound = False
-        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
-            chromelib._bind_entry()
+        chromelib._bind_entry()   # 🧩 #710: every helper chrome binds now lives in pswlib, so no entry is needed
+        assert chromelib._bound
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         chromelib._bound = saved_bound
@@ -3590,8 +3595,8 @@ def test_chrome_bind_entry_reloads_an_entry_that_is_present_but_incomplete():
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         chromelib._bound = False
-        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
-            chromelib._bind_entry()
+        chromelib._bind_entry()   # 🧩 #710: every helper chrome binds now lives in pswlib, so no entry is needed
+        assert chromelib._bound
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         chromelib._bound = saved_bound
@@ -3607,13 +3612,13 @@ def test_page_bind_entry_imports_the_entry_and_reports_missing_names():
         stub.tool_screen_html = lambda *a, **k: ""
         sys.modules["pysaiyanweboo"] = stub
         pagelib._bound = False
-        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
-            pagelib._bind_entry()
+        pagelib._bind_entry()   # 📄 #710: every helper page binds now lives in pswlib, so no entry is needed
+        assert pagelib._bound
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         pagelib._bound = False
-        with pytest.raises(ImportError, match="pysaiyanweboo is missing"):
-            pagelib._bind_entry()
+        pagelib._bind_entry()
+        assert pagelib._bound
     finally:
         sys.modules["pysaiyanweboo"] = saved_entry
         pagelib._bound = saved_bound
@@ -3642,7 +3647,7 @@ def test_pswlib_bind_entry_error_paths(module):
         stub = types.ModuleType("pysaiyanweboo")
         sys.modules["pysaiyanweboo"] = stub
         module._bound = False
-        homes = (sharedlib, sourceslib, partslib, formslib, themelib, giflib)
+        homes = (sharedlib, sourceslib, partslib, formslib, themelib, giflib, componentslib, objectpartslib, sitelib, pagelib, chromelib, overlaylib, controlslib, studylib, toolslib, guidelib, viewslib, runbooklib)
         if all(any(hasattr(home, name) for home in homes) for name in module._ENTRY_NAMES):
             module._bind_entry()   # 🧩 #710: every helper it binds lives in pswlib/shared.py, so no entry is needed
             assert module._bound
@@ -3664,7 +3669,7 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
                     '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
     plain = overlaylib.sheet_html("", id="s", title="T")
     assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✖️' in plain and '<div class="ui-sheet-body"></div>' in plain
-    parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
+    parts = componentslib.component_parts("sheet", "<p>x</p>", id="s", title="T")
     assert parts["css"] == sourceslib.css_source("shared.css") + sourceslib.css_source("sheet.css") and parts["js"] == sourceslib.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
     assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
 
@@ -3694,8 +3699,8 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
             assert not (selector.strip().endswith(":focus-visible") and body in ("outline:2px solid var(--ui-accent);outline-offset:2px",
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
-    for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(partslib, part["html"]) if hasattr(partslib, part["html"]) else getattr(diagnosticslib, part["html"]) if hasattr(diagnosticslib, part["html"]) else getattr(giflib, part["html"]) if hasattr(giflib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+    for name, part in componentslib.COMPONENTS.items():
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(themelib, part["html"]) if hasattr(themelib, part["html"]) else getattr(formslib, part["html"]) if hasattr(formslib, part["html"]) else getattr(partslib, part["html"]) if hasattr(partslib, part["html"]) else getattr(diagnosticslib, part["html"]) if hasattr(diagnosticslib, part["html"]) else getattr(giflib, part["html"]) if hasattr(giflib, part["html"]) else getattr(sitelib, part["html"]) if hasattr(sitelib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -3704,14 +3709,14 @@ def test_one_name_for_each_page_from_one_definition():
     """🏷 A page's names come from one definition: every component page that carries a heading has a COMPONENTS title, its <title>
     holds it and its heading is it (name_overlay, emoji and marks aside), and a host's document_title renames both at once. A page named three ways — the 🧰 card 🎨 ブラウザ道具, the tab
     ブラウザツール and the heading 画像ツール — is caught twice; a site's prefix in the <title> is fine."""
-    for name, part in ui.COMPONENTS.items():
+    for name, part in componentslib.COMPONENTS.items():
         try:
-            page = ui.component_document(name)
+            page = componentslib.component_document(name)
         except (TypeError, ValueError):                                      # a part that needs its data is no page of its own
             continue
         if re.search(r"<h[12]\b", page):
             assert part.get("title") and guidelib.name_overlay(part["title"], page) == [], name
-            assert guidelib.name_overlay("🧪 別の名前", ui.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
+            assert guidelib.name_overlay("🧪 別の名前", componentslib.component_document(name, document_title="🧪 別の名前")) == [], name   # a host names it once
     three = "<title>Ironmate — ブラウザツール</title><main><h1>画像ツール</h1></main>"
     assert guidelib.name_overlay("🎨 ブラウザ道具", three) == ["🏷 <title>「Ironmate — ブラウザツール」≠「🎨 ブラウザ道具」",
                                                          "🏷 見出し「画像ツール」≠「🎨 ブラウザ道具」"]
@@ -4085,17 +4090,17 @@ def test_a_part_of_several_modules_is_one_script_node_reads(tmp_path):
     """🔗 A part whose modules are joined (showcase: ui.js and records.js) declares each helper once: a later module's copy of a helper an
     earlier one declares (keeper in ui.js and records.js) is dropped, the same lines, and every joined part reads as a module in Node."""
     take = sourceslib._js_take("ui.js", "keeper")
-    joined = ui._js_join([sourceslib.js_source("ui.js"), sourceslib.js_source("records.js")])
+    joined = componentslib._js_join([sourceslib.js_source("ui.js"), sourceslib.js_source("records.js")])
     records = sourceslib.js_source("records.js").replace(take, "", 1).replace(sourceslib._js_take("ui.js", "once"), "", 1)      # 💾 keeper and 🔗 once: ui.js's
     assert joined.count("function keeper(") == joined.count("function once(") == 1 and joined == sourceslib.js_source("ui.js") + records
-    assert ui._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
-    assert ui._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
+    assert componentslib._js_join(["function a(){}\n", "function a(){}\nfunction b(){}\n"]) == "function a(){}\nfunction b(){}\n"
+    assert componentslib._js_join(["function a(){}\n", "function a(){ }\n"]) == "function a(){}\nfunction a(){ }\n"   # not the same lines: kept (and Node says so)
     if not node26():
         return
-    for name, part in ui.COMPONENTS.items():
+    for name, part in componentslib.COMPONENTS.items():
         if len(part["js"]) > 1:
             module = tmp_path / f"{name}.mjs"
-            module.write_text(ui._js_join([sourceslib.js_source(n) for n in part["js"]]), encoding="utf-8")
+            module.write_text(componentslib._js_join([sourceslib.js_source(n) for n in part["js"]]), encoding="utf-8")
             done = subprocess.run([node26(), "--check", str(module)], capture_output=True, text=True, timeout=60)
             assert done.returncode == 0, (name, done.stderr[-400:])
 
@@ -4136,7 +4141,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
                    {"title": 1}, {"message": None}):
         with pytest.raises(ValueError):
             overlaylib.confirm_html(**{**base, **kwargs})
-    parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
+    parts = componentslib.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
     assert parts["css"] == sourceslib.css_source("shared.css") + sourceslib.css_source("sheet.css") + sourceslib.css_source("confirm.css")
     assert parts["js"] == sourceslib.js_source("sheet.js") + sourceslib.js_source("confirm.js").replace(sourceslib._js_take("ui.js", "once"), "", 1)   # once: sheet.js's
     sheet, module = sourceslib.css_source("confirm.css"), sourceslib.js_source("confirm.js")
@@ -4146,7 +4151,7 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert 'once("confirm",box)' in module and "WeakSet" not in module.replace(sourceslib._js_take("ui.js", "once"), "")   # 🔗 ui.js's once, no guard of its own
     assert module.rstrip().endswith("bindConfirm();")
     assert "innerHTML" not in module
-    assert ui.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
+    assert componentslib.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
 
 def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
@@ -4199,7 +4204,7 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     assert ".show()" in module and "showModal" not in module and 'behavior:"instant"' in module and "innerHTML" not in module
     assert module.rstrip().endswith("bindCoachmarks();bindTours();\n}")
     for name in ("coachmark", "tour"):
-        assert ui.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
+        assert componentslib.COMPONENTS[name] == {"html": f"{name}_html", "css": ("shared.css", "sheet.css", "pager.css", "coachmark.css"), "js": ("coachmark.js",)}
 
 
 def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
@@ -4264,7 +4269,7 @@ def test_compare_slider_is_two_images_and_a_native_range():
         assert word not in sheet and word not in module, word
     assert 'once("compare",box)' in module and "WeakSet" not in module.replace(sourceslib._js_take("ui.js", "once"), "") and "innerHTML" not in module
     assert "export function setCompare(" in module and "ui-compare" in module and module.rstrip().endswith("bindCompare();")
-    assert ui.COMPONENTS["compare-slider"] == {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)}
+    assert componentslib.COMPONENTS["compare-slider"] == {"html": "compare_slider_html", "css": ("compare.css",), "js": ("compare.js",)}
 
 
 def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_grid():
@@ -4330,9 +4335,9 @@ def test_capture_time_is_minutes_seconds_and_tenths_in_python_and_javascript():
 
 def test_the_capture_overlay_is_a_component_and_a_page():
     """🎬 COMPONENTS["capture-overlay"]: busy.css (the progress bar) and capture.css, theme.js (bindSeed) and capture.js, both bound on load."""
-    assert ui.COMPONENTS["capture-overlay"] == {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"),
+    assert componentslib.COMPONENTS["capture-overlay"] == {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"),
                                                 "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"}
-    parts = ui.component_parts("capture-overlay", step=1, steps=3)
+    parts = componentslib.component_parts("capture-overlay", step=1, steps=3)
     assert parts == {"html": overlaylib.capture_overlay_html(step=1, steps=3), "css": sourceslib.css_source("busy.css") + sourceslib.css_source("capture.css"),
                      "js": sourceslib.js_source("theme.js") + sourceslib.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
     page = overlaylib.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
@@ -4355,7 +4360,7 @@ def test_a_conclusion_box_has_a_title_and_a_body():
     assert formslib.conclusion_html(trusted_html="<ul><li>a</li></ul>", title='まとめ "1" <b>', tone="warn") == (
         '<div class="ui-conclusion" role="note" aria-label="まとめ &quot;1&quot; &lt;b&gt;" data-ui-tone="warn">'
         '<p class="ui-conclusion-title"><strong>まとめ &quot;1&quot; &lt;b&gt;</strong></p><ul><li>a</li></ul></div>')
-    parts = ui.component_parts("conclusion", "x")
+    parts = componentslib.component_parts("conclusion", "x")
     assert parts["css"] == sourceslib.css_source("conclusion.css") and parts["js"] == "" and "animation" not in parts["css"]
 
 
@@ -4388,15 +4393,15 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
         with pytest.raises((ValueError, TypeError)):
             chatlib.chat_html(python=bad)
     assert "data-chat-python" not in chatlib.chat_html() and 'data-chat-send>📤</button>' in chatlib.chat_html()
-    part = ui.component_parts("chat", python=room)
+    part = componentslib.component_parts("chat", python=room)
     assert part["js"].startswith(sourceslib.js_source("async-task.js")) and "export function pythonRoom" in part["js"] and "pythonAnswers(chat," in part["js"]
-    hosted = ui.component_parts("chat", python=room, module_base="./vendor/pswb")
+    hosted = componentslib.component_parts("chat", python=room, module_base="./vendor/pswb")
     assert hosted["js"].startswith('import {pythonRoom} from "./vendor/pswb/js/async-task.js";\n') and "export function workerClient" not in hosted["js"]
     tool = lambda **chat: {"tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": chat}}}
-    answered = ui.component_parts("chrome", tool(python=room))                           # 💬 the header's chat: the room only when Python answers
+    answered = componentslib.component_parts("chrome", tool(python=room))                           # 💬 the header's chat: the room only when Python answers
     assert "data-chat-python" in answered["html"] and answered["js"].startswith(sourceslib.js_source("async-task.js"))
-    assert ui.component_parts("chrome", tool(python=room), module_base="../v")["js"].startswith('import {pythonRoom} from "../v/js/async-task.js";\n')
-    plain = ui.component_parts("chrome", tool())
+    assert componentslib.component_parts("chrome", tool(python=room), module_base="../v")["js"].startswith('import {pythonRoom} from "../v/js/async-task.js";\n')
+    plain = componentslib.component_parts("chrome", tool())
     assert "data-chat-python" not in plain["html"] and "export function pythonRoom" not in plain["js"] and plain["js"].startswith(sourceslib.js_source("chat.js"))
     with pytest.raises(ValueError):
         chromelib.chrome_html(tool(python={**room, "warm": "later"}))
@@ -4407,7 +4412,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     chat_html in it (named after the chrome); the parts bring the chat's and the sheet's styles and scripts then, and only then."""
     spec = {"id": "site", "tools": {"💬": {"label": "チャット", "label_en": "Chat", "slot": "side", "chat": {
         "placeholder": "やり方を聞く", "chips": ["/help", ["❓ 使い方", "このページの使い方は？"]], "ready": False, "status": "⏳"}}}}
-    parts = ui.component_parts("chrome", spec)
+    parts = componentslib.component_parts("chrome", spec)
     side = parts["html"].split('<div class="ui-world-side">', 1)[1]
     assert '<details class="ui-world-menu" name="site-chrome-menus" data-menu="chat"><summary aria-label="チャット"' in side
     assert ('<div class="ui-world-panel"><dialog class="ui-sheet" id="site-chat-sheet" aria-labelledby="site-chat-sheet-title" data-ui-sheet><div class="ui-sheet-head">'
@@ -4421,10 +4426,10 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
     assert sourceslib.css_source("chat.css") + sourceslib.css_source("busy.css") + sourceslib.css_source("shared.css") + sourceslib.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
-    assert ui._js_join([sourceslib.js_source("chat.js") + "\n", sourceslib.js_source("sheet.js") + "\n", sourceslib.js_source("chrome.js")]) in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
+    assert componentslib._js_join([sourceslib.js_source("chat.js") + "\n", sourceslib.js_source("sheet.js") + "\n", sourceslib.js_source("chrome.js")]) in parts["js"] and parts["js"].rstrip().endswith("bindChrome();")
     assert parts["js"].count("function keeper(") == 1                  # 💾 chat.js and chrome.js both keep: ui.js's keeper is said once
     assert parts["js"].count("async function copyText(") == 1
-    plain = ui.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
+    plain = componentslib.component_parts("chrome", {"tools": {"🗼": {"body": "x"}}})
     assert ".ui-chat-log" not in plain["css"].replace("[data-menu=chat] .ui-chat-log", "") and "pswbChat" not in plain["js"]
     assert ".ui-sheet{" not in plain["css"] and "bindSheets" not in plain["js"]
     # 📱 a modal sheet on a phone, shown beside the page from 960px: the scroll lock and the Tab trap are a modal sheet's only
@@ -4434,7 +4439,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
-    assert 'className:"ui-progress-bar"' in parts["js"] and ui.component_parts("chat")["css"] == sourceslib.css_source("chat.css") + sourceslib.css_source("busy.css")
+    assert 'className:"ui-progress-bar"' in parts["js"] and componentslib.component_parts("chat")["css"] == sourceslib.css_source("chat.css") + sourceslib.css_source("busy.css")
     # 📐 a bubble's table wraps its cells (no sideways scroll), and 🔥 あとで speak {ja, en} and sit beside 😀＋ (#761)
     assert "white-space:nowrap" not in sourceslib.css_source("chat.css") and ".ui-chat-msg :is(td,th){overflow-wrap:anywhere" in sourceslib.css_source("chat.css")
     assert 'yes={ja:"🔥 温める",en:"🔥 Warm up"},no={ja:"あとで",en:"Later"}' in parts["js"] and 'node.querySelector("[data-chat-reactions]").prepend(row)' in parts["js"]
@@ -4450,12 +4455,12 @@ def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
             spec["id"] = spec_id
         checked = chromelib.chrome_validate(spec)
         assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
-        html = ui.component_parts("chrome", spec)["html"]
+        html = componentslib.component_parts("chrome", spec)["html"]
         assert chatlib.chat_html(chat_id=box, placeholder="💬", keep=True) in html and chatlib.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
         assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
     assert chromelib.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     assert chromelib.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
-    assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
+    assert "data-chat-keep" not in componentslib.component_parts("chrome", chat(keep=False))["html"]
     assert 'keeper("ui-chat:"+box.id)' in sourceslib.js_source("chat.js")
     assert chatlib.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in chromelib.chrome_html(chat(keep=True))
 
@@ -4525,7 +4530,7 @@ def test_the_speaking_face_refuses(kwargs, word):
 def test_the_chrome_hands_toon_to_a_host_and_keeps_json_without_one():
     """📜 🧾 JSON becomes 📜 TOON only when a host claims the ui-toon event (its Pyodide room runs Ironmate's dump_toon / parse_toon);
     PySaiyanWeBoo carries no TOON grammar of its own, and an unclaimed ask keeps the JSON save and load."""
-    script = ui.component_parts("chrome", {})["js"]
+    script = componentslib.component_parts("chrome", {})["js"]
     assert "new CustomEvent('ui-toon',{cancelable:true,detail:{op,input,resolve,reject}})" in script
     assert "out('toon',await toonAsk('dump',made),'text/plain;charset=utf-8')}catch{out('json'" in script
     assert "await toonAsk('parse',text)" in script and "n.data.replace('🧾 JSON','📜 TOON')" in script
@@ -4552,7 +4557,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
-    assert ".ui-world-rows li[hidden]{display:none}" in ui.component_parts("chrome", {})["css"]   # the chrome's row a page's own key stands in for is gone, not only marked
+    assert ".ui-world-rows li[hidden]{display:none}" in componentslib.component_parts("chrome", {})["css"]   # the chrome's row a page's own key stands in for is gone, not only marked
     other = chromelib.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
     assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
@@ -4829,7 +4834,7 @@ def test_the_same_unnamed_blocks_in_two_views_keep_their_own_ids():
         {"type": "dialog", "title": "t", "label": "open", "blocks": said}, {"type": "progress", "label": "p", "value": 1},
         {"type": "accordion", "one": True, "items": [{"text": "q", "note": "r"}]},
         {"type": "switch", "label": "s", "blocks": said}, {"type": "filter", "one": True, "tags": ["x"], "items": [{"text": "q", "tags": "x"}]}])
-    html = ui.component_parts("views", [{"source": f"tools/#{name}", "document": f"<main>{page}</main>"} for name in ("a", "b")])["html"]
+    html = componentslib.component_parts("views", [{"source": f"tools/#{name}", "document": f"<main>{page}</main>"} for name in ("a", "b")])["html"]
     ids = re.findall(r'\bid="(ui-(?:tabs|dialog|progress|switch)-[^"]+)"', html)
     assert len(ids) == len(set(ids)) >= 10 and sum("-a" in key for key in ids) == sum("-b" in key for key in ids) == len(ids) // 2
     for key in re.findall(r'\b(?:for|popovertarget|aria-labelledby)="(ui-[^"]+)"', html):
@@ -4902,7 +4907,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     far = '<section id="a" data-ui-view data-title="t" data-routes="a-top deep" hidden><template data-src="views/a.html"></template></section>'
     assert far in light and files == {"views/a.html": '<h2 id="a-top">A</h2><p id="deep">x</p>'}
     assert light.replace(far, f'<section id="a" data-ui-view data-title="t" hidden><template>{files["views/a.html"]}</template></section>') == whole
-    assert ui.component_parts("views", pair, deferred={"a": "views/a.html"})["html"] == light
+    assert componentslib.component_parts("views", pair, deferred={"a": "views/a.html"})["html"] == light
     for bad in ({"z": "x.html"}, {"a": "../x.html"}, {"a": "/x.html"}, {"a": "x.html", "b": "x.html"}, {"a": 1}, {"a": "x y.html"}):
         with pytest.raises(ValueError):
             viewslib.views_html(pair, deferred=bad)
@@ -4916,7 +4921,7 @@ def test_views_join_or_frame_each_document_and_one_owner_holds_each_id():
     with pytest.raises(ValueError, match="distinct lowercase names"):
         viewslib.views_html([{"source": "tools/#a", "document": ""}, {"source": "tools/#a", "document": ""}])
     assert viewslib.view_name("tools/a/b/index.html") == "a-b" and viewslib.view_name("guide/x.html", at="guide/index.html") == "x"
-    parts = ui.component_parts("views", [{"source": "tools/#a", "document": "<p>a</p>"}])
+    parts = componentslib.component_parts("views", [{"source": "tools/#a", "document": "<p>a</p>"}])
     assert ".ui-view-frame{" in parts["css"] and "export function bindViews()" in parts["js"]
     assert parts["js"].rstrip().endswith('if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindViews();')   # 🔁 binds on load
     assert "document.dispatchEvent(new CustomEvent('ui-chrome-view'" in parts["js"] and "'ui-view-frame'" in parts["js"]
@@ -4934,8 +4939,8 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     assert page.count(".ui-tab-panel{display:none}") == 1 and page.count(".ui-kv{") == 1 and ".x{}" in page
     # 🪟 add_part: a manual's sheet and the header's chat, in either order: sheet.js once; the chrome keeps the helper it calls (once)
     host = pagelib.render_document(css=sourceslib.bundled_css(), trusted_html="<main></main>")
-    manual = ui.component_parts("sheet", "<p>x</p>", id="m", title="M")
-    chat = ui.component_parts("chrome", {"tools": {"🗨": {"label": "Talk", "chat": {}}}})
+    manual = componentslib.component_parts("sheet", "<p>x</p>", id="m", title="M")
+    chat = componentslib.component_parts("chrome", {"tools": {"🗨": {"label": "Talk", "chat": {}}}})
     for first, second in ((manual, chat), (chat, manual)):
         both = pagelib.add_part(pagelib.add_part(host, first), second)
         modules = re.findall(r'<script type="module">(.*?)</script>', both, re.S)
@@ -4949,23 +4954,23 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     def tool(key, cards=()):
         page = pagelib.page_document({"schema": "pswb-page/1", "title": key, "blocks": [{"type": "kv", "rows": [["k", "v"]]}]})
         page = page.replace("</main>", "".join(effect_html(e, id=f"{key}-{e}", module_base="./pswb", wav=f"{e}.wav") for e in cards) + "</main>")
-        return pagelib.add_part(page, ui.component_parts("sheet", "<p>x</p>", id=f"{key}-manual", title="?"))
+        return pagelib.add_part(page, componentslib.component_parts("sheet", "<p>x</p>", id=f"{key}-manual", title="?"))
     views = [{"source": "tools/#a", "document": tool("a", ("clink", "tone", "glass"))}, {"source": "tools/#b", "document": tool("b")}]
-    parts = ui.component_parts("views", views)
+    parts = componentslib.component_parts("views", views)
     templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
     assert len(templates) == 2 and all('data-ui-sheet>' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
     for t in templates:
         assert sheet_js not in t and ".ui-kv{" not in t and "@layer base,components,theme" not in t and ".ui-sheet{" not in t
     assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
     assert parts["css"].count(".ui-kv{") == 1 and parts["js"].count("const FOCUSABLE=") == 1 and "export function bindViews()" in parts["js"]
-    plain = ui.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
+    plain = componentslib.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
     assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"] and "bindCoachmarks" not in plain["js"]
     # 🔦 coachmarks in two views and on 🏠: coachmark.js leaves each <template>, the views' module carries it once (it binds a view's
     # coachmarks when the view shows: ui-chrome-view), and 🏠's own copy (add_part) is not said again (#689: 2 → 3 per tour)
-    coach_js, coach = sourceslib.js_source("coachmark.js"), ui.component_parts("coachmark", "#x", "?", id="tip", title="?")
+    coach_js, coach = sourceslib.js_source("coachmark.js"), componentslib.component_parts("coachmark", "#x", "?", id="tip", title="?")
     def guided(key):
         return pagelib.add_part(pagelib.render_document(title=key, trusted_html=f'<main><p id="{key}-x">{key}</p></main>'), {**coach, "html": coach["html"].replace('id="tip', f'id="{key}-tip')})
-    parts = ui.component_parts("views", [{"source": f"tools/#{k}", "document": guided(k)} for k in ("d", "e")])
+    parts = componentslib.component_parts("views", [{"source": f"tools/#{k}", "document": guided(k)} for k in ("d", "e")])
     assert all("data-ui-coach" in t and coach_js not in t for t in re.findall(r"<template>(.*?)</template>", parts["html"], re.S))
     assert parts["js"].count("export function bindCoachmarks(") == 1 and '"ui-chrome-view",()=>{bindCoachmarks();bindTours()}' in parts["js"]
     screen = pagelib.add_part(pagelib.add_part(host, parts), {"js": coach["js"]})
@@ -5081,7 +5086,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     for bad in ({"GIF工房": ["one"]}, {"": words["GIF工房"]}, {f"w{i}": words["GIF工房"] for i in range(65)}, ["GIF工房"]):
         with pytest.raises(ValueError):
             chromelib.chrome_validate({"words": bad})
-    plain = pagelib.add_part(pagelib.render_document(trusted_html="<main><p>x</p></main>", title="t"), ui.component_parts("chrome"), at="top")
+    plain = pagelib.add_part(pagelib.render_document(trusted_html="<main><p>x</p></main>", title="t"), componentslib.component_parts("chrome"), at="top")
     assert carried(plain) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # add_part keeps a page's body words only
 
 
@@ -5096,7 +5101,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
     the words of another language, each only when asked for. Everything is escaped and the fields' ids follow ``id``."""
     plain = coordlib.coordinates_html()
     assert plain.startswith('<section class="ui-panel ui-coord" id="coord" data-ui-coord><h2>Coordinates</h2>') and plain.endswith("<dl data-out></dl></div></div></section>")
-    assert plain == ui.component_parts("coordinates")["html"] == coordlib.coordinates_html(None)
+    assert plain == componentslib.component_parts("coordinates")["html"] == coordlib.coordinates_html(None)
     for word in ("data-words", "data-places", "data-pins", "data-link", "data-name", "data-open", "data-share", "<details", 'value="0"'):
         assert word not in plain, word
     assert plain.count('type="radio"') == 6 and 'value="100" checked' in plain and 'value="35.681236"' in plain
@@ -5128,7 +5133,7 @@ def test_the_coordinate_tool_takes_places_pins_and_share_from_a_spec():
         assert part in only and sum(word in only for word in ("data-place>", "data-pins-list", "data-share-text")) == 1, part
     assert "data-name" not in coordlib.coordinates_html({"places": COORD_SPEC["places"]}) and "data-link" not in coordlib.coordinates_html({"words": {"title": "T"}})
     assert coordlib.coordinates_validate(None)["point"] == {"lat": 35.681236, "lon": 139.767125, "label": ""} and "pins" not in coordlib.coordinates_validate({})
-    assert "bindCoordinates" in ui.component_document("coordinates", COORD_SPEC) and 'id="map-share"' in ui.component_document("coordinates", COORD_SPEC)
+    assert "bindCoordinates" in componentslib.component_document("coordinates", COORD_SPEC) and 'id="map-share"' in componentslib.component_document("coordinates", COORD_SPEC)
     for bad in ([], {"extra": 1}, {"id": "Map"}, {"words": {"a": ""}}, {"words": {"a": "x" * 121}}, {"radius": 50}, {"radius": True}, {"share": 1}, {"pins": "My Pins"},
                 {"point": {"lat": 91, "lon": 0}}, {"point": {"lat": "35", "lon": 139}}, {"point": {"lat": 35, "lon": 139, "zoom": 1}}, {"places": {}},
                 {"places": [{"id": "a", "label": "", "lat": 0, "lon": 0}]}, {"places": [{"id": "a", "label": "A", "lat": 0, "lon": 181}]},
@@ -5268,7 +5273,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = pagelib.add_part(pagelib.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=sourceslib.bundled_css()),
-                       ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
+                       componentslib.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
     assert re.search(r'<body[^>]*><div class="ui-chrome ui-world-head"', page) and page.rstrip().endswith("bindChrome();\n</script></body></html>")
 
 
@@ -5443,13 +5448,13 @@ def test_toast_region_keeps_its_live_lines_and_the_module_shows_and_closes():
     assert "min-width:44px;min-height:44px" in sheet and "pointer-events:none" in sheet
     assert "export function showToast(" in module and "export function toastTimeout(" in module and 'addEventListener("ui-toast"' in module
     assert "MIN_MS=6000,PER_CHARACTER_MS=80,MAX_MS=20000" in module and "textContent" in module and "innerHTML" not in module   # text, never markup
-    assert ui.COMPONENTS["toast"] == {"html": "toast_html", "css": ("shared.css", "toast.css"), "js": ("toast.js",)}
+    assert componentslib.COMPONENTS["toast"] == {"html": "toast_html", "css": ("shared.css", "toast.css"), "js": ("toast.js",)}
 
 
 def test_the_dial_is_a_registered_component():
     assert sourceslib.css_source("dial.css") == "@layer components{" + sourceslib.DIAL_CSS + "}" and sourceslib.css_source("dial.css") in sourceslib.bundled_css()
     assert sourceslib.js_source("dial.js").rstrip().endswith('if(typeof document!=="undefined")bindDial();')
-    parts = ui.component_parts("dial", "zoom", minimum=0.1, maximum=4, step=0.05, value=1)
+    parts = componentslib.component_parts("dial", "zoom", minimum=0.1, maximum=4, step=0.05, value=1)
     assert parts["html"] == controlslib.dial_html("zoom", minimum=0.1, maximum=4, step=0.05, value=1)
 
 
@@ -5462,7 +5467,7 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
         with pytest.raises(ValueError):
             controlslib.stage_html("<p></p>", **{"label": "x", **bad})
     sheet = sourceslib.css_source("stage.css")
-    assert sheet == "@layer components{" + controlslib.STAGE_CSS + "}" and sheet in sourceslib.bundled_css() and ui.COMPONENTS["stage"]["js"] == ()
+    assert sheet == "@layer components{" + controlslib.STAGE_CSS + "}" and sheet in sourceslib.bundled_css() and componentslib.COMPONENTS["stage"]["js"] == ()
     assert "position:sticky" in sheet and "aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h)" in sheet and "#" not in sheet   # colours are tokens only
 
 
@@ -5480,7 +5485,7 @@ def test_skeleton_keeps_the_outline_of_what_is_coming():
             formslib.skeleton_html(**kwargs)
     sheet = sourceslib.css_source("skeleton.css")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet and "animation" not in sheet and "aspect-ratio:16/9" in sheet   # tokens only, nothing moves
-    assert ui.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("shared.css", "skeleton.css"), "js": ()}
+    assert componentslib.COMPONENTS["skeleton"] == {"html": "skeleton_html", "css": ("shared.css", "skeleton.css"), "js": ()}
 
 
 def test_the_status_line_is_a_live_region_that_keeps_its_height():
@@ -5496,7 +5501,7 @@ def test_the_status_line_is_a_live_region_that_keeps_its_height():
     with pytest.raises(ValueError):
         controlslib.status_html(1)
     sheet = sourceslib.css_source("status.css")
-    assert sheet == "@layer components{" + controlslib.STATUS_CSS + "}" and sheet in sourceslib.bundled_css() and ui.COMPONENTS["status"]["js"] == ()
+    assert sheet == "@layer components{" + controlslib.STATUS_CSS + "}" and sheet in sourceslib.bundled_css() and componentslib.COMPONENTS["status"]["js"] == ()
     assert "min-height:1.5em" in sheet and "var(--ui-danger)" in sheet and "#" not in sheet   # colours are tokens only
 
 
@@ -5517,7 +5522,7 @@ def test_busy_indicator_is_a_status_line_beside_an_aria_busy_region():
     sheet, module = sourceslib.css_source("busy.css"), sourceslib.js_source("busy.js")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet and "animation:none" in sheet and "@keyframes" not in sheet   # tokens only, nothing moves
     assert "export function setBusy(" in module and 'addEventListener("ui-busy"' in module
-    assert ui.COMPONENTS["busy"] == {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)}
+    assert componentslib.COMPONENTS["busy"] == {"html": "busy_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_progress_bar_is_a_labelled_native_progress_written_as_given():
@@ -5536,7 +5541,7 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
         with pytest.raises(ValueError):
             controlslib.progress_html(*args, **kwargs)
     assert "export function setProgress(" in sourceslib.js_source("busy.js") and ".ui-progress-bar:indeterminate{" in sourceslib.css_source("busy.css")
-    assert ui.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
+    assert componentslib.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
@@ -5618,7 +5623,7 @@ def test_progress_ticks_tank_and_waffle_are_still_ratios_with_the_same_numbers()
     assert ".ui-progress-dot[data-on]{background:var(--ui-accent)" in sheet and "grid-template-columns:repeat(10,14px)" in sheet
     assert ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}" in sheet
     assert "function paintDots(" in module and "function paintTank(" in module and "function paint(box){paintRing(box);paintDots(box);paintTank(box)}" in module
-    assert ui.COMPONENTS["waffle"] == {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)}
+    assert componentslib.COMPONENTS["waffle"] == {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)}
 
 
 def test_pager_index_is_one_rule_for_every_variant():
@@ -5660,7 +5665,7 @@ def test_every_pager_variant_is_in_the_markup_and_css_shows_one():
         assert f".ui-pager[data-ui-pager={variant}]>:not([data-ui-pager-in~={variant}])" in sheet       # each variant hides what it does not show
     assert all(f"export function {name}" in module for name in ("pagerIndex", "pagerSet", "bindPager"))
     assert module.rstrip().endswith('if(typeof document!=="undefined")bindPager();') and "fetch(" not in module and "localStorage" not in module
-    parts = ui.component_parts("pager", 4, variant="dots")
+    parts = componentslib.component_parts("pager", 4, variant="dots")
     assert parts["js"] == sourceslib.js_source("dial.js") + sourceslib.js_source("pager.js") and sourceslib.css_source("dial.css") in parts["css"]
 
 
@@ -5675,9 +5680,9 @@ def test_pager_js_takes_the_same_steps_as_python():
 
 def test_an_unknown_component_names_the_known_ones():
     with pytest.raises(ValueError, match="unknown component: nope; one of ") as caught:
-        ui.component_parts("nope")
+        componentslib.component_parts("nope")
     names = str(caught.value).split("one of ", 1)[1].split(", ")
-    assert names == list(ui.COMPONENTS)
+    assert names == list(componentslib.COMPONENTS)
 
 
 def test_the_cli_prints_a_component_for_node_and_the_shell():
@@ -5685,16 +5690,16 @@ def test_the_cli_prints_a_component_for_node_and_the_shell():
     done = pswb_cli("--component", "list", timeout=120)
     assert done.returncode == 0, done.stderr
     listing = done.json()
-    assert listing == ui.components() and listing["dial"] == {"html": "dial_html", "css": ["dial.css"], "js": ["dial.js"], "mount": "", "classic": False}
+    assert listing == componentslib.components() and listing["dial"] == {"html": "dial_html", "css": ["dial.css"], "js": ["dial.js"], "mount": "", "classic": False}
     done = pswb_cli("--component", "dial", "--set", "name=volume", "--set", "maximum=11", "--set", "label=Volume", "--part", "json", timeout=120)
     assert done.returncode == 0, done.stderr
-    assert done.json() == ui.component_parts("dial", name="volume", maximum=11, label="Volume")
+    assert done.json() == componentslib.component_parts("dial", name="volume", maximum=11, label="Volume")
     done = pswb_cli("--component", "dial", "--set", "name=volume", "--part", "html", timeout=120)
     assert (done.returncode, done.stdout) == (0, controlslib.dial_html("volume")), done.stderr
-    done = pswb_cli("--component", "showcase", "--spec", "-", "--part", "css", stdin=json.dumps(ui.example_data("showcase")), timeout=120)
-    assert (done.returncode, done.stdout) == (0, ui.component_parts("showcase", ui.example_data("showcase"))["css"]), done.stderr
-    done = pswb_cli("--component", "door", "--spec", "-", stdin=json.dumps(ui.example_data("door")), timeout=120)
-    assert (done.returncode, done.stdout) == (0, ui.component_document("door", ui.example_data("door"))), done.stderr
+    done = pswb_cli("--component", "showcase", "--spec", "-", "--part", "css", stdin=json.dumps(sitelib.example_data("showcase")), timeout=120)
+    assert (done.returncode, done.stdout) == (0, componentslib.component_parts("showcase", sitelib.example_data("showcase"))["css"]), done.stderr
+    done = pswb_cli("--component", "door", "--spec", "-", stdin=json.dumps(sitelib.example_data("door")), timeout=120)
+    assert (done.returncode, done.stdout) == (0, componentslib.component_document("door", sitelib.example_data("door"))), done.stderr
     bad = pswb_cli("--component", "nope", timeout=60)
     assert bad.returncode == 2 and "unknown component: nope" in bad.stderr
 
@@ -5784,7 +5789,7 @@ class FileCapacityTests(unittest.TestCase):
             pagelib.page_document({**self.spec(), "blocks": [{**block, "html": "<input>"}]})
 
     def test_file_capacity_components_and_page_host_share_canonical_module(self):
-        part = ui.component_parts("file-capacity", id="capacity")
+        part = componentslib.component_parts("file-capacity", id="capacity")
         self.assertIn(sourceslib.js_source("pixel-grid.js"), part["js"])
         self.assertIn(sourceslib._js_take("ui.js", "once"), part["js"])
         self.assertIn(sourceslib.css_source("file-capacity.css"), part["css"])
@@ -5909,7 +5914,7 @@ class ControlsTests(unittest.TestCase):
         self.assertIn("textContent", module)
         self.assertNotIn("innerHTML", module)
         self.assertIn('addEventListener("ui-input-error"', module)
-        self.assertEqual(ui.COMPONENTS["input"], {"html": "input_field", "css": ("input.css",), "js": ("input.js",)})
+        self.assertEqual(componentslib.COMPONENTS["input"], {"html": "input_field", "css": ("input.css",), "js": ("input.js",)})
 
 
     def test_switch_is_a_native_checkbox_with_the_switch_role(self):
@@ -5940,7 +5945,7 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('content:attr(data-on)', sheet)
         self.assertIn('export function bindSwitchKeys(', module)
         self.assertIn('if(typeof document!=="undefined")bindSwitchKeys();', module)
-        self.assertEqual(ui.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('shared.css', 'switch.css'), 'js': ('switch.js',)})
+        self.assertEqual(componentslib.COMPONENTS['switch'], {'html': 'switch_html', 'css': ('shared.css', 'switch.css'), 'js': ('switch.js',)})
 
     def test_section_data_is_inert_and_duplicate_labels_have_distinct_values(self):
         body = '</script><script>danger()</script>&\u2028'
@@ -6087,7 +6092,7 @@ def test_route_links_escape_and_carry_the_table():
 
 import pysaiyanweboo  # noqa: E402
 
-SPEC = pysaiyanweboo.example_data("layout-presets")
+SPEC = sitelib.example_data("layout-presets")
 
 
 def test_presets_are_valid_and_css_switches_on_the_checked_radio():
@@ -6148,7 +6153,7 @@ def test_front_page_demo_matches_the_presets():
 
 
 def test_page_layouts_drive_the_core_and_live_in_pswb():
-    spec = pysaiyanweboo.EXAMPLES["page-layouts"]
+    spec = sitelib.EXAMPLES["page-layouts"]
     data = themelib.validate_layout_presets(spec)
     assert data["default"] == "comfortable" and [p["id"] for p in data["presets"]] == ["comfortable", "compact", "wide", "device"]
     for preset in data["presets"]:
@@ -6298,12 +6303,12 @@ def test_design_presets_apply_actual_shared_records_module_without_moving_live_n
 
 class CatalogTests(unittest.TestCase):
     def spec(self):
-        return ui.example_data('catalog-report')
+        return sitelib.example_data('catalog-report')
 
     def test_both_examples_are_deterministic_and_do_not_mutate(self):
         for name in ('catalog-report', 'catalog-projects'):
             with self.subTest(name=name):
-                spec = ui.example_data(name)
+                spec = sitelib.example_data(name)
                 before = copy.deepcopy(spec)
                 page = partslib.catalog_document(spec)
                 self.assertEqual(page, partslib.catalog_document(spec))
@@ -6401,7 +6406,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'spec.json'
             for name in ('catalog-report', 'catalog-projects'):
-                spec = ui.example_data(name)
+                spec = sitelib.example_data(name)
                 path.write_text(json.dumps(spec), encoding='utf-8')
                 result = subprocess.run([sys.executable, '-S', ui.__file__, '--catalog', str(path)],
                                         env={**os.environ, 'PYTHONIOENCODING': 'cp1252'},
@@ -6538,7 +6543,7 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertFalse(any(tree.css(tag) for tag in ('script', 'img', 'iframe', 'link')))
 
     def test_the_front_page_cards_carry_the_samples(self):
-        cards = ui._example_cards('./examples/')
+        cards = sitelib._example_cards('./examples/')
         self.assertTrue(cards.endswith(partslib.state_samples_html()))
         self.assertEqual(cards.count('data-ui-component='), 12)
         page = (ROOT / 'ui.html').read_text(encoding='utf-8')
@@ -6551,7 +6556,7 @@ class ComponentStateSampleTests(unittest.TestCase):
     def test_the_catalog_names_each_sample_and_renders_it(self):
         spec = partslib.state_catalog()
         before = copy.deepcopy(spec)
-        self.assertEqual(ui.example_data('catalog-states'), spec)
+        self.assertEqual(sitelib.example_data('catalog-states'), spec)
         self.assertEqual([(i['component'], i['state']) for i in spec['items']], self.PAIRS)
         self.assertEqual([i['id'] for i in spec['items']], [e['id'] for e in partslib.state_samples()])
         page = partslib.catalog_document(spec)
@@ -6574,10 +6579,10 @@ class ComponentStateSampleTests(unittest.TestCase):
 
     def test_a_catalog_without_samples_is_unchanged(self):
         for name in ('catalog-report', 'catalog-projects'):
-            self.assertNotIn('ui-state', partslib.catalog_document(ui.example_data(name)))
+            self.assertNotIn('ui-state', partslib.catalog_document(sitelib.example_data(name)))
 
     def test_a_catalog_may_mix_samples_with_plain_items(self):
-        spec = ui.example_data('catalog-report')
+        spec = sitelib.example_data('catalog-report')
         spec['items'].append({'id': 'one', 'title': 'One sample', 'component': 'card', 'state': 'empty'})
         page = partslib.catalog_document(spec)
         self.assertEqual(page.count('data-ui-component='), 1)
@@ -6618,10 +6623,10 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertEqual(partslib.state_catalog(), self.GOLDEN['catalog'])
         self.assertEqual(sourceslib.css_source('states.css'), self.GOLDEN['css'])
         self.assertEqual(self.main_of(partslib.catalog_document(partslib.state_catalog())), self.GOLDEN['catalog_main'])
-        self.assertEqual(self.main_of(partslib.catalog_document(ui.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
+        self.assertEqual(self.main_of(partslib.catalog_document(sitelib.example_data('catalog-report'))), self.GOLDEN['catalog_report_main'], 'a catalog without samples is as it was')
 
     def test_a_catalog_without_samples_carries_no_sample_sheet_or_residue(self):
-        page = partslib.catalog_document(ui.example_data('catalog-report'))
+        page = partslib.catalog_document(sitelib.example_data('catalog-report'))
         style = re.search(r'<style>(.*?)</style>', page, re.S).group(1)
         self.assertTrue(style.endswith('.ui-catalog section{scroll-margin-top:1rem}'))
         self.assertNotIn(sourceslib.css_source('states.css'), page)
@@ -6653,7 +6658,7 @@ class ComponentStateSampleTests(unittest.TestCase):
         self.assertIn('<h2>tt</h2><p>S</p><div class="ui-state-sample"', page, 'no category, no badge')
 
     def test_the_cards_are_the_grid_then_the_samples(self):
-        cards = ui._example_cards('./examples/')
+        cards = sitelib._example_cards('./examples/')
         self.assertTrue(cards[:-len(partslib.state_samples_html())].endswith('</article></section>'))
 
     def test_the_sheet_lifts_every_control_to_44px_and_keeps_the_narrow_frame_at_320px(self):
@@ -7036,7 +7041,7 @@ def test_the_dial_html_is_one_fieldset_with_the_hooks_bindSeed_looks_for():
 def test_front_html_is_one_main_view_a_menu_and_one_room_per_entry():
     rooms = [{"id": "alpha", "emoji": "🅰️", "title": "Alpha <b>", "text": "First & best", "link": "Go", "html": '<p id="alpha">a</p>'},
              {"id": "beta", "emoji": "🅱️", "title": "Beta", "html": '<section><h2 id="beta">b</h2></section>'}]
-    page = ui.front_html("<p>MAIN</p>", rooms, title="Hub & <Co>", lead="Lead <i>", tags=("v1",), icon="./i.png", tools=themelib.seed_roll_html())
+    page = sitelib.front_html("<p>MAIN</p>", rooms, title="Hub & <Co>", lead="Lead <i>", tags=("v1",), icon="./i.png", tools=themelib.seed_roll_html())
     assert page.count('<main class="ui-front">') == 1 and page.index("<p>MAIN</p>") < page.index('class="ui-room"')
     assert page.count('class="ui-room"') == 3                                                                         # the menu and two rooms
     assert '<section class="ui-room" id="rooms">' in page
@@ -7045,8 +7050,8 @@ def test_front_html_is_one_main_view_a_menu_and_one_room_per_entry():
     assert "<b>" not in page and "<i>" not in page
     assert page.count('href="#rooms"') == 3 and page.count('href="#"') == 3                                          # 🚪 on the bar and in each room, ✖️ in each room and the menu
     assert '<img src="./i.png" width="32" height="32" alt="Hub &amp; &lt;Co&gt; icon">' in page and "data-ui-seed-roll" in page
-    assert ":is(:target,:has(:target))" in ui.front_css() and "visibility:hidden" in ui.front_css()                   # rooms open by CSS alone
-    assert ui.front_html("", rooms, title="x") == ui.front_html("", rooms, title="x") and "<img" not in ui.front_html("", rooms, title="x")
+    assert ":is(:target,:has(:target))" in sitelib.front_css() and "visibility:hidden" in sitelib.front_css()                   # rooms open by CSS alone
+    assert sitelib.front_html("", rooms, title="x") == sitelib.front_html("", rooms, title="x") and "<img" not in sitelib.front_html("", rooms, title="x")
 
 
 def test_front_html_refuses_rooms_it_cannot_open():
@@ -7054,17 +7059,17 @@ def test_front_html_refuses_rooms_it_cannot_open():
     for bad in ([], [ok, ok], [{**ok, "id": "rooms"}], [{**ok, "id": "A B"}], [{**ok, "html": "<p></p>"}], [{**ok, "extra": 1}], [{"id": "a", "emoji": "A", "title": "A"}],
                 [dict(ok, title="")], "nope", None, [ok] * 25):
         with pytest.raises(ValueError):
-            ui.front_html("", bad, title="t")
+            sitelib.front_html("", bad, title="t")
     for kwargs in ({"icon": "javascript:alert(1)"}, {"icon": "//evil.example/x.png"}, {"tags": ["x"] * 7}, {"tags": "v1"}):
         with pytest.raises(ValueError):
-            ui.front_html("", [ok], title="t", **kwargs)
+            sitelib.front_html("", [ok], title="t", **kwargs)
 
 
 def test_front_document_is_one_file_with_the_bundle_the_rules_and_the_icons():
     room = {"id": "a", "emoji": "A", "title": "A", "html": '<p id="a"></p>'}
-    page = ui.front_document("<p>M</p>", [room], title="T", css=".x{}", scripts=sharedlib.module_script("1;"), document_title="Tab", favicon="./f.png", icon="./i.png")
+    page = sitelib.front_document("<p>M</p>", [room], title="T", css=".x{}", scripts=sharedlib.module_script("1;"), document_title="Tab", favicon="./f.png", icon="./i.png")
     assert "<title>Tab</title>" in page and '<link rel="icon" type="image/png" href="./f.png">' in page and '<link rel="apple-touch-icon" href="./i.png">' in page
-    assert ui.front_css() in page and ".x{}" in page and 'rel="stylesheet"' not in page and "<script type=\"module\">1;</script>" in page
+    assert sitelib.front_css() in page and ".x{}" in page and 'rel="stylesheet"' not in page and "<script type=\"module\">1;</script>" in page
 
 
 def test_render_document_icons_are_optional_png_links_that_stay_local_or_https():
@@ -7102,7 +7107,7 @@ def test_a_toolbar_is_rows_of_groups_with_one_candidate_row_and_words_for_every_
     assert 'data-close data-acts="pptx png" data-words="PPTX（全スライド）|PNG（このページ）" data-candidates="PPTX PNG" data-act="export"' in html
     assert '<a class="ui-button" href="../?a=1&amp;b=2" data-act="home" data-ui-word="Image Studio" aria-label="Image &lt;Studio&gt;"' in html
     assert html.count("<input type=file hidden>") == 1 and html.index("<input type=file hidden>") > html.index('data-act="home"')
-    assert ui.COMPONENTS["toolbar"] == {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"}
+    assert componentslib.COMPONENTS["toolbar"] == {"html": "toolbar_html", "css": ("toolbar.css",), "js": ("ui.js",), "spec": "toolbar_validate"}
     # 📥 a candidate with accept gets the toolbar's own hidden chooser (one per act, at the end); its button runs nothing until a file
     imports = [("file", [{"act": "import", "face": "📥", "word": "インポート", "words": "インポート", "close": True, "candidates": [
         {"face": "画像", "act": "image", "words": "画像", "accept": "image/png,image/jpeg"},
@@ -7230,7 +7235,7 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
     assert 'data-ui-labels-switch data-ui-word="📱 To iconic" aria-pressed="false"' in button and button.endswith(">💻</button>")
     assert 'aria-label="💻 To textual ↔️ 📱 To iconic"' in button
     assert ' id="labels-switch" data-ui-labels-switch' in themelib.labels_switch_html(id="labels-switch") and " id=" not in button
-    assert "&lt;b&gt;" in themelib.labels_switch_html(word="<b>") and ui.COMPONENTS["labels-switch"] == {
+    assert "&lt;b&gt;" in themelib.labels_switch_html(word="<b>") and componentslib.COMPONENTS["labels-switch"] == {
         "html": "labels_switch_html", "css": (), "js": ("ui.js",), "mount": "bindLabels();"}
     js = sourceslib.js_source("ui.js")
     line = next(l for l in js.splitlines() if l.startswith("export function bindLabels("))
@@ -8224,8 +8229,8 @@ PYLAB = {"sources": "../media/flow/python.json", "module": "flow_lab", "pyodide"
 def test_pylab_is_one_component_its_config_says_what_to_run():
     """🐍 One desk for every Python lab: the config (data, ``<`` escaped) names the module, its sources and Pyodide; the buttons follow ``actions``."""
     presets = [{"label": "💧 水", "text": "<urn:x> </script> ."}, {"label": "🧠 概念", "text": "ex:a ex:b ex:c ."}]
-    parts = ui.component_parts("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
-    page = ui.component_document("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
+    parts = componentslib.component_parts("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
+    page = componentslib.component_document("pylab", presets=presets, accept=".ttl,text/turtle", **PYLAB)
     assert parts["html"] in page and parts["js"] in page and "<title>🐍 Python の実験台</title>" in page and parts["css"] == sourceslib.css_source("pylab.css")
     assert "export function workerClient" in parts["js"] and "export function bindPylab" in parts["js"]
     assert "bindPylab(root, {pythonRoom, startTask});" in parts["js"] and "PYLAB_ROOM" not in parts["js"]   # 🐍 the shared room and cancellation
@@ -8259,14 +8264,14 @@ def test_pylab_draws_its_displays_and_knobs_on_one_grid():
 
 def test_pylab_can_import_its_worker_client():
     args = {"sources": "python.json", "module": "lab", "pyodide": "https://cdn.jsdelivr.net/pyodide/", "renderer": "./renderer.mjs"}
-    inline = ui.component_parts("pylab", **args)
-    hosted = ui.component_parts("pylab", module_base="./vendor/ui", **args)
+    inline = componentslib.component_parts("pylab", **args)
+    hosted = componentslib.component_parts("pylab", module_base="./vendor/ui", **args)
     assert hosted["html"] == inline["html"]
     assert hosted["css"] == inline["css"]
     assert inline["js"].startswith(sourceslib.js_source("async-task.js"))
     assert hosted["js"] == ('import {pythonRoom, startTask} from "./vendor/ui/js/async-task.js";\n'
                             + inline["js"][len(sourceslib.js_source("async-task.js")):])
-    assert ui.component_parts("coordinates", module_base="./vendor/ui") == ui.component_parts("coordinates")
+    assert componentslib.component_parts("coordinates", module_base="./vendor/ui") == componentslib.component_parts("coordinates")
 
 
 def test_pylab_module_loads_and_reads_a_traceback_in_node():
@@ -8331,7 +8336,7 @@ def test_count_badge_puts_the_count_on_the_icon_and_says_how_many():
     sheet = sourceslib.css_source("count-badge.css")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "clip-path:inset(50%)" in sourceslib.css_source("shared.css") and "min-width:44px;min-height:44px" in sheet   # 🙈 the spoken name: the shared sheet hides it
-    assert ui.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("shared.css", "count-badge.css"), "js": ()}
+    assert componentslib.COMPONENTS["count-badge"] == {"html": "count_badge_html", "css": ("shared.css", "count-badge.css"), "js": ()}
 
 def test_revision_strikes_the_old_value_and_says_old_and_new():
     """✏️ revision_html (#269 投稿 3-17): a del and an ins, with visually hidden labels so a screen reader tells old from new."""
@@ -8358,7 +8363,7 @@ def test_revision_strikes_the_old_value_and_says_old_and_new():
     sheet = sourceslib.css_source("revision.css")
     assert sheet in sourceslib.bundled_css() and "#" not in sheet.replace("#{", "") and "animation" not in sheet and "transition" not in sheet
     assert "line-through" in sheet and "clip-path:inset(50%)" in sourceslib.css_source("shared.css")
-    assert ui.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
+    assert componentslib.COMPONENTS["revision"] == {"html": "revision_html", "css": ("shared.css", "revision.css"), "js": ()}
 
 
 def test_tool_screen_patterns_compose_existing_parts_without_motion():
@@ -8367,7 +8372,7 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
         "kanban", "gantt", "calendar", "timeline", "master-detail", "inline-table",
         "inbox", "wizard", "dashboard", "facets", "bulk", "history",
     )
-    ex = ui.example_data("tool-screens")
+    ex = sitelib.example_data("tool-screens")
     assert ex["schema"] == "pswb-tool-screens/1" and ex["patterns"] == list(toolslib.TOOL_SCREEN_PATTERNS)
     kanban = toolslib.kanban_html(ex["kanban"]["columns"])
     assert 'data-ui-tool-screen="kanban"' in kanban and 'data-status="doing"' in kanban and "A社LP" in kanban
@@ -8420,8 +8425,8 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
     ):
         with pytest.raises(ValueError):
             bad()
-    assert ui.COMPONENTS["kanban"]["html"] == "kanban_html"
-    assert ui.COMPONENTS["tool-screen"]["html"] == "tool_screen_html"
+    assert componentslib.COMPONENTS["kanban"]["html"] == "kanban_html"
+    assert componentslib.COMPONENTS["tool-screen"]["html"] == "tool_screen_html"
 
 
 
@@ -8525,7 +8530,7 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     assert "seed \\u003c/script>" in html and html.count("</script>") == 1          # the page's own entries cannot close the data
     page = pagelib.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
-    assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
+    assert "export function bindJournal" in componentslib.component_parts("journal", _journal_block())["js"]
 
 
 
@@ -8557,7 +8562,7 @@ def test_grouped_views_reuse_existing_hashes_and_tab_renderer():
     entries = [{"source": f"tools/#{name}", "document": f"<main>{name}</main>", "title": title}
                for name, title in (("document", "文書"), ("convert", "変換"), ("image", "画像"), ("gif", "GIF"), ("map", "地図"))]
     groups = [("document", "convert"), ("image", "gif")]
-    part = ui.component_parts("views", entries, groups=groups,
+    part = componentslib.component_parts("views", entries, groups=groups,
                               home={"entry_titles": {"document": "文書 & 作成", "image": "画像工房"}})
     markup = part["html"]
     home = markup.split('class="ui-view-index">', 1)[1].split('</ul>', 1)[0]
@@ -8631,7 +8636,7 @@ def test_a_guide_sizes_its_images_and_says_itself_in_its_head(tmp_path, dir):
 
 def test_the_chrome_names_its_palettes_in_the_page_language():
     """🎨 ⚙️'s palettes read in Japanese on a Japanese page, and 🌐 has each name in all its languages (#627)."""
-    html = ui.component_parts("chrome", {"lang": "ja"})["html"]
+    html = componentslib.component_parts("chrome", {"lang": "ja"})["html"]
     select = html.partition("data-ui-theme-switch")[2].partition("</select>")[0]
     names = re.findall(r'<option value="([\w-]+)">\S+ ([^<]+)</option>', select)
     assert [n for n, _ in names] == [*themelib.THEMES, *themelib.CANDIDATE_THEMES]
@@ -8689,14 +8694,14 @@ def test_views_carry_a_shared_stylesheet_once_instead_of_in_every_view():
               "document": f"<head><style>{figure}</style>{'<style>' + own + '</style>' if name == 'two' else ''}</head>"
                           f'<body><main id="{name}-main"><p class="aa-mock">{name}</p></main></body>'}
              for name in ("one", "two", "three")]
-    plain = ui.component_parts("views", views)
+    plain = componentslib.component_parts("views", views)
     assert plain["html"].count(figure) == 3 and figure not in plain["css"]                     # said in each view today
-    shared = ui.component_parts("views", views, shared_css=(figure,))
+    shared = componentslib.component_parts("views", views, shared_css=(figure,))
     assert figure not in shared["html"] and shared["css"].count(figure) == 1                  # once, in the views' sheet
     assert shared["html"].count(own) == 1 and "<style></style>" not in shared["html"]
     assert len(shared["html"]) + len(shared["css"]) < len(plain["html"]) + len(plain["css"])
     assert viewslib.view_files(views, shared_css=(figure,)) == {}                                    # the same answer for the deferred files
-    unused = ui.component_parts("views", views, shared_css=(".never{top:0}",))
+    unused = componentslib.component_parts("views", views, shared_css=(".never{top:0}",))
     assert ".never" not in unused["css"] and unused["html"] == plain["html"]                   # a sheet no view holds is not added
 
 
@@ -8741,7 +8746,7 @@ import pysaiyanweboo as p
 from pswlib import sources as sourceslib
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources', 'pswlib.parts', 'pswlib.bundles', 'pswlib.gif'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays', 'pswlib.theme', 'pswlib.forms', 'pswlib.shared', 'pswlib.sources', 'pswlib.parts', 'pswlib.bundles', 'pswlib.gif', 'pswlib.components', 'pswlib.site', 'pswlib.object_part_colors', 'pswlib.btk_adapters'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert sourceslib.js_source(name)

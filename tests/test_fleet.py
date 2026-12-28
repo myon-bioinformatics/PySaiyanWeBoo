@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from support import fleet
+from pswlib import btk_adapters as btkadapterlib  # #710: split out of pysaiyanweboo.py
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCEPTED = {"vendor/fleet_check.py", "vendor/cli_args.py"}  # 🔁 locked destinations; they follow main
@@ -296,7 +297,7 @@ class CanonicalCI(unittest.TestCase):
 
         adapters = ci_checks.platform_adapter_document()
         self.assertEqual(adapters["schema"], "btk-platform-adapters/1")
-        self.assertEqual(adapters["adapters"], {name: ui.btk_adapter(name) for name in sorted(ui.BTK_ADAPTERS)})
+        self.assertEqual(adapters["adapters"], {name: btkadapterlib.btk_adapter(name) for name in sorted(btkadapterlib.BTK_ADAPTERS)})
         with patch.dict(ci_checks.os.environ, {"TESTS": "ImageStudioBrowserTests GifBrowserTests"}):
             with patch.object(
                 ci_checks._cli_args,

@@ -20,7 +20,7 @@ from collections.abc import Iterable, Mapping
 from html import escape
 import json
 
-from pysaiyanweboo import _validate_part_scope
+from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import _attr_json, _refuse_style_end, script_json
 from pswlib.theme import design_label_attrs, _attr_text, _design_regions, _game_stage_css  # 🎨 #710: themes and presets live in pswlib/theme.py
 

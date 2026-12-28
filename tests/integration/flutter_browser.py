@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'tests'))
 import pysaiyanweboo as u
+from pswlib import site as sitelib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -18,7 +19,7 @@ class SuccessorBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         site = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
-        u.write_site(site)
+        sitelib.write_site(site)
         # 🎹 studio-audio.js's createAudioPlayer (what the portfolio's composition screen plays through) on an explicit plan: four quarter notes.
         plan = [{'note': n, 'start_us': i * 500_000, 'duration_us': 500_000} for i, n in enumerate(('C4', 'E4', 'G4', 'C5'))]
         (site / 'examples' / '_audio-fixture.html').write_text(pagelib.render_document(title='Audio', css=sourceslib.bundled_css(), trusted_html=(
