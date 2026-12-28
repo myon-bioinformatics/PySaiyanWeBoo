@@ -654,7 +654,7 @@ console.log(JSON.stringify(actual));
                  {"type": "switch", "id": "s", "label": "s", "off": [{"type": "divider"}]}, {"type": "filter", "tags": ["x"], "items": rows}]
         for block, look in [(b, "clear strong shadow") for b in boxes] + [
                 ({"type": "tabs", "id": "t", "tabs": tabs}, "segments clear"), ({"type": "gallery", "items": [{"title": "t"}]}, "wide shadow"), ({"type": "links", "items": [{"href": "#a"}]}, "buttons"),
-                ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky shadow")]:
+                ({"type": "nav", "items": [{"label": "a", "href": "#a"}]}, "sticky sections shadow")]:
             with self.subTest(block=block["type"], look=look):
                 dressed = pagelib.page_fragment([{**block, "look": look}])
                 self.assertEqual(dressed.count(f' data-ui-look="{look}"'), 1)

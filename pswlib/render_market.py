@@ -6,6 +6,7 @@ module never discovers packages, parses Markdown, or implements chart layout.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import re
 from itertools import count
@@ -830,6 +831,46 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     if 'class="ui-montage"' in fragment:
         css += _MONTAGE_CSS
     return css
+
+
+_NAV_SECTIONS = re.compile(r'<nav class="ui-navbar"[^>]* data-ui-look="[^"]*\bsections\b[^"]*"[^>]*>.*?</nav>', re.S)
+_NESTS = re.compile(r"<(/?)(?:article|aside|blockquote|details|div|figure|form|label|li|nav|ol|section|table|ul)\b")
+
+
+def nav_sections(fragment):
+    """🧭 A rendered document whose first ``nav`` has ``look: sections`` shows one section at a time: from each heading the nav's
+    links name to the next one named (or the next ``h1``), each a native ``<details>`` of one ``name``, so the browser closes the
+    last as a link, a #address or its own search opens another, and no script runs. 📖 全部開く shows them all, and so does paper.
+    What stands before the first named heading always shows, and a heading inside another box starts no section. Any other
+    document comes back as it is. A host that scrolls to a heading itself opens the ``details`` around it first."""
+    nav = _NAV_SECTIONS.search(fragment)
+    if not nav:
+        return fragment
+    rest = fragment[nav.end():]
+    last = re.search(r"<h1\b[^>]* id=", rest)
+    body, after = (rest[:last.start()], rest[last.start():]) if last else (rest, "")
+    named = {}
+    for at, row in enumerate(re.findall(r"<li>(.*?)</li>", nav[0], re.S), 1):
+        link = re.match(r'<a href="#([^"]+)"', row)
+        if link:
+            named.setdefault(link[1], (at, re.sub(r"<[^>]+>", "", row)))
+    nests, depth, cuts = _NESTS.finditer(body), 0, []
+    nest = next(nests, None)
+    for heading in re.finditer(r'<h[2-6]\b[^>]* id="([^"]+)"', body):
+        while nest and nest.start() < heading.start():
+            depth += -1 if nest[1] else 1
+            nest = next(nests, None)
+        if not depth and heading[1] in named:
+            cuts.append((heading.start(), *named.pop(heading[1])))
+    if len(cuts) < 2:
+        return fragment
+    name = "ui-nav-" + hashlib.sha256(nav[0].encode("utf-8")).hexdigest()[:8]
+    ends = [cut[0] for cut in cuts[1:]] + [len(body)]
+    return (fragment[:nav.start()] + '<div class="ui-nav-sections">' + nav[0]
+            + '<label class="ui-nav-all"><input type="checkbox">📖 全部開く</label>' + body[:cuts[0][0]]
+            + "".join(f'<details class="ui-nav-section" name="{name}" data-ui-nav-at="{at}"{"" if number else " open"}><summary>{label}</summary>'
+                      f"{body[start:end]}</details>" for number, ((start, at, label), end) in enumerate(zip(cuts, ends)))
+            + "</div>" + after)
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
