@@ -4,6 +4,7 @@ import re, unittest
 from unittest.mock import patch
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
@@ -33,9 +34,9 @@ class PageFragmentTests(unittest.TestCase):
         full = pagelib.page_document({"schema": "pswb-page/1", "title": "差分", "blocks": nested})
         self.assertIn(fragment, full)
         for name in ("shared.css", "revision.css"):
-            self.assertIn(ui.css_source(name), pagelib.page_fragment_css(fragment))
-            self.assertIn(ui.css_source(name), full)
-            self.assertNotIn(ui.css_source(name), pagelib.page_fragment_css("<p>plain</p>"))
+            self.assertIn(sourceslib.css_source(name), pagelib.page_fragment_css(fragment))
+            self.assertIn(sourceslib.css_source(name), full)
+            self.assertNotIn(sourceslib.css_source(name), pagelib.page_fragment_css("<p>plain</p>"))
         self.assertNotIn("<script", full)
 
     def test_revision_empty_side_and_text_boundaries(self):
@@ -101,8 +102,8 @@ assert.equal(mediaTimelineSpec([{...audio,clips:[]}],duration).tracks[0].clips.l
 console.log(JSON.stringify(actual));
 """
         self.assertEqual(json.loads(node_js(script, json.dumps(fixtures)).stdout), expected)
-        self.assertIn(studylib.media_timeline_css(), ui.bundled_css())
-        self.assertIn('data-ui-media-timeline', ui.js_source("media-timeline.js"))
+        self.assertIn(studylib.media_timeline_css(), sourceslib.bundled_css())
+        self.assertIn('data-ui-media-timeline', sourceslib.js_source("media-timeline.js"))
 
     def test_stats_progress_and_existing_components(self):
         blocks = [
@@ -122,10 +123,10 @@ console.log(JSON.stringify(actual));
         self.assertIn("&lt;script&gt;", fragment)
         self.assertNotIn("<script", fragment)
         css = pagelib.page_fragment_css(fragment)
-        self.assertIn(ui.css_source("records.css"), css)
-        self.assertIn(ui.css_source("busy.css"), css)
+        self.assertIn(sourceslib.css_source("records.css"), css)
+        self.assertIn(sourceslib.css_source("busy.css"), css)
         self.assertIn(pagelib.tabs_css(), css)
-        self.assertNotIn(ui.css_source("records.css"), pagelib.page_fragment_css("<p>x</p>"))
+        self.assertNotIn(sourceslib.css_source("records.css"), pagelib.page_fragment_css("<p>x</p>"))
         full = pagelib.page_document({"schema": "pswb-page/1", "title": "Example", "blocks": blocks})
         self.assertIn(fragment, full)
         self.assertIn(css, full)
@@ -341,8 +342,8 @@ console.log(JSON.stringify(actual));
         self.assertIn(ui.keyboard_css(), css)
         self.assertIn(ui.trackpad_css(), css)
         self.assertNotIn(ui.keyboard_css(), pagelib.page_fragment_css("<p>x</p>"))
-        self.assertIn("export function pressKey", ui.js_source("keyboard.js"))
-        self.assertIn("export function moveCursor", ui.js_source("trackpad.js"))
+        self.assertIn("export function pressKey", sourceslib.js_source("keyboard.js"))
+        self.assertIn("export function moveCursor", sourceslib.js_source("trackpad.js"))
         for bad in ([], [[]], [[{"label": "missing-key"}]]):
             with self.assertRaises(ValueError):
                 ui.keyboard_html(bad)
@@ -543,7 +544,7 @@ console.log(JSON.stringify(actual));
             with self.assertRaisesRegex(ValueError, "close is true, false or fold"):
                 pagelib.page_fragment([{"type": "screen", "title": "窓", "close": bad}])
         for plain in ("<p>plain</p>", pagelib.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
-            self.assertNotIn(ui.css_source("parts.css"), pagelib.page_fragment_css(plain))                                      # only for the parts
+            self.assertNotIn(sourceslib.css_source("parts.css"), pagelib.page_fragment_css(plain))                                      # only for the parts
 
     def test_ui_mock_parts_in_toon_read_as_the_same_json(self):
         source = """[8]:
@@ -641,7 +642,7 @@ console.log(JSON.stringify(actual));
         for count in (1, 9):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 pagelib.page_fragment([{"type": "tabs", "look": "select", "tabs": [{"label": "a"}] * count}])
-        self.assertIn(".ui-accordion summary{padding:16px!important;list-style-position:inside;", ui.css_source("parts.css"))   # ▶ keeps off the border in any host
+        self.assertIn(".ui-accordion summary{padding:16px!important;list-style-position:inside;", sourceslib.css_source("parts.css"))   # ▶ keeps off the border in any host
 
     def test_look_dresses_the_box_like_blocks_only(self):
         rows, tabs = [{"text": "a"}], [{"label": "a"}, {"label": "b"}]
@@ -694,10 +695,10 @@ console.log(JSON.stringify(actual));
         ids = re.findall(r'id="(ui-menu-[^"]+)"', parts["html"])
         self.assertEqual([key[-2:] for key in ids], ["-a", "-b"])
         self.assertEqual(re.findall(r'popovertarget="([^"]+)"', parts["html"]), ids)
-        self.assertIn(ui.js_source("sheet.js"), parts["js"])
-        self.assertIn("""closest('[popover] a[href^="#"]')""", ui.js_source("sheet.js"))
+        self.assertIn(sourceslib.js_source("sheet.js"), parts["js"])
+        self.assertIn("""closest('[popover] a[href^="#"]')""", sourceslib.js_source("sheet.js"))
         plain = [{**view, "document": page.replace("ui-menu-", "other-")} for view in views[:1]]
-        self.assertNotIn(ui.js_source("sheet.js"), ui.component_parts("views", plain)["js"])
+        self.assertNotIn(sourceslib.js_source("sheet.js"), ui.component_parts("views", plain)["js"])
 
     def test_dialog_label_ids_cannot_collide_with_distinct_authored_ids(self):
         for ids in (("a", "b"), ("a", "a-title"), ("a-title", "a")):

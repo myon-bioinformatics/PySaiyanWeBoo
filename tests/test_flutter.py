@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as u
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import play   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
 from support import node26, node_value
 
@@ -323,4 +324,4 @@ def test_optional_audio_not_in_default_shared_modules_and_no_runtime_network_in_
     assert 'tone-studio.min.js' not in play.play_document()
     for name in ('play.js','timeline.js'):
         for forbidden in ('fetch(', 'localStorage', 'sessionStorage', 'XMLHttpRequest'):
-            assert forbidden not in u.js_modules()[name]
+            assert forbidden not in sourceslib.js_modules()[name]

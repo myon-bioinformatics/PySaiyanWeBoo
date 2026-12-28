@@ -26,6 +26,7 @@ import subprocess
 from unittest import mock
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -166,7 +167,7 @@ class GazeFacePartsTests(unittest.TestCase):
         self.assertEqual(avatar.count('class="ui-face-eyes"'), 1)
         self.assertNotIn(' id="', avatar)                                        # many 🫧 on a page: classes, no ids
         self.assertNotIn("ui-gaze-face", css + round_face.GAZE_AVATAR_JS)              # the CSS-drawn face is gone
-        self.assertIn("function bindObjectPartColors", ui._JS["chrome.js"])
+        self.assertIn("function bindObjectPartColors", sourceslib._JS["chrome.js"])
         row = html[html.index('<div class="ui-world-lang" data-chrome-face'):]
         row = row[:row.index("</div></div>")]
         self.assertIn('aria-label="既定に戻す" title="既定に戻す">🧽</button>', row)        # compact: icons, the words are names

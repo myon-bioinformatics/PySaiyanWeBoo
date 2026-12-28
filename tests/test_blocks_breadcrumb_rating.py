@@ -3,6 +3,7 @@ import json
 import re, unittest
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import json_structure
@@ -242,7 +243,7 @@ class StepperAndListExtensionTests(unittest.TestCase):
         self.assertIn("a list item has text and optional icon, note, value and href", str(caught.exception))
 
     def test_new_rules_keep_records_css_in_multiples_of_eight(self):
-        css = ui.css_source("records.css")
+        css = sourceslib.css_source("records.css")
         for rule in (".ui-breadcrumb ol{", ".ui-rating{", ".ui-rating meter{", ".ui-list-row>.ui-list-value{", ".ui-stepper li>small{"):
             self.assertEqual(css.count(rule), 1)
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", css)))

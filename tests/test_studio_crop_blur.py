@@ -15,6 +15,7 @@ from support import node26, node_js
 import pswlib.studio as studio
 import pswlib.workbench as wb
 import pysaiyanweboo
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 
 
 def png(width: int, height: int, pixel=lambda x, y: (x * 16 % 256, y * 16 % 256, 128, 255)) -> str:
@@ -180,12 +181,12 @@ class CropBlurModelTests(unittest.TestCase):
 
 class CropBlurPageTests(unittest.TestCase):
     def test_the_image_studio_has_the_controls_and_its_script_reads_them(self):
-        html, script = studio.imagestudio_html(), pysaiyanweboo._JS["imagestudio.js"]
+        html, script = studio.imagestudio_html(), sourceslib._JS["imagestudio.js"]
         for name in ("blur", "blurout", "cropx", "cropy", "cropw", "croph", "cropreset"):
             self.assertEqual(html.count(f'data-is="{name}"'), 1, name)
         self.assertIn('<input type="range" data-is="blur" min="0" max="64" value="0" disabled>', html)
         self.assertIn("el.cropreset.onclick", script)
-        self.assertIn(pysaiyanweboo._JS["image-effects.js"], script)   # one source, joined in
+        self.assertIn(sourceslib._JS["image-effects.js"], script)   # one source, joined in
 
     def test_the_workbench_inspector_offers_them_for_images(self):
         groups, _, after = wb.workbench_toolbar()
@@ -197,7 +198,7 @@ class CropBlurPageTests(unittest.TestCase):
 
     def test_the_workbench_hands_the_core_the_layer_as_it_is(self):
         script = wb.workbench_static_assets()["studio.js"].decode()
-        shared = re.sub(r"^export ", "", pysaiyanweboo._JS["image-effects.js"], flags=re.M)
+        shared = re.sub(r"^export ", "", sourceslib._JS["image-effects.js"], flags=re.M)
         self.assertIn(shared, script)   # the same functions as the image studio (the inspector's imageCropped)
         slides = script[script.index("const C = window.StudioCore,"):]
         # Ironmate's core checks crop and blur itself (validate) and draws them (svg, scenePng, layerPng): nothing is baked or stripped here

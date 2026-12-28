@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib.sensory_face import (
     SENSORY_FACE_PART_SCOPE,
     SENSES,
@@ -136,7 +137,7 @@ class SensoryFaceBrowserTests(unittest.TestCase):
             site = Path(directory)
             shutil.copyfile(ROOT / "build/browser-modules/plotly.js", site / "plotly.js")
             (site / "js").mkdir()
-            (site / "js/sfx.js").write_text(ui.js_source("sfx.js"), encoding="utf-8")
+            (site / "js/sfx.js").write_text(sourceslib.js_source("sfx.js"), encoding="utf-8")
             from btklib.gif_recorder import launch_chromium
             browser = launch_chromium(pw)
             try:

@@ -115,6 +115,7 @@ root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
 import dragowing as dw
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib
 assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
@@ -977,7 +978,7 @@ def observe_static(page):
     for index, name in enumerate(("bracket_chunk.py", "bracket_roles.py"), 1):
         assert tree.css_first(f"#report-change-{index} del").text() == "削除: − scripts/" + name
         assert tree.css_first(f"#report-change-{index} ins").text() == "追加: + talklib/" + name
-    assert ui.css_source("revision.css") in page
+    assert sourceslib.css_source("revision.css") in page
     assert [(n.attributes["data-diagram-node"], n.attributes["data-diagram-tone"])
             for n in diagram_nodes[18:]] == [
         ("report-before", "neutral"), ("report-callable", "neutral"),

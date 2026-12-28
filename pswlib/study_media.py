@@ -33,7 +33,8 @@ def _bind_entry() -> None:
     if entry is None or not hasattr(entry, "main"):
         import pysaiyanweboo as entry  # noqa: F811
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
-    sources = {name: (sharedlib if hasattr(sharedlib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
+    sources = {name: (sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")

@@ -62,6 +62,7 @@ def tick(amount=1):
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.pswb_support import cli_args
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 
 fleet = cli_args.load_vendored("pysaiyanweboo_vendor_fleet_check", ROOT / "vendor/fleet_check.py")
 blueprobe = cli_args.load_vendored("pysaiyanweboo_vendor_blueprobe", ROOT / "vendor/blueprobe.py")
@@ -88,7 +89,7 @@ def node_js(source: str, *argv: str, timeout: float = 60) -> subprocess.Complete
     first, and ``argv`` follows the script in ``process.argv``."""
     import pysaiyanweboo
     with tempfile.TemporaryDirectory(prefix="pswb-node-") as tmp:
-        pysaiyanweboo.write_js(tmp)
+        sourceslib.write_js(tmp)
         script = Path(tmp) / "check.mjs"
         script.write_text('import {createRequire} from "node:module";const require=createRequire(import.meta.url);'
                           f"const REPO={json.dumps(str(ROOT))};\n" + source, encoding="utf-8")

@@ -39,7 +39,8 @@ def _bind_entry() -> None:
     from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
     from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
-    sources = {name: (pagelib if hasattr(pagelib, name) else overlaylib if hasattr(overlaylib, name) else themelib if hasattr(themelib, name) else sharedlib if hasattr(sharedlib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
+    sources = {name: (pagelib if hasattr(pagelib, name) else overlaylib if hasattr(overlaylib, name) else themelib if hasattr(themelib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")

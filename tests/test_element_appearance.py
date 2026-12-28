@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import pysaiyanweboo as ui
+from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib import workbench as wb
@@ -178,7 +179,7 @@ class InheritedAppearanceTests(unittest.TestCase):
             cases.append([pick(), pick(), rng.randrange(40)])
         expected = [[resolve_appearance(own, parent, default_appearance(i)), explicit_appearance(own) or None] for own, parent, i in cases]
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            Path(tmp, "element-appearance.mjs").write_text(sourceslib.js_source("element-appearance.js"), encoding="utf-8")
             script = (f"import * as A from {json.dumps(str(Path(tmp, 'element-appearance.mjs')))};"
                       f"const colors = {json.dumps(list(TRACK_COLORS))};"
                       f"console.log(JSON.stringify({json.dumps(cases)}.map(([own, parent, i]) =>"
@@ -197,18 +198,18 @@ class InheritedAppearanceTests(unittest.TestCase):
         as tofu), its 🌐 track choice is a .ui-input like the other fields, and a .ui-studio-row keeps 48px controls with a
         48px colour swatch that never stretches into a bar (#746's 556px #paint-color)."""
         import re
-        source = ui.js_source("element-appearance.js")
+        source = sourceslib.js_source("element-appearance.js")
         row = source[source.index("export function bindStudioTrackAppearance"):]
         self.assertFalse(re.search("[\U0001D400-\U0001D7FF]", row))
         self.assertIn('mark("b", "B"), switches.bold', row)
         self.assertIn('mark("i", "I"), switches.italic', row)
         self.assertIn('slot.className = "ui-input"', row)
-        studio = ui._CSS["studio.css"]
+        studio = sourceslib._CSS["studio.css"]
         self.assertIn(".ui-studio-row .ui-input:not([type=color]){flex:1 1 192px", studio)
         self.assertIn(".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px", studio)
         self.assertIn(".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px", studio)
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", studio)), "pixel sizes are multiples of 8")
-        self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", ui._CSS["components.css"])
+        self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", sourceslib._CSS["components.css"])
 
     def test_track_appearance_row_shows_only_the_fields_a_track_overrides(self):
         """🎨 A track row leaves inherited font and size blank, with the inherited value as the placeholder, and leaves inherited bold
@@ -218,7 +219,7 @@ class InheritedAppearanceTests(unittest.TestCase):
         if not node:
             self.skipTest("node is not installed")
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            Path(tmp, "element-appearance.mjs").write_text(sourceslib.js_source("element-appearance.js"), encoding="utf-8")
             script = f"""
 import * as A from {json.dumps(str(Path(tmp, "element-appearance.mjs")))};
 const nodes = [];
@@ -355,7 +356,7 @@ console.log(JSON.stringify({{ global, inherited, overridden, cleared, partialSiz
         rng = random.Random(4)
         colors = [*TRACK_COLORS, "#ffffff", "#000000", "#777777", *("#%06x" % rng.randrange(1 << 24) for _ in range(48))]
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "element-appearance.mjs").write_text(ui.js_source("element-appearance.js"), encoding="utf-8")
+            Path(tmp, "element-appearance.mjs").write_text(sourceslib.js_source("element-appearance.js"), encoding="utf-8")
             script = (f"import * as A from {json.dumps(str(Path(tmp, 'element-appearance.mjs')))};"
                       "globalThis.CSS = {escape: s => s};"
                       "const clips = [{style: {}}, {style: {}}];"
