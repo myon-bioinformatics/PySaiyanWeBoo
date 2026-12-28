@@ -55,6 +55,7 @@ from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/gu
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
 from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
+from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -3155,14 +3156,14 @@ def test_every_component_gives_html_css_and_a_module_that_mounts(name):
 
 def test_a_notice_band_has_a_label_text_and_an_optional_link():
     """📣 notice_html (#269 投稿3-19): a region named by its label, escaped text, a link only with a safe href; warn and pinned are attributes."""
-    assert ui.notice_html("Maintenance <tonight>") == (
+    assert controlslib.notice_html("Maintenance <tonight>") == (
         '<section class="ui-notice" role="region" aria-label="Notice"><strong class="ui-notice-label">Notice</strong>'
         '<span class="ui-notice-text">Maintenance &lt;tonight&gt;</span></section>')
-    assert ui.notice_html("t", label='お知らせ "1"', tone="warn", href="news/?a=1&b=2", link_label="<詳細>", pinned=True, id="n1") == (
+    assert controlslib.notice_html("t", label='お知らせ "1"', tone="warn", href="news/?a=1&b=2", link_label="<詳細>", pinned=True, id="n1") == (
         '<section class="ui-notice" role="region" aria-label="お知らせ &quot;1&quot;" id="n1" data-ui-tone="warn" data-ui-pinned>'
         '<strong class="ui-notice-label">お知らせ &quot;1&quot;</strong><span class="ui-notice-text">t</span>'
         '<a class="ui-notice-link" href="news/?a=1&amp;b=2">&lt;詳細&gt;</a></section>')
-    assert ui.notice_html("t", link_label="").endswith('<span class="ui-notice-text">t</span></section>')   # no link, no name needed
+    assert controlslib.notice_html("t", link_label="").endswith('<span class="ui-notice-text">t</span></section>')   # no link, no name needed
     parts = ui.component_parts("notice", "x")
     assert parts["css"] == ui.css_source("notice.css") and parts["js"] == ""
     assert not re.search(r"animation|marquee|transition|@keyframes", parts["css"])                        # it never moves
@@ -3171,7 +3172,7 @@ def test_a_notice_band_has_a_label_text_and_an_optional_link():
 def test_studio_html_keeps_the_entry_controls_banner_output_and_folded_details():
     """🧰 studio_html (#691): title and what works first, then picker/toolbar, banner, one output slot, technical notes folded."""
     html = studio.studio_html(title="📄 PDF工房", intro="様式を選んで記入する。", picker='<p class="library-picker">pick</p>',
-                          toolbar='<button type="button">▶</button>', banner=ui.notice_html("プレビューできない", tone="warn"),
+                          toolbar='<button type="button">▶</button>', banner=controlslib.notice_html("プレビューできない", tone="warn"),
                           output='<iframe title="preview"></iframe>', details="<p>座標TOON</p>", id="pdfStudio")
     assert html.startswith('<section class="ui-studio" id="pdfStudio"><h1>📄 PDF工房</h1>')
     assert html.index("様式を選んで記入する。") < html.index("library-picker") < html.index("ui-studio-row")
@@ -3204,13 +3205,13 @@ assert.equal(bindStudioOutput({querySelector:()=>null}),null);
 ])
 def test_a_notice_band_refuses(kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.notice_html("t", **kwargs)
+        controlslib.notice_html("t", **kwargs)
 
 
 @pytest.mark.parametrize("text", ["", " ", "\n\t", None, 3])
 def test_a_notice_band_refuses_an_empty_text(text):
     with pytest.raises(ValueError, match="notice text is nonempty"):
-        ui.notice_html(text)
+        controlslib.notice_html(text)
 
 
 CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"text": "🚌 次の便", "at": "09:30"}]}, "home": "../../index.html#tools",
@@ -3221,7 +3222,7 @@ CHROME = {"board": {"title": "TOOLS", "items": [{"text": "🎞 GIF工房"}, {"te
 
 def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
     """🗂️ rows_html (#269 09, 20): one 🗑️ and ⬆️ ⬇️ per row, buttons only (no swipe, drag or hover), text escaped, keys kept, the ends disabled."""
-    html = ui.rows_html(["Alpha", ("k-2", "Beta <b>"), "Gamma"], label="Layers <x>", id="layers")
+    html = controlslib.rows_html(["Alpha", ("k-2", "Beta <b>"), "Gamma"], label="Layers <x>", id="layers")
     assert html.startswith('<div class="ui-rows" data-ui-rows data-moved="Moved" data-deleted="Deleted" id="layers">'
                            '<ul class="ui-rows-list" aria-label="Layers &lt;x&gt;" tabindex="-1"><li class="ui-row" data-ui-row="0">')
     assert html.endswith('</ul><p class="ui-rows-news" role="status" aria-live="polite" data-ui-rows-news></p></div>')
@@ -3232,12 +3233,12 @@ def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
             '<button type="button" class="ui-row-act" data-ui-row-act="delete" aria-label="Delete: Beta &lt;b&gt;" title="Delete">🗑️</button></span></li>') in html
     assert re.findall(r'data-ui-row-act="(\w+)"[^>]*? disabled', html) == ["up", "down"]          # ⬆️ on the first row, ⬇️ on the last
     assert 'aria-label="Move up: Alpha" title="Move up" disabled>' in html and 'aria-label="Move down: Gamma" title="Move down" disabled>' in html
-    only_delete = ui.rows_html(["A"], label="L", reorder=False)
+    only_delete = controlslib.rows_html(["A"], label="L", reorder=False)
     assert 'data-ui-row-act="delete"' in only_delete and "⬆️" not in only_delete and "⬇️" not in only_delete and " disabled" not in only_delete
-    only_move = ui.rows_html(["A", "B"], label="L", delete=False, words={"up": "上へ", "down": "下へ", "moved": "移動"})
+    only_move = controlslib.rows_html(["A", "B"], label="L", delete=False, words={"up": "上へ", "down": "下へ", "moved": "移動"})
     assert "🗑️" not in only_move and 'aria-label="上へ: B" title="上へ">⬆️' in only_move and 'data-moved="移動" data-deleted="Deleted"' in only_move
-    assert ui.rows_html([], label="L").count("<li") == 0 and ui.rows_html(("A",), label="L").count("<li") == 1
-    one = ui.rows_html(["A"], label="L")
+    assert controlslib.rows_html([], label="L").count("<li") == 0 and controlslib.rows_html(("A",), label="L").count("<li") == 1
+    one = controlslib.rows_html(["A"], label="L")
     assert 'data-ui-row-act="up" aria-label="Move up: A" title="Move up" disabled' in one and 'aria-label="Move down: A" title="Move down" disabled' in one
     parts = ui.component_parts("rows", ["A", "B"], label="L")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("rows.css") and parts["js"] == ui.js_source("rows.js") and "if(typeof document!==\"undefined\")bindRows();" in parts["js"]
@@ -3256,7 +3257,7 @@ def test_rows_delete_and_reorder_with_buttons_and_say_which_row():
 ])
 def test_rows_refuse(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.rows_html(*(args if isinstance(args, tuple) else (args,)), **kwargs)
+        controlslib.rows_html(*(args if isinstance(args, tuple) else (args,)), **kwargs)
 
 
 ROWS_STEPS = [(["a", "b", "c"], action, index) for action in ("up", "down", "delete") for index in range(3)] + [(["a"], "up", 0), (["a"], "down", 0), (["a"], "delete", 0)]
@@ -3264,12 +3265,12 @@ ROWS_STEPS = [(["a", "b", "c"], action, index) for action in ("up", "down", "del
 
 def test_rows_step_moves_one_place_and_deletes_one_row():
     """rows_step: the reference rows.js's rowsStep follows; the ends do not move and anything else is refused."""
-    assert [ui.rows_step(order, action, index) for order, action, index in ROWS_STEPS] == [
+    assert [controlslib.rows_step(order, action, index) for order, action, index in ROWS_STEPS] == [
         ["a", "b", "c"], ["b", "a", "c"], ["a", "c", "b"], ["b", "a", "c"], ["a", "c", "b"], ["a", "b", "c"], ["b", "c"], ["a", "c"], ["a", "b"], ["a"], ["a"], []]
-    assert ui.rows_step(("x", "y"), "down", 0) == ["y", "x"]
+    assert controlslib.rows_step(("x", "y"), "down", 0) == ["y", "x"]
     for order, action, index in ((["a"], "up", 1), (["a"], "up", -1), ([], "delete", 0), ("ab", "up", 0), (["a"], "up", True), (["a"], "left", 0)):
         with pytest.raises(ValueError):
-            ui.rows_step(order, action, index)
+            controlslib.rows_step(order, action, index)
 
 
 @pytest.mark.skipif(not node26(), reason="Node 26+ is required")
@@ -3279,7 +3280,7 @@ def test_rows_js_steps_like_python():
                              'const bad=[[["a"],"up",1],[["a"],"up",-1],[[],"delete",0],["ab","up",0],[["a"],"up",1.5],[["a"],"left",0]];'
                              'const refused=bad.map(([o,a,i])=>{try{rowsStep(o,a,i);return false}catch(e){return e instanceof RangeError}});'
                              'console.log(JSON.stringify({steps:cases.map(([o,a,i])=>rowsStep(o,a,i)),refused}));').stdout)
-    assert got["steps"] == [ui.rows_step(*case) for case in ROWS_STEPS] and got["refused"] == [True] * 6
+    assert got["steps"] == [controlslib.rows_step(*case) for case in ROWS_STEPS] and got["refused"] == [True] * 6
 
 
 def test_a_highlight_marks_each_phrase_with_the_themes_marker():
@@ -3373,7 +3374,7 @@ CAROUSEL_SLIDES = [{"src": "a.svg", "alt": "Red <1>", "caption": "First & red"},
 
 def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
     """🎠 carousel_html (#269 12): one slide shown, ⬅️ ➡️ (off at the ends unless wrap), a dot per slide with aria-current, n/N; text escaped."""
-    html = ui.carousel_html(CAROUSEL_SLIDES, label="Photos <x>", id="photos")
+    html = controlslib.carousel_html(CAROUSEL_SLIDES, label="Photos <x>", id="photos")
     assert html.startswith('<section class="ui-carousel" aria-roledescription="carousel" aria-label="Photos &lt;x&gt;" tabindex="0" data-ui-carousel id="photos">'
                            '<div class="ui-carousel-slides"><figure class="ui-carousel-slide" role="group" aria-roledescription="slide" aria-label="1 / 3" data-ui-slide>'
                            '<img src="a.svg" alt="Red &lt;1&gt;"><figcaption>First &amp; red</figcaption></figure>')
@@ -3384,12 +3385,12 @@ def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
             'title="Slide 1" aria-current="true">●</button>') in html
     assert html.endswith('<button type="button" class="ui-carousel-go" data-ui-carousel-go="next" aria-label="Next slide" title="Next slide">➡️</button>'
                          '<output class="ui-carousel-at" aria-live="polite">1/3</output></div></section>')
-    last = ui.carousel_html(CAROUSEL_SLIDES, label="P", index=2, words={"prev": "前へ", "slide": "写真", "slides": "写真一覧"})
+    last = controlslib.carousel_html(CAROUSEL_SLIDES, label="P", index=2, words={"prev": "前へ", "slide": "写真", "slides": "写真一覧"})
     assert 'aria-label="前へ" title="前へ">⬅️' in last and 'data-ui-carousel-go="next" aria-label="Next slide" title="Next slide" disabled>➡️' in last
     assert 'aria-label="写真 3" title="写真 3" aria-current="true">●' in last and last.count("○") == 2 and "3/3</output>" in last and 'aria-label="写真一覧"' in last
-    wrapped = ui.carousel_html(CAROUSEL_SLIDES, label="P", wrap=True)
+    wrapped = controlslib.carousel_html(CAROUSEL_SLIDES, label="P", wrap=True)
     assert " disabled" not in wrapped and "data-ui-carousel data-ui-carousel-wrap>" in wrapped
-    single = ui.carousel_html(CAROUSEL_SLIDES[:1], label="P", wrap=True)
+    single = controlslib.carousel_html(CAROUSEL_SLIDES[:1], label="P", wrap=True)
     assert single.count(" disabled") == 2 and "1/1</output>" in single                  # one slide: nowhere to go, even with wrap
     parts = ui.component_parts("carousel", CAROUSEL_SLIDES, label="P")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("carousel.css") and parts["js"] == ui.js_source("carousel.js") and parts["js"].rstrip().endswith('if(typeof document!=="undefined")bindCarousel();')
@@ -3408,12 +3409,12 @@ def test_the_carousel_shows_one_slide_with_arrows_dots_and_its_place():
 ])
 def test_the_carousel_refuses(slides, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.carousel_html(slides, **{"label": "P", **kwargs})
+        controlslib.carousel_html(slides, **{"label": "P", **kwargs})
 
 
 def test_the_carousel_shelf_is_a_row_of_game_consoles_each_a_link():
     """🎮 carousel_html(shelf=True): every console shown side by side (✚ pad, screen, ●● keys, name, line), a link each; no script."""
-    html = ui.carousel_html([{"title": "SSIS <1>", "href": "https://example.test/ssis/", "text": "科学計算", "emoji": "🧪"},
+    html = controlslib.carousel_html([{"title": "SSIS <1>", "href": "https://example.test/ssis/", "text": "科学計算", "emoji": "🧪"},
                              {"title": "Tools", "href": "./tools/", "src": "media/a.gif"}, {"title": "Bare", "href": "#bare"}],
                             label="Repos", shelf=True, id="repos")
     assert html.startswith('<section class="ui-carousel ui-shelf" aria-label="Repos" id="repos"><ul class="ui-shelf-row"><li><a class="ui-console" '
@@ -3428,7 +3429,7 @@ def test_the_carousel_shelf_is_a_row_of_game_consoles_each_a_link():
     assert "scroll-snap-type:x mandatory" in css and "grid-template-columns:32px 160px 32px" in css and ":hover" not in css
     for bad in ([{"title": "A"}], [{"href": "#a"}], [{"title": "A", "href": "#a", "alt": "x"}], [{"title": "A", "href": "javascript:x"}]):
         with pytest.raises(ValueError):
-            ui.carousel_html(bad, label="P", shelf=True)
+            controlslib.carousel_html(bad, label="P", shelf=True)
 
 
 CAROUSEL_STEPS = [(index, count, action, wrap) for count in (0, 1, 3) for index in range(max(1, count)) for wrap in (False, True)
@@ -3441,9 +3442,9 @@ def test_the_carousel_steps_like_the_pager():
     got = json.loads(node_js('import {carouselIndex} from "./js/carousel.js";const cases=' + json.dumps(CAROUSEL_STEPS) + ';'
                              'let refused=false;try{carouselIndex(0,3,"up")}catch(e){refused=e instanceof RangeError}'
                              'console.log(JSON.stringify({steps:cases.map(([i,c,a,w])=>carouselIndex(i,c,a,w)),plain:carouselIndex(2,3,"next"),refused}));').stdout)
-    assert got["steps"] == [ui.pager_index(i, c, a, wrap=w) for i, c, a, w in CAROUSEL_STEPS] and got["plain"] == 2 and got["refused"]
+    assert got["steps"] == [controlslib.pager_index(i, c, a, wrap=w) for i, c, a, w in CAROUSEL_STEPS] and got["plain"] == 2 and got["refused"]
     with pytest.raises(ValueError):
-        ui.pager_index(0, 3, "up")
+        controlslib.pager_index(0, 3, "up")
 
 
 def test_a_bubble_is_a_frame_with_one_slot_for_any_content():
@@ -3569,7 +3570,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -4028,7 +4029,7 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     the dim are one box with no pointer; OK on the last step, 次へ (and an optional skip) before it; dim=False is a static 💡 hotspot that
     opens only when pressed. Text is escaped; nothing transitions, animates or needs a hover."""
     html = ui.coachmark_html("#save <x>", "保存 <b>", id="c1", title="保存 <t>", step=2, steps=3, skip_label="スキップ <s>")
-    pager = ui.pager_html(3, variant="dots", index=1, label="保存 <t>", id="c1-steps",
+    pager = controlslib.pager_html(3, variant="dots", index=1, label="保存 <t>", id="c1-steps",
                           words={"first": "最初", "prev": "前へ", "next": "次へ", "last": "最後", "page": "ステップ"})
     body = ('<p class="ui-coach-text">保存 &lt;b&gt;</p>' + pager + '<form method="dialog" class="ui-coach-actions">'
             '<button type="submit" class="ui-button" value="skip">スキップ &lt;s&gt;</button>'
@@ -4111,7 +4112,7 @@ def test_compare_slider_is_two_images_and_a_native_range():
     (0 to 100, step 1) named by the label with both shares in aria-valuetext. Image sources are checked as carousel_html's are (_door_href);
     text is escaped; 50 needs no style attribute. No transition, animation or hover."""
     before, after = {"src": "b.png", "alt": "前 <b>"}, {"src": "https://example.test/a.png?x=1&y=2", "alt": "後"}
-    html = ui.compare_slider_html(before, after, label="比較 <i>", value=30, words={"before": "加工前", "after": "加工後"}, id="cmp")
+    html = controlslib.compare_slider_html(before, after, label="比較 <i>", value=30, words={"before": "加工前", "after": "加工後"}, id="cmp")
     assert html == ('<figure class="ui-compare" role="group" aria-label="比較 &lt;i&gt;" data-ui-compare style="--ui-compare:30" id="cmp">'
                     '<div class="ui-compare-frame"><img class="ui-compare-after" src="https://example.test/a.png?x=1&amp;y=2" alt="後">'
                     '<img class="ui-compare-before" src="b.png" alt="前 &lt;b&gt;"><span class="ui-compare-line" aria-hidden="true"></span>'
@@ -4119,19 +4120,19 @@ def test_compare_slider_is_two_images_and_a_native_range():
                     '<span class="ui-compare-tag" data-ui-compare-side="after" aria-hidden="true">加工後</span></div>'
                     '<input class="ui-compare-range" type="range" min="0" max="100" step="1" value="30" aria-label="比較 &lt;i&gt;" '
                     'aria-valuetext="加工前 30% · 加工後 70%" data-ui-compare-range data-ui-compare-before="加工前" data-ui-compare-after="加工後"></figure>')
-    plain = ui.compare_slider_html(before, after, label="x")
+    plain = controlslib.compare_slider_html(before, after, label="x")
     assert "style=" not in plain and 'value="50"' in plain and 'aria-valuetext="Before 50% · After 50%"' in plain and " id=" not in plain
-    assert 'value="0"' in ui.compare_slider_html(before, after, label="x", value=0) and "After 0%" in ui.compare_slider_html(before, after, label="x", value=100)
+    assert 'value="0"' in controlslib.compare_slider_html(before, after, label="x", value=0) and "After 0%" in controlslib.compare_slider_html(before, after, label="x", value=100)
     for kwargs in ({"label": " "}, {"label": None}, {"value": 101}, {"value": -1}, {"value": 50.0}, {"value": True}, {"words": {"before": ""}},
                    {"words": {"left": "L"}}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.compare_slider_html(before, after, **{"label": "x", **kwargs})
+            controlslib.compare_slider_html(before, after, **{"label": "x", **kwargs})
     for bad in (None, {"src": "a.png"}, {"src": "a.png", "alt": 1}, {"src": "javascript:alert(1)", "alt": "x"}, {"src": "//evil.test/a.png", "alt": "x"},
                 {"src": "a.png", "alt": "x", "caption": "c"}):
         with pytest.raises(ValueError):
-            ui.compare_slider_html(bad, after, label="x")
+            controlslib.compare_slider_html(bad, after, label="x")
         with pytest.raises(ValueError):
-            ui.compare_slider_html(before, bad, label="x")
+            controlslib.compare_slider_html(before, bad, label="x")
     sheet, module = ui.css_source("compare.css"), ui.js_source("compare.js")
     assert sheet in ui.bundled_css() and "clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)" in sheet and ".ui-compare{--ui-compare:50;" in sheet and "min-height:44px" in sheet
     for word in ("transition", "animation", ":hover", "@keyframes", "wave"):
@@ -4150,13 +4151,13 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
     assert ui.capture_overlay_html(seed=False) == (
         '<aside class="ui-capture" id="capture" aria-label="Capture" data-ui-capture>'
         + bar.format(live="", step="0/1", clock="0:00.0", state="waiting", shown="⏳ 待機中")
-        + ui.progress_html("Progress", id="capture-progress", value=0, maximum=1) + "</aside>")
+        + controlslib.progress_html("Progress", id="capture-progress", value=0, maximum=1) + "</aside>")
     html = ui.capture_overlay_html(id="cap", step=2, steps=5, elapsed_ms=65432, detection="found", live=False, maximum=7, label='録画 "1"',
                                    images=[("a.png", "Phone <1>"), ("data:image/png;base64,iVBO=", "PC")])
     assert html == (
         '<aside class="ui-capture" id="cap" aria-label="録画 &quot;1&quot;" data-ui-capture>'
         + bar.format(live=" hidden", step="2/5", clock="1:05.4", state="found", shown="🎯 要素を検出")
-        + ui.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
+        + controlslib.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
         + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
         '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
     assert ui.seed_dial_html() in ui.capture_overlay_html()
@@ -5317,19 +5318,19 @@ def test_the_dial_is_a_registered_component():
     assert ui.css_source("dial.css") == "@layer components{" + ui.DIAL_CSS + "}" and ui.css_source("dial.css") in ui.bundled_css()
     assert ui.js_source("dial.js").rstrip().endswith('if(typeof document!=="undefined")bindDial();')
     parts = ui.component_parts("dial", "zoom", minimum=0.1, maximum=4, step=0.05, value=1)
-    assert parts["html"] == ui.dial_html("zoom", minimum=0.1, maximum=4, step=0.05, value=1)
+    assert parts["html"] == controlslib.dial_html("zoom", minimum=0.1, maximum=4, step=0.05, value=1)
 
 
 def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
     """🖼️ stage_html: a ratio and a label, pinned by default; STAGE_CSS fills svg/img/canvas/video and leaves the rest as overlays. No module."""
-    assert ui.stage_html("<svg></svg>", label='Slide "1"', ratio=(4, 3), id="s") == (
+    assert controlslib.stage_html("<svg></svg>", label='Slide "1"', ratio=(4, 3), id="s") == (
         '<div class="ui-stage" role="region" aria-label="Slide &quot;1&quot;" data-ui-stage="pinned" style="--ui-stage-w:4;--ui-stage-h:3" id="s"><svg></svg></div>')
-    assert ui.stage_html("<p></p>", label="Photo", pin=False) == '<div class="ui-stage" role="region" aria-label="Photo" data-ui-stage="free"><p></p></div>'  # 16:9: no style attribute
+    assert controlslib.stage_html("<p></p>", label="Photo", pin=False) == '<div class="ui-stage" role="region" aria-label="Photo" data-ui-stage="free"><p></p></div>'  # 16:9: no style attribute
     for bad in ({"ratio": (16, 0)}, {"ratio": (16.0, 9)}, {"label": " "}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.stage_html("<p></p>", **{"label": "x", **bad})
+            controlslib.stage_html("<p></p>", **{"label": "x", **bad})
     sheet = ui.css_source("stage.css")
-    assert sheet == "@layer components{" + ui.STAGE_CSS + "}" and sheet in ui.bundled_css() and ui.COMPONENTS["stage"]["js"] == ()
+    assert sheet == "@layer components{" + controlslib.STAGE_CSS + "}" and sheet in ui.bundled_css() and ui.COMPONENTS["stage"]["js"] == ()
     assert "position:sticky" in sheet and "aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h)" in sheet and "#" not in sheet   # colours are tokens only
 
 
@@ -5352,35 +5353,35 @@ def test_skeleton_keeps_the_outline_of_what_is_coming():
 
 def test_the_status_line_is_a_live_region_that_keeps_its_height():
     """📣 status_html: one line of news (what the page just did, or what went wrong), text never markup; CSS only, no module."""
-    assert ui.status_html() == '<p class="ui-status" role="status" aria-live="polite" data-ui-status-line></p>'
-    assert ui.status_html("ピン留めしました。", id="map-status") == (
+    assert controlslib.status_html() == '<p class="ui-status" role="status" aria-live="polite" data-ui-status-line></p>'
+    assert controlslib.status_html("ピン留めしました。", id="map-status") == (
         '<p class="ui-status" role="status" aria-live="polite" data-ui-status-line id="map-status">ピン留めしました。</p>')
-    assert ui.status_html("<b>bad</b>", tone="error") == (
+    assert controlslib.status_html("<b>bad</b>", tone="error") == (
         '<p class="ui-status" role="alert" data-ui-status-line data-ui-tone="error">&lt;b&gt;bad&lt;/b&gt;</p>')
     for kwargs in ({"tone": "warn"}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.status_html("x", **kwargs)
+            controlslib.status_html("x", **kwargs)
     with pytest.raises(ValueError):
-        ui.status_html(1)
+        controlslib.status_html(1)
     sheet = ui.css_source("status.css")
-    assert sheet == "@layer components{" + ui.STATUS_CSS + "}" and sheet in ui.bundled_css() and ui.COMPONENTS["status"]["js"] == ()
+    assert sheet == "@layer components{" + controlslib.STATUS_CSS + "}" and sheet in ui.bundled_css() and ui.COMPONENTS["status"]["js"] == ()
     assert "min-height:1.5em" in sheet and "var(--ui-danger)" in sheet and "#" not in sheet   # colours are tokens only
 
 
 def test_busy_indicator_is_a_status_line_beside_an_aria_busy_region():
     """⏳ busy_html (#269 04): the status line stands outside the aria-busy region, so its words are read; off says the done text; a still mark."""
-    assert ui.busy_html() == (
+    assert controlslib.busy_html() == (
         '<div class="ui-busy" data-ui-busy="on" data-ui-busy-label="読み込み中…" data-ui-busy-done=""><p class="ui-busy-status" role="status" aria-live="polite">'
         '<span class="ui-busy-mark" aria-hidden="true">⏳</span><span data-ui-busy-text>読み込み中…</span></p>'
         '<div class="ui-busy-body" aria-busy="true" data-ui-busy-body></div></div>')
-    off = ui.busy_html("<b>保存中</b>", trusted_html="<ul><li>a</li></ul>", busy=False, done="保存しました", id="save")
+    off = controlslib.busy_html("<b>保存中</b>", trusted_html="<ul><li>a</li></ul>", busy=False, done="保存しました", id="save")
     assert off == (
         '<div class="ui-busy" data-ui-busy="off" data-ui-busy-label="&lt;b&gt;保存中&lt;/b&gt;" data-ui-busy-done="保存しました" id="save">'
         '<p class="ui-busy-status" role="status" aria-live="polite"><span class="ui-busy-mark" aria-hidden="true" hidden>⏳</span>'
         '<span data-ui-busy-text>保存しました</span></p><div class="ui-busy-body" aria-busy="false" data-ui-busy-body><ul><li>a</li></ul></div></div>')
     for args, kwargs in (((" ",), {}), ((1,), {}), ((), {"done": None}), ((), {"trusted_html": 1}), ((), {"busy": 1}), ((), {"id": "a b"})):
         with pytest.raises(ValueError):
-            ui.busy_html(*args, **kwargs)
+            controlslib.busy_html(*args, **kwargs)
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
     assert sheet in ui.bundled_css() and "#" not in sheet and "animation:none" in sheet and "@keyframes" not in sheet   # tokens only, nothing moves
     assert "export function setBusy(" in module and 'addEventListener("ui-busy"' in module
@@ -5389,19 +5390,19 @@ def test_busy_indicator_is_a_status_line_beside_an_aria_busy_region():
 
 def test_progress_bar_is_a_labelled_native_progress_written_as_given():
     """📊 progress_html (#269 05): value / maximum as given (never rounded), indeterminate without a value, and the checks on both numbers."""
-    assert ui.progress_html("コピー", id="copy", value=3, maximum=10) == (
+    assert controlslib.progress_html("コピー", id="copy", value=3, maximum=10) == (
         '<div class="ui-progress" data-ui-progress><label for="copy">コピー</label><progress class="ui-progress-bar" id="copy" max="10" value="3">3 / 10</progress>'
         '<output class="ui-progress-text" for="copy" aria-hidden="true">3 / 10</output></div>')
-    assert 'max="1" value="0.30000000000000004">0.30000000000000004 / 1<' in ui.progress_html("x", id="x", value=0.1 + 0.2)   # not rounded
-    assert 'value="0">0 / 1<' in ui.progress_html("x", id="x", value=0)
-    assert ui.progress_html("<i>待ち</i>", id="wait") == (
+    assert 'max="1" value="0.30000000000000004">0.30000000000000004 / 1<' in controlslib.progress_html("x", id="x", value=0.1 + 0.2)   # not rounded
+    assert 'value="0">0 / 1<' in controlslib.progress_html("x", id="x", value=0)
+    assert controlslib.progress_html("<i>待ち</i>", id="wait") == (
         '<div class="ui-progress" data-ui-progress><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label><progress class="ui-progress-bar" id="wait" max="1"></progress>'
         '<output class="ui-progress-text" for="wait" aria-hidden="true"></output></div>')                       # indeterminate: no value
     for args, kwargs in ((("",), {"id": "x"}), ((1,), {"id": "x"}), (("x",), {"id": "a b"}), (("x",), {"id": "x", "value": True}),
                          (("x",), {"id": "x", "value": float("nan")}), (("x",), {"id": "x", "maximum": float("inf")}), (("x",), {"id": "x", "maximum": 0}),
                          (("x",), {"id": "x", "value": -1}), (("x",), {"id": "x", "value": 2, "maximum": 1}), (("x",), {"id": "x", "value": "1"})):
         with pytest.raises(ValueError):
-            ui.progress_html(*args, **kwargs)
+            controlslib.progress_html(*args, **kwargs)
     assert "export function setProgress(" in ui.js_source("busy.js") and ".ui-progress-bar:indeterminate{" in ui.css_source("busy.css")
     assert ui.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
 
@@ -5409,8 +5410,8 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
 def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
     """⭕ progress_html(..., shape="ring") (#269 投稿 2-04): the native progress stays for the accessibility tree; a still SVG circle
     uses the same value / maximum as given (pathLength is the maximum, never a rounded percentage); indeterminate is a still dashed ring with the word from the indeterminate argument (default 不定)."""
-    assert ui.progress_html("コピー", id="copy", value=3, maximum=10, shape="bar") == ui.progress_html("コピー", id="copy", value=3, maximum=10)
-    html = ui.progress_html("書き出し", id="export", value=3, maximum=10, shape="ring")
+    assert controlslib.progress_html("コピー", id="copy", value=3, maximum=10, shape="bar") == controlslib.progress_html("コピー", id="copy", value=3, maximum=10)
+    html = controlslib.progress_html("書き出し", id="export", value=3, maximum=10, shape="ring")
     assert html == (
         '<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="export">書き出し</label>'
         '<div class="ui-progress-ring-face"><progress class="ui-progress-bar" id="export" max="10" value="3">3 / 10</progress>'
@@ -5419,26 +5420,26 @@ def test_progress_ring_is_the_same_numbers_drawn_as_a_circle():
         '<circle class="ui-progress-ring-value" cx="18" cy="18" r="14" pathLength="10" stroke-dasharray="3 10" '
         'transform="rotate(-90 18 18)"/></svg></div>'
         '<output class="ui-progress-text" for="export" aria-hidden="true">3 / 10</output></div>')
-    float_ring = ui.progress_html("x", id="x", value=0.1 + 0.2, shape="ring")
+    float_ring = controlslib.progress_html("x", id="x", value=0.1 + 0.2, shape="ring")
     assert 'pathLength="1" stroke-dasharray="0.30000000000000004 1"' in float_ring          # not rounded
     assert 'value="0.30000000000000004">0.30000000000000004 / 1<' in float_ring
-    waiting = ui.progress_html("<i>待ち</i>", id="wait", shape="ring")
+    waiting = controlslib.progress_html("<i>待ち</i>", id="wait", shape="ring")
     assert waiting.startswith('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ring" data-ui-progress-indeterminate="不定"><label for="wait">&lt;i&gt;待ち&lt;/i&gt;</label>')
     assert 'pathLength="24" stroke-dasharray="1 1"' in waiting
     assert ">不定</output>" in waiting
     assert "value=" not in waiting.split("<progress", 1)[1].split(">", 1)[0]
-    english = ui.progress_html("Export", id="exp", shape="ring", indeterminate="Waiting")
+    english = controlslib.progress_html("Export", id="exp", shape="ring", indeterminate="Waiting")
     assert 'data-ui-progress-indeterminate="Waiting"' in english
     assert ">Waiting</output>" in english
-    hostile = ui.progress_html("x", id="y", shape="ring", indeterminate='hold "on" <b>')
+    hostile = controlslib.progress_html("x", id="y", shape="ring", indeterminate='hold "on" <b>')
     assert 'data-ui-progress-indeterminate="hold &quot;on&quot; &lt;b&gt;"' in hostile
     assert ">hold &quot;on&quot; &lt;b&gt;</output>" in hostile
     for kwargs in ({"shape": "circle"}, {"shape": ""}, {"shape": None}, {"shape": "BAR"}):
         with pytest.raises(ValueError, match="shape"):
-            ui.progress_html("x", id="x", **kwargs)
+            controlslib.progress_html("x", id="x", **kwargs)
     for kwargs in ({"indeterminate": ""}, {"indeterminate": " "}, {"indeterminate": 1}, {"indeterminate": None}):
         with pytest.raises(ValueError, match="indeterminate"):
-            ui.progress_html("x", id="x", shape="ring", **kwargs)
+            controlslib.progress_html("x", id="x", shape="ring", **kwargs)
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
     assert "ui-progress-ring-value" in sheet and ".ui-progress[data-ui-progress-shape] .ui-progress-bar{" in sheet   # every shape hides the native bar
     assert "animation" not in sheet.replace("animation:none", "") and "transition" not in sheet
@@ -5452,32 +5453,32 @@ def test_progress_ticks_tank_and_waffle_are_still_ratios_with_the_same_numbers()
     """📏 shape="ticks", 🫙 shape="tank" and 🧇 waffle_html: the same labelled native progress (hidden like the ring's), "value / maximum" as
     given, the first value marks lit (ticks, a waffle of rows of ten) or a level as tall as the value in a viewBox as tall as the maximum (tank).
     Ticks and a waffle count whole steps (1 to 100); busy.js redraws all three. No transition, animation or hover; no wave."""
-    assert ui.PROGRESS_SHAPES == ("bar", "ring", "ticks", "tank", "waffle")
+    assert controlslib.PROGRESS_SHAPES == ("bar", "ring", "ticks", "tank", "waffle")
     bar = '<progress class="ui-progress-bar" id="t" max="10" value="7">7 / 10</progress>'
-    ticks = ui.progress_html("手順 <b>", id="t", value=7, maximum=10, shape="ticks")
+    ticks = controlslib.progress_html("手順 <b>", id="t", value=7, maximum=10, shape="ticks")
     assert ticks == ('<div class="ui-progress" data-ui-progress data-ui-progress-shape="ticks" data-ui-progress-indeterminate="不定">'
                      '<label for="t">手順 &lt;b&gt;</label><div class="ui-progress-face">' + bar
                      + '<span class="ui-progress-dots" data-ui-progress-dots aria-hidden="true">' + '<i class="ui-progress-dot" data-on></i>' * 7
                      + '<i class="ui-progress-dot"></i>' * 3 + '</span></div><output class="ui-progress-text" for="t" aria-hidden="true">7 / 10</output></div>')
-    waiting = ui.progress_html("x", id="w", maximum=4, shape="ticks", indeterminate="待機 <i>")
+    waiting = controlslib.progress_html("x", id="w", maximum=4, shape="ticks", indeterminate="待機 <i>")
     assert waiting.count('<i class="ui-progress-dot"></i>') == 4 and "data-on" not in waiting and ">待機 &lt;i&gt;</output>" in waiting
-    assert ui.progress_html("x", id="z", value=0, maximum=3, shape="ticks").count("data-on") == 0
-    tank = ui.progress_html("水位", id="k", value=0.1 + 0.2, maximum=1, shape="tank")
+    assert controlslib.progress_html("x", id="z", value=0, maximum=3, shape="ticks").count("data-on") == 0
+    tank = controlslib.progress_html("水位", id="k", value=0.1 + 0.2, maximum=1, shape="tank")
     assert ('<svg class="ui-progress-tank" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
             '<g transform="matrix(1 0 0 -1 0 1)"><rect class="ui-progress-tank-fill" data-ui-progress-tank x="0" y="0" width="1" '
             'height="0.30000000000000004"/></g></svg>') in tank and ">0.30000000000000004 / 1</output>" in tank
-    assert 'height="0"/>' in ui.progress_html("x", id="k", maximum=2.5, shape="tank") and 'viewBox="0 0 1 2.5"' in ui.progress_html("x", id="k", maximum=2.5, shape="tank")
-    waffle = ui.waffle_html("達成", id="d", value=72)
-    assert waffle == ui.progress_html("達成", id="d", value=72, maximum=100, shape="waffle")
+    assert 'height="0"/>' in controlslib.progress_html("x", id="k", maximum=2.5, shape="tank") and 'viewBox="0 0 1 2.5"' in controlslib.progress_html("x", id="k", maximum=2.5, shape="tank")
+    waffle = controlslib.waffle_html("達成", id="d", value=72)
+    assert waffle == controlslib.progress_html("達成", id="d", value=72, maximum=100, shape="waffle")
     assert waffle.count("data-on") == 72 and waffle.count('class="ui-progress-dot"') == 100 and ">72 / 100</output>" in waffle
-    assert 'data-ui-progress-shape="waffle"' in waffle and "不定" in ui.waffle_html("x", id="d") and ui.waffle_html("x", id="d", value=3, maximum=8).count("<i class=") == 8
+    assert 'data-ui-progress-shape="waffle"' in waffle and "不定" in controlslib.waffle_html("x", id="d") and controlslib.waffle_html("x", id="d", value=3, maximum=8).count("<i class=") == 8
     for shape in ("ticks", "waffle"):
         for kwargs in ({"maximum": 101}, {"maximum": 2.0}, {"value": 1.5, "maximum": 3}, {"value": True, "maximum": 3}):
             with pytest.raises(ValueError):
-                ui.progress_html("x", id="x", shape=shape, **kwargs)
+                controlslib.progress_html("x", id="x", shape=shape, **kwargs)
     for kwargs in ({"maximum": 0}, {"value": 101}, {"id": "a b"}, {"indeterminate": ""}):
         with pytest.raises(ValueError):
-            ui.waffle_html("x", **{"id": "x", **kwargs})
+            controlslib.waffle_html("x", **{"id": "x", **kwargs})
     sheet, module = ui.css_source("busy.css"), ui.js_source("busy.js")
     for word in ("transition", "@keyframes", ":hover", "wave"):
         assert word not in sheet and word not in module, word
@@ -5492,17 +5493,17 @@ def test_pager_index_is_one_rule_for_every_variant():
     """🧭 pager_index: first/prev/next/last or a page number, kept within the pages; wrap turns the ends around."""
     cases = [((0, 5, "prev"), 0), ((0, 5, "next"), 1), ((4, 5, "next"), 4), ((2, 5, "first"), 0), ((2, 5, "last"), 4), ((2, 5, 9), 4), ((2, 5, -3), 0),
              ((0, 1, "next"), 0), ((9, 5, "prev"), 4)]
-    assert [ui.pager_index(*args) for args, _ in cases] == [want for _, want in cases]
-    assert (ui.pager_index(0, 5, "prev", wrap=True), ui.pager_index(4, 5, "next", wrap=True), ui.pager_index(0, 1, "next", wrap=True)) == (4, 0, 0)
+    assert [controlslib.pager_index(*args) for args, _ in cases] == [want for _, want in cases]
+    assert (controlslib.pager_index(0, 5, "prev", wrap=True), controlslib.pager_index(4, 5, "next", wrap=True), controlslib.pager_index(0, 1, "next", wrap=True)) == (4, 0, 0)
     with pytest.raises(ValueError, match="unknown pager action: up"):
-        ui.pager_index(0, 5, "up")
+        controlslib.pager_index(0, 5, "up")
 
 
 def test_every_pager_variant_is_in_the_markup_and_css_shows_one():
     """The same markup for every variant (so data-ui-pager switches it with no reload); emoji faces, words for screen readers."""
-    assert ui.pager_variants() == ("dpad", "ends", "arrows", "dots", "slider", "dial")
+    assert controlslib.pager_variants() == ("dpad", "ends", "arrows", "dots", "slider", "dial")
     words = {"first": "最初", "prev": "前へ", "next": "次へ", "last": "最後", "page": "ページ <1>"}
-    pages = {v: ui.pager_html(4, variant=v, index=1, words=words, label="スライド", id="p") for v in ui.pager_variants()}
+    pages = {v: controlslib.pager_html(4, variant=v, index=1, words=words, label="スライド", id="p") for v in controlslib.pager_variants()}
     strip = lambda html: re.sub(r'data-ui-pager="[a-z]+"', "", html)
     assert len({strip(html) for html in pages.values()}) == 1                           # only the variant word differs
     html = pages["dpad"]
@@ -5512,18 +5513,18 @@ def test_every_pager_variant_is_in_the_markup_and_css_shows_one():
     assert 'aria-label="前へ" title="前へ">⬅️' in html and "ページ &lt;1&gt; 2" in html and "<1>" not in html
     assert html.count("data-ui-pager-to=") == 4 and 'data-ui-pager-to="1" aria-label="ページ &lt;1&gt; 2" title="ページ &lt;1&gt; 2" aria-current="page">●' in html
     assert '<output data-ui-pager-part="page" data-ui-pager-in="arrows ends dpad dots slider dial" aria-live="polite">2/4</output>' in html
-    assert ui.dial_html("page", minimum=1, maximum=4, value=2, label="ページ <1>") in html                 # the dial variant is the dial component
-    first = ui.pager_html(3)
+    assert controlslib.dial_html("page", minimum=1, maximum=4, value=2, label="ページ <1>") in html                 # the dial variant is the dial component
+    first = controlslib.pager_html(3)
     assert re.findall(r'data-ui-pager-go="(\w+)"[^>]*?( disabled)?>', first) == [("first", " disabled"), ("first", " disabled"), ("prev", " disabled"), ("next", ""), ("last", ""), ("last", "")]
-    assert "disabled" not in re.search(r'data-ui-pager-go="prev".*?>', ui.pager_html(3, wrap=True)).group(0)       # wrap: ⬅️ on page 1 goes to the last
-    assert ui.pager_html(1).count(" disabled") == 8 and 'max="2"' in ui.pager_html(1)                     # one page: every control rests
-    assert " data-ui-pager-wrap data-ui-pager-keys" in ui.pager_html(2, wrap=True, keys=True)
+    assert "disabled" not in re.search(r'data-ui-pager-go="prev".*?>', controlslib.pager_html(3, wrap=True)).group(0)       # wrap: ⬅️ on page 1 goes to the last
+    assert controlslib.pager_html(1).count(" disabled") == 8 and 'max="2"' in controlslib.pager_html(1)                     # one page: every control rests
+    assert " data-ui-pager-wrap data-ui-pager-keys" in controlslib.pager_html(2, wrap=True, keys=True)
     for bad in ({"count": 0}, {"index": 3}, {"variant": "joystick"}, {"label": ""}, {"words": {"back": "x"}}, {"words": {"page": " "}}, {"id": "1"}):
         with pytest.raises(ValueError):
-            ui.pager_html(**{"count": 3, **bad})
+            controlslib.pager_html(**{"count": 3, **bad})
     sheet, module = ui.css_source("pager.css"), ui.js_source("pager.js")
-    assert sheet == "@layer components{" + ui.PAGER_CSS + "}" and sheet in ui.bundled_css() and "#" not in sheet
-    for variant in ui.pager_variants():
+    assert sheet == "@layer components{" + controlslib.PAGER_CSS + "}" and sheet in ui.bundled_css() and "#" not in sheet
+    for variant in controlslib.pager_variants():
         assert f".ui-pager[data-ui-pager={variant}]>:not([data-ui-pager-in~={variant}])" in sheet       # each variant hides what it does not show
     assert all(f"export function {name}" in module for name in ("pagerIndex", "pagerSet", "bindPager"))
     assert module.rstrip().endswith('if(typeof document!=="undefined")bindPager();') and "fetch(" not in module and "localStorage" not in module
@@ -5537,7 +5538,7 @@ def test_pager_js_takes_the_same_steps_as_python():
     cases = [(rng.randrange(-2, 12), rng.randrange(1, 9), rng.choice(["first", "prev", "next", "last", rng.randrange(-3, 12)]), rng.random() < 0.5) for _ in range(256)]
     done = node_js('import {pagerIndex} from "./js/pager.js";console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([i,c,a,w])=>pagerIndex(i,c,a,w))))',
                    json.dumps(cases))
-    assert json.loads(done.stdout) == [ui.pager_index(i, c, a, wrap=w) for i, c, a, w in cases]
+    assert json.loads(done.stdout) == [controlslib.pager_index(i, c, a, wrap=w) for i, c, a, w in cases]
 
 
 def test_an_unknown_component_names_the_known_ones():
@@ -5557,7 +5558,7 @@ def test_the_cli_prints_a_component_for_node_and_the_shell():
     assert done.returncode == 0, done.stderr
     assert done.json() == ui.component_parts("dial", name="volume", maximum=11, label="Volume")
     done = pswb_cli("--component", "dial", "--set", "name=volume", "--part", "html", timeout=120)
-    assert (done.returncode, done.stdout) == (0, ui.dial_html("volume")), done.stderr
+    assert (done.returncode, done.stdout) == (0, controlslib.dial_html("volume")), done.stderr
     done = pswb_cli("--component", "showcase", "--spec", "-", "--part", "css", stdin=json.dumps(ui.example_data("showcase")), timeout=120)
     assert (done.returncode, done.stdout) == (0, ui.component_parts("showcase", ui.example_data("showcase"))["css"]), done.stderr
     done = pswb_cli("--component", "door", "--spec", "-", stdin=json.dumps(ui.example_data("door")), timeout=120)
@@ -7138,13 +7139,13 @@ def test_the_curl_panel_and_theme_switch_are_builders_with_the_hooks_their_modul
 
 def test_dial_html_is_a_range_the_dial_draws_and_validates_its_numbers():
     """dial_html(): a rotary dial (DIAL_CSS, bindDial from dial.js) over a plain range input that keeps the value, keys, form and aria-label."""
-    html = ui.dial_html("zoom", minimum=0.1, maximum=4, step=0.05, value=1, label="Zoom", attrs='data-t="zoom"')
+    html = controlslib.dial_html("zoom", minimum=0.1, maximum=4, step=0.05, value=1, label="Zoom", attrs='data-t="zoom"')
     assert html == '<span class="ui-dial" data-ui-dial><input type="range" name="zoom" min="0.1" max="4" step="0.05" value="1" aria-label="Zoom" data-t="zoom"></span>'
     assert ".ui-dial::after{" in ui.DIAL_CSS and "rotate(var(--ui-dial-angle,-135deg))" in ui.DIAL_CSS
     assert ui.js_source("dial.js") == ui.DIAL_JS and "export function bindDial" in ui.DIAL_JS
     for bad in ({"name": "a b"}, {"minimum": 5, "maximum": 5}, {"step": 0}, {"value": 200}):
         with pytest.raises(ValueError):
-            ui.dial_html(**{"name": "ok", **bad})
+            controlslib.dial_html(**{"name": "ok", **bad})
 
 
 @pytest.mark.skipif(not node26(), reason="Node 26+ not available")
@@ -8607,7 +8608,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)

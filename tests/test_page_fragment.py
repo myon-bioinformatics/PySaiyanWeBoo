@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pysaiyanweboo as ui
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import json_structure
 from pswlib import round_face as rf   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -113,7 +114,7 @@ console.log(JSON.stringify(actual));
         fragment = pagelib.page_fragment(blocks)
         self.assertEqual(fragment, pagelib.page_fence_html(json.dumps(blocks)))
         self.assertIn(ui.stat_tiles((("全体", "24"), ("成功", "21"), ("残り", "3", "未完了"))), fragment)
-        self.assertIn(ui.progress_html("処理状況", id="done", value=21, maximum=24), fragment)
+        self.assertIn(controlslib.progress_html("処理状況", id="done", value=21, maximum=24), fragment)
         self.assertIn("<details", fragment)
         self.assertIn("data-ui-tabs", fragment)
         self.assertIn("&lt;script&gt;", fragment)
@@ -248,7 +249,7 @@ console.log(JSON.stringify(actual));
             block = {"type":"progress", "id":"count", "label":"作業", "value":value,
                      "maximum":8, "shape":"ring"}
             self.assertEqual(pagelib.page_fragment([block]),
-                             ui.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
+                             controlslib.progress_html("作業", id="count", value=value, maximum=8, shape="ring"))
 
     def test_parameter_controls_html_and_css(self):
         fragment = ui.parameter_controls_html(

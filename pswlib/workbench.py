@@ -20,13 +20,12 @@ from pysaiyanweboo import (
     design_presets_css,
     js_source,
     labels_switch_html,
-    pager_html,
     script_json,
     select,
-    stage_html,
     toolbar_html,
     validate_design_presets,
 )
+from pswlib.controls import pager_html, stage_html  # 🎛️ #710: page controls live in pswlib/controls.py
 from pswlib.pixel_grid import PIXEL_GRID_MASKS   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
