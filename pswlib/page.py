@@ -44,10 +44,11 @@ def _bind_entry() -> None:
     if _bound:
         return
     entry = sys.modules.get("pysaiyanweboo")
-    if entry is None or not hasattr(entry, "tool_screen_html"):
+    if entry is None or not hasattr(entry, "table"):
         import pysaiyanweboo as entry  # noqa: F811
     from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
-    sources = {name: (guidelib if hasattr(guidelib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
+    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
