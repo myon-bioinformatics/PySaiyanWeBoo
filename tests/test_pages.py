@@ -52,6 +52,7 @@ from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool li
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
+from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
 from pswlib import views as viewslib  # 🪟 #710: views live in pswlib/views.py
 from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
@@ -3532,13 +3533,13 @@ def test_the_chrome_refuses(spec, word):
 
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
     """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
-    html = ui.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
+    html = overlaylib.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
     assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
                     '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
                     '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
                     '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
                     '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
-    plain = ui.sheet_html("", id="s", title="T")
+    plain = overlaylib.sheet_html("", id="s", title="T")
     assert ">Open</button>" in plain and 'aria-label="Close" title="Close">✖️' in plain and '<div class="ui-sheet-body"></div>' in plain
     parts = ui.component_parts("sheet", "<p>x</p>", id="s", title="T")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") and parts["js"] == ui.js_source("sheet.js") and parts["js"].rstrip().endswith("bindSheets();\n}")
@@ -3551,7 +3552,7 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
 ])
 def test_the_bottom_sheet_refuses(args, kwargs, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
+        overlaylib.sheet_html(*args, **{"id": "s", "title": "T", **kwargs})
 
 def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
     """🎨 Looks several components share are written once, in shared.css: text that is read but not drawn (.ui-visually-hidden), the
@@ -3571,7 +3572,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else viewslib.views_html if part["html"] == "views_html" else runbooklib.steps_html if part["html"] == "steps_html" else getattr(toolslib, part["html"]) if hasattr(toolslib, part["html"]) else getattr(controlslib, part["html"]) if hasattr(controlslib, part["html"]) else getattr(studylib, part["html"]) if hasattr(studylib, part["html"]) else getattr(overlaylib, part["html"]) if hasattr(overlaylib, part["html"]) else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -3993,10 +3994,10 @@ def test_one_way_to_say_narrow():
 
 def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     """✅ confirm_html (#269 投稿 2-06): a button opens sheet_html; confirm and cancel are method=dialog buttons (no swipe); text is escaped."""
-    html = ui.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
+    html = overlaylib.confirm_html(id="wipe", title="削除しますか <x>", message="元に戻せません <b>", open_label="削除 <y>",
                            confirm_label="削除する", cancel_label="やめる")
     assert html.startswith('<div class="ui-confirm" data-ui-confirm="wipe">') and html.endswith("</div>")
-    inner = ui.sheet_html(
+    inner = overlaylib.sheet_html(
         '<p class="ui-confirm-message">元に戻せません &lt;b&gt;</p>'
         '<form method="dialog" class="ui-confirm-actions">'
         '<button type="submit" class="ui-button" value="confirm" data-ui-confirm-act="ok">削除する</button>'
@@ -4004,14 +4005,14 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
         id="wipe", title="削除しますか <x>", open_label="削除 <y>", close_label="やめる")
     assert html == f'<div class="ui-confirm" data-ui-confirm="wipe">{inner}</div>'
     assert "swipe" not in html.lower()
-    plain = ui.confirm_html(id="c", title="T", message="M", open_label="Go")
+    plain = overlaylib.confirm_html(id="c", title="T", message="M", open_label="Go")
     assert 'value="confirm" data-ui-confirm-act="ok">確定</button>' in plain
     assert 'value="cancel" data-ui-confirm-act="cancel">やめる</button>' in plain
     base = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
     for kwargs in ({"title": " "}, {"message": ""}, {"open_label": "\t"}, {"confirm_label": ""}, {"cancel_label": " "}, {"id": "a b"},
                    {"title": 1}, {"message": None}):
         with pytest.raises(ValueError):
-            ui.confirm_html(**{**base, **kwargs})
+            overlaylib.confirm_html(**{**base, **kwargs})
     parts = ui.component_parts("confirm", id="c", title="T", message="M", open_label="Go")
     assert parts["css"] == ui.css_source("shared.css") + ui.css_source("sheet.css") + ui.css_source("confirm.css")
     assert parts["js"] == ui.js_source("sheet.js") + ui.js_source("confirm.js").replace(ui._js_take("ui.js", "once"), "", 1)   # once: sheet.js's
@@ -4029,7 +4030,7 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     """🔦 coachmark_html (はじめての案内): the card is the bottom sheet's markup (_sheet_dialog), n/m is pager_html's dots, the ring and
     the dim are one box with no pointer; OK on the last step, 次へ (and an optional skip) before it; dim=False is a static 💡 hotspot that
     opens only when pressed. Text is escaped; nothing transitions, animates or needs a hover."""
-    html = ui.coachmark_html("#save <x>", "保存 <b>", id="c1", title="保存 <t>", step=2, steps=3, skip_label="スキップ <s>")
+    html = overlaylib.coachmark_html("#save <x>", "保存 <b>", id="c1", title="保存 <t>", step=2, steps=3, skip_label="スキップ <s>")
     pager = controlslib.pager_html(3, variant="dots", index=1, label="保存 <t>", id="c1-steps",
                           words={"first": "最初", "prev": "前へ", "next": "次へ", "last": "最後", "page": "ステップ"})
     body = ('<p class="ui-coach-text">保存 &lt;b&gt;</p>' + pager + '<form method="dialog" class="ui-coach-actions">'
@@ -4037,13 +4038,13 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
             '<button type="submit" class="ui-button ui-coach-go" value="next" autofocus>次へ</button></form>')
     assert html == ('<div class="ui-coach" data-ui-coach data-ui-coach-target="#save &lt;x&gt;" data-ui-coach-step="2" data-ui-coach-steps="3" '
                     'data-ui-coach-dim="on" data-ui-coach-open><div class="ui-coach-ring" data-ui-coach-ring hidden></div>'
-                    + ui._sheet_dialog(body, "c1", "保存 &lt;t&gt;", 'aria-label="閉じる" title="閉じる"') + "</div>")
-    last = ui.coachmark_html("#a", "T", id="c", title="T", step=3, steps=3, skip_label="スキップ", ok_label="わかった")
+                    + overlaylib._sheet_dialog(body, "c1", "保存 &lt;t&gt;", 'aria-label="閉じる" title="閉じる"') + "</div>")
+    last = overlaylib.coachmark_html("#a", "T", id="c", title="T", step=3, steps=3, skip_label="スキップ", ok_label="わかった")
     assert 'value="ok" autofocus>わかった</button>' in last and 'value="skip"' not in last and "3/3" in last
-    one = ui.coachmark_html("#a", "T", id="c", title="T")
+    one = overlaylib.coachmark_html("#a", "T", id="c", title="T")
     assert "data-ui-pager" not in one and 'value="ok" autofocus>OK</button>' in one and "data-ui-coach-open" in one and "data-ui-coach-spot" not in one
-    assert "data-ui-coach-open" not in ui.coachmark_html("#a", "T", id="c", title="T", open=False)
-    spot = ui.coachmark_html("#a", "T", id="c", title="ヒント", dim=False)
+    assert "data-ui-coach-open" not in overlaylib.coachmark_html("#a", "T", id="c", title="T", open=False)
+    spot = overlaylib.coachmark_html("#a", "T", id="c", title="ヒント", dim=False)
     assert ('<button type="button" class="ui-coach-spot" data-ui-coach-spot aria-haspopup="dialog" aria-controls="c" aria-label="ヒント" '
             'title="ヒント" hidden>💡</button>') in spot and 'data-ui-coach-dim="off"' in spot and "data-ui-coach-open" not in spot
     base = {"target": "#a", "text": "T", "id": "c", "title": "T"}
@@ -4051,20 +4052,20 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
                    {"skip_label": " "}, {"skip_label": 1}, {"step": 0}, {"step": 2}, {"steps": 1.0}, {"step": True}, {"dim": 1},
                    {"open": "yes"}, {"dim": False, "open": True}, {"id": "a b"}):
         with pytest.raises(ValueError):
-            ui.coachmark_html(**{**base, **kwargs})
+            overlaylib.coachmark_html(**{**base, **kwargs})
     steps = [{"target": "#a", "title": "A", "text": "a"}, {"target": "#b", "title": "B", "text": "b"}]
-    tour = ui.tour_html(steps, id="intro")
+    tour = overlaylib.tour_html(steps, id="intro")
     assert tour == ('<div class="ui-tour" id="intro" data-ui-tour data-ui-tour-open>'
-                    + ui.coachmark_html("#a", "a", id="intro-1", title="A", step=1, steps=2, open=False, skip_label="スキップ")
-                    + ui.coachmark_html("#b", "b", id="intro-2", title="B", step=2, steps=2, open=False, skip_label="スキップ") + "</div>")
-    assert "data-ui-tour-open" not in ui.tour_html(tuple(steps), id="intro", open=False)
-    assert 'value="skip"' not in ui.tour_html(steps, id="intro", skip_label=None)
+                    + overlaylib.coachmark_html("#a", "a", id="intro-1", title="A", step=1, steps=2, open=False, skip_label="スキップ")
+                    + overlaylib.coachmark_html("#b", "b", id="intro-2", title="B", step=2, steps=2, open=False, skip_label="スキップ") + "</div>")
+    assert "data-ui-tour-open" not in overlaylib.tour_html(tuple(steps), id="intro", open=False)
+    assert 'value="skip"' not in overlaylib.tour_html(steps, id="intro", skip_label=None)
     for bad in ([], "abc", {"target": "#a"}, None, [{"target": "#a", "title": "A"}], [["#a", "A", "a"]]):
         with pytest.raises(ValueError):
-            ui.tour_html(bad, id="intro")
+            overlaylib.tour_html(bad, id="intro")
     for kwargs in ({"open": 1}, {"id": "1x"}):
         with pytest.raises(ValueError):
-            ui.tour_html(steps, **{"id": "intro", **kwargs})
+            overlaylib.tour_html(steps, **{"id": "intro", **kwargs})
     sheet, module = ui.css_source("coachmark.css"), ui.js_source("coachmark.js")
     assert sheet in ui.bundled_css() and "pointer-events:none" in sheet and "min-width:44px;min-height:44px" in sheet
     for word in ("transition", "animation", "opacity", "transform", ":hover", "@keyframes"):
@@ -4080,24 +4081,24 @@ def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
 
 def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
     steps = [{"target": "#save", "title": "保存", "text": "保存する"}]
-    hint = ui.tour_html(steps, id="hint", open=False, chrome_help=True)
+    hint = overlaylib.tour_html(steps, id="hint", open=False, chrome_help=True)
     assert 'data-ui-tour-start="hint"' in hint
     assert 'aria-controls="hint" data-chrome-help="hint"' in hint
     assert 'data-ui-tour-open' not in hint
     assert '💡 ヒント' in hint
-    inline = ui.tour_html(steps, id="inline", open=False, open_label="案内")
+    inline = overlaylib.tour_html(steps, id="inline", open=False, open_label="案内")
     assert 'data-ui-tour-start="inline"' in inline and "data-chrome-help" not in inline
-    manual = ui.sheet_html(pagelib.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
+    manual = overlaylib.sheet_html(pagelib.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
                            id="manual", title="操作手順", open_label="📖 マニュアル", chrome_help=True)
     assert 'data-ui-sheet-open="manual"' in manual and 'data-chrome-help="manual"' in manual
     assert '<img src="manual.gif" alt="操作手順" loading="lazy" decoding="async">' in manual
-    assert "data-chrome-help" not in ui.sheet_html("", id="plain", title="Plain")
+    assert "data-chrome-help" not in overlaylib.sheet_html("", id="plain", title="Plain")
     for kwargs in ({"chrome_help": True}, {"open": False, "chrome_help": 1},
                    {"open": False, "open_label": ""}):
         with pytest.raises(ValueError):
-            ui.tour_html(steps, id="bad", **kwargs)
+            overlaylib.tour_html(steps, id="bad", **kwargs)
     with pytest.raises(ValueError):
-        ui.sheet_html("", id="bad", title="Bad", chrome_help=1)
+        overlaylib.sheet_html("", id="bad", title="Bad", chrome_help=1)
     chrome = chromelib.chrome_html()                                                  # ❓ manuals and 💡 hints: side menus of their own, hidden until a view has one
     side = chrome[chrome.index('<div class="ui-world-side">'):]
     assert side.index('data-menu="help"') < side.index('data-menu="hint"') < side.index('data-menu="more"')
@@ -4149,11 +4150,11 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
            '<span class="ui-capture-status" role="status">Step <b data-ui-capture-step>{step}</b> · <b data-ui-capture-elapsed>{clock}</b></span>'
            '<span class="ui-capture-detect" data-ui-capture-detect data-state="{state}">{shown}</span>'
            '<button type="button" class="ui-button ui-capture-hide" data-ui-capture-hide aria-keyshortcuts="Alt+H">🙈 Hide</button></div>')
-    assert ui.capture_overlay_html(seed=False) == (
+    assert overlaylib.capture_overlay_html(seed=False) == (
         '<aside class="ui-capture" id="capture" aria-label="Capture" data-ui-capture>'
         + bar.format(live="", step="0/1", clock="0:00.0", state="waiting", shown="⏳ 待機中")
         + controlslib.progress_html("Progress", id="capture-progress", value=0, maximum=1) + "</aside>")
-    html = ui.capture_overlay_html(id="cap", step=2, steps=5, elapsed_ms=65432, detection="found", live=False, maximum=7, label='録画 "1"',
+    html = overlaylib.capture_overlay_html(id="cap", step=2, steps=5, elapsed_ms=65432, detection="found", live=False, maximum=7, label='録画 "1"',
                                    images=[("a.png", "Phone <1>"), ("data:image/png;base64,iVBO=", "PC")])
     assert html == (
         '<aside class="ui-capture" id="cap" aria-label="録画 &quot;1&quot;" data-ui-capture>'
@@ -4161,11 +4162,11 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
         + controlslib.progress_html("Progress", id="cap-progress", value=2, maximum=5) + ui.seed_dial_html(maximum=7)
         + '<div class="ui-capture-grid"><figure class="ui-capture-cell"><img src="a.png" alt="Phone &lt;1&gt;"><figcaption>Phone &lt;1&gt;</figcaption></figure>'
         '<figure class="ui-capture-cell"><img src="data:image/png;base64,iVBO=" alt="PC"><figcaption>PC</figcaption></figure></div></aside>')
-    assert ui.seed_dial_html() in ui.capture_overlay_html()
-    assert "ui-tag" not in ui.capture_overlay_html()                     # ● LIVE is its own badge: no theme's tag glyphs ("#", "[ ]")
-    four = ui.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
+    assert ui.seed_dial_html() in overlaylib.capture_overlay_html()
+    assert "ui-tag" not in overlaylib.capture_overlay_html()                     # ● LIVE is its own badge: no theme's tag glyphs ("#", "[ ]")
+    four = overlaylib.capture_overlay_html(step=1, images=[[f"{n}.png", str(n)] for n in range(4)], detection="missing")
     assert four.count('<figure class="ui-capture-cell">') == 4 and 'data-state="missing">⚠️ 未検出<' in four and ">1/1<" in four
-    assert ui.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
+    assert overlaylib.CAPTURE_DETECTION == {"waiting": "⏳ 待機中", "found": "🎯 要素を検出", "missing": "⚠️ 未検出"}
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -4178,30 +4179,30 @@ def test_the_capture_overlay_shows_live_step_time_detection_progress_seed_and_a_
 ])
 def test_the_capture_overlay_refuses(kwargs):
     with pytest.raises(ValueError):
-        ui.capture_overlay_html(**kwargs)
+        overlaylib.capture_overlay_html(**kwargs)
 
 
 @pytest.mark.parametrize("kwargs", [{"steps": 0}, {"step": 2}, {"step": 3, "steps": 2}, {"step": -1, "steps": 0}])
 def test_the_capture_overlay_names_a_step_out_of_range(kwargs):
     with pytest.raises(ValueError, match=re.escape("a capture step is an integer from 0 to steps (steps >= 1)")):
-        ui.capture_overlay_html(**kwargs)
+        overlaylib.capture_overlay_html(**kwargs)
 
 
 def test_capture_time_is_minutes_seconds_and_tenths_in_python_and_javascript():
     """⏱ capture_elapsed and capture.js's captureElapsed write m:ss.t alike (tenths cut, not rounded) and refuse what is not a whole ms count."""
     cases = [0, 99, 100, 999, 1000, 59999, 60000, 65432, 600000, 3599999, 3600000]
     want = ["0:00.0", "0:00.0", "0:00.1", "0:00.9", "0:01.0", "0:59.9", "1:00.0", "1:05.4", "10:00.0", "59:59.9", "60:00.0"]
-    assert [ui.capture_elapsed(ms) for ms in cases] == want
+    assert [overlaylib.capture_elapsed(ms) for ms in cases] == want
     for bad in (-1, 1.0, True, "5", None):
         with pytest.raises(ValueError):
-            ui.capture_elapsed(bad)
+            overlaylib.capture_elapsed(bad)
     if not node26():
         pytest.skip("Node 26+ not available")
     script = ("import {captureElapsed, CAPTURE_DETECTION} from './js/capture.js';const cases=JSON.parse(process.argv[2]);"
               "const refused=[-1,1.5,'5',null,true].map(v=>{try{captureElapsed(v);return false}catch{return true}});"
               "console.log(JSON.stringify({clock:cases.map(captureElapsed),refused,states:CAPTURE_DETECTION}))")
     got = json.loads(node_js(script, json.dumps(cases)).stdout)
-    assert got == {"clock": want, "refused": [True] * 5, "states": ui.CAPTURE_DETECTION}
+    assert got == {"clock": want, "refused": [True] * 5, "states": overlaylib.CAPTURE_DETECTION}
 
 
 def test_the_capture_overlay_is_a_component_and_a_page():
@@ -4209,14 +4210,14 @@ def test_the_capture_overlay_is_a_component_and_a_page():
     assert ui.COMPONENTS["capture-overlay"] == {"html": "capture_overlay_html", "css": ("busy.css", "capture.css"),
                                                 "js": ("theme.js", "capture.js"), "mount": "bindSeed(); bindCapture();"}
     parts = ui.component_parts("capture-overlay", step=1, steps=3)
-    assert parts == {"html": ui.capture_overlay_html(step=1, steps=3), "css": ui.css_source("busy.css") + ui.css_source("capture.css"),
+    assert parts == {"html": overlaylib.capture_overlay_html(step=1, steps=3), "css": ui.css_source("busy.css") + ui.css_source("capture.css"),
                      "js": ui.js_source("theme.js") + ui.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
-    page = ui.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
+    page = overlaylib.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
     assert page == pagelib.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
                                       + ui.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
-    assert "<title>Capture</title>" in ui.capture_overlay_document() and '<body data-ui-theme="red">' in ui.capture_overlay_document(theme="red")
+    assert "<title>Capture</title>" in overlaylib.capture_overlay_document() and '<body data-ui-theme="red">' in overlaylib.capture_overlay_document(theme="red")
     with pytest.raises(ValueError):
-        ui.capture_overlay_document(None)
+        overlaylib.capture_overlay_document(None)
     sheet, module = ui.css_source("capture.css"), ui.js_source("capture.js")
     assert not re.search(r"animation|transition|@keyframes|:hover|marquee", sheet + module)               # it never moves; no hover-only path
     assert "min-height:44px;min-width:44px" in sheet and "@media not all and (max-width:600px)" in sheet
@@ -4290,7 +4291,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
             '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
             '<form method="dialog"><button type="submit" class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✖️</button></form></div>'
             '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
-    assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
+    assert overlaylib.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
                                                                  '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
                                                                  'aria-label="Close" title="Close">✖️</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in chromelib.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
@@ -8609,7 +8610,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page', 'pswlib.guide', 'pswlib.views', 'pswlib.tool_screens', 'pswlib.runbook', 'pswlib.controls', 'pswlib.study_media', 'pswlib.overlays'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)

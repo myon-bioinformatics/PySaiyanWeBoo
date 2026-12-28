@@ -36,7 +36,8 @@ def _bind_entry() -> None:
     if entry is None or not hasattr(entry, "object_part_colors_parts_json"):
         import pysaiyanweboo as entry  # noqa: F811
     from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
-    sources = {name: (pagelib if hasattr(pagelib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
+    sources = {name: (pagelib if hasattr(pagelib, name) else overlaylib if hasattr(overlaylib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")
