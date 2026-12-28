@@ -115,6 +115,7 @@ root, staged = map(Path, sys.argv[1:])
 sys.path[:0] = [str(root), str(staged / "DRAgoWing")]
 import dragowing as dw
 import pysaiyanweboo as ui
+from pswlib import page as pagelib
 assert Path(dw.__file__).resolve() == staged / "DRAgoWing/dragowing.py"
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 assert Path(ui.__file__).resolve() == root / "pysaiyanweboo.py"
@@ -198,6 +199,7 @@ import xprobe
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
+from pswlib import page as pagelib
 from pswlib import render_market as market
 
 for module, path in ((bp, staged / "BlueProbe/blueprobe.py"),
@@ -216,7 +218,7 @@ def encoded(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
 
 def generate(body, theme="modern"):
-    return ui.render_document(title="Asset observation fixture", theme=theme, trusted_html=body,
+    return pagelib.render_document(title="Asset observation fixture", theme=theme, trusted_html=body,
                               stylesheets=("style.css",), scripts=("app.mjs",))
 
 def small_observation(case):
@@ -546,6 +548,7 @@ import ascii_artist as aa
 import dragowing as dw
 import markdown as md
 import pysaiyanweboo as ui
+from pswlib import page as pagelib
 from pswlib import render_market as market
 from functools import partial
 import queryu
@@ -1100,7 +1103,7 @@ assert receipt["passed"], receipt
 hostile = "</script><script>alert(1)</script><img src=x onerror=alert(1)>"
 def observe_text(value):
     data = [{"type": "text", "text": value}]
-    rendered = ui.page_fence_html(json.dumps(data, ensure_ascii=False))
+    rendered = pagelib.page_fence_html(json.dumps(data, ensure_ascii=False))
     tree = HtmlTree(rendered)
     paragraphs = tree.css("p")
     return {"text": paragraphs[0].text(), "scripts": len(tree.css("script")),

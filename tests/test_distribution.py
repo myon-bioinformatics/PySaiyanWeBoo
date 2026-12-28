@@ -22,7 +22,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
-                 "pswlib/chrome.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
+                 "pswlib/chrome.py", "pswlib/page.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
                  "pswlib/assets/coordinates.js", "pswlib/assets/coordinates.css", "pswlib/assets/door.js", "pswlib/assets/door.css",
                  "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/page-words.json",
@@ -147,8 +147,9 @@ base, provider = (Path(arg).resolve() for arg in sys.argv[1:])
 sys.path[:0] = [str(base), str(provider)]
 import pysaiyanweboo as ui
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 assert "markdown" not in sys.modules
-assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome"}   # 📦 #710: browser data and the chrome read at import
+assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome", "pswlib.page"}   # 📦 #710: browser data and the chrome read at import
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
     state = {"文字": "保存🍠" * 20}
@@ -204,7 +205,7 @@ assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
     module="./js/current-item.js", entry="setCurrentItem", args=[0])
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
-assert market.fence_renderers() == {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html}
+assert market.fence_renderers() == {"pswb-blocks": pagelib.page_fence_html, "mathml": market.mathml_block_html}
 sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
 import toon_format
 assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
@@ -242,14 +243,14 @@ source = '<main class="ui-page" markdown="1">\n' + md.section("確認 <fixture>"
 ], level=1) + '\n</main>\n'
 renderers = market.fence_renderers(markdown=md, toon=toon_format)
 body = md.markdown_to_html(source, raw_html=True, attr_list=True, fence_renderers=renderers)
-page = ui.render_document(title="Distribution", theme="github-like", trusted_html=body,
-                          css=ui.core_css("github-like") + ui.page_fragment_css(body))
+page = pagelib.render_document(title="Distribution", theme="github-like", trusted_html=body,
+                          css=ui.core_css("github-like") + pagelib.page_fragment_css(body))
 assert '<div class="ui-grid">' in body and body.count('<article class="ui-card">') == 2
 assert '<h1>確認 &lt;fixture&gt;</h1>' in body
 assert '<h3 id="native">Native</h3>' in body and '<h3 id="toon">TOON</h3>' in body
 assert '<td>配布検査</td><td>&lt;fixture&gt;</td>' in body
-assert ui.page_fence_html(blocks) in body and 'class="ui-stat-value"' in body
-assert "検証済み" in ui.page_fence_text(blocks)
+assert pagelib.page_fence_html(blocks) in body and 'class="ui-stat-value"' in body
+assert "検証済み" in pagelib.page_fence_text(blocks)
 assert Path(sys.modules["ironlib.json_structure"].__file__).resolve() == base / held / "json_structure.py"
 assert '<details>\n<summary>説明</summary>' in body
 assert body.count('<p>Caption &lt;source&gt; &amp; value</p>') == 3
@@ -260,8 +261,8 @@ assert "<mfrac><msub><mi>x</mi><mn>1</mn></msub><mn>2</mn></mfrac>" in body
 assert "<mtext>&amp;lt;caption&gt;</mtext>" in body
 assert body in page and "<script" not in page
 views = ui.component_parts("views", [{"source": "tools/#report", "document": page}], at="tools/index.html")
-screen = ui.render_document(title="Tools", theme="github-like", trusted_html=views["html"], css=views["css"])
-screen = ui.add_part(screen, {"js": views["js"]})
+screen = pagelib.render_document(title="Tools", theme="github-like", trusted_html=views["html"], css=views["css"])
+screen = pagelib.add_part(screen, {"js": views["js"]})
 assert '<section id="report"' in screen and '<template>' in screen
 route = coordlib.coordinate_route_html({"id":"installed-route","point":{"lat":0,"lon":179},"end":{"lat":0,"lon":-179}})
 assert 'data-coordinate-route=' in route and 'data-route-map' in route and 'data-share' not in route

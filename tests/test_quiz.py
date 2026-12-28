@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import quiz   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 from support import blueprobe
 
@@ -35,7 +36,7 @@ def test_quiz_page_and_component_share_question_markup():
     assert parts["html"] == html and "function bindQuiz" in parts["js"]
     assert "function setProgress(" in parts["js"]
     assert quiz.quiz_css() in parts["css"] and quiz.quiz_css() not in ui.bundled_css()
-    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Example", "blocks": [
+    page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Example", "blocks": [
         {"type": "quiz", **SPEC}]})
     assert html in page and page.count("function bindQuiz(") == 1
     tree = blueprobe.HtmlTree(html)
@@ -87,25 +88,25 @@ def test_mode_panels_mount_the_three_regions_without_a_script():
         "simulation": "<p>run</p>", "explanation": "<p>note</p>", "quiz": "<p>ask</p>"}, id="lab")
     assert parts["js"] == "" and ui.mode_panels_css() in parts["css"]
     assert quiz.quiz_css() not in ui.bundled_css() and ".ui-mode-panels{" not in ui.bundled_css()
-    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Lab", "blocks": [{
+    page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Lab", "blocks": [{
         "type": "mode-panels", "id": "lab", "panels": [
             {"mode": "simulation", "blocks": [{"type": "text", "text": "run"}]},
             {"mode": "explanation", "blocks": [{"type": "text", "text": "note"}]},
             {"mode": "quiz", "blocks": [{"type": "quiz", **SPEC}]},
         ]}]})
     assert 'data-ui-mode="quiz"' in page and "function bindQuiz(" in page
-    assert page.count(ui.tabs_css()) == 1
+    assert page.count(pagelib.tabs_css()) == 1
     with pytest.raises(ValueError):
         ui.mode_panels_html({"simulation": "", "quiz": ""}, id="lab")
     with pytest.raises(ValueError):
-        ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "Lab", "blocks": [{
+        pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "Lab", "blocks": [{
             "type": "mode-panels", "id": "lab", "panels": [
                 {"mode": "simulation", "blocks": []}, {"mode": "quiz", "blocks": []}]}]})
 
 
 @pytest.mark.parametrize("host", ["simulation", "explanation", "quiz"])
 def test_mode_panels_keep_direct_modes_when_tabs_are_nested(host):
-    nested = ui.tabs_html([("A", "<p>A</p>"), ("B", "<p>B</p>")], id="nested")
+    nested = pagelib.tabs_html([("A", "<p>A</p>"), ("B", "<p>B</p>")], id="nested")
     panels = {"simulation": "<p>S</p>", "explanation": "<p>E</p>", "quiz": "<p>Q</p>"}
     panels[host] = nested
     html = ui.mode_panels_html(panels, id="lab")

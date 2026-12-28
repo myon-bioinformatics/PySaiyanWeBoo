@@ -16,9 +16,10 @@ import pytest
 from PIL import Image, ImageSequence
 
 import pysaiyanweboo
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pysaiyanweboo as ui
 from pswlib.browser import mount_html
-from pysaiyanweboo import classic_script, render_document
+from pysaiyanweboo import classic_script
 from support import node26, node_js
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
@@ -35,7 +36,7 @@ class BrowserScriptTests(unittest.TestCase):
         with patch('urllib.request.urlopen', side_effect=AssertionError('render must not fetch')):
             fragment = mount_html('div', id='chart', module='./assets/plotly.js',
                                   entry='renderFigure', args=[{'data': [{'type': 'bar', 'y': [1]}]}])
-            document = render_document(trusted_html=fragment)
+            document = pagelib.render_document(trusted_html=fragment)
         head, body = document.split('</head>', 1)
         self.assertNotIn('<script', head)
         self.assertIn('import * as provider from "./assets/plotly.js"', body)
@@ -48,7 +49,7 @@ class BrowserScriptTests(unittest.TestCase):
 
     def test_module_document_without_optional_packages(self):
         code = (
-            "from pswlib.browser import mount_html; from pysaiyanweboo import render_document; "
+            "from pswlib.browser import mount_html; from pswlib.page import render_document; "
             "spec={'data':[{'type':'scatter','x':[1],'y':[2]}], 'layout':{'title':'</script>日本語'}}; "
             "print(render_document(trusted_html=mount_html('div', id='chart', "
             "module='./assets/plotly.js', entry='renderFigure', args=[spec], "

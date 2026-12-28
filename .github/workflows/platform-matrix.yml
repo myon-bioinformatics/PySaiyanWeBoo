@@ -181,7 +181,7 @@ jobs:
       - name: Render the existing BrowserTestKit matrix
         env:
           PYTHONPATH: ${{ github.workspace }}/.browsertestkit
-        run: python3 -S -m btklib.platform_probe render matrix/dataset.json --out matrix/index.html
+        run: python3 -S scripts/btk_platform_render.py render matrix/dataset.json --out matrix/index.html
       - name: Preserve the browser evidence and summary
         run: python3 -S scripts/ci_checks.py platform-report
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

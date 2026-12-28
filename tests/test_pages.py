@@ -34,7 +34,7 @@ from pswlib import html_import   # 📄 #710: the HTML import tool lives in pswl
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
 from pswlib import pylab   # 🐍 #710: the Python lab lives in pswlib/pylab.py
 from pysaiyanweboo import (
-    EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script, render_document,
+    EMBEDDED_UI_JS, bundled_css, module_asset, module_csp_hash, module_script,
     shared_scripts,
 )
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
@@ -50,6 +50,7 @@ from pswlib import quiz as quizlib   # ❓ #711 Phase 4: the quiz lives in pswli
 from pswlib import showcase as showcaselib   # 🎨 #711 Phase 4: the showcase lives in pswlib/showcase.py
 from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,20 +59,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PythonWrapperTests(unittest.TestCase):
     def test_user_values_remain_text_and_no_scripts_by_default(self):
-        html = render_document('<script>alert(1)</script>&', title='"<Title>')
+        html = pagelib.render_document('<script>alert(1)</script>&', title='"<Title>')
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;&amp;', html)
         self.assertIn('&lt;Title&gt;', html)
         self.assertNotIn('<script', html)
         self.assertIn('data-ui-theme="modern"', html)
 
     def test_generic_document_does_not_inherit_pages_branding(self):
-        html = render_document("Consumer output", title="Consumer page")
+        html = pagelib.render_document("Consumer output", title="Consumer page")
         self.assertNotIn('rel="icon"', html)
         self.assertNotIn("docs/brand", html)
         self.assertNotIn("favicon.png", html)
 
     def test_authored_html_and_css_can_be_supplied(self):
-        html = render_document(
+        html = pagelib.render_document(
             trusted_html='<main class="ui-page">Hi</main>',
             css='body { color: #000; background: #fff; }',
             theme='github-like',
@@ -81,7 +82,7 @@ class PythonWrapperTests(unittest.TestCase):
         self.assertIn('data-ui-theme="github-like"', html)
 
     def test_external_stylesheets_are_still_escaped_links(self):
-        self.assertIn('href="a&amp;b.css"', render_document(stylesheets=('a&b.css',)))
+        self.assertIn('href="a&amp;b.css"', pagelib.render_document(stylesheets=('a&b.css',)))
         self.assertFalse(hasattr(pysaiyanweboo, "shared_stylesheets"), "stylesheets are embedded, not linked from css/ files")
 
     def test_opt_in_shared_scripts_are_module_links(self):
@@ -89,7 +90,7 @@ class PythonWrapperTests(unittest.TestCase):
         self.assertEqual(scripts, ('./js/ui.js', './js/navigation.js'))
         for src in scripts:
             self.assertIn(src.rsplit("/", 1)[1], pysaiyanweboo.js_modules())  # modules are written by write_js()/--site
-        html = render_document(scripts=scripts)
+        html = pagelib.render_document(scripts=scripts)
         self.assertIn('<script type="module" src="./js/ui.js"></script>', html)
         self.assertIn('<script type="module" src="./js/navigation.js"></script>', html)
         self.assertNotIn('<script>', html)
@@ -109,22 +110,22 @@ class PythonWrapperTests(unittest.TestCase):
             with self.subTest(value=value, api='shared'), self.assertRaises(ValueError):
                 shared_scripts(value)
             with self.subTest(value=value, api='direct'), self.assertRaises(ValueError):
-                render_document(scripts=(value,))
+                pagelib.render_document(scripts=(value,))
 
     def test_local_module_paths_remain_supported(self):
         for base in ('.', './vendor/pswb', '../vendor/pswb', '/assets/PSWB', '/'):
             with self.subTest(base=base):
                 scripts = shared_scripts(base)
                 self.assertEqual(scripts, (base.rstrip('/') + '/js/ui.js',))
-                self.assertIn('src="' + scripts[0] + '"', render_document(scripts=scripts))
+                self.assertIn('src="' + scripts[0] + '"', pagelib.render_document(scripts=scripts))
         self.assertIn('src="./owned/custom.js"',
-                      render_document(scripts=('./owned/custom.js',)))
+                      pagelib.render_document(scripts=('./owned/custom.js',)))
         self.assertIn('src="./owned/a&amp;b.js"',
-                      render_document(scripts=('./owned/a&b.js',)))
+                      pagelib.render_document(scripts=('./owned/a&b.js',)))
 
     def test_html_css_output_compatibility_without_scripts(self):
         self.assertEqual(
-            render_document('A&B', title='Title', css='body{color:red}',
+            pagelib.render_document('A&B', title='Title', css='body{color:red}',
                             stylesheets=('https://example.test/main.css?v=1',)),
             '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -150,7 +151,7 @@ class PythonWrapperTests(unittest.TestCase):
     def test_invalid_inputs_and_raw_text_escape_are_rejected(self):
         for css in ('</STYLE><script>x</script>', '</style >', '</style/>'):
             with self.subTest(css=css), self.assertRaises(ValueError):
-                render_document(css=css)
+                pagelib.render_document(css=css)
         for href in (
             'javascript:alert(1)',
             '//example.test/a.css',
@@ -158,11 +159,11 @@ class PythonWrapperTests(unittest.TestCase):
             'https://user:password@example.test/a.css',
         ):
             with self.subTest(href=href), self.assertRaises(ValueError):
-                render_document(stylesheets=(href,))
+                pagelib.render_document(stylesheets=(href,))
             with self.subTest(script=href), self.assertRaises(ValueError):
-                render_document(scripts=(href,))
+                pagelib.render_document(scripts=(href,))
         with self.assertRaises(ValueError):
-            render_document(theme='unknown')
+            pagelib.render_document(theme='unknown')
         with self.assertRaises(ValueError):
             shared_scripts('https://example.test/main?ref=latest', names=('ui.js',))
         with self.assertRaises(ValueError):
@@ -192,7 +193,7 @@ class PythonWrapperTests(unittest.TestCase):
                 sys.executable,
                 '-S',
                 '-c',
-                'from pysaiyanweboo import render_document; print(render_document("one-liner", title="Demo"), end="")',
+                'from pswlib.page import render_document; print(render_document("one-liner", title="Demo"), end="")',
             ],
             text=True,
             capture_output=True,
@@ -211,7 +212,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         for level in range(1, 7):
             with self.subTest(level=level):
                 classes = ' class="ui-title"' if level == 1 else ''
-                document = pysaiyanweboo.page_document({
+                document = pagelib.page_document({
                     'schema': 'pswb-page/1', 'title': 'Test',
                     'blocks': [{'type': 'heading', 'level': level,
                                 'text': '<日本語 & "title">'}],
@@ -222,56 +223,56 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
     def test_invalid_heading_levels_still_fail(self):
         for level in (0, 7, True, '1'):
             with self.subTest(level=level), self.assertRaises(ValueError):
-                pysaiyanweboo.page_document({'schema': 'pswb-page/1', 'title': 'Test',
+                pagelib.page_document({'schema': 'pswb-page/1', 'title': 'Test',
                                       'blocks': [{'type': 'heading', 'level': level, 'text': 'x'}]})
 
     def test_the_way_back_from_a_repository_is_the_portfolio_then_github(self):
         """🏠🐙 OWNER/REPO gives the owner's portfolio and the repository, one data-ui-back nav, links as a links block."""
-        nav = pysaiyanweboo.back_nav_html("myon-bioinformatics/BlueProbe")
+        nav = pagelib.back_nav_html("myon-bioinformatics/BlueProbe")
         self.assertEqual(nav, '<nav class="ui-back" aria-label="関連リンク" data-ui-back><p class="ui-links">'
                               '<a href="https://myon-bioinformatics.github.io/">🏠 ポートフォリオ</a> · '
                               '<a href="https://github.com/myon-bioinformatics/BlueProbe">🐙 GitHub リポジトリ</a></p></nav>')
         for bad in ("BlueProbe", "a/b/c", "../x", "a/..", "a b/c", "/x", "", ["x"], [{"href": "javascript:alert(1)"}]):
             with self.subTest(back=bad), self.assertRaises(ValueError):
-                pysaiyanweboo.back_nav_html(bad)
+                pagelib.back_nav_html(bad)
 
     def test_add_back_nav_gives_any_built_page_the_same_way_back_once(self):
         built = '<!doctype html><html><body><main class="x"><h1>A</h1></main></body></html>'
-        once = pysaiyanweboo.add_back_nav(built, [{"label": "← Tools & Demos", "href": "../../index.html#tools"}],
+        once = pagelib.add_back_nav(built, [{"label": "← Tools & Demos", "href": "../../index.html#tools"}],
                                           test_id="portfolio-back")
         self.assertIn('<main class="x"><nav class="ui-back" aria-label="関連リンク" data-ui-back data-testid="portfolio-back">'
                       '<p class="ui-links"><a href="../../index.html#tools">← Tools &amp; Demos</a></p></nav><h1>', once)
-        self.assertEqual(pysaiyanweboo.add_back_nav(once, "o/r"), once)                       # idempotent
-        self.assertIn('<body><nav class="ui-back"', pysaiyanweboo.add_back_nav('<html><body><p>x</p></body></html>', "o/r"))
+        self.assertEqual(pagelib.add_back_nav(once, "o/r"), once)                       # idempotent
+        self.assertIn('<body><nav class="ui-back"', pagelib.add_back_nav('<html><body><p>x</p></body></html>', "o/r"))
         with self.assertRaises(ValueError):
-            pysaiyanweboo.add_back_nav('<p>no body</p>', "o/r")
+            pagelib.add_back_nav('<p>no body</p>', "o/r")
 
     def test_add_part_puts_a_component_into_a_built_page_once(self):
         """🧩 add_part: the HTML at the top or the foot of <body>, the sheet in <head>, the module last; twice adds it once."""
         part = {"html": '<div class="ui-x" data-x>X</div>', "css": "@layer components{.ui-x{color:var(--ui-fg)}}", "js": "console.log(1)"}
-        shared = pysaiyanweboo.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.bundled_css())
-        top, foot = pysaiyanweboo.add_part(shared, part, at="top"), pysaiyanweboo.add_part(shared, part)
+        shared = pagelib.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.bundled_css())
+        top, foot = pagelib.add_part(shared, part, at="top"), pagelib.add_part(shared, part)
         self.assertRegex(top, r'<body[^>]*><div class="ui-x" data-x>X</div>')
         self.assertIn('</main><div class="ui-x" data-x>X</div><script type="module">console.log(1)</script></body>', foot.replace("\n", ""))
         self.assertLess(top.index('<style>@layer components{.ui-x{'), top.index("</head>"))
         self.assertEqual(top.count('<script type="module">console.log(1)</script>'), 1)
-        self.assertEqual(pysaiyanweboo.add_part(top, part, at="top"), top)
-        self.assertEqual(pysaiyanweboo.add_part(top.replace(">X<", ">Y<"), part), top.replace(">X<", ">Y<"))   # its first tag: still there
-        self.assertNotIn(".ui-x{--ui-bg:", pysaiyanweboo.add_part(shared, part, scope=".ui-x"))                # the page has the tokens
+        self.assertEqual(pagelib.add_part(top, part, at="top"), top)
+        self.assertEqual(pagelib.add_part(top.replace(">X<", ">Y<"), part), top.replace(">X<", ">Y<"))   # its first tag: still there
+        self.assertNotIn(".ui-x{--ui-bg:", pagelib.add_part(shared, part, scope=".ui-x"))                # the page has the tokens
         for bad, kw in (("<p>no head</p>", {}), (shared, {"at": "side"})):
             with self.subTest(kw=kw), self.assertRaises(ValueError):
-                pysaiyanweboo.add_part(bad, part, **kw)
+                pagelib.add_part(bad, part, **kw)
 
     def test_parts_put_each_shared_sheet_on_a_page_once(self):
         """🧹 #558 #559: parts that each list shared.css / sheet.css put every shared rule on the page once, in the first part's <style>."""
-        page = pysaiyanweboo.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.core_css("modern"))
+        page = pagelib.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.core_css("modern"))
         confirm = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
         for name, args, kw in (("sheet", ("<p>x</p>",), {"id": "s", "title": "T"}), ("confirm", (), confirm), ("toast", (), {})):
-            page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts(name, *args, **kw))
-        page = pysaiyanweboo.add_back_nav(page, "o/r", chrome=True)
+            page = pagelib.add_part(page, pysaiyanweboo.component_parts(name, *args, **kw))
+        page = pagelib.add_back_nav(page, "o/r", chrome=True)
         for rule in (".ui-visually-hidden{", ".ui-sheet-close{", ".ui-sheet::backdrop{", "body:has(.ui-sheet:modal)", "):focus-visible{"):
             self.assertEqual(page.count(rule), 1, rule)
-        both = pysaiyanweboo.page_fragment_css('<div class="ui-revision"></div><div data-ui-tool-screen="history"></div>')
+        both = pagelib.page_fragment_css('<div class="ui-revision"></div><div data-ui-tool-screen="history"></div>')
         for name in ("shared.css", "revision.css"):
             self.assertEqual(both.count(pysaiyanweboo.css_source(name).strip()), 1, name)
         self.assertEqual(pysaiyanweboo.component_parts("confirm", **confirm)["css"].count(".ui-visually-hidden{"), 1)
@@ -284,18 +285,18 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
                       f'<style media="print">{css}</style>'):
             with self.subTest(inert=inert):
                 page = '<html><head>' + inert + '</head><body></body></html>'
-                self.assertIn(f"{inert}<style>{css}</style></head>", ui.add_part(page, part))
+                self.assertIn(f"{inert}<style>{css}</style></head>", pagelib.add_part(page, part))
 
     def test_add_part_scoped_css_survives_a_layered_copy_in_the_foreign_head(self):
         css = ui.css_source("shared.css")
         part = {"html": '<div class="ui-tool">X</div>', "css": css}
         page = ('<html><head><meta http-equiv="Content-Security-Policy" content="style-src &apos;self&apos;">'
                 f'<style>{css}</style><style>.ui-tool h3{{margin:0}}</style></head><body></body></html>')
-        built = ui.add_part(page, part, scope=".ui-tool")
+        built = pagelib.add_part(page, part, scope=".ui-tool")
         blocks = re.findall(r"<style>(.*?)</style>", built, re.S)
         self.assertEqual(len(blocks), 3)
         self.assertTrue(blocks[-1].startswith(".ui-tool{--ui-bg:"))
-        self.assertTrue(blocks[-1].endswith(ui._unlayer(css)))
+        self.assertTrue(blocks[-1].endswith(pagelib._unlayer(css)))
         self.assertIn(ui.module_csp_hash(blocks[-1]), built)
 
     def test_add_part_brings_its_colours_and_hashes_to_another_repositorys_strict_page(self):
@@ -304,14 +305,14 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         part = {"html": '<div class="ui-x">X</div>', "css": "@layer components{.ui-x{color:var(--ui-fg)}@media(min-width:960px){.ui-x{gap:8px}}}", "js": "console.log(1)"}
         strict = ("<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; "
                   "style-src 'self'\"><style>label{font-size:0}</style><title>t</title></head><body><main></main></body></html>")
-        built = pysaiyanweboo.add_part(strict, part, scope=".ui-x")
+        built = pagelib.add_part(strict, part, scope=".ui-x")
         sheet = re.findall(r"<style>(.*?)</style>", built)[-1]
         tokens = re.search(r":root\s*\{([^}]*)\}", pysaiyanweboo.css_source("tokens.css"))[1]
         self.assertEqual(sheet, ".ui-x{" + tokens + "}.ui-x{color:var(--ui-fg)}@media(min-width:960px){.ui-x{gap:8px}}")
         self.assertIn(f"script-src 'self' {pysaiyanweboo.module_csp_hash('console.log(1)')}; style-src 'self' {pysaiyanweboo.module_csp_hash(sheet)}\"", built)
         loose = strict.replace("script-src 'self'; style-src 'self'", "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
-        self.assertNotIn("sha256-", pysaiyanweboo.add_part(loose, part, scope=".ui-x"))
-        self.assertEqual(pysaiyanweboo._unlayer("a{x:1}@layer b.c{d{y:2}@media(x){e{z:3}}}f{w:4}"), "a{x:1}d{y:2}@media(x){e{z:3}}f{w:4}")
+        self.assertNotIn("sha256-", pagelib.add_part(loose, part, scope=".ui-x"))
+        self.assertEqual(pagelib._unlayer("a{x:1}@layer b.c{d{y:2}@media(x){e{z:3}}}f{w:4}"), "a{x:1}d{y:2}@media(x){e{z:3}}f{w:4}")
 
     def test_front_page_keeps_the_way_back_behind_the_door(self):
         """🚪 A front page's way back is first in the door menu: the view under the bar stays one screen."""
@@ -330,17 +331,17 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         ui = pysaiyanweboo
         links = [{"label": "🏠 ポートフォリオ", "href": "https://myon-bioinformatics.github.io/"}, {"label": "🐙 GitHub リポジトリ", "href": "https://github.com/myon-bioinformatics/xprobe"}]
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。", "blocks": [{"type": "heading", "text": "使い方"}]}
-        plain = ui.page_document(spec)
-        page = ui.add_back_nav(plain, "myon-bioinformatics/xprobe", chrome=True)
-        self.assertEqual(page, ui.add_back_nav(plain, links, chrome=True))
-        self.assertEqual(page, ui.add_back_nav(page, links, chrome=True))
-        self.assertIn('data-ui-back data-testid="guide-back"', ui.add_back_nav(plain, links, chrome=True, test_id="guide-back"))
+        plain = pagelib.page_document(spec)
+        page = pagelib.add_back_nav(plain, "myon-bioinformatics/xprobe", chrome=True)
+        self.assertEqual(page, pagelib.add_back_nav(plain, links, chrome=True))
+        self.assertEqual(page, pagelib.add_back_nav(page, links, chrome=True))
+        self.assertIn('data-ui-back data-testid="guide-back"', pagelib.add_back_nav(plain, links, chrome=True, test_id="guide-back"))
         self.assertNotIn('<nav class="ui-back"', page)
         for link in links:
             self.assertEqual(len(re.findall(r'<a\b[^>]* href="' + re.escape(link["href"]) + r'"', page)), 1)
         self.assertEqual(chromelib.add_site_chrome(page, links), page)                                        # a page that has them keeps them
-        self.assertEqual(ui.add_back_nav(plain, "myon-bioinformatics/xprobe"), ui.add_back_nav(plain, links))   # without chrome: as it was
-        self.assertNotIn("ui-chrome", ui.add_back_nav(plain, links))
+        self.assertEqual(pagelib.add_back_nav(plain, "myon-bioinformatics/xprobe"), pagelib.add_back_nav(plain, links))   # without chrome: as it was
+        self.assertNotIn("ui-chrome", pagelib.add_back_nav(plain, links))
         body = page[page.index("<body"):]
         self.assertEqual([body.count(part) for part in ('<div class="ui-chrome ', '<button type="button" class="ui-gaze"', '<footer class="ui-door-foot">', 'data-ui-back')], [1, 1, 1, 1])
         self.assertLess(body.index('<div class="ui-chrome '), body.index('<main class="ui-page">'))    # the header first, the foot last
@@ -387,26 +388,26 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
             {"label": "📄 論文", "href": "https://doi.org/10.1000/xyz"}, {"label": "🧮 Temml", "href": "https://temml.org/"},
             {"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"},
             {"label": "🐙 GitHub", "href": "https://github.com/myon-bioinformatics/xprobe"}]}]}
-        built = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
+        built = pagelib.add_back_nav(pagelib.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
         side = built[built.index('<div class="ui-world-side">'):]
         door = re.search(r'data-menu="door"><summary aria-label="出典・参考リンク"[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', side)
         self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml")])
         self.assertLess(side.index('data-menu="clip"'), side.index('data-menu="door"'))
         self.assertLess(side.index('data-menu="door"'), side.index('data-menu="help"'))
-        plain = ui.add_back_nav(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}), "myon-bioinformatics/xprobe", chrome=True)
+        plain = pagelib.add_back_nav(pagelib.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}), "myon-bioinformatics/xprobe", chrome=True)
         self.assertNotIn('data-menu="door"', plain)
         oss = [{"label": "📜 temml (MIT)", "href": "https://www.npmjs.com/package/temml/v/0.14.0"},          # 📜 a site's OSS (MAKIMONO's oss())
                {"label": "📜 again", "href": "https://temml.org/"}]                                       # a door the page has keeps its own name
-        site = chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"}], site={"doors": oss})
+        site = chromelib.add_site_chrome(pagelib.page_document(spec), [{"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"}], site={"doors": oss})
         door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', site[site.index('<div class="ui-world-side">'):])
         self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [
             ("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml"), ("https://github.com/myon-bioinformatics/xprobe", "🐙 GitHub"),
             ("https://www.npmjs.com/package/temml/v/0.14.0", "📜 temml (MIT)")])
-        only = chromelib.add_site_chrome(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}),
+        only = chromelib.add_site_chrome(pagelib.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}),
                                   [{"label": "🏠 Aoi", "href": "/"}], site={"doors": oss[:1]})
         self.assertIn('href="https://www.npmjs.com/package/temml/v/0.14.0">📜 temml (MIT)</a>', only)        # a page that cites nothing still shows its OSS
         with self.assertRaises(ValueError):
-            chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "/"}], site={"doors": [{"label": "x", "key": "y"}]})
+            chromelib.add_site_chrome(pagelib.page_document(spec), [{"label": "🏠 Aoi", "href": "/"}], site={"doors": [{"label": "x", "key": "y"}]})
         rows = chromelib.chrome_html({"home": "/", "doors": [{"label": "📄 a", "href": "https://doi.org/1"}]})
         self.assertIn('<a class="ui-world-home" href="/"', rows)                                         # one place: 🏠 is a link, as it was
         self.assertIn('data-menu="door"', rows)
@@ -438,7 +439,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         oss = [{"label": "📜 Library (MIT)", "href": citations[-1]["href"]},
                {"label": "📜 Math (MIT)", "href": "https://example.org/math"}]
         spec = {"schema": "pswb-page/1", "title": "Catalog", "blocks": [{"type": "links", "items": citations}]}
-        page = chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
+        page = chromelib.add_site_chrome(pagelib.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
                                   site={"doors": [*oss, oss[0]]})
         door = re.search(r'data-menu="door"><summary[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', page)
         self.assertIsNotNone(door)
@@ -476,8 +477,8 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "site has"):
             chromelib.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}], site={"here": "./"})          # here names one of ``door``'s
         self.assertIn('<html lang="ja">', built)
-        self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
-        self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
+        self.assertEqual(pagelib.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
+        self.assertEqual(pagelib.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
         sheet = page.replace("<title>T</title>", '<title>T</title><link rel="stylesheet" href="vendor/css/bundle.css">')
         self.assertNotIn('body[data-ui-theme="green"]', chromelib.add_site_chrome(sheet, [], site=site))        # 🎨 the bundle it links has them
         self.assertIn('body[data-ui-theme="green"]', built)
@@ -526,7 +527,7 @@ class BundledCssTests(unittest.TestCase):
     def test_single_file_page_works_for_every_theme_without_links(self):
         css = bundled_css()
         for theme in ("modern", "github-like", "green"):
-            html = render_document("hello", theme=theme, css=css)
+            html = pagelib.render_document("hello", theme=theme, css=css)
             self.assertIn(f'data-ui-theme="{theme}"', html)
             self.assertNotIn('rel="stylesheet"', html)
             self.assertIn(f'body[data-ui-theme="{theme}"]', css)
@@ -1066,7 +1067,7 @@ class DoorTests(unittest.TestCase):
         for bad in ({**me, "links": []}, {**me, "links": [{"label": "x", "href": "javascript:alert(1)"}]}, {**me, "text": {}}, {**me, "href": "../"}):
             with self.subTest(card=bad), self.assertRaises(ValueError):
                 doorlib.door_html(None, foot=True, links=[bad])
-        page = pysaiyanweboo.render_document(trusted_html="<main></main>" + foot, title="t")
+        page = pagelib.render_document(trusted_html="<main></main>" + foot, title="t")
         stamped = doorlib.stamp_page_size(page)
         size = int(re.search(r'data-page-size title="HTML" data-t="size">📦 (\d+) KB</span>', stamped)[1])
         self.assertEqual(size, round(len(page.encode("utf-8")) / 1024))
@@ -2827,26 +2828,26 @@ def test_the_terminal_theme_follows_the_browser_as_auto_does():
 def test_an_output_block_names_its_ground():
     import pswlib.render_market as market
     block, sheet = {"type": "output", "text": "$ ls\n<a>"}, pysaiyanweboo.css_source("output.css")
-    plain = pysaiyanweboo.page_fragment([block])
-    assert plain == pysaiyanweboo.page_fragment([{**block, "theme": "auto"}]) and '<pre class="ui-output">$ ls' in plain
-    assert "output.css" not in pysaiyanweboo.page_fragment_css(plain) and sheet not in pysaiyanweboo.page_fragment_css(plain)
+    plain = pagelib.page_fragment([block])
+    assert plain == pagelib.page_fragment([{**block, "theme": "auto"}]) and '<pre class="ui-output">$ ls' in plain
+    assert "output.css" not in pagelib.page_fragment_css(plain) and sheet not in pagelib.page_fragment_css(plain)
     assert sheet.startswith("@media screen{") and sheet.count("{") == sheet.count("}")   # 🖨️ paper has no dark ground under light text
     palettes = pysaiyanweboo.output_palettes()
     assert list(palettes) == ["dark", "light", "green", "amber", "blue"]
     for name, palette in palettes.items():
-        html = pysaiyanweboo.page_fragment([{**block, "theme": name}])
+        html = pagelib.page_fragment([{**block, "theme": name}])
         assert f'<pre class="ui-output" data-ui-ground="{name}">$ ls\n&lt;a&gt;</pre>' in html
-        assert sheet in pysaiyanweboo.page_fragment_css(html)
+        assert sheet in pagelib.page_fragment_css(html)
         rule = re.search(rf"\.ui-output\[data-ui-ground={name}\]\{{([^}}]+)\}}", sheet).group(1)
         ground, text = (re.search(rf"{token}:(#[0-9a-f]{{6}})", rule).group(1) for token in ("--ui-panel", "--ui-fg"))
         assert (ground, text) == (palette["--ui-panel"], palette["--ui-fg"])
         assert pysaiyanweboo.contrast_ratio(text, ground) >= 7, name
         assert f"color-scheme:{'light' if name == 'light' else 'dark'}" in rule
     fence = json.dumps([{**block, "theme": "amber"}])
-    assert pysaiyanweboo.page_fence_text(fence) == pysaiyanweboo.page_fence_text(json.dumps([block]))   # a terminal has its own ground
+    assert pagelib.page_fence_text(fence) == pagelib.page_fence_text(json.dumps([block]))   # a terminal has its own ground
     for bad in ("black", "Amber", "", 1, "green blue"):
         with pytest.raises(ValueError):
-            pysaiyanweboo.page_fragment([{**block, "theme": bad}])
+            pagelib.page_fragment([{**block, "theme": bad}])
     # 🎬 a caption's tones in a real terminal: one fixed shade each, readable on black and on white
     said = market.caption_text({"runs": [{"text": "a", "tone": "yellow"}, {"text": "b", "tone": "blue"}, {"text": "c", "tone": "red"}]})
     assert "\x1b[38;5;130ma\x1b[0m" in said and "\x1b[38;5;63mb\x1b[0m" in said and "\x1b[31mc\x1b[0m" in said
@@ -2998,8 +2999,8 @@ class EmbeddedModulesTests(unittest.TestCase):
         self.assertFalse((Path(__file__).resolve().parents[1] / "js").exists(), "browser modules are Python data; --site writes them")
 
     def test_opt_in_and_one_file(self):
-        self.assertNotIn('<script', render_document("hello"))
-        html = render_document("hello", embedded_modules=("ui.js",))
+        self.assertNotIn('<script', pagelib.render_document("hello"))
+        html = pagelib.render_document("hello", embedded_modules=("ui.js",))
         self.assertIn('<script type="module">', html)
         self.assertIn("export function setText", html)
         self.assertEqual(html.count('<script type="module">'), 1)
@@ -3010,7 +3011,7 @@ class EmbeddedModulesTests(unittest.TestCase):
         self.assertEqual(mime, "text/javascript; charset=utf-8")
 
     def test_data_mode(self):
-        html = render_document(embedded_modules=("ui.js",), module_mode="data")
+        html = pagelib.render_document(embedded_modules=("ui.js",), module_mode="data")
         encoded = re.search(r'data:text/javascript;base64,([^"]+)', html).group(1)
         self.assertEqual(base64.b64decode(encoded).decode(), EMBEDDED_UI_JS)
 
@@ -3019,18 +3020,18 @@ class EmbeddedModulesTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module_script(source)
         with self.assertRaises(ValueError):
-            render_document(embedded_modules=("ui.js", "ui.js"))
+            pagelib.render_document(embedded_modules=("ui.js", "ui.js"))
         with self.assertRaises(ValueError):
-            render_document(embedded_modules=("unknown",))
+            pagelib.render_document(embedded_modules=("unknown",))
 
     def test_csp(self):
-        html = render_document(embedded_modules=("ui.js",), module_nonce="abc123")
+        html = pagelib.render_document(embedded_modules=("ui.js",), module_nonce="abc123")
         self.assertIn('nonce="abc123"', html)
         self.assertEqual(module_csp_hash(EMBEDDED_UI_JS), "'sha256-" + base64.b64encode(hashlib.sha256(EMBEDDED_UI_JS.encode()).digest()).decode() + "'")
         with self.assertRaises(ValueError):
             module_script("ok", nonce='" onclick="bad')
         with self.assertRaises(ValueError):
-            render_document(embedded_modules=("ui.js",), module_mode="data", module_nonce="abc")
+            pagelib.render_document(embedded_modules=("ui.js",), module_mode="data", module_nonce="abc")
 
 
 # ═══ 🔤 font ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -3344,23 +3345,23 @@ def test_still_annotations_refuse(call, word):
 
 def test_tabs_need_no_script_and_the_page_block_uses_them():
     """🗂️ tabs_html: radio inputs and labels, the first shown; the page spec's tabs block is the same markup."""
-    html = ui.tabs_html([("About", "<p>a</p>"), ("Skills <b>", "<p>b</p>")], id="profile")
+    html = pagelib.tabs_html([("About", "<p>a</p>"), ("Skills <b>", "<p>b</p>")], id="profile")
     assert html == ('<div class="ui-tabs" data-ui-tabs><div class="ui-tab-row"><span><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-0" checked>'
                     '<label class="ui-tab" for="ui-tabs-profile-0">About</label></span><span><input type="radio" class="ui-tab-input" name="ui-tabs-profile" id="ui-tabs-profile-1">'
                     '<label class="ui-tab" for="ui-tabs-profile-1">Skills &lt;b&gt;</label></span></div><div class="ui-tab-panel"><p>a</p></div><div class="ui-tab-panel"><p>b</p></div></div>')
-    block = ui._page_block({"type": "tabs", "id": "profile", "tabs": [{"label": "About", "blocks": [{"type": "text", "text": "a"}]},
+    block = pagelib._page_block({"type": "tabs", "id": "profile", "tabs": [{"label": "About", "blocks": [{"type": "text", "text": "a"}]},
                                                                       {"label": "Skills <b>", "blocks": [{"type": "text", "text": "b"}]}]}, depth=0)
     assert block == html
     css = ui.component_parts("tabs", [("A", ""), ("B", "")], id="t")["css"]
     assert (".ui-tabs:has(>.ui-tab-row>span:nth-child(2)>.ui-tab-input:checked,>.ui-tab-row>select>option:nth-child(2):checked)"
-            ">.ui-tab-panel:nth-child(3){display:block}") in css == ui.tabs_css()
+            ">.ui-tab-panel:nth-child(3){display:block}") in css == pagelib.tabs_css()
     assert (".ui-tab-input{position:absolute;inset:0;box-sizing:border-box;inline-size:100%;block-size:100%;margin:0;opacity:0;pointer-events:none}") in css
     assert ".ui-tab-row>span{display:inline-block;position:relative;" in css                   # an unseen radio never leaves its label, so never widens the page
     row = css.split(".ui-tab-row{", 1)[1].split("}", 1)[0].split(";")
     assert {"overflow-x:auto", "white-space:nowrap", "contain:inline-size"} <= set(row)         # ↔️ one row that scrolls sideways, whatever holds it
     for bad, kw in (([("A", "")], {"id": "t"}), ([("A", "")] * 9, {"id": "t"}), ([("A", ""), ("B", "")], {"id": "T x"}), ([("", ""), ("B", "")], {"id": "t"})):
         with pytest.raises(ValueError):
-            ui.tabs_html(bad, **kw)
+            pagelib.tabs_html(bad, **kw)
 
 
 CAROUSEL_SLIDES = [{"src": "a.svg", "alt": "Red <1>", "caption": "First & red"}, {"src": "https://example.test/b.png", "alt": "Green"}, {"src": "c.svg", "alt": "Blue"}]
@@ -3599,7 +3600,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else pagelib.tabs_html if part["html"] == "tabs_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -3630,7 +3631,7 @@ def test_the_guide_model_places_every_guide_the_same_way():
     labels only; 🧩 there even when the spec has none) with 🧩's sections 📥 取得 · ▶️ 実行 then the spec's own (titles only), what stands
     below them, and nothing that stood above them but the badges; guide_site sorts the tabs and 🧩's blocks the same way."""
     tab = lambda label: {"label": label, "blocks": [{"type": "text", "text": f"{label} の中身"}]}
-    spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "説明。", "blocks": [
+    spec = {"schema": pagelib.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "説明。", "blocks": [
         {"type": "text", "text": "上に置いた段落"}, {"type": "badges", "items": ["🐍 3.12+"]},
         {"type": "tabs", "id": "guide", "tabs": [tab("▶️ はじめに"), tab("🎞 GIF デモ"), tab("🔬 検証ガイド"), tab("📚 機能全一覧")]},
         {"type": "section", "title": "🔗 リンク", "blocks": [{"type": "links", "items": [{"label": "📖 README", "href": "https://example.com/"}]}]}]}
@@ -3650,7 +3651,7 @@ def test_the_guide_model_places_every_guide_the_same_way():
     assert sorted(own, key=ui._guide_rank) == [own[i] for i in (2, 0, 1, 3)]          # guide_site: ▶️ first, the rest in their order
     spec["blocks"][2]["tabs"] = [tab("🚀 使い方"), tab("🎞 GIF デモ")]
     assert re.findall(r'<label class="ui-tab"[^>]*>([^<]+)</label>', ui.guide_model(spec)) == ["🧩 機能一覧", "🎞 GIF デモ", "🚀 使い方"]
-    plain = {"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
+    plain = {"schema": pagelib.PAGE_SCHEMA, "title": "W", "blocks": [{"type": "text", "text": "本文"}, {"type": "badges", "items": ["🐍"]}]}
     assert re.search(r"ui-badges.*本文", ui.guide_model(plain), re.S)                 # no guide tabs: its blocks stay, the badges first
     with pytest.raises(ValueError, match="pswb-page/1"):
         ui.guide_model({"schema": "x", "blocks": []})
@@ -3660,11 +3661,11 @@ def test_a_guide_speaks_what_it_says_of_itself_not_its_tables():
     """🌐 The chrome speaks the language of the page's name and description (what the board reads), not of a table of English
     docstrings in its 機能全一覧, so a Japanese guide stays Japanese however large its English reference grows."""
     rows = [[f"🔧 thing_{i}()", "Return the thing with a rather long English explanation of what it does."] for i in range(40)]
-    spec = {"schema": ui.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "道具の使い方。", "blocks": [
+    spec = {"schema": pagelib.PAGE_SCHEMA, "title": "W 利用ガイド", "description": "道具の使い方。", "blocks": [
         {"type": "table", "headers": ["name", "doc"], "rows": rows}]}
-    assert '<html lang="ja"' in ui.add_back_nav(ui.page_document(spec), "example/w", chrome=True)
+    assert '<html lang="ja"' in pagelib.add_back_nav(pagelib.page_document(spec), "example/w", chrome=True)
     english = {**spec, "title": "W guide", "description": "How to use it."}
-    assert '<html lang="en"' in ui.add_back_nav(ui.page_document(english), "example/w", chrome=True)
+    assert '<html lang="en"' in pagelib.add_back_nav(pagelib.page_document(english), "example/w", chrome=True)
 
 
 def test_the_overlay_reads_two_frames_part_by_part():
@@ -3700,7 +3701,7 @@ def test_the_overlay_reads_two_frames_part_by_part():
 def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
     """🧪 --overlay with --page and --site: it needs --output-dir; report says where the 型 and the guide part and exits 0, strict exits 1."""
     spec = tmp_path / "guide.page.json"
-    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": []}), encoding="utf-8")
+    spec.write_text(json.dumps({"schema": pagelib.PAGE_SCHEMA, "title": "W", "blocks": []}), encoding="utf-8")
     with pytest.raises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()) as err:
         ui.main(["--page", str(spec), "--site", str(tmp_path / "site"), "--overlay", "report"])
     assert stop.value.code == 2 and "--overlay needs --output-dir" in err.getvalue()
@@ -3727,7 +3728,7 @@ def test_the_overlay_needs_a_folder_and_reports_or_stops(tmp_path):
 def test_the_guide_overlay_keeps_the_published_root_and_entry(tmp_path, nested, override, cli):
     """guide_dir/--guide-dir keep the public root, and the model imports the same hosted runbook modules as the actual guide."""
     spec = tmp_path / "guide.page.json"
-    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W", "blocks": [
+    spec.write_text(json.dumps({"schema": pagelib.PAGE_SCHEMA, "title": "W", "blocks": [
         {"type": "runbook", "id": "check", "books": [{"label": "Python", "runbook": {"key": "check", "steps": [
             {"id": "version", "title": "Version", "command": "python --version"}]}}]}]}), encoding="utf-8")
     public = tmp_path / "public root"
@@ -3772,7 +3773,7 @@ def test_guide_model_output_keeps_effective_features_tabs_and_runbook_without_a_
     (tmp_path / ".github/workflows/ci.yml").write_text("name: CI\n", encoding="utf-8")
     module = tmp_path / "widget.py"
     module.write_text('def greet():\n    """Say hello."""\n', encoding="utf-8")
-    spec = {"schema": ui.PAGE_SCHEMA, "title": "Widget 利用ガイド", "blocks": [
+    spec = {"schema": pagelib.PAGE_SCHEMA, "title": "Widget 利用ガイド", "blocks": [
         {"type": "tabs", "id": "guide", "tabs": [
             {"label": "🧩 機能一覧", "blocks": [
                 {"type": "section", "title": title, "blocks": [{"type": "text", "text": "説明。"}]}
@@ -4115,7 +4116,7 @@ def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
     assert '💡 ヒント' in hint
     inline = ui.tour_html(steps, id="inline", open=False, open_label="案内")
     assert 'data-ui-tour-start="inline"' in inline and "data-chrome-help" not in inline
-    manual = ui.sheet_html(ui.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
+    manual = ui.sheet_html(pagelib.page_fragment([{"type": "image", "src": "manual.gif", "alt": "操作手順"}]),
                            id="manual", title="操作手順", open_label="📖 マニュアル", chrome_help=True)
     assert 'data-ui-sheet-open="manual"' in manual and 'data-chrome-help="manual"' in manual
     assert '<img src="manual.gif" alt="操作手順" loading="lazy" decoding="async">' in manual
@@ -4240,7 +4241,7 @@ def test_the_capture_overlay_is_a_component_and_a_page():
     assert parts == {"html": ui.capture_overlay_html(step=1, steps=3), "css": ui.css_source("busy.css") + ui.css_source("capture.css"),
                      "js": ui.js_source("theme.js") + ui.js_source("capture.js") + "\nbindSeed(); bindCapture();\n"}
     page = ui.capture_overlay_document("<h1>Demo <b>page</b></h1>", title="Shoot", step=1, steps=3)
-    assert page == ui.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
+    assert page == pagelib.render_document(trusted_html='<main class="ui-page"><h1>Demo <b>page</b></h1></main>' + parts["html"]
                                       + ui.module_script(parts["js"]), title="Shoot", css=ui.bundled_css() + parts["css"])
     assert "<title>Capture</title>" in ui.capture_overlay_document() and '<body data-ui-theme="red">' in ui.capture_overlay_document(theme="red")
     with pytest.raises(ValueError):
@@ -4462,7 +4463,7 @@ def test_the_chrome_saves_this_page_from_every_header():
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
     views = chromelib.chrome_html({"views": {"studio": {"save": [{"label": "🖼 PNG", "key": "png"}]}}})
     assert '<div data-chrome-slot="save"><ul class="ui-world-rows"><li><button type="button" data-chrome-action="png">🖼 PNG</button></li></ul></div>' in views
-    framed = ui.render_document(trusted_html="<main></main>" + chromelib.chrome_rows_script(
+    framed = pagelib.render_document(trusted_html="<main></main>" + chromelib.chrome_rows_script(
         {"tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📽 PPTX", "key": "pptx"}]}}}), title="s")
     hosted = chromelib.chrome_hosting({}, views={"studio": framed})
     assert hosted["views"]["studio"]["save"] == [{"label": "📽 PPTX", "key": "pptx"}] and "tools" not in hosted["views"]["studio"]
@@ -4598,7 +4599,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     assert drawn in panel
     assert '>途中式 <input type="checkbox" role="switch" data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in panel   # off: not checked; no emoji: the words show
     assert 'data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">🔘</summary><div class="ui-world-panel"></div>' in chromelib.chrome_html({})   # no switch: it stays hidden
-    hosted = chromelib.chrome_html(chromelib.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))}))
+    hosted = chromelib.chrome_html(chromelib.chrome_hosting({}, "", {"calc": pagelib.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))}))
     assert 'data-menu="switches" hidden' in hosted and '<div data-chrome-slot="switches">' + drawn + "</div>" in hosted                                                        # a view brings its own while it shows
     for bad in ("on", 1, None):
         with pytest.raises(ValueError, match="a switch's on is true or false"):
@@ -4616,14 +4617,14 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     assert ('<label class="ui-world-lang ui-world-switch"><svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
             'viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg> <input type="checkbox" role="switch" '
             'data-chrome-switch="warm" data-default="off" aria-label="先に温める" title="先に温める"></label>') in drawn_icon and "🔥" not in drawn_icon[drawn_icon.index('data-menu="switches"'):drawn_icon.index("⚙️")].split("</summary>")[1]
-    assert chromelib.chrome_rows_of(ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
+    assert chromelib.chrome_rows_of(pagelib.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
     for bad in ("x", {"schema": "ironmate-pixel-grid/1"}, flame.replace('width="24"', 'width="48"'), outline.replace("/></svg>", ' onload="x()"/></svg>'),
                 outline.replace("</svg>", "<script>x()</script></svg>"), outline.replace("#2563eb", "url(#x)"), outline.replace("M2 2", "M2 2&quot;"), outline + outline):
         with pytest.raises(ValueError, match="a switch's icon is a drawn SVG, 24 px square, of path and rect"):
             chromelib.chrome_validate({"settings": [{**warm, "icon": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
         chromelib.chrome_validate({"settings": [{"label": "🧰 道具", "key": "tools", "icon": flame}]})                # only a switch has an icon
-    page = ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))
+    page = pagelib.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))
     assert chromelib.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
     module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
     assert "save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})" in module
@@ -4691,7 +4692,7 @@ def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema(
         chromelib.chrome_validate({"spell": {**spell, "aliases": {"former-theme": "theme"}}})
     for schema in ("web-ui-page/1", "pswb-page/2"):
         with pytest.raises(ValueError, match="expected schema pswb-page/1"):
-            ui.page_document({"schema": schema, "title": "利用ガイド", "blocks": [{"type": "text", "text": "移行中"}]})
+            pagelib.page_document({"schema": schema, "title": "利用ガイド", "blocks": [{"type": "text", "text": "移行中"}]})
     assert "aliases" not in ui.js_source("chrome.js")
 
 
@@ -4728,7 +4729,7 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
 def test_the_same_unnamed_blocks_in_two_views_keep_their_own_ids():
     """🆔 Blocks without an id are named after what they hold, so a view adds its name: two pages may carry the same tabs and dialog."""
     said = [{"type": "text", "text": "x"}]
-    page = ui.page_fragment([
+    page = pagelib.page_fragment([
         {"type": "tabs", "tabs": [{"label": "a", "blocks": said}, {"label": "b", "blocks": said}]},
         {"type": "dialog", "title": "t", "label": "open", "blocks": said}, {"type": "progress", "label": "p", "value": 1},
         {"type": "accordion", "one": True, "items": [{"text": "q", "note": "r"}]},
@@ -4827,26 +4828,26 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     front = (ROOT / "ui.html").read_text(encoding="utf-8")                   # 🎛️ the bundle: each source once, one rule per door select
     assert all(front.count(text.strip()) == 1 for text in pysaiyanweboo._CSS.values() if text.strip()) and front.count(".ui-door-foot select{") == 1
     # 🎨 render_document: tabs_css() joined with a fragment that carries it too
-    page = ui.render_document(css=ui.tabs_css() + ui.page_fragment_css('<div data-ui-tabs></div><dl class="ui-kv">') + ".x{}")
+    page = pagelib.render_document(css=pagelib.tabs_css() + pagelib.page_fragment_css('<div data-ui-tabs></div><dl class="ui-kv">') + ".x{}")
     assert page.count(".ui-tab-panel{display:none}") == 1 and page.count(".ui-kv{") == 1 and ".x{}" in page
     # 🪟 add_part: a manual's sheet and the header's chat, in either order: sheet.js once; the chrome keeps the helper it calls (once)
-    host = ui.render_document(css=ui.bundled_css(), trusted_html="<main></main>")
+    host = pagelib.render_document(css=ui.bundled_css(), trusted_html="<main></main>")
     manual = ui.component_parts("sheet", "<p>x</p>", id="m", title="M")
     chat = ui.component_parts("chrome", {"tools": {"🗨": {"label": "Talk", "chat": {}}}})
     for first, second in ((manual, chat), (chat, manual)):
-        both = ui.add_part(ui.add_part(host, first), second)
+        both = pagelib.add_part(pagelib.add_part(host, first), second)
         modules = re.findall(r'<script type="module">(.*?)</script>', both, re.S)
         assert both.count("const FOCUSABLE=") == 1 and both.count("export function bindSheets(") == 1 and both.count("PSWB sheet") == 1
         assert all(m.count("function once(") == 1 for m in modules if "once(" in m.replace("function once(", ""))   # 🔗 each caller declares it
-    once = ui.add_part(host, manual)
-    assert ui.add_part(once, {"js": manual["js"]}) == once                                       # 📦 the same module again: nothing added
-    inert = ui.add_part(host, {"html": f'<template><script type="module">{sheet_js}</script></template>'})
-    assert ui.add_part(inert, manual).count(sheet_js) == 2                                       # 💤 a <template>'s copy is its own
+    once = pagelib.add_part(host, manual)
+    assert pagelib.add_part(once, {"js": manual["js"]}) == once                                       # 📦 the same module again: nothing added
+    inert = pagelib.add_part(host, {"html": f'<template><script type="module">{sheet_js}</script></template>'})
+    assert pagelib.add_part(inert, manual).count(sheet_js) == 2                                       # 💤 a <template>'s copy is its own
     # 🧰 views: each view's shared sources, sheet.js and repeated modules leave its <template>; what it shares with others comes once
     def tool(key, cards=()):
-        page = ui.page_document({"schema": "pswb-page/1", "title": key, "blocks": [{"type": "kv", "rows": [["k", "v"]]}]})
+        page = pagelib.page_document({"schema": "pswb-page/1", "title": key, "blocks": [{"type": "kv", "rows": [["k", "v"]]}]})
         page = page.replace("</main>", "".join(effect_html(e, id=f"{key}-{e}", module_base="./pswb", wav=f"{e}.wav") for e in cards) + "</main>")
-        return ui.add_part(page, ui.component_parts("sheet", "<p>x</p>", id=f"{key}-manual", title="?"))
+        return pagelib.add_part(page, ui.component_parts("sheet", "<p>x</p>", id=f"{key}-manual", title="?"))
     views = [{"source": "tools/#a", "document": tool("a", ("clink", "tone", "glass"))}, {"source": "tools/#b", "document": tool("b")}]
     parts = ui.component_parts("views", views)
     templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
@@ -4861,21 +4862,21 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     # coachmarks when the view shows: ui-chrome-view), and 🏠's own copy (add_part) is not said again (#689: 2 → 3 per tour)
     coach_js, coach = ui.js_source("coachmark.js"), ui.component_parts("coachmark", "#x", "?", id="tip", title="?")
     def guided(key):
-        return ui.add_part(ui.render_document(title=key, trusted_html=f'<main><p id="{key}-x">{key}</p></main>'), {**coach, "html": coach["html"].replace('id="tip', f'id="{key}-tip')})
+        return pagelib.add_part(pagelib.render_document(title=key, trusted_html=f'<main><p id="{key}-x">{key}</p></main>'), {**coach, "html": coach["html"].replace('id="tip', f'id="{key}-tip')})
     parts = ui.component_parts("views", [{"source": f"tools/#{k}", "document": guided(k)} for k in ("d", "e")])
     assert all("data-ui-coach" in t and coach_js not in t for t in re.findall(r"<template>(.*?)</template>", parts["html"], re.S))
     assert parts["js"].count("export function bindCoachmarks(") == 1 and '"ui-chrome-view",()=>{bindCoachmarks();bindTours()}' in parts["js"]
-    screen = ui.add_part(ui.add_part(host, parts), {"js": coach["js"]})
+    screen = pagelib.add_part(pagelib.add_part(host, parts), {"js": coach["js"]})
     assert "".join(re.findall(r'<script type="module">(.*?)</script>', re.sub(r"<template\b.*?</template>", "", screen, flags=re.S), re.S)).count("export function bindCoachmarks(") == 1
 
 
 def test_a_guide_runs_ui_js_records_js_and_the_chrome_helpers_once(tmp_path):
     """🧹 #689: a guide (🔬 runbook + the chrome) repeated ~7 KB of helpers in three inline modules, bindTheme exported in one copy and
     not in the other. ui.js, records.js and the chrome are now one module, last in <body>, each helper declared once."""
-    page = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "G", "blocks": [
+    page = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "G", "blocks": [
         {"type": "runbook", "id": "check", "books": [{"label": "Python", "runbook": {"key": "check", "steps": [
             {"id": "version", "title": "Version", "command": "python --version"}]}}]}]})
-    guide = ui.add_back_nav(page, "myon-bioinformatics/PySaiyanWeBoo", chrome=True)
+    guide = pagelib.add_back_nav(page, "myon-bioinformatics/PySaiyanWeBoo", chrome=True)
     modules = re.findall(r'<script type="module">(.*?)</script>', guide, re.S)
     joined = [m for m in modules if "CHROME_TEXT=" in m]
     assert len(joined) == 1 and ui.EMBEDDED_UI_JS in joined[0] and "export function saveText(" in joined[0]
@@ -4883,7 +4884,7 @@ def test_a_guide_runs_ui_js_records_js_and_the_chrome_helpers_once(tmp_path):
     for name in ("bindTheme", "copyText", "once", "keeper", "saveText", "spellText", "crc16"):
         assert sum(len(re.findall(rf"^(?:export )?(?:async )?function {name}\(", m, re.M)) for m in modules) == 1, name
     assert "".join(modules).count('const KANA="') == 1 and "".join(modules).count('let KANJI=""') == 1
-    alone = ui.add_back_nav(ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "G", "blocks": []}), "o/r", chrome=True)
+    alone = pagelib.add_back_nav(pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "G", "blocks": []}), "o/r", chrome=True)
     assert "function bindTheme(" in alone and ui.EMBEDDED_UI_JS not in alone                       # 🧰 no runbook: the chrome keeps its copies
     from support import node26
     if node26():                                                                                    # 🧪 every module parses: no name declared twice
@@ -4938,7 +4939,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     for key in ("in", "about"):
         assert all("{0}" in w for w in chromelib._CHROME_WORDS[key]), key
     spec = {"schema": "pswb-page/1", "title": "ガイド", "description": "説明。", "blocks": [{"type": "heading", "text": "見出し"}]}
-    page = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
+    page = pagelib.add_back_nav(pagelib.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
     stand_in = chromelib.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
     keys = set(re.findall(r'data-t="(\w+)"', page + stand_in))
     assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(chromelib._CHROME_WORDS) and "data-tx" not in page
@@ -4952,7 +4953,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     carried = lambda built: set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", built.split("bindChrome")[0].rsplit("const CHROME_LANGS=", 1)[1])[1]))
     assert carried(page) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # a page carries only the body's words it holds:
     steps = {"type": "runbook", "books": [{"label": "b", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "t", "command": "c", "run": True}]}}]}
-    with_book = ui.add_back_nav(ui.page_document({**spec, "blocks": [steps]}), "myon-bioinformatics/xprobe", chrome=True)
+    with_book = pagelib.add_back_nav(pagelib.page_document({**spec, "blocks": [steps]}), "myon-bioinformatics/xprobe", chrome=True)
     assert {"record", "state-todo", "copy", "loaded", "run"} <= carried(with_book) - set(chromelib._CHROME_WORDS) and "feat-name" not in carried(with_book)
     # 🧰🌍 shell_js: the script a world and the chrome share; a world's words join the catalogue, a page given holds only its body words
     shell = chromelib.shell_js({"pet": ["なでる"] + ["Pet"] * 10}, page="")
@@ -4962,7 +4963,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     with pytest.raises(ValueError, match="words maps a key"):
         chromelib.shell_js({"pet": ["なでる", "Pet"]})
     assert (chromelib.chrome_word("home"), chromelib.chrome_word("home", "fr"), chromelib.chrome_word("in", "en", 5), chromelib.chrome_word("record", "de")) == ("ホーム", "Accueil", "in 5 min", "Ihr Protokoll")
-    assert ui.page_language(page) == "ja" and ui.page_language("<html><body><main><p>Pick a template and send.</p><pre>日本語</pre></main></body></html>") == "en"
+    assert pagelib.page_language(page) == "ja" and pagelib.page_language("<html><body><main><p>Pick a template and send.</p><pre>日本語</pre></main></body></html>") == "en"
     assert chromelib.chrome_validate({"lang": "ar"})["lang"] == "ar" and '<option value="ar" lang="ar" selected>' in chromelib.chrome_html({"lang": "ar"})
     assert chromelib.chrome_validate({"board": {"items": [{"text": "🏠 家", "labels": {"en": "🏠 Home"}}]}})["board"]["items"][0]["labels"] == {"en": "🏠 Home"}
     door = {"schema": doorlib.DOOR_SCHEMA, "pages": [{"emoji": "🏠", "label": "家", "href": "./", "labels": {"en": "Home", "fr": "Maison"}}], "k": 0}
@@ -4978,7 +4979,7 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     for bad in ({"GIF工房": ["one"]}, {"": words["GIF工房"]}, {f"w{i}": words["GIF工房"] for i in range(65)}, ["GIF工房"]):
         with pytest.raises(ValueError):
             chromelib.chrome_validate({"words": bad})
-    plain = ui.add_part(ui.render_document(trusted_html="<main><p>x</p></main>", title="t"), ui.component_parts("chrome"), at="top")
+    plain = pagelib.add_part(pagelib.render_document(trusted_html="<main><p>x</p></main>", title="t"), ui.component_parts("chrome"), at="top")
     assert carried(plain) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # add_part keeps a page's body words only
 
 
@@ -5164,7 +5165,7 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     # 💾 keeper: itself, the shell, 🎨, 📜 restore and write, then 💾's state (the same registered keys) and 📂 its way back
     assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
-    page = ui.add_part(ui.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
+    page = pagelib.add_part(pagelib.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=ui.bundled_css()),
                        ui.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
     assert re.search(r'<body[^>]*><div class="ui-chrome ui-world-head"', page) and page.rstrip().endswith("bindChrome();\n</script></body></html>")
 
@@ -5653,7 +5654,7 @@ def test_the_table_from_the_shell_and_node():
 class FileCapacityTests(unittest.TestCase):
     @staticmethod
     def spec():
-        return {"schema": ui.PAGE_SCHEMA, "title": "容量", "blocks": [
+        return {"schema": pagelib.PAGE_SCHEMA, "title": "容量", "blocks": [
             {"type": "section", "title": "Base64", "blocks": [
                 {"type": "file-capacity", "id": "capacity", "label": "任意のファイルを選ぶ"},
                 {"type": "file-capacity", "id": "second", "label": "比較するファイル"}]}]}
@@ -5676,26 +5677,26 @@ class FileCapacityTests(unittest.TestCase):
                 ui.file_capacity_html(**kwargs)
         block = {"type": "file-capacity", "id": "capacity"}
         with self.assertRaisesRegex(ValueError, "requires a page host"):
-            ui.page_fragment([block])
+            pagelib.page_fragment([block])
         with self.assertRaisesRegex(ValueError, "unknown field"):
-            ui.page_document({**self.spec(), "blocks": [{**block, "html": "<input>"}]})
+            pagelib.page_document({**self.spec(), "blocks": [{**block, "html": "<input>"}]})
 
     def test_file_capacity_components_and_page_host_share_canonical_module(self):
         part = ui.component_parts("file-capacity", id="capacity")
         self.assertIn(ui.js_source("pixel-grid.js"), part["js"])
         self.assertIn(ui._js_take("ui.js", "once"), part["js"])
         self.assertIn(ui.css_source("file-capacity.css"), part["css"])
-        page = ui.page_document(self.spec())
+        page = pagelib.page_document(self.spec())
         self.assertEqual(page.count('export function base64Length('), 1)
         self.assertEqual(page.count('export function bindFileCapacity('), 1)
         self.assertEqual(page.count("bindFileCapacity(document, base64Length);"), 1)
         self.assertEqual(len(blueprobe.HtmlTree(page).css('input[type="file"]')), 2)
-        hosted = ui.page_document(self.spec(), module_base="./vendor/pswb")
+        hosted = pagelib.page_document(self.spec(), module_base="./vendor/pswb")
         self.assertIn('import {base64Length} from "./vendor/pswb/js/pixel-grid.js";', hosted)
         self.assertNotIn("export function base64Length(", hosted)
         for base in ("https://bad.test/ui", "//bad.test/ui", "./ui?revision=1", "./ui#x", ""):
             with self.subTest(base=base), self.assertRaises(ValueError):
-                ui.page_document(self.spec(), module_base=base)
+                pagelib.page_document(self.spec(), module_base=base)
         # The binder reads metadata and delegates the calculation; no content API.
         source = ui.js_source("file-capacity.js")
         for forbidden in ("FileReader", ".arrayBuffer(", ".text(", ".stream(", "fetch(",
@@ -5854,7 +5855,7 @@ class ControlsTests(unittest.TestCase):
         self.assertIn('controls.js', ui.shared_scripts('.', names=('controls.js',))[0])
 
     def test_stdlib_only_one_liner(self):
-        code = 'from pysaiyanweboo import *; print(render_document(trusted_html=section_browser((("概要", "本文"),), full_text="全文"), scripts=shared_scripts(".", names=("controls.js",))))'
+        code = 'from pysaiyanweboo import *; from pswlib.page import render_document; print(render_document(trusted_html=section_browser((("概要", "本文"),), full_text="全文"), scripts=shared_scripts(".", names=("controls.js",))))'
         run = subprocess.run([sys.executable, '-S', '-c', code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn('aria-live="polite"', run.stdout)
@@ -5937,7 +5938,7 @@ def test_view_tabs_escape_labels_and_reject_ambiguous_views():
     with pytest.raises(TypeError):ui.view_tabs((('home','A'),),default_view='home')   # 🗑️ the first section (or #home) is the default
     assert ui.shared_scripts('.',names=('views.js',))==('./js/views.js',)
 def test_navigation_module_remains_opt_in():
-    assert 'navigation.js' not in ui.render_document('A')
+    assert 'navigation.js' not in pagelib.render_document('A')
     assert ui.shared_scripts('.',names=('navigation.js',))==('./js/navigation.js',)
 def test_adopt_static_export_preserves_data_and_script_bodies():
     source='<html><head><link rel="stylesheet" href="legacy.css?v=1"><style>pre, code { font-family: monospace; }</style></head><body><main class="old-page"><button id="go">Go</button><pre>{"snapshot":"old"}</pre><script>const s="<button>unchanged</button>pre, code { font-family: original; }";</script></main></body></html>'
@@ -6762,7 +6763,7 @@ def test_css_and_js_are_python_data_and_ship_with_the_bundle():
 
 
 def test_source_module_is_opt_in_and_written_by_site_export(tmp_path):
-    assert "source.js" not in ui.render_document("A") and "data-ui-source" not in ui.render_document("A")
+    assert "source.js" not in pagelib.render_document("A") and "data-ui-source" not in pagelib.render_document("A")
     assert ui.js_source("source.js") is ui.js_modules()["source.js"]
     assert "js/source.js" in "".join(ui.write_js(tmp_path)).replace("\\", "/")
     assert (tmp_path / "js" / "source.js").read_text(encoding="utf-8") == ui.js_modules()["source.js"]
@@ -6965,12 +6966,12 @@ def test_front_document_is_one_file_with_the_bundle_the_rules_and_the_icons():
 
 
 def test_render_document_icons_are_optional_png_links_that_stay_local_or_https():
-    assert "rel=\"icon\"" not in ui.render_document("x") and "apple-touch-icon" not in ui.render_document("x")
-    page = ui.render_document("x", favicon="https://example.test/f.png", touch_icon="./i.png")
+    assert "rel=\"icon\"" not in pagelib.render_document("x") and "apple-touch-icon" not in pagelib.render_document("x")
+    page = pagelib.render_document("x", favicon="https://example.test/f.png", touch_icon="./i.png")
     assert '<link rel="icon" type="image/png" href="https://example.test/f.png">' in page and '<link rel="apple-touch-icon" href="./i.png">' in page
     for bad in ("javascript:alert(1)", "data:image/png;base64,AAAA", "//evil.example/x.png", "./i.png?x=1", "", "https://u:p@example.test/x.png"):
         with pytest.raises(ValueError):
-            ui.render_document("x", favicon=bad)
+            pagelib.render_document("x", favicon=bad)
 
 
 _TOOLBAR = [
@@ -7341,7 +7342,7 @@ class RecordsBoardTests(unittest.TestCase):
         self.assertIn("records.js", ui.SHARED_SCRIPT_NAMES)
         self.assertIn("records.js", ui.js_modules())
         self.assertEqual(ui.shared_scripts(".", names=("records.js",)), ("./js/records.js",))
-        self.assertNotIn("records.js", ui.render_document("A"))
+        self.assertNotIn("records.js", pagelib.render_document("A"))
         source = ui.js_source("records.js")
         for name in ("filterItems", "bindFilter", "bindDrafts", "collectDrafts", "applyDrafts", "bindRecordsIO", "mount"):
             self.assertRegex(source, rf"export function {name}\(")
@@ -7642,27 +7643,27 @@ class RunbookBlockTests(unittest.TestCase):
                               {"id": "bad", "title": "失敗", "command": "echo oops; exit 3", "run": True},
                               {"id": "net", "title": "ネット", "command": "curl https://example.com"}]}},
                           {"label": "⚡ uv", "runbook": {"key": "g/uv", "steps": [{"id": "uv", "title": "uv", "command": "uv --version"}]}}]
-        return {"schema": ui.PAGE_SCHEMA, "title": "Guide", "blocks": [{"type": "tabs", "tabs": [
+        return {"schema": pagelib.PAGE_SCHEMA, "title": "Guide", "blocks": [{"type": "tabs", "tabs": [
             {"label": "🧩 機能", "blocks": [{"type": "text", "text": "x"}]},
             {"label": "🔬 検証ガイド", "blocks": [{"type": "runbook", "id": "g", "books": books, **block}]}]}]}
 
     def test_a_pulldown_shows_one_book_and_the_page_carries_its_scripts(self):
-        page = ui.page_document(self.page())
+        page = pagelib.page_document(self.page())
         self.assertIn('<select data-ui-choice="runbook-g" data-ui-draft="runbook-g:choice"', page)
         self.assertEqual(page.count('data-ui-choice-panel="runbook-g"'), 2)
         self.assertEqual(page.count('class="ui-card ui-step"'), 4)
         self.assertIn("🤖 CI で実行する手順", page)                                     # marked, not yet run
         for name in ("bindChoice", "bindStatus", "bindCopy"):
             self.assertIn(f"export function {name}", page)
-        self.assertNotIn("export function bindChoice", ui.page_document({**self.page(), "blocks": [{"type": "text", "text": "x"}]}))
-        single = ui.page_document(self.page(books=self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][:1]))
+        self.assertNotIn("export function bindChoice", pagelib.page_document({**self.page(), "blocks": [{"type": "text", "text": "x"}]}))
+        single = pagelib.page_document(self.page(books=self.page()["blocks"][0]["tabs"][1]["blocks"][0]["books"][:1]))
         self.assertNotIn("<select data-ui-choice", single)                             # one book needs no pulldown
 
     def test_runbook_can_import_its_declared_dependencies(self):
-        standalone = ui.page_document(self.page())
+        standalone = pagelib.page_document(self.page())
         for base, path in (("vendor/ui/", "./vendor/ui"), ("..", ".."), ("/", "")):
             with self.subTest(base=base):
-                hosted = ui.page_document(self.page(), module_base=base)
+                hosted = pagelib.page_document(self.page(), module_base=base)
                 self.assertIn(
                     f'<script type="module">import {{bindCopy}} from "{path}/js/ui.js";\n'
                     f'import {{mount}} from "{path}/js/records.js";\nbindCopy();\nmount();\n</script>',
@@ -7673,12 +7674,12 @@ class RunbookBlockTests(unittest.TestCase):
                 self.assertLess(len(hosted.encode()), len(standalone.encode()) - 28_000)
         for base in ("https://cdn.test", "//cdn.test", "./a b", "javascript:x"):
             with self.subTest(base=base), self.assertRaises(ValueError):
-                ui.page_document(self.page(), module_base=base)
+                pagelib.page_document(self.page(), module_base=base)
 
     def test_olnm_layout_a_side_column_with_an_env_pulldown_and_its_notes(self):
         spec = self.page(layout="side", notice="ブラウザからは実行しません。",
                          env={"options": [{"label": "Linux（bash）", "note": "bash で <実行>"}, {"label": "Windows", "note": "WSL で"}, {"label": "mac"}]})
-        page = ui.page_document(spec)
+        page = pagelib.page_document(spec)
         self.assertIn('<div class="ui-runbook" data-ui-choices data-layout="side"><aside class="ui-runbook-side"><div class="ui-card">', page)
         self.assertIn('<select data-ui-choice="runbook-g-env" data-ui-draft="runbook-g:env"', page)
         self.assertIn('<label for="runbook-g-env">環境</label>', page)
@@ -7686,13 +7687,13 @@ class RunbookBlockTests(unittest.TestCase):
         self.assertEqual(page.count('data-ui-choice-panel="runbook-g-env"'), 2)                 # an option without a note shows none
         self.assertIn('ブラウザからは実行しません。</p></div></aside><div class="ui-runbook-main">', page)
         self.assertIn("grid-template-columns:272px minmax(0,1fr)", page)
-        stacked = ui.page_document(self.page(env={"label": "OS", "options": [{"label": "a"}, {"label": "b"}]}))
+        stacked = pagelib.page_document(self.page(env={"label": "OS", "options": [{"label": "a"}, {"label": "b"}]}))
         self.assertIn('<div class="ui-runbook" data-ui-choices><div class="ui-records-bar">', stacked)
         self.assertIn('<label for="runbook-g-env">OS</label>', stacked)
         for bad in ({"layout": "grid"}, {"env": {"options": [{"label": "a"}]}}, {"env": {"options": [{"label": "a"}, {"name": "b"}]}},
                     {"env": ["a", "b"]}, {"notice": ""}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                ui.page_document(self.page(**bad))
+                pagelib.page_document(self.page(**bad))
 
     def test_run_steps_records_real_output_and_failures_without_raising(self):
         spec = self.page()
@@ -7703,7 +7704,7 @@ class RunbookBlockTests(unittest.TestCase):
         self.assertEqual((steps[1]["ran"]["exit"], steps[1]["ran"]["output"]), (3, "oops"))
         self.assertNotIn("ran", steps[2])                                               # not marked: never run (network)
         self.assertRegex(steps[0]["ran"]["at"], r"^\d{4}-\d{2}-\d{2}$")
-        page = ui.page_document(ran)
+        page = pagelib.page_document(ran)
         self.assertIn("✅ exit 0", page)
         self.assertIn("❌ exit 3", page)
         self.assertIn("<pre class=\"ui-output\">v&lt;1&gt;</pre>", page)
@@ -7733,7 +7734,7 @@ class RunbookBlockTests(unittest.TestCase):
                 self.assertIs(step["ran"].get("stdout_matches"), matches)
         self.assertTrue(results[0]["ran"]["output"].startswith("…"))
         self.assertIn("❌ Shell · mismatch · exit 0 · stdout mismatch", log.getvalue())
-        self.assertIn("❌ exit 0 · <span>指定文字列なし</span>", ui.page_document(ran))
+        self.assertIn("❌ exit 0 · <span>指定文字列なし</span>", pagelib.page_document(ran))
 
     def test_guide_site_shows_all_methods_and_keeps_reproduction_separate(self):
         spec = self.page()
@@ -7802,7 +7803,7 @@ class RunbookBlockTests(unittest.TestCase):
                     {"books": [{**book, "runbook": {**book["runbook"], "steps": [{**step, "expect_stdout_contains": ""}]}}]},
                     {"books": [{**book, "runbook": {**book["runbook"], "steps": [{**step, "ran": {"exit": "0"}}]}}]}):
             with self.subTest(bad=list(bad)), self.assertRaises(ValueError):
-                ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "G", "blocks": [{"type": "runbook", **bad}]})
+                pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "G", "blocks": [{"type": "runbook", **bad}]})
 
     def test_cli_runs_the_steps_before_rendering(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -7923,7 +7924,7 @@ class FeatureListTests(unittest.TestCase):
         self.assertEqual(api["blocks"][0]["rows"], [["🔧 shout()", "Return TEXT in capitals."], ["🧱 Box", "A box."], ["📦 LIMIT", ""], ["↪️ join", ""]])
         self.assertFalse((self.dir / "ran.txt").exists(), "nothing after parse_args runs")
         self.assertEqual(self.spec["blocks"][0]["tabs"][1]["blocks"], [{"type": "text", "text": "hand-written"}], "the given spec is not changed")
-        self.assertIn("全 2 コマンド", ui.page_document(out))
+        self.assertIn("全 2 コマンド", pagelib.page_document(out))
 
     def test_without_all_public_functions_and_classes_are_listed(self):
         out = ui.add_features(self.spec, self.module('def run():\n    """Go."""\ndef _hidden():\n    pass\nVALUE = 1\n'))
@@ -8296,9 +8297,9 @@ def test_tool_screen_patterns_compose_existing_parts_without_motion():
     )
     assert 'data-ui-tool-screen="inline-table"' in inline and 'data-ui-draft="a:owner"' in inline
     assert ui.tool_screen_html("kanban", ex["kanban"]) == kanban
-    frag = ui.page_fragment([{"type": "tool-screen", "pattern": "dashboard", "stats": [["進行中", 2]]}])
+    frag = pagelib.page_fragment([{"type": "tool-screen", "pattern": "dashboard", "stats": [["進行中", 2]]}])
     assert 'data-ui-tool-screen="dashboard"' in frag
-    assert ".ui-kanban" in ui.page_fragment_css(kanban)
+    assert ".ui-kanban" in pagelib.page_fragment_css(kanban)
     sheet = ui.css_source("tool-screens.css")
     assert sheet in ui.bundled_css() and "animation" not in sheet and "transition" not in sheet
     assert "filterItems" in ui.js_source("records.js") and "Array.isArray(v)" in ui.js_source("records.js")
@@ -8420,7 +8421,7 @@ def test_journal_spec_is_checked_and_the_page_brings_its_script():
     html = journal.journal_html(_journal_block(fields=_journal_block()["fields"] + [{"name": "evil", "label": '<b>"x"</b>', "kind": "choice", "options": ['<i>"o"</i>']}]))
     assert "<b>" not in html and "<i>" not in html and "&lt;b&gt;&quot;x&quot;&lt;/b&gt;" in html
     assert "seed \\u003c/script>" in html and html.count("</script>") == 1          # the page's own entries cannot close the data
-    page = ui.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
+    page = pagelib.page_document({"schema": "pswb-page/1", "title": "🧾", "blocks": [dict(_journal_block(), type="journal")]})
     assert "export function bindJournal" in page and ".ui-journal-form{" in page and 'data-ui-journal="lab"' in page
     assert "export function bindJournal" in ui.component_parts("journal", _journal_block())["js"]
 
@@ -8493,7 +8494,7 @@ def test_a_guide_sizes_its_images_and_says_itself_in_its_head(tmp_path, dir):
     (site / dir / "demos/odd.gif").write_bytes(b"GIF89a" + struct.pack("<HH", 0, 9))
     (site / dir / "demos/cut.gif").write_bytes(b"GIF89a\x01")
     spec = tmp_path / "guide.page.json"
-    spec.write_text(json.dumps({"schema": ui.PAGE_SCHEMA, "title": "W 機能一覧", "description": "見本の  ガイド。\n二行目 & <b>。", "blocks": [
+    spec.write_text(json.dumps({"schema": pagelib.PAGE_SCHEMA, "title": "W 機能一覧", "description": "見本の  ガイド。\n二行目 & <b>。", "blocks": [
         {"type": "image", "src": "./demos/shot.png", "alt": "shot"},
         {"type": "tabs", "tabs": [{"label": "🎞 GIF デモ", "blocks": [{"type": "image", "src": "./demos/run.gif", "alt": "run"},
                                                                   {"type": "image", "src": "./demos/run.gif", "alt": "set", "width": 196}]},
@@ -8517,13 +8518,13 @@ def test_a_guide_sizes_its_images_and_says_itself_in_its_head(tmp_path, dir):
                 '<meta property="og:title" content="W 機能一覧">', f'<meta property="og:description" content="{said}">'):
         assert head.count(tag) == 1, tag
     assert 'rel="canonical"' not in head                                     # where it is served is the host's to say (url=)
-    hosted = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "T", "blocks": []}, url="https://owner.github.io/Repo/")
+    hosted = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "T", "blocks": []}, url="https://owner.github.io/Repo/")
     assert '<link rel="canonical" href="https://owner.github.io/Repo/"><meta property="og:url" content="https://owner.github.io/Repo/">' in hosted
-    plain = ui.page_document({"schema": ui.PAGE_SCHEMA, "title": "T", "blocks": []})
+    plain = pagelib.page_document({"schema": pagelib.PAGE_SCHEMA, "title": "T", "blocks": []})
     assert 'name="description"' not in plain and 'rel="canonical"' not in plain and "og:" not in plain
     for bad in ({"url": "http://x/"}, {"url": 'https://x/"'}, {"description": " "}, {"description": 3}):
         with pytest.raises(ValueError):
-            ui.render_document(title="T", **bad)
+            pagelib.render_document(title="T", **bad)
 
 
 def test_the_chrome_names_its_palettes_in_the_page_language():
@@ -8637,7 +8638,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome', 'pswlib.page'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
@@ -8673,8 +8674,8 @@ assert all(p.js_source(name) == value for name, value in p.js_modules().items())
     shutil.copyfile(root / "pysaiyanweboo.py", tmp_path / "pysaiyanweboo.py")
     shutil.copytree(root / "pswlib", tmp_path / "pswlib", ignore=shutil.ignore_patterns("__pycache__"))   # 📦 #710
     standalone = subprocess.run([sys.executable, "-c",
-                                 "import pysaiyanweboo as p; assert p.js_source('ui.js'); "
-                                 "assert 'hello' in p.render_document('hello', title='test', embedded_modules=('ui.js',))"],
+                                 "import pysaiyanweboo as p; from pswlib import page as pagelib; assert p.js_source('ui.js'); "
+                                 "assert 'hello' in pagelib.render_document('hello', title='test', embedded_modules=('ui.js',))"],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert standalone.returncode == 0, standalone.stderr
 

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import render_market as market
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
@@ -74,23 +75,23 @@ class RenderMarketTests(unittest.TestCase):
     def test_select_only_explicit_providers(self):
         ascii_artist = SimpleNamespace(figure_fence_html=Mock())
         dragowing = SimpleNamespace(figure_fence_html=Mock())
-        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html})
+        self.assertEqual(market.fence_renderers(), {"pswb-blocks": pagelib.page_fence_html, "mathml": market.mathml_block_html})
         selected = market.fence_renderers(ascii_artist=ascii_artist, dragowing=dragowing)
         self.assertEqual(selected, {
-            "pswb-blocks": ui.page_fence_html,
+            "pswb-blocks": pagelib.page_fence_html,
             "mathml": market.mathml_block_html,
             "ascii-figure": ascii_artist.figure_fence_html,
             "dragowing-figure": dragowing.figure_fence_html,
         })
         selected.clear()
-        self.assertEqual(market.fence_renderers(), {"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html})
+        self.assertEqual(market.fence_renderers(), {"pswb-blocks": pagelib.page_fence_html, "mathml": market.mathml_block_html})
 
     def test_markdown_is_delegated_without_modifying_source(self):
         source = "# 日本語\n\n**text**"
         markdown = SimpleNamespace(markdown_to_html=Mock(return_value="<p>body</p>"))
         page = market.render_document(source, markdown=markdown, title="Market")
         markdown.markdown_to_html.assert_called_once_with(
-            source, fence_renderers={"pswb-blocks": ui.page_fence_html, "mathml": market.mathml_block_html},
+            source, fence_renderers={"pswb-blocks": pagelib.page_fence_html, "mathml": market.mathml_block_html},
             **market.prose_options(),   # ∑ a formula inside a sentence is Ironmate's inline MathML
         )
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
@@ -155,11 +156,11 @@ class RenderMarketTests(unittest.TestCase):
         text = market.terminal_fence_renderers(markdown=markdown, units=is_unit)["pswb-blocks"](source)
         self.assertNotIn("*5*", text)
         self.assertIn("*raw*", text)
-        red = ui.page_fence_text(source, inline=lambda text: "\x1b[31m" + text + "\x1b[0m")   # a color takes no cell of a box
+        red = pagelib.page_fence_text(source, inline=lambda text: "\x1b[31m" + text + "\x1b[0m")   # a color takes no cell of a box
         self.assertIn("│ \x1b[31m5 kg\x1b[0m │", red)
-        self.assertEqual(re.sub(r"\x1b\[\d*m", "", red), ui.page_fence_text(source))
-        self.assertEqual(ui.page_fence_html(source), ui.page_fence_html(source, inline=None))
-        self.assertIn("<p>*5* kg</p>", ui.page_fence_html(source))        # without a host's Markdown a sentence is plain text
+        self.assertEqual(re.sub(r"\x1b\[\d*m", "", red), pagelib.page_fence_text(source))
+        self.assertEqual(pagelib.page_fence_html(source), pagelib.page_fence_html(source, inline=None))
+        self.assertIn("<p>*5* kg</p>", pagelib.page_fence_html(source))        # without a host's Markdown a sentence is plain text
 
     def test_fragment_css_only_for_rendered_components(self):
         ascii_artist = SimpleNamespace(
@@ -168,17 +169,17 @@ class RenderMarketTests(unittest.TestCase):
         )
         plain = "<p>ordinary Markdown</p>"
         self.assertEqual(market.fragment_css(plain, ascii_artist=ascii_artist),
-                         ui.page_fragment_css(plain))
+                         pagelib.page_fragment_css(plain))
         ascii_artist.flow_fragment_css.assert_not_called()
 
         flow = '<figure class="ui-flow"></figure>'
         self.assertEqual(market.fragment_css(flow, ascii_artist=ascii_artist, theme="terminal"),
-                         ui.page_fragment_css(flow) + "/* flow fixture */")
+                         pagelib.page_fragment_css(flow) + "/* flow fixture */")
         ascii_artist.flow_fragment_css.assert_called_once_with(theme="terminal")
 
         chart = '<figure class="dragowing-figure"><img alt="chart"></figure>'
         css = market.fragment_css(chart, ascii_artist=ascii_artist)
-        self.assertTrue(css.startswith(ui.page_fragment_css(chart)))
+        self.assertTrue(css.startswith(pagelib.page_fragment_css(chart)))
         self.assertIn("figure.dragowing-figure{box-sizing:border-box;max-width:100%", css)
         self.assertIn("overflow-x:auto", css)
         self.assertIn("figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}", css)
@@ -242,7 +243,7 @@ class RenderMarketTests(unittest.TestCase):
                 "axes": {"x": "w", "y": "h"}}
         blocks, = market.hypothesis_records(plan)
         self.assertNotIn("heading", [b["type"] for b in blocks["blocks"]])
-        html = ui.page_fence_html(__import__("json").dumps(blocks["blocks"]))
+        html = pagelib.page_fence_html(__import__("json").dumps(blocks["blocks"]))
         self.assertIsNone(re.search(r"<h[1-6]", html))
         self.assertIn("<dt>検証計画</dt><dd>水やりと成長</dd>", html)
         page = "<h4>部品</h4>" + html + "<h4>次</h4>"

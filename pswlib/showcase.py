@@ -11,6 +11,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+from pswlib.page import render_document  # 📄 #710: page documents live in pswlib/page.py
 from pysaiyanweboo import (
     CANDIDATE_THEMES,
     EMBEDDED_UI_JS,
@@ -24,7 +25,6 @@ from pysaiyanweboo import (
     module_script,
     notice,
     page_heading,
-    render_document,
     stat_tiles,
     steps_html,
     steps_validate,
