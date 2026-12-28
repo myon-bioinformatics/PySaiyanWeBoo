@@ -151,6 +151,7 @@ function bindPreview(root) {
 
 def preview_html(value, draw, names, *, id):
     import pysaiyanweboo as ui
+    from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
 
     spec = preview_spec(value, names)
     frames = spec["frames"]
@@ -162,7 +163,7 @@ def preview_html(value, draw, names, *, id):
                       + (" hidden" if i != initial else "") + ">" + draw(name, record) + "</div>")
 
     def button(action, label):
-        return ui.button(label).replace("<button ", f'<button data-action="{action}" ', 1)
+        return formslib.button(label).replace("<button ", f'<button data-action="{action}" ', 1)
 
     controls = []
     if spec["direction"]:
@@ -176,7 +177,7 @@ def preview_html(value, draw, names, *, id):
         controls.append(ui.parameter_controls_html([dict(id=id+"-range", label="フレーム", min=0,
                                                         max=len(frames)-1, step=1, value=initial)]))
     if spec["choices"]:
-        controls.append(ui.select(tuple((str(i), f["label"]) for i, f in enumerate(frames)),
+        controls.append(formslib.select(tuple((str(i), f["label"]) for i, f in enumerate(frames)),
                                   id=id+"-choice", label="画面", selected=str(initial)).replace(
                                       "<select ", "<select data-choice ", 1))
     controls.append(f'<label>Seed<input data-seed type="number" min="0" max="{_MAX_SEED}" step="1" value="{spec["seed"]}"></label>')
@@ -184,8 +185,8 @@ def preview_html(value, draw, names, *, id):
     if spec["spell"]:
         controls.append('<label>復活の呪文<textarea data-spell rows="3" maxlength="4096"></textarea></label>'
                         '<div class="ui-preview-actions">' +
-                        ui.button("保存").replace("<button ", "<button data-export ", 1) +
-                        ui.button("復元").replace("<button ", "<button data-import ", 1) +
+                        formslib.button("保存").replace("<button ", "<button data-export ", 1) +
+                        formslib.button("復元").replace("<button ", "<button data-import ", 1) +
                         '</div><output data-spell-status aria-live="polite"></output>')
     html = (f'<section class="ui-preview" id="{id}" data-layout="{spec["layout"]}" data-identity="{spec["identity"]}">'
             '<div class="ui-preview-screen">' + "".join(screen) + '</div><fieldset class="ui-preview-controls" disabled>'
