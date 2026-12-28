@@ -611,8 +611,12 @@ def _page_box_block(block: Mapping[str, Any], *, depth: int, static_only: bool) 
     chrome = block.get("chrome", "window")
     if chrome not in chromelib.SCREEN_CHROMES:
         raise ValueError(f"screen chrome is one of {', '.join(chromelib.SCREEN_CHROMES)}")
+    # ✕ ``close: true``: a real checkbox in the bar; ticking it takes the whole screen off the page (parts.css, no script),
+    # so a card can be put away where it stands (in a run of bubbles, say) and nothing has to open over the page
+    close = (f'<label class="ui-screen-close"><input type="checkbox" autocomplete="off" aria-label="{title} を閉じる">'
+             '<span aria-hidden="true">✕</span></label>') if _row_flag(block, "close") else ""
     return (f'<section class="ui-screen" data-ui-frame="{chrome}" aria-label="{title}"{_block_look(block)}>'
-            f'<p class="ui-screen-bar"><span aria-hidden="true">{"" if chrome == "phone" else "●●●"}</span><b>{title}</b></p>'
+            f'<p class="ui-screen-bar"><span aria-hidden="true">{"" if chrome == "phone" else "●●●"}</span><b>{title}</b>{close}</p>'
             f'<div class="ui-screen-body">{inside(block)}</div></section>')
 
 
@@ -802,7 +806,7 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "accordion": {"items", "one", "id", "look"}, "bubbles": {"items"}, "checklist": {"items", "title", "look"},
         "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"},
         "filter": {"items", "tags", "label", "one", "id", "look"}, "switch": {"label", "on", "note", "blocks", "off", "id", "look"}, "gallery": {"items", "label", "look"},
-        "breadcrumb": {"items", "label"}, "rating": {"items", "maximum"}, "screen": {"title", "chrome", "note", "look", "blocks"},
+        "breadcrumb": {"items", "label"}, "rating": {"items", "maximum"}, "screen": {"title", "chrome", "note", "look", "blocks", "close"},
         "nav": {"items", "label", "look"}, "menu": {"items", "label", "id"}, "pager": {"prev", "prev_href", "next", "next_href", "up", "up_href"},
         "search": {"label", "action", "name", "placeholder", "value", "button", "hidden"},
         "face": {"wear", "colors", "size", "label", "expression", "eyes", "mouth", "cheeks", "emoji", "style", "shape", "badge"},
@@ -1181,7 +1185,8 @@ def _terminal_box_block(block: dict[str, Any], room: int) -> list[str]:
         return [_terminal_row({**_filled(block), "label": block["label"] + ("：オン" if block.get("on") else "：オフ")}, "label", "🔘 ")] + [
             line for word, key in (("オン", "blocks"), ("オフ", "off")) if block.get(key)
             for line in ("▸ " + word, *("  " + inner for inner in _terminal_nested(block[key], room - 2)))]
-    return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split()), inside(block), room)
+    return _terminal_box(("🪟 " if block["type"] == "dialog" else "") + " ".join(block["title"].split())
+                         + (" ✕" if block["type"] == "screen" and block.get("close") else ""), inside(block), room)
 
 
 @_from_entry

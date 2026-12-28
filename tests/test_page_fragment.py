@@ -522,6 +522,18 @@ console.log(JSON.stringify(actual));
                     self.assertIn(rule, css)
         self.assertEqual(pagelib.page_fragment([{"type": "divider"}]), '<hr class="ui-rule">')
         self.assertIn('<span aria-hidden="true">●●●</span>', pagelib.page_fragment([{"type": "screen", "title": "窓"}]))       # a window by default
+        # ✕ close: a real checkbox in the bar takes the screen off the page (CSS :has, no script); the terminal names it in the title
+        closing = [{"type": "screen", "title": "明細 <1>", "close": True, "note": "合計"}]
+        shown = pagelib.page_fragment(closing)
+        self.assertIn('<b>明細 &lt;1&gt;</b><label class="ui-screen-close"><input type="checkbox" autocomplete="off" '
+                      'aria-label="明細 &lt;1&gt; を閉じる"><span aria-hidden="true">✕</span></label></p>', shown)
+        self.assertIn(".ui-screen:has(>.ui-screen-bar>.ui-screen-close>input:checked){display:none}", pagelib.page_fragment_css(shown))
+        self.assertNotIn("<script", shown)
+        self.assertTrue(pagelib.page_fence_text(json.dumps(closing, ensure_ascii=False), width=40).startswith("┌─ 明細 <1> ✕ ─"))
+        self.assertNotIn("ui-screen-close", pagelib.page_fragment([{"type": "screen", "title": "窓", "close": False}]))
+        for bad in ("yes", 1, None):
+            with self.assertRaisesRegex(ValueError, "close is true or false"):
+                pagelib.page_fragment([{"type": "screen", "title": "窓", "close": bad}])
         for plain in ("<p>plain</p>", pagelib.page_fragment([{"type": "notice", "text": "t"}, {"type": "list", "items": [{"text": "a"}]}])):
             self.assertNotIn(ui.css_source("parts.css"), pagelib.page_fragment_css(plain))                                      # only for the parts
 
