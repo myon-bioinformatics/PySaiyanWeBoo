@@ -355,7 +355,9 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     (💬 a conversation in the shared sheet, ``sheet_html``'s dialog: ``chat_html``'s ``placeholder``, ``chips``, ``status``, ``ready``, ``python``, ``keep`` and optional ``chat_id``;
     one per chrome. A modal sheet on a phone; from 960px it stays open beside the page while you work there. The page answers:
     ``pswbChat.bindChat(document, {respond})``, and its address is its box's id, ``#<chrome id>-chat`` by default: a link to it opens it); ``label``,
-    ``label_en``, ``labels`` (other languages) and ``slot`` (head | side)."""
+    ``label_en``, ``labels`` (other languages) and ``slot`` (head | side). ``read`` (🔊 the page read aloud, ``READ_ALOUD_JS``; one
+    per chrome) is the address of a voice: an ES module whose ``speak(paragraphs, {skip})`` gives ``{wav, skipped}`` or ``{refused}``
+    (MAKIMONO's ``voice_module``), fetched when the button is first pressed."""
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
@@ -369,9 +371,9 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
         if identity in plain:
             raise ValueError(f"{emoji} is already used by the page itself; tools take other emoji")
         plain.add(identity)
-        kinds = ("href", "links", "body", "chat")
+        kinds = ("href", "links", "body", "chat", "read")
         if not isinstance(tool, dict) or set(tool) - {"label", "label_en", "labels", "slot", *kinds} or sum(k in tool for k in kinds) != 1:
-            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat")
+            raise ValueError("a tool has label, label_en, labels, slot and exactly one of href, links, body, chat, read")
         slot = tool.get("slot", "head")
         if slot not in ("head", "side"):
             raise ValueError("slot is head or side")
@@ -384,6 +386,10 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
             built["href"] = _chrome_href(tool["href"])
         elif "links" in tool:
             built["links"] = _chrome_rows(tool["links"], "tool links")
+        elif "read" in tool:
+            if any("read" in other for other in tools.values()):
+                raise ValueError("a chrome has one read")
+            built["read"] = _chrome_href(tool["read"])
         elif "chat" in tool:
             from pswlib.chat import _chat_python, chat_html   # 💬 #711 Phase 4: the chat lives in pswlib/chat.py
 
@@ -422,11 +428,90 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
                                                                         f"{escape(emoji)} {name}", f'data-chat-shut {_chrome_said("close")}'), svg_icons=svg_icons)
     if "href" in tool:
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{_chrome_icon(escape(emoji), svg_icons)}</a>'
+    if "read" in tool:
+        panel = f'<div class="ui-read" data-ui-read="{escape(tool["read"], quote=True)}">' + "".join(
+            f'<button type="button" class="ui-button" data-read="{act}" {_chrome_said(f"read-{act}")}>{glyph}</button>'
+            for act, glyph in (("back", "⏮"), ("play", "▶️"), ("next", "⏭"), ("stop", "⏹"))) + '<span data-read-at></span><output data-read-said></output></div>'
+        return _chrome_menu(chrome_id, "read", escape(emoji), attrs, panel, svg_icons=svg_icons)
     if "links" in tool:
         panel = _chrome_rows_html(tool["links"])
     else:
         panel = f'<p>{escape(tool["body"])}</p>'
     return _chrome_menu(chrome_id, "tool", escape(emoji), attrs, panel, svg_icons=svg_icons)
+
+
+# 🔊 The page read aloud. One press on the emoji reads from the first text on the screen: each box of text the page shows, as it is written, its
+# <ruby> with the reading (so what the eye sees and what the voice says is one text). Japanese is the voice's (``speak``, fetched on that press);
+# a page in another language is the browser's own speechSynthesis, with a voice on the device only, so no text leaves it.
+READ_ALOUD_CSS = """@layer components{.ui-read{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ui-read output:empty{display:none}
+[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}.ui-world-menu[data-read-on]>summary{outline:2px solid var(--ui-accent);outline-offset:-2px}}"""
+READ_ALOUD_JS = r"""
+/** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each box that holds text. */
+export function readAloudBlocks(root){
+ const found=new Map(),skip='script,style,template,pre,svg,canvas,button,select,textarea,input,small,nav,[aria-hidden=true]',
+  add=(box,words,reading=null)=>{if(!found.has(box))found.set(box,[]);found.get(box).push([words.replace(/\s+/g,' '),reading])},
+  walk=(node,box)=>{for(const n of node.childNodes){
+   if(n.nodeType===3){add(box,n.data);continue}
+   if(n.nodeType!==1||n.matches(skip))continue;
+   const shown=getComputedStyle(n).display,own=/^(?:inline|ruby|contents|math)/.test(shown)?box:n;
+   if(shown!=='contents'&&!n.checkVisibility({visibilityProperty:true}))continue;
+   if(n.localName==='br')add(box,'\u3001');
+   else if(n.localName==='math')add(own,'\u6570\u5f0f');
+   else if(n.localName==='ruby'){const words=n.cloneNode(true),rt=[...words.querySelectorAll('rt')].map(r=>r.textContent).join('');
+    words.querySelectorAll('rt,rp').forEach(r=>r.remove());add(box,words.textContent,rt.trim()||null)}
+   else walk(n,own)}};
+ walk(root,root);
+ return[...found].map(([el,runs])=>({el,runs,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()}))
+  .filter(b=>/[\p{L}\p{N}]/u.test(b.text))}
+/** Bind the 🔊 panels: the emoji starts, ⏮ ⏭ move by one text, ▶️ pauses and goes on, ⏹ stops. A voice that does not load says so, and ▶️ tries again. */
+export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
+ const menu=el.closest('details'),act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
+  word=key=>chromeWord(el.closest('[lang]')?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis;
+ let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0;
+ const show=(glyph='')=>{menu.toggleAttribute('data-read-on',on);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
+   for(const name of['back','next','stop'])act(name).disabled=!on;
+   where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
+  quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
+  drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
+  stop=()=>{quiet();drop(now);ahead?.part.then(drop,()=>{});now=ahead=null;on=held=failed=false;said.textContent='';show()},
+  fail=why=>{console.warn('read aloud:',why);quiet();failed=true;ahead=null;said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
+  voices=synth?new Promise(done=>{const end=()=>done(synth.getVoices());if(synth.getVoices().length)end();else{synth.addEventListener('voiceschanged',end,{once:true});setTimeout(end,1000)}}):[],
+  // One text as sound: {url} from the voice, {utter} from the browser, {} for one neither can read.
+  make=async({runs,text,lang})=>{
+   if(!lang.startsWith('ja')&&!/[\u3040-\u30ff]/.test(text)){const own=(await voices).find(v=>v.localService&&v.lang.toLowerCase().startsWith(lang.slice(0,2)));if(!own)return{};
+    const utter=new SpeechSynthesisUtterance(text);utter.voice=own;utter.lang=own.lang;return{utter}}
+   voice??=import(new URL(el.dataset.uiRead,document.baseURI)+(tries?'?again='+tries:'')).catch(error=>{voice=null;tries++;throw error});
+   const spoken=await(await voice).speak([runs],{skip:true});
+   return spoken.refused?{}:{url:URL.createObjectURL(new Blob([spoken.wav],{type:'audio/wav'})),skipped:spoken.skipped}},
+  read=async i=>{quiet();failed=false;said.textContent='';drop(now);now=null;
+   if(!list[i]?.el.isConnected){const none=!heard;stop();if(none)said.textContent='\ud83d\ude4a '+word('read-none');return}
+   const mine=turn,{el:box}=list[at=i],{top,bottom}=box.getBoundingClientRect();
+   box.setAttribute('data-ui-reading','');if(top<96||bottom>innerHeight-96)box.scrollIntoView({block:bottom-top>innerHeight-192?'start':'center'});
+   show('\ud83d\udd04');
+   let part;const ready=ahead?.i===i?ahead.part:(ahead?.part.then(drop,()=>{}),make(list[i]));ahead=null;
+   try{part=await ready}catch(error){if(mine===turn)fail(error);return}
+   if(mine!==turn)return drop(part);
+   now=part;lost+=part.url||part.utter?part.skipped||0:1;
+   if(!part.url&&!part.utter)return read(i+1);
+   heard++;
+   const next=()=>{if(mine===turn)read(i+1)},then=()=>{if(mine===turn&&!ahead&&list[i+1]){ahead={i:i+1,part:make(list[i+1])};ahead.part.catch(()=>{})}};
+   show('\ud83d\udd0a');
+   if(part.utter){part.utter.onend=next;part.utter.onerror=e=>{if(mine===turn)fail(e.error)};part.utter.onstart=then;synth.speak(part.utter);if(held)synth.pause();return}
+   audio.onended=next;audio.onerror=()=>{if(mine===turn)fail(audio.error?.message||audio.error?.code)};audio.onplaying=()=>setTimeout(then,100);audio.src=part.url;
+   if(!held)audio.play().catch(error=>{if(mine===turn&&error.name!=='AbortError'){held=true;show('\ud83d\udd0a')}})},
+  start=()=>{// A phone lets a page sound only from a press: this empty sound is that press's, and the texts after it play on the same <audio>.
+   audio.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';audio.play().catch(()=>{});
+   const page=document.querySelector('[data-ui-view]:not([hidden])')||document.querySelector('main')||document.body;
+   list=readAloudBlocks(page);lost=heard=0;
+   if(synth&&list.some(b=>!b.lang.startsWith('ja')))synth.speak(new SpeechSynthesisUtterance(''));
+   on=true;held=false;read(Math.max(0,list.findIndex(b=>b.el.getBoundingClientRect().bottom>64)))};
+ menu.querySelector('summary').addEventListener('click',()=>{if(!menu.open&&!on)start()});
+ act('play').addEventListener('click',()=>{if(!on)return start();if(failed)return read(at);held=!held;
+  if(now?.utter)held?synth.pause():synth.resume();else if(now)held?audio.pause():audio.play();show(now?'\ud83d\udd0a':'\ud83d\udd04')});
+ act('back').addEventListener('click',()=>read(Math.max(0,at-1)));act('next').addEventListener('click',()=>read(at+1));act('stop').addEventListener('click',stop);
+ document.addEventListener('ui-view',()=>{if(on)stop()});addEventListener('pagehide',()=>{if(on)stop()});
+ show();return el})}
+"""
 
 
 _PAGE_FORMATS = ("markdown", "html", "json")
