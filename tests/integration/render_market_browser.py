@@ -13,7 +13,8 @@ from btklib.platform_adapter import (contains_box, evaluate_layout_checkpoint,
                                      horizontal_scroll_checkpoint, layout_checkpoint, temporary_style)
 from btklib.svg_text import evaluate_svg_text, observe_svg_text
 
-from pswlib import page as pagelib
+import pysaiyanweboo as ui
+from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import mathml as m
 from pswlib import render_market as market
@@ -118,7 +119,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                  for index in range(1, 17)]
         fragment = pagelib.page_fence_html(json.dumps(
             [{"type": "gallery", "label": "見本", "items": cards}], ensure_ascii=False))
-        css = ui.core_css("auto") + ui.page_fragment_css(fragment)
+        css = ui.core_css("auto") + pagelib.page_fragment_css(fragment)
         selectors = [f":scope > ul > li:nth-child({index})"
                      for index in range(1, len(cards) + 1)]
         for width in (320, 1280):
@@ -133,7 +134,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page = browser.new_page(viewport={"width": width, "height": 900},
                                                 color_scheme=scheme)
                         try:
-                            page.set_content(ui.render_document(
+                            page.set_content(pagelib.render_document(
                                 trusted_html='<main class="ui-page">' + fragment + '</main>',
                                 title="Gallery", theme="auto", css=css + extra))
                             page.evaluate("document.fonts.ready")
