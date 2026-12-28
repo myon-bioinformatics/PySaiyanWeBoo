@@ -39,3 +39,4 @@ ironlib = "vendor/ironlib"
 [tool.setuptools.package-data]
 toon_format = ["LICENSE"]
 ironlib = ["math-notation.toon"]   # 📖 TaxOntOy's table of written forms, read by ironlib.mathml
+pswlib = ["assets/*"]   # 📦 #710: browser JS/CSS data moved out of pysaiyanweboo.py

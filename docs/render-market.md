@@ -20,7 +20,7 @@ UTF-8 text. Each call decodes the input once with Ironmate's `parse_json` and
 checks the blocks with PSWB's `page_fragment`. The wheel and sdist include the
 pinned parser. If copying files by hand, include `vendor/ironlib/json_structure.py`
 for these fences. Rendering a page directly from Python blocks still works
-with `pysaiyanweboo.py` alone.
+with `pysaiyanweboo.py` and `pswlib/` beside it.
 
 `pswlib/render_market.py` is the reusable, optional PSWB composition module. It accepts
 canonical provider modules explicitly; no provider is imported or discovered by
