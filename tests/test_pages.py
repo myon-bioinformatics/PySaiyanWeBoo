@@ -275,7 +275,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
 
     def test_parts_put_each_shared_sheet_on_a_page_once(self):
         """🧹 #558 #559: parts that each list shared.css / sheet.css put every shared rule on the page once, in the first part's <style>."""
-        page = pagelib.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=pysaiyanweboo.core_css("modern"))
+        page = pagelib.render_document(trusted_html="<main><h1>A</h1></main>", title="A", css=themelib.core_css("modern"))
         confirm = {"id": "c", "title": "T", "message": "M", "open_label": "Go"}
         for name, args, kw in (("sheet", ("<p>x</p>",), {"id": "s", "title": "T"}), ("confirm", (), confirm), ("toast", (), {})):
             page = pagelib.add_part(page, pysaiyanweboo.component_parts(name, *args, **kw))
@@ -544,12 +544,12 @@ class BundledCssTests(unittest.TestCase):
 
     def test_candidate_themes_live_in_tokens_and_any_hue_makes_a_theme(self):
         tokens = sourceslib.css_source("tokens.css")
-        for name in pysaiyanweboo.CANDIDATE_THEMES:
+        for name in themelib.CANDIDATE_THEMES:
             self.assertIn(f'body[data-ui-theme="{name}"]', tokens)
             # A candidate may still ship a glyph sheet (terminal does); its palette never moves out of tokens.css.
             if f"themes/{name}.css" in sourceslib._CSS:
                 self.assertNotIn("--ui-bg:", sourceslib.css_source(f"themes/{name}.css"))
-        self.assertEqual(pysaiyanweboo.CANDIDATE_THEMES, ("green", "red", "blue", "purple", "terminal"))
+        self.assertEqual(themelib.CANDIDATE_THEMES, ("green", "red", "blue", "purple", "terminal"))
         # The button's real label is sufficient; do not add unmeasurable pseudo text.
         selector = 'body[data-ui-theme="terminal"] .ui-button::before'
         self.assertNotIn(selector, sourceslib.css_source("themes/terminal.css"))
@@ -2842,7 +2842,7 @@ def test_an_output_block_names_its_ground():
     assert plain == pagelib.page_fragment([{**block, "theme": "auto"}]) and '<pre class="ui-output">$ ls' in plain
     assert "output.css" not in pagelib.page_fragment_css(plain) and sheet not in pagelib.page_fragment_css(plain)
     assert sheet.startswith("@media screen{") and sheet.count("{") == sheet.count("}")   # 🖨️ paper has no dark ground under light text
-    palettes = pysaiyanweboo.output_palettes()
+    palettes = themelib.output_palettes()
     assert list(palettes) == ["dark", "light", "green", "amber", "blue"]
     for name, palette in palettes.items():
         html = pagelib.page_fragment([{**block, "theme": name}])
@@ -2915,7 +2915,7 @@ def _theme_blocks():
 def test_themes_override_only_tokens_that_tokens_css_defines():
     # A new semantic token goes into :root with a default, so every theme has it.
     root, blocks = _theme_blocks()
-    assert {"modern", "github-like", *pysaiyanweboo.CANDIDATE_THEMES} <= set(blocks)
+    assert {"modern", "github-like", *themelib.CANDIDATE_THEMES} <= set(blocks)
     for theme, values in blocks.items():
         assert set(values) <= set(root), f"{theme} invents tokens: {sorted(set(values) - set(root))}"
 
@@ -3490,7 +3490,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(round_face.round_face_parts()) - 2 == len(chromelib.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(round_face.round_face_parts()) - 2 == len(chromelib.CHROME_LANGS) + len(themelib.THEMES) + len(themelib.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ モダン</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
@@ -3680,7 +3680,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
     shared = sourceslib.css_source("shared.css")
     assert ".ui-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}" in shared
     assert ":focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}" in shared and ".ui-tool h3{margin:24px 0 8px}" in shared
-    assert sourceslib.bundled_css().count(shared) == 1 and shared not in ui.core_css()          # 📦 once in the bundle; the small core stays small
+    assert sourceslib.bundled_css().count(shared) == 1 and shared not in themelib.core_css()          # 📦 once in the bundle; the small core stays small
     for name, text in sourceslib._CSS.items():
         if name == "shared.css":
             continue
@@ -6139,7 +6139,7 @@ def test_front_page_demo_matches_the_presets():
     assert re.findall(r'name="ui-layout" value="([a-z0-9-]+)"', page) == [p["id"] for p in data["presets"]]
     layout = page.split("<legend>Layout</legend>")[1].split("</fieldset>")[0]
     assert layout.count('type="radio" name="ui-layout"') == len(data["presets"]) and "disabled" not in layout
-    assert page.count('name="ui-theme"') == 2 + len(pysaiyanweboo.CANDIDATE_THEMES) and 'class="ui-matrix-tiles"' in page
+    assert page.count('name="ui-theme"') == 2 + len(themelib.CANDIDATE_THEMES) and 'class="ui-matrix-tiles"' in page
 
 
 def test_page_layouts_drive_the_core_and_live_in_pswb():
@@ -6149,7 +6149,7 @@ def test_page_layouts_drive_the_core_and_live_in_pswb():
     for preset in data["presets"]:
         assert set(preset["vars"]) == {"--ui-text", "--ui-space", "--ui-max"}
         assert all(int(v[:-2]) % 8 == 0 for k, v in preset["vars"].items() if k == "--ui-space")  # 8 px grid
-    core = pysaiyanweboo.core_css()
+    core = themelib.core_css()
     assert "font:var(--ui-text)/1.6" in core and ".ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}" in core
     assert "padding:var(--ui-space);margin:var(--ui-space) 0" in core
     css = themelib.layout_presets_css(spec)
@@ -6387,7 +6387,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_empty_catalog_and_all_themes(self):
         spec = {'schema': 'pswb-catalog/1', 'title': 'Empty', 'items': []}
-        for theme in ui.THEMES + ui.CANDIDATE_THEMES:
+        for theme in themelib.THEMES + themelib.CANDIDATE_THEMES:
             self.assertIn(f'data-ui-theme="{theme}"', ui.catalog_document(spec, theme=theme))
         with self.assertRaises(ValueError):
             ui.catalog_document(spec, theme='unknown')
@@ -7235,7 +7235,7 @@ def test_the_labels_switch_flips_emoji_faces_and_short_words_on_one_page():
                  'new CustomEvent("ui-chrome-switch",{detail:{key:"labels",value:body.dataset.uiLabels==="words"?"on":"off"}})'):   # the header is told what is in effect
         assert part in line, part
     assert line.count("write(") == 1 and line.index("write(") > line.index("const tell")   # only a change is remembered, not the default
-    core = ui.core_css()
+    core = themelib.core_css()
     for rule in ("body[data-ui-labels=words] [data-ui-word]{font-size:0}", "[data-ui-word]::after{content:attr(data-ui-word);font-size:14px}",
                  "[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}"):
         assert rule in core and core.index(rule) > core.rindex("@layer components{"), rule   # after the layer: a component's size loses
@@ -7249,11 +7249,11 @@ def test_the_curl_panel_and_theme_switch_are_builders_with_the_hooks_their_modul
         with pytest.raises(ValueError):
             ui.curl_panel_html(bad)
     switch = themelib.theme_switch_html()
-    assert switch.count('name="ui-theme"') == 2 + len(ui.CANDIDATE_THEMES) and switch.count(" checked>") == 1 and 'value="modern" checked' in switch
+    assert switch.count('name="ui-theme"') == 2 + len(themelib.CANDIDATE_THEMES) and switch.count(" checked>") == 1 and 'value="modern" checked' in switch
     # One dropdown instead of seven radios; with page_option the first choice is "the page's own theme" and nothing is preselected.
     select = themelib.theme_switch_html(control="select", legend="Color <b>")
     assert select.startswith('<label class="ui-layout-switch">Color &lt;b&gt; <select data-ui-theme-switch>') and select.endswith("</select></label>")
-    assert select.count("<option") == 2 + len(ui.CANDIDATE_THEMES) and select.count(" selected>") == 1 and '<option value="modern" selected>' in select
+    assert select.count("<option") == 2 + len(themelib.CANDIDATE_THEMES) and select.count(" selected>") == 1 and '<option value="modern" selected>' in select
     assert '<option value="terminal">🌗 terminal</option>' in select and '<option value="purple">⬜ purple</option>' in select   # follows the browser / light ground
     assert "⬛" not in select
     own = themelib.theme_switch_html(control="select", page_option="Mode & more")
@@ -8629,10 +8629,10 @@ def test_the_chrome_names_its_palettes_in_the_page_language():
     html = ui.component_parts("chrome", {"lang": "ja"})["html"]
     select = html.partition("data-ui-theme-switch")[2].partition("</select>")[0]
     names = re.findall(r'<option value="([\w-]+)">\S+ ([^<]+)</option>', select)
-    assert [n for n, _ in names] == [*ui.THEMES, *ui.CANDIDATE_THEMES]
-    assert dict(names) == {n: chromelib._CHROME_WORDS["theme-" + n][0] for n in (*ui.THEMES, *ui.CANDIDATE_THEMES)}
+    assert [n for n, _ in names] == [*themelib.THEMES, *themelib.CANDIDATE_THEMES]
+    assert dict(names) == {n: chromelib._CHROME_WORDS["theme-" + n][0] for n in (*themelib.THEMES, *themelib.CANDIDATE_THEMES)}
     assert all(re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", said) for _, said in names)      # none of them in English on a Japanese page
-    for n in (*ui.THEMES, *ui.CANDIDATE_THEMES):
+    for n in (*themelib.THEMES, *themelib.CANDIDATE_THEMES):
         assert len(chromelib._CHROME_WORDS["theme-" + n]) == len(chromelib.CHROME_LANGS) and chromelib._CHROME_WORDS["theme-" + n][1].lower().startswith(n.split("-")[0])
 
 

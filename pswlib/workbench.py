@@ -12,7 +12,8 @@ from html import escape
 from typing import Any
 
 from pswlib.chrome import chrome_rows_script
-from pysaiyanweboo import COMPONENTS, THEMES, bundle_css, toolbar_html
+from pysaiyanweboo import COMPONENTS, bundle_css, toolbar_html
+from pswlib.theme import THEMES
 from pswlib.sources import css_source, js_source
 from pswlib.shared import script_json
 from pswlib.theme import design_presets_css, labels_switch_html, validate_design_presets  # 🎨 #710: themes and presets live in pswlib/theme.py

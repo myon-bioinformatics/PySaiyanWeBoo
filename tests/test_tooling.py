@@ -703,7 +703,7 @@ def test_table_escapes_and_classes():
 
 def test_terminal_is_a_token_only_theme():
     tokens = sourceslib.css_source("tokens.css")
-    assert "terminal" in pysaiyanweboo.CANDIDATE_THEMES
+    assert "terminal" in themelib.CANDIDATE_THEMES
     assert 'body[data-ui-theme="terminal"]{--ui-bg:#0a0e10;' in tokens
     # 🔤 one text face across themes (Meiryo, UI_FONT): no theme swaps --ui-font for the mono stack
     assert all("--ui-font" not in palette for palette in themelib.theme_palettes().values())
@@ -712,21 +712,21 @@ def test_terminal_is_a_token_only_theme():
     assert '<body data-ui-theme="terminal">' in pagelib.render_document("x", theme="terminal")
     glyphs = sourceslib.css_source("themes/terminal.css")  # presentation only; the palette stays in tokens.css
     assert "--ui-" not in glyphs.split("{", 1)[0] and 'body[data-ui-theme="terminal"] .ui-title::before{content:"# "' in glyphs
-    assert "/* css/themes/terminal.css */" in pysaiyanweboo.core_css("terminal")
+    assert "/* css/themes/terminal.css */" in themelib.core_css("terminal")
 
 
 def test_core_css_is_the_small_bundle():
     import pytest
-    core = pysaiyanweboo.core_css()
+    core = themelib.core_css()
     assert core.startswith("@layer base,components,theme;") and "/* css/themes/modern.css */" in core
     assert ".ui-table,.ui-elements table{" in core and ".ui-pass{" in core and "/* css/shell.css */" not in core
     # 6150 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground) and the 28-byte
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
     # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
     assert len(core) < 6380 < len(sourceslib.bundled_css())
-    assert 'body[data-ui-theme="terminal"]' in pysaiyanweboo.core_css("terminal") and 'body[data-ui-theme="green"]' in pysaiyanweboo.core_css("green")
+    assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
-        pysaiyanweboo.core_css("nope")
+        themelib.core_css("nope")
     assert ".ui-tag.ui-pass{" in sourceslib.css_source("components.css")
 
 
@@ -761,7 +761,7 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
     head, body = text.split("\n", 1)
     assert head == f"/* pswb-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
     assert fields["commit"] == (pysaiyanweboo.source_commit() or "unknown")
-    assert body == pysaiyanweboo.core_css("terminal") + themelib.theme_css(*brand) + ".x{}"
+    assert body == themelib.core_css("terminal") + themelib.theme_css(*brand) + ".x{}"
     assert pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
     assert "stale" in pysaiyanweboo.check_bundle(target, theme="terminal")[0]
     target.write_text(text + "/*hand*/", encoding="utf-8")
@@ -822,7 +822,7 @@ def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
     assert tokens.index("@layer theme{") < tokens.index('body[data-ui-theme="green"]')  # layered, not unlayered (#687)
     light = tokens.split('@media(prefers-color-scheme:light){body[data-ui-theme="auto"]{', 1)[1].split("}", 1)[0]
     assert "--ui-bg:#ffffff" in light and "--ui-accent:#0969da" in light  # the github-like palette, not a copy
-    assert "/* css/tokens.css */" in pysaiyanweboo.core_css("auto") and "themes/" not in pysaiyanweboo.core_css("auto")
+    assert "/* css/tokens.css */" in themelib.core_css("auto") and "themes/" not in themelib.core_css("auto")
 
 
 def test_page_document_tabs_switch_without_a_script():
@@ -922,10 +922,10 @@ def test_page_document_builds_a_page_from_a_spec(tmp_path):
 def test_parts_document_shows_every_theme_in_its_own_frame():
     import pytest
     page = pysaiyanweboo.parts_document()
-    assert page.count("<iframe") == len(pysaiyanweboo.PARTS_THEMES) == 8 and 'sandbox="allow-same-origin"' in page   # purple joined the candidates
-    for theme in pysaiyanweboo.PARTS_THEMES:
+    assert page.count("<iframe") == len(themelib.PARTS_THEMES) == 8 and 'sandbox="allow-same-origin"' in page   # purple joined the candidates
+    for theme in themelib.PARTS_THEMES:
         assert f'id="theme-{theme}"' in page and f'data-ui-theme=&quot;{theme}&quot;' in page
-    assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(pysaiyanweboo.PARTS_THEMES) * 4
+    assert "<script" not in page and page.count("type=&quot;radio&quot; name=&quot;ui-layout&quot;") == len(themelib.PARTS_THEMES) * 4
     themelib.theme_css("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
     assert pysaiyanweboo.parts_document(themes=("modern", "acme")).count("<iframe") == 2
     with pytest.raises(ValueError):

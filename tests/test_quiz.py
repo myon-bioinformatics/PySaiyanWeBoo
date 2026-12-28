@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pysaiyanweboo as ui
+from pswlib import theme as themelib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
@@ -123,10 +124,10 @@ def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
     studio = sourceslib.css_source("studio.css")
     assert ".ui-choice-nav{" in studio and "gap:8px" in studio
     assert ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px" in studio
-    assert "--ui-font:Meiryo" in ui.core_css() and "--ui-font:Meiryo" in sourceslib.bundled_css()
-    assert ui.core_css().count("--ui-font:") == 1
-    assert ".ui-choice-nav{" not in ui.core_css()
-    assert len(ui.core_css()) < 6380   # with the terminal theme's light palette (tests/test_tooling.py)
+    assert "--ui-font:Meiryo" in themelib.core_css() and "--ui-font:Meiryo" in sourceslib.bundled_css()
+    assert themelib.core_css().count("--ui-font:") == 1
+    assert ".ui-choice-nav{" not in themelib.core_css()
+    assert len(themelib.core_css()) < 6380   # with the terminal theme's light palette (tests/test_tooling.py)
 
 
 def test_quiz_multi_text_projection_and_round_trip():

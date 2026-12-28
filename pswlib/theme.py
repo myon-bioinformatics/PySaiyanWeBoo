@@ -20,8 +20,8 @@ from typing import Any
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 
 _ENTRY_NAMES = (
-    "AUTO_THEME", "CANDIDATE_THEMES", "REGISTERED_THEMES", "THEMES", "UI_FONT", "_CSS", "_PART_HEX6",
-    "_REGISTERED_THEME_CSS", "_WALL_CSS", "_luminance", "bundled_css", "contrast_ratio",
+    "UI_FONT", "_CSS", "_PART_HEX6",
+    "_luminance", "bundled_css", "contrast_ratio",
 )
 _bound = False
 
@@ -478,3 +478,301 @@ def theme_switch_html(*, legend: str = "Theme", control: str = "radio", page_opt
     return (f'<fieldset class="ui-layout-switch"><legend>{escape(legend)}</legend>'
             + "".join(f'<label><input type="radio" name="ui-theme" value="{t}"{" checked" if t == "modern" else ""}> {t}</label>'
                       for t in themes) + "</fieldset>")
+
+
+# 🎨 #710: theme names, registered palettes and core_css, moved from pysaiyanweboo.py
+THEMES = ("modern", "github-like")
+
+# Token-only candidates: their values live in the Python tokens.css source; not in contract v1 yet.
+CANDIDATE_THEMES = ("green", "red", "blue", "purple", "terminal")
+
+AUTO_THEME = "auto"  # the :root (modern) palette, or github-like when the browser prefers light; tokens.css carries it
+
+REGISTERED_THEMES: set[str] = set()  # consumers' palettes, registered by theme_css() in this process
+
+_REGISTERED_THEME_CSS: dict[str, str] = {}  # their CSS, so page_document can embed a brand it was told about
+
+def _theme_name(theme: Any) -> bool:
+    """A theme the page may name: one of ours, ``auto``, or a consumer's own registered with ``theme_css``."""
+    return isinstance(theme, str) and (theme in THEMES or theme in CANDIDATE_THEMES or theme == AUTO_THEME
+                                       or theme in REGISTERED_THEMES)
+
+def core_css(theme: str = "modern") -> str:
+    from pswlib import sources as sourceslib  # 📦 #710: stylesheets live in pswlib/sources.py
+
+    """The small bundle for a consumer's report page: tokens, base, components and one theme (about 4 KB),
+    against ``bundled_css()``'s every stylesheet (tens of KB). ``theme`` is a ``themes/<name>.css`` source or a
+    ``CANDIDATE_THEMES`` palette (those live in tokens.css already); ``render_document(theme=...)`` must name
+    the same theme for it to apply."""
+    source = f"themes/{theme}.css"
+    if source not in sourceslib._CSS and theme not in CANDIDATE_THEMES and theme != AUTO_THEME:
+        raise ValueError(f"unknown theme: {theme!r}")
+    order = [*sourceslib._CSS_CORE, *([source] if source in sourceslib._CSS else [])]
+    parts = ["@layer base,components,theme;\n"]
+    for name in order:
+        parts.append(f"/* css/{name} */\n{sourceslib.css_source(name).replace(chr(13) + chr(10), chr(10)).strip(chr(10))}\n")
+    return "".join(parts)
+
+# Relative media time is independent of the UTC appointment timeline.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+PARTS_THEMES = (*THEMES, *CANDIDATE_THEMES, AUTO_THEME)
+
+_WALL_CSS = (
+    ".ui-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}"
+    ".ui-wall-cell{border:1px solid var(--ui-border);padding:16px;border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg)}"
+    ".ui-wall-cell h3{margin:0 0 8px}"
+)
+
+def output_palettes() -> dict[str, dict[str, str]]:
+    """🖥️ The grounds an ``output`` block's ``theme`` names, as ``--ui-*`` tokens: the two of ``auto_theme_tokens()`` and three
+    coloured dark ones from ``theme_palette`` (every text pair meets WCAG AA). ``auto`` is none of them: the page's own tokens."""
+    grounds = {name: theme_palette(hue, dark=True, sat=0.6) for name, hue in (("green", 0.33), ("amber", 0.11), ("blue", 0.6))}
+    return {**{scheme: auto_theme_tokens()[scheme] for scheme in ("dark", "light")}, **grounds}

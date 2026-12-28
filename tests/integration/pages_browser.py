@@ -594,7 +594,7 @@ class DangerTokenBrowserTests(unittest.TestCase):
     """modern's --ui-danger is text (error messages, count badges), so it reads at 4.5:1 on the page and panel in every theme."""
 
     def test_danger_reads_on_the_page_and_the_panel_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         body = '<main class="ui-page"><div class="ui-panel" id="panel">panel</div></main>'
         with serve_pages({'danger.html': pagelib.render_document(trusted_html=body, title='Danger token', css=bundled_css())}) as origin:
             with sync_playwright() as playwright:
@@ -700,7 +700,7 @@ class ComponentStateBrowserTests(unittest.TestCase):
         body = '<main class="ui-page">' + fragment + '<button class="ui-button" id="ordinary">通常の操作</button></main>'
         pages = {f'{mode}-{theme}.html': pagelib.render_document(
             trusted_html=body, title='Parameter choice colors', theme=theme,
-            css=bundled_css() if mode == 'bundle' else ui.core_css(theme) + ui.parameter_controls_css(),
+            css=bundled_css() if mode == 'bundle' else themelib.core_css(theme) + ui.parameter_controls_css(),
         ) for mode in ('fragment', 'bundle') for theme in ('github-like', 'terminal')}
         colors = (f"e => {{ const rgb = {RGB}, s = getComputedStyle(e);"
                   "return {fg: rgb(s.color), bg: rgb(s.backgroundColor),"
@@ -739,7 +739,7 @@ class ComponentStateBrowserTests(unittest.TestCase):
                     browser.close()
 
     def test_every_sample_reads_is_tappable_and_fits_at_320px_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         wanted = [(e['id'], e['component'], e['state'], None if e['width'] is None else str(e['width'])) for e in ui.state_samples()]
         with serve_pages(self.pages()) as origin:
             with sync_playwright() as playwright:
@@ -2226,7 +2226,7 @@ class InputErrorBrowserTests(unittest.TestCase):
                                                            " try { setInputError(document.body, 'x') } catch (e) { out.push(e.name) } return out }"),
                                              ['TypeError', 'TypeError'])
                             page.evaluate('setInputError(document.querySelector("#mail"), "形式が違います")')
-                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            from pswlib.theme import CANDIDATE_THEMES, THEMES
                             def error_colours():
                                 return page.evaluate(
                                     """() => { const rgb = RGB_FN;
@@ -3124,7 +3124,8 @@ class TableBrowserTests(unittest.TestCase):
         table_tile = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="#3fb950"/></svg>'
         sys.path.insert(0, str(ROOT / 'tools'))
         from PIL import Image
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         with serve_pages({'table.html': component_document('table', table_spec(), document_title='Table'), 'tile.svg': table_tile}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -3676,7 +3677,7 @@ class CountBadgeBrowserTests(unittest.TestCase):
                             self.assertEqual(names, ['通知、3件', 'Alerts, 3', 'メール、0件', '未読、1000件'])
                             expect(page.get_by_role('button', name='Alerts, 3')).to_have_count(1)
                             expect(page.locator('.ui-count-badge-count').nth(3)).to_have_text('1000')
-                            from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+                            from pswlib.theme import CANDIDATE_THEMES, THEMES
                             def count_colours():
                                 return page.evaluate(
                                     """() => { const rgb = RGB_FN;
@@ -3723,7 +3724,7 @@ class DialogBrowserTests(unittest.TestCase):
                                     page.set_content(pagelib.render_document(
                                         trusted_html='<main class="ui-page">' + fragment + '</main>',
                                         title="Dialog blocks", theme=theme,
-                                        css=ui.core_css(theme) + pagelib.page_fragment_css(fragment)))
+                                        css=themelib.core_css(theme) + pagelib.page_fragment_css(fragment)))
                                     for n in range(2):
                                         page.get_by_role("button", name=f"開く {n}", exact=True).click()
                                         dialog = page.get_by_role("dialog", name=f"説明 {n}", exact=True)
@@ -3744,7 +3745,7 @@ class DialogBrowserTests(unittest.TestCase):
             {"type": "switch", "label": "詳しく", "on": True, "blocks": [*said("くわしい"), {"type": "switch", "label": "中", "blocks": said("中オン"), "off": said("中オフ")}], "off": said("みじかい")},
             {"type": "filter", "label": "工房", "tags": ["作る", "調べる", "科学", "未公開", "とても長い名前の札その一", "とても長い名前の札その二"], "items": rows},
             {"type": "filter", "label": "ひとつ", "one": True, "tags": ["作る", "調べる", "科学"], "items": rows}], ensure_ascii=False))
-        css = ui.core_css("auto") + pagelib.page_fragment_css(fragment)
+        css = themelib.core_css("auto") + pagelib.page_fragment_css(fragment)
         digest = base64.b64encode(hashlib.sha256(css.encode()).digest()).decode()
         document = ('<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                     f'style-src \'sha256-{digest}\'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>t</title><style>{css}</style></head>'
@@ -4375,7 +4376,7 @@ class RevisionBrowserTests(unittest.TestCase):
                                 page.set_content(pagelib.render_document(
                                     trusted_html='<main class="ui-page">' + fragment + '</main>',
                                     title='Revision blocks', theme=theme,
-                                    css=ui.core_css(theme) + pagelib.page_fragment_css(fragment)))
+                                    css=themelib.core_css(theme) + pagelib.page_fragment_css(fragment)))
                                 expect(page.locator('main script')).to_have_count(0)
                                 expect(page.locator('.ui-revision')).to_have_count(2)
                                 for revision in revisions:
@@ -5023,7 +5024,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
                     seed: q('[data-ui-seed]') && [q('[data-ui-seed]').value, q('[data-ui-seed-out]').textContent]} }""")
 
     def test_the_overlay_on_both_sizes(self):
-        from pysaiyanweboo import CANDIDATE_THEMES
+        from pswlib.theme import CANDIDATE_THEMES
         images = [(self.PNG, "Phone"), ("shot.svg", "PC"), (self.PNG, "Theme A"), (self.PNG, "Theme B")]
         page_html = overlaylib.capture_overlay_document('<h1 id="under">Page under capture</h1>' + self.FIELDS + '<p>' + "Body text. " * 80 + "</p>", title="Capture",
                                                 step=1, steps=4, elapsed_ms=1234, images=images)
@@ -5154,7 +5155,7 @@ class CaptureOverlayBrowserTests(unittest.TestCase):
     def test_the_live_badge_has_no_tag_glyph_in_any_theme_and_tags_keep_theirs(self):
         """● LIVE is not a .ui-tag: no theme puts "#" (modern) or "[ ]" (terminal) around it, and it stays white on red; a .ui-tag on the same
         page keeps its glyphs exactly as before. On a phone (390x844) and a PC (1440x900)."""
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         page_html = overlaylib.capture_overlay_document('<p><span class="ui-tag" id="plain">tag</span> <span class="ui-tag ui-pass" id="pass">ok</span></p>')
         glyphs = f"""theme => {{ document.body.dataset.uiTheme = theme; const rgb = {RGB}, look = (e, p) => getComputedStyle(document.querySelector(e), p);
             return {{live: [look('[data-ui-capture-live]', '::before').content, look('[data-ui-capture-live]', '::after').content,
@@ -5341,7 +5342,8 @@ class HighlightBrowserTests(unittest.TestCase):
     (WCAG 4.5:1 against the marker), a phrase broken over two lines is marked on both, nothing moves and nothing spills out of the window."""
 
     def test_the_marker_is_readable_in_every_theme_and_wraps_at_both_sizes(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         text = 'Plain words, then a key phrase that is long enough to break over two lines on a narrow phone screen, and a deadline at the end.'
         page_html = component_document('highlight', text, ['a key phrase that is long enough to break over two lines on a narrow phone screen', 'words'],
                                        document_title='Highlight')
@@ -5413,7 +5415,7 @@ class AnnotationBrowserTests(unittest.TestCase):
         return pagelib.render_document(trusted_html=main + js, title='Annotations', css=bundled_css() + sourceslib.css_source('highlight.css') + sourceslib.css_source('annotate.css'))
 
     def test_the_strokes_stand_where_they_point_take_no_tap_and_never_move(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         box = 'e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }'
         boxes = f"id => ['.ui-leader-part', '.ui-leader-line', '.ui-leader-note'].map(s => ({box})(document.getElementById(id).querySelector(s)))"
         with serve_pages({'notes.html': self.page_html()}) as origin:
@@ -8597,7 +8599,8 @@ class BubbleBrowserTests(unittest.TestCase):
               " return [lines.length, lines.every(l => l.right <= box.left - 20 || l.left >= box.right + 20)] }")
 
     def test_the_bubble_stands_beside_the_text_on_a_pc_and_between_paragraphs_on_a_phone(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, card, component_document
+        from pysaiyanweboo import card, component_document
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         words = ' '.join(['The body text goes on and on so that it wraps around the bubble for a few lines on a wide screen.'] * 4)
         image = ('<img alt="wide" width="1200" height="300" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22'
                  ' width=%221200%22 height=%22300%22%3E%3Crect width=%221200%22 height=%22300%22 fill=%22teal%22/%3E%3C/svg%3E">')
@@ -8953,7 +8956,8 @@ class ConclusionBrowserTests(unittest.TestCase):
     the theme's colour, a bold title, readable text and title in every theme (warn in its own colour), no overflow, nothing moves."""
 
     def test_the_box_is_full_width_and_readable_in_every_theme(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         page_html = component_document('conclusion', 'A_conclusion_with_a_long_unbroken_word_' * 4, document_title='Conclusion')
         warn = formslib.conclusion_html(trusted_html='<ul><li>Check the deadline.</li></ul>', title='Caution', tone='warn')
         page_html = page_html.replace('</main>', f'<p id="before">Body text.</p>{warn}</main>', 1)
@@ -9018,7 +9022,8 @@ class NoticeBrowserTests(unittest.TestCase):
     stays at the bottom of the window while the page scrolls."""
 
     def test_the_band_stands_still_wraps_and_its_link_works_by_tap_click_and_keys(self):
-        from pysaiyanweboo import CANDIDATE_THEMES, THEMES, component_document
+        from pysaiyanweboo import component_document
+        from pswlib.theme import CANDIDATE_THEMES, THEMES
         text = 'Scheduled maintenance tonight from 22:00 to 23:00; saving may fail during that hour, so please save your work first.'
         page_html = component_document('notice', text, href='#news', link_label='Read more', id='n1', document_title='Notice')
         pinned = controlslib.notice_html('Pinned_band_with_an_unbroken_word_' * 3, label='Warning', tone='warn', pinned=True, id='n2', href='#end', link_label='›')
@@ -11487,7 +11492,7 @@ class PlotlyBrowserTests(unittest.TestCase):
                            'xaxis': {'tickmode': 'array', 'tickvals': [1, 2], 'ticktext': self.X_LABELS}}}
         document = pagelib.render_document(trusted_html=mount_html('div', id='plot', module='./plotly.js',
                                       entry='renderFigure', args=[spec], attrs={'class': 'ui-panel'}),
-                                      theme=theme, css=ui.core_css(theme))
+                                      theme=theme, css=themelib.core_css(theme))
         def serve(route):
             if route.request.url == 'https://plotly-test.invalid/':
                 route.fulfill(status=200, content_type='text/html', body=document)

@@ -19,6 +19,7 @@ import math
 from collections.abc import Callable
 
 import pysaiyanweboo as ui
+from pswlib import theme as themelib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -414,4 +415,4 @@ def render_sensory_face_page(
 
     return pagelib.render_document(title=title, theme=theme,
                               trusted_html=body + sharedlib.module_script(script),
-                              css=ui.core_css(theme) + css)
+                              css=themelib.core_css(theme) + css)
