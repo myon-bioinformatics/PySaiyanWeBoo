@@ -123,144 +123,21 @@ def _require_local_or_https(value: str, *, label: str, allow_query: bool = True)
 
 
 # The stylesheets, as data: Python is the only source (there are no css/ files). Names are kept so the bundle order is stable.
-_CSS = {
-    "shell.css": (
-        "@layer components{"
-        ".ui-shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;min-width:0;background:var(--ui-bg);color:var(--ui-fg)}"
-        ""
-        ".ui-shell-icons{position:absolute;width:0;height:0;overflow:hidden}"
-        ".ui-shell svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}"
-        ".ui-shell-header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 8px;background:var(--ui-panel);border-bottom:1px solid var(--ui-border)}"
-        ".ui-shell-title{flex:1;min-width:0;margin:0 8px;font-size:1.25rem;font-weight:400;line-height:1.25;overflow-wrap:anywhere}"
-        ".ui-shell-actions{display:flex;align-items:center;gap:8px;flex:none}.ui-shell-actions .ui-input{padding:8px;max-width:128px}"
-        ".ui-icon-button{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border-radius:50%;flex:none;cursor:pointer}"
-        ".ui-icon-button[aria-pressed=true] svg{fill:currentColor}"
-        ".ui-shell-body{display:flex;min-height:0}"
-        ".ui-rail{display:none;flex-direction:column;gap:8px;width:80px;flex:none;padding:8px;border-right:1px solid var(--ui-border);background:var(--ui-panel);overflow:auto}"
-        ".ui-rail-item,.ui-bottom-item{display:flex;align-items:center;gap:16px;min-height:48px;padding:0 16px;border-radius:var(--ui-radius);cursor:pointer}"
-        ".ui-rail-label,.ui-bottom-label{font-size:.75rem}"
-        ".ui-shell-main{flex:1;min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;padding:24px;overscroll-behavior:contain}"
-        ".ui-shell-main h2{margin:0 0 16px;font-size:1.5rem;font-weight:400}"
-        ".ui-shell-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}"
-        ".ui-shell-cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(256px,1fr))}"
-        ".ui-shell-card{display:flex;gap:16px;margin:0;min-width:0}.ui-shell-card h3{margin:0 0 8px;font-size:1rem;font-weight:400}.ui-shell-card p{margin:0;overflow-wrap:anywhere}"
-        ".ui-table td[data-num],.ui-table th[data-num]{text-align:right;font-variant-numeric:tabular-nums}.ui-table td img,.ui-table th img{display:block;max-width:none;height:auto;margin:0 0 8px}"
-        ".ui-table td[data-missing]{color:var(--ui-muted)}.ui-table td{white-space:pre-line}"
-        ".ui-shell-scroll{overflow-x:auto}.ui-shell-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}"
-        ".ui-bottom-nav{display:flex;border-top:1px solid var(--ui-border);background:var(--ui-panel)}"
-        ".ui-bottom-item{flex:1;flex-direction:column;justify-content:center;gap:0;min-height:64px;padding:8px 0;text-align:center}"
-        "@media not all and (max-width:960px){.ui-rail{display:flex}.ui-bottom-nav{display:none}.ui-rail-item{justify-content:center;padding:0}"
-        ".ui-rail-label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}"
-        "@media not all and (max-width:1200px){.ui-rail{width:256px}.ui-rail-item{justify-content:flex-start;padding:0 16px}"
-        ".ui-rail-label{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;white-space:normal}}"
-        "@media(max-height:480px){.ui-shell{height:auto;min-height:100dvh}.ui-shell-body{min-height:240px}.ui-shell-main{overflow:visible}}"
-        "@media(prefers-reduced-motion:reduce){.ui-shell-main{scroll-behavior:auto}}"
-        "}"
-    ),
-    "tokens.css": r""":root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
-""",
-    "base.css": r"""@layer base{*{box-sizing:border-box}body{margin:0;background:var(--ui-bg);color:var(--ui-fg);font:var(--ui-text)/1.6 var(--ui-font)}pre,code,kbd,samp{font-family:var(--ui-font-mono)!important}.ui-page{max-width:var(--ui-max);margin:auto;padding:var(--ui-space)}.ui-title,.ui-card{overflow-wrap:anywhere}.ui-title{text-wrap:balance}a{color:inherit}.ui-print-only{display:none}@media print{body{background:#fff;color:#000}.ui-page{max-width:none;padding:0}.ui-no-print{display:none}.ui-print-only{display:block}a{text-decoration:none}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}}""",
-    "components.css": r"""@layer components{.ui-panel,.ui-card,.ui-output{background:var(--ui-panel);border:1px solid var(--ui-border)}.ui-panel,.ui-card{padding:var(--ui-space);margin:var(--ui-space) 0;border-radius:var(--ui-radius)}.ui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}.ui-tag{display:inline-block;border:1px solid var(--ui-border);padding:.1rem .4rem}.ui-button,.ui-input,.ui-elements button,.ui-elements select,.ui-elements textarea,.ui-elements input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]){font:inherit;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}.ui-button[aria-current=page]{border-color:var(--ui-accent);font-weight:700}.ui-button:hover,.ui-elements button:hover{border-color:var(--ui-accent)}.ui-button:disabled,.ui-elements button:disabled{opacity:.4;cursor:default}.ui-elements input[type=range],.ui-elements input[type=checkbox],.ui-elements input[type=radio]{accent-color:var(--ui-accent)}.ui-elements label{color:var(--ui-muted)}.ui-muted{color:var(--ui-muted)}.ui-back{margin:0 0 8px;font-size:.875rem}.ui-back .ui-links{margin:0}.ui-back a{color:var(--ui-muted);text-decoration:none}.ui-back a:hover,.ui-back a:focus-visible{color:var(--ui-accent);text-decoration:underline}.ui-output{font:inherit;white-space:pre-wrap;overflow:auto;color:var(--ui-fg);border-radius:4px;padding:.75rem}pre code,.ui-output code{font-family:inherit;color:inherit}pre.ui-output code{background:transparent}@media(max-width:600px){.ui-page{padding:.75rem}.ui-grid{grid-template-columns:minmax(0,1fr)}.ui-card,.ui-panel{margin:.75rem 0;padding:.75rem}}.ui-lightbox{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-fg);padding:1rem;max-width:min(96vw,960px);max-height:96vh;border-radius:var(--ui-radius)}.ui-lightbox::backdrop{background:rgba(0,0,0,.72)}.ui-lightbox img{display:block;max-width:100%;max-height:calc(96vh - 8rem);margin:auto}.ui-lightbox-bar{display:flex;gap:.5rem;justify-content:space-between;margin-top:.75rem}body:has(.ui-lightbox[open]){overflow:hidden}.ui-table,.ui-elements table{border-collapse:collapse;width:100%}.ui-table th,.ui-table td,.ui-elements th,.ui-elements td{border-bottom:1px solid var(--ui-border);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}.ui-table th,.ui-elements th{color:var(--ui-muted);font-weight:500}.ui-table caption,.ui-elements caption{text-align:left;color:var(--ui-muted);padding:.25rem 0}.ui-pass{color:var(--ui-accent)}.ui-fail{color:var(--ui-danger)}.ui-changed{background:color-mix(in srgb,var(--ui-accent) 18%,transparent)}.ui-tag.ui-pass{border-color:var(--ui-accent)}.ui-tag.ui-fail{border-color:var(--ui-danger)}}
-body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [data-ui-word]::after{content:attr(data-ui-word);font-size:14px}[data-ui-group]~[data-ui-group]{border-top:1px dashed var(--ui-border);padding-top:8px}""",
-    "shared.css": r"""@layer components{.ui-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}:where([class^="ui-"],[class*=" ui-"],[class^="ui-"] *,[class*=" ui-"] *):focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}.ui-tool h3{margin:24px 0 8px}}""",
-    "matrix.css": r"""@layer components{.ui-matrix:has(>section:target)>section:not(:target){display:none}.ui-matrix>section{scroll-margin-top:16px}.ui-matrix-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ui-matrix-col,160px),1fr));gap:var(--ui-matrix-gap,8px);padding:0;list-style:none}.ui-matrix-tiles li{border:1px solid var(--ui-border);padding:var(--ui-matrix-pad,8px);font-size:.8rem;overflow-wrap:anywhere}.ui-matrix-tiles img{display:block;width:100%;height:auto;margin:var(--ui-matrix-pad,8px) 0;background:#fff}.ui-matrix-tiles .is-missing{border-style:dashed;color:var(--ui-muted)}.ui-matrix-tiles .is-fail{outline:2px solid var(--ui-danger)}.ui-matrix-tiles .is-reference{outline:2px solid var(--ui-accent)}.ui-matrix-page>nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.ui-matrix-page>nav .ui-button{white-space:nowrap;text-decoration:none}.ui-matrix a{overflow-wrap:anywhere}}
-""",
-    "repository-diagnostics.css": r""".repo-diagnostics{box-sizing:border-box;border:1px solid var(--ui-border,#c9c9cf);border-radius:1rem;padding:1.25rem;background:var(--ui-panel,#fff);color:var(--ui-fg,#222)}.repo-diagnostics h2{margin:0 0 .75rem;font-size:1.25rem}.repo-diagnostics__commit{overflow-wrap:anywhere}.repo-diagnostics__measurements{display:grid;grid-template-columns:minmax(8rem,1fr) 1fr;gap:.45rem 1rem;margin:1rem 0 0}.repo-diagnostics__measurements dt,.repo-diagnostics__measurements dd{margin:0}.repo-diagnostics__measurements dd{font-variant-numeric:tabular-nums}@media(max-width:600px){.repo-diagnostics__measurements{grid-template-columns:1fr}.repo-diagnostics__measurements dd{margin-bottom:.35rem}}
-""",
-    "stub.css": r"""@layer components{
-.stub-shell{display:grid;gap:1rem}
-/* Keep title/description and metadata side-by-side when space permits; wrap rather than compress either region. */
-.stub-header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-.stub-toolbar{display:flex;gap:.5rem;flex-wrap:wrap}
-.stub-toolbar fieldset{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap;width:100%;border:0;padding:0;margin:0}
-.stub-toolbar label{display:block}
-.stub-toolbar .ui-input{flex:1 1 16rem}
-.stub-status{margin:.75rem 0 0}
-.stub-meta{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
-/* Primary result pane + secondary evidence/history sidebar. */
-.stub-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,.45fr);gap:1rem}
-.stub-result,.stub-evidence,.stub-history{min-width:0}
-.stub-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--ui-border)}
-.stub-endpoint{overflow-wrap:anywhere}
-@media(max-width:960px){.stub-workspace{grid-template-columns:1fr}.stub-header{display:block}}
-}""",
-    "themes/github-like.css": r"""/* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
-@layer theme{
-body[data-ui-theme="github-like"]{
-  color-scheme:light;
-  background:#ffffff;
-  color:#1f2328;
-  --ui-bg:#ffffff;
-  --ui-panel:#f6f8fa;
-  --ui-fg:#1f2328;
-  --ui-muted:#59636e;
-  --ui-border:#d0d7de;
-  --ui-accent:#0969da;
-  --ui-danger:#cf222e;
-}
-body[data-ui-theme="github-like"] .ui-panel,
-body[data-ui-theme="github-like"] .ui-card{
-  background:var(--ui-panel);
-  color:var(--ui-fg);
-  border-radius:.375rem;
-  box-shadow:none;
-}
-body[data-ui-theme="github-like"] .ui-button,
-body[data-ui-theme="github-like"] .ui-input{
-  background:#ffffff;
-  color:var(--ui-fg);
-}
-body[data-ui-theme="github-like"] .ui-title{
-  border-bottom:1px solid var(--ui-border);
-  padding-bottom:.5rem;
-}
-body[data-ui-theme="github-like"] .ui-tag{
-  border-radius:999px;
-  color:var(--ui-accent);
-}
-}
-""",
-    "themes/terminal.css": r"""/* terminal: glyphs for the token-only terminal palettes in tokens.css (# titles, [tags], output a step darker while the page is dark). */
-@layer theme{body[data-ui-theme="terminal"] .ui-title::before{content:"# ";color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"["}body[data-ui-theme="terminal"] .ui-tag:not(.ui-pass,.ui-fail)::after{content:"]"}body[data-ui-theme="terminal"] .ui-button:hover{border-color:var(--ui-accent)}body[data-ui-theme="terminal"] .ui-output{border-radius:0}body[data-ui-theme="terminal"] .ui-output:not([data-ui-ground]){background:light-dark(var(--ui-panel),#05080a)}body[data-ui-theme="terminal"] .ui-panel,body[data-ui-theme="terminal"] .ui-card{box-shadow:none}}""",
-    "themes/modern.css": r"""@layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}""",
+_CSS = {   # 📦 #710: the stylesheets are package data in pswlib/assets/
+    "shell.css": asset_text("shell.css"),
+    "tokens.css": asset_text("tokens.css"),
+    "base.css": asset_text("base.css"),
+    "components.css": asset_text("components.css"),
+    "shared.css": asset_text("shared.css"),
+    "matrix.css": asset_text("matrix.css"),
+    "repository-diagnostics.css": asset_text("repository-diagnostics.css"),
+    "stub.css": asset_text("stub.css"),
+    "themes/github-like.css": asset_text("themes__github-like.css"),
+    "themes/terminal.css": asset_text("themes__terminal.css"),
+    "themes/modern.css": asset_text("themes__modern.css"),
 }
 _CSS["parts.css"] = asset_text("parts.css")
-_CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 0}.ui-records .ui-table th,.ui-records .ui-table td{border:thin solid var(--ui-border);padding:8px}"
-                       ".ui-records .ui-table caption{font-weight:600;padding:8px 0}.ui-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0}"
-                       ".ui-stat .ui-stat-value{display:block;font-size:32px;line-height:40px}.ui-stat .ui-stat-label{display:block;color:var(--ui-muted)}.ui-stat .ui-stat-hint{display:block;font-size:.75rem;color:var(--ui-muted)}"
-                       ".ui-records-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.ui-records-bar .ui-input{flex:1 1 240px}.ui-records-io{display:inline-flex;gap:8px}.ui-records [data-ui-draft]{width:100%;box-sizing:border-box}"
-                       ".ui-callout{border-left:8px solid var(--ui-border);padding:8px 16px;margin:8px 0;background:var(--ui-panel)}.ui-callout[data-tone=warn]{border-left-color:var(--ui-accent)}.ui-callout[data-tone=block]{border-left-color:var(--ui-danger)}"
-                       # 👣 stepper: where a person is in a process. Done steps show ✓, the current one a thick ring and bold text (never colour alone).
-                       ".ui-stepper{display:flex;gap:8px;margin:16px 0;padding:0;list-style:none;counter-reset:ui-step}"
-                       ".ui-stepper li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;overflow-wrap:anywhere;counter-increment:ui-step}"
-                       ".ui-stepper li::before{content:counter(ui-step);display:grid;place-items:center;inline-size:32px;block-size:32px;border:thin solid currentColor;border-radius:50%}"
-                       ".ui-stepper li[data-state=done]::before{content:'✓'}.ui-stepper li[aria-current]{font-weight:700}.ui-stepper li[aria-current]::before{border-width:.25rem}"
-                       ".ui-stepper li>small{font-weight:400;color:var(--ui-muted)}"
-                       # 📋 list: rows of an icon, a text and a small note; a row with href is one link at least 48px tall.
-                       ".ui-list{margin:16px 0;padding:0;list-style:none;border:thin solid var(--ui-border);border-radius:8px}"
-                       ".ui-list li+li{border-top:thin solid var(--ui-border)}"
-                       ".ui-list-row{display:flex;align-items:center;gap:8px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none}"
-                       ".ui-list-row>b{display:grid;place-items:center;flex:none;inline-size:32px;block-size:32px;border:thin solid var(--ui-border);border-radius:50%;font-weight:400}"
-                       ".ui-list-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.ui-list-row>small{flex:0 1 auto;min-width:0;max-inline-size:50%;overflow-wrap:anywhere;color:var(--ui-muted)}"
-                       ".ui-list-row:has(>small):has(>.ui-list-value){flex-wrap:wrap}.ui-list-row:has(>small):has(>.ui-list-value)>span:not(.ui-list-value){flex-basis:50%}"   # 📱 three texts: a narrow row takes a second line
-                       "a.ui-list-row::after{content:'›'}a.ui-list-row:hover,a.ui-list-row:focus-visible{background:var(--ui-panel)}"
-                       ".ui-list-row>.ui-list-value{flex:none;max-inline-size:50%;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
-                       # 🧭 breadcrumb: the way down to this page, a nav with an ordered list; › between the steps, the page itself bold (aria-current) and never a link.
-                       ".ui-breadcrumb ol{display:flex;flex-wrap:wrap;column-gap:8px;margin:8px 0;padding:0;list-style:none}"
-                       ".ui-breadcrumb li{display:flex;align-items:center;gap:8px;min-width:0;min-block-size:48px;overflow-wrap:anywhere}.ui-breadcrumb a{min-width:0;padding:16px 0}.ui-breadcrumb li+li::before{content:'›';color:var(--ui-muted)}"
-                       ".ui-breadcrumb li[aria-current]{font-weight:700}"
-                       # ⭐ rating: rows of a label, a standard <meter>, stars (decoration) and the value as text, so it reads without CSS.
-                       ".ui-rating{display:grid;gap:8px;margin:16px 0;padding:0;list-style:none}"
-                       ".ui-rating li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.ui-rating label{display:flex;flex:1 1 160px;flex-wrap:wrap;align-items:center;gap:8px 16px;min-width:0}"
-                       ".ui-rating label>span{flex:1 1 96px;min-width:0;overflow-wrap:anywhere}.ui-rating meter{flex:0 1 160px;min-width:0;block-size:16px}"
-                       ".ui-rating b{font-weight:400}.ui-rating data{font-variant-numeric:tabular-nums}.ui-rating small{flex-basis:100%;color:var(--ui-muted)}"
-                       ".ui-code{position:relative;margin:8px 0}.ui-code pre{margin:0;padding:16px;padding-right:112px;white-space:pre-wrap;overflow-wrap:anywhere}.ui-code [data-ui-copy]{position:absolute;top:8px;right:8px}"
-                       ".ui-steps{display:grid;gap:16px}.ui-step[hidden]{display:none}.ui-step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.ui-step-head h3{margin:0}"
-                       ".ui-step[data-status=doing] [data-ui-status-tag]{border-style:dashed;color:var(--ui-accent)}.ui-step[data-status=pass] [data-ui-status-tag]{color:var(--ui-accent)}.ui-step[data-status=block] [data-ui-status-tag]{color:var(--ui-danger)}.ui-step[data-status=todo] [data-ui-status-tag]{color:var(--ui-muted)}.ui-step[data-status=hold] [data-ui-status-tag]{border-style:dashed}"
-                       ".ui-facts{display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:8px 16px;margin:8px 0}.ui-facts dt{color:var(--ui-muted)}.ui-facts dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}"
-                       ".ui-step-record{display:grid;gap:8px;margin-top:8px}.ui-step-record h4{margin:0}"
-                       ".ui-heading{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin:8px 0 16px}.ui-heading h1{margin:0}.ui-eyebrow{color:var(--ui-muted);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}.ui-heading-lead{margin:8px 0 0;color:var(--ui-muted)}.ui-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ui-chips>*{border:thin solid var(--ui-border);border-radius:var(--ui-radius);padding:0 8px;color:var(--ui-fg);text-decoration:none}.ui-chips>a:hover{border-color:var(--ui-accent)}.ui-stamp{display:grid;gap:8px;min-width:160px;border:thin dashed var(--ui-border);border-radius:var(--ui-radius);padding:8px 16px;background:var(--ui-panel)}.ui-stamp b{font-size:1.25rem;color:var(--ui-accent)}.ui-stamp small{color:var(--ui-muted);white-space:pre-line}.ui-table tr[hidden]{display:none}"
-                       "@media(max-width:600px){.ui-facts{grid-template-columns:1fr}.ui-code pre{padding-right:16px;padding-top:56px}}}")
+_CSS["records.css"] = asset_text("records.css")
 
 
 _CSS_CORE = ("tokens.css", "base.css", "components.css")
@@ -943,15 +820,7 @@ def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accen
     return "".join(f"{tag}{escape(part)}</mark>" if i % 2 else escape(part) for i, part in enumerate(pattern.split(text)))
 
 
-_CSS["highlight.css"] = (
-    "@layer components{.ui-highlight{color:var(--ui-fg);background:color-mix(in srgb,var(--ui-accent) 25%,var(--ui-bg));padding:0 .15em;"
-    "border-radius:.2em;-webkit-box-decoration-break:clone;box-decoration-break:clone}"
-    ".ui-highlight[data-ui-tone=warn]{background:color-mix(in srgb,var(--ui-danger) 25%,var(--ui-bg))}"
-    # ✍️ the circle: an oval line, no fill (the text keeps the page's background), on every line a phrase breaks over
-    ".ui-highlight[data-ui-shape=circle]{background:transparent;padding:0 .35em;border:2px solid var(--ui-accent);border-radius:50%}"
-    ".ui-highlight[data-ui-shape=circle][data-ui-tone=warn]{border-color:var(--ui-danger)}"
-    "@media(forced-colors:active){.ui-highlight{background:Mark;color:MarkText}.ui-highlight[data-ui-shape=circle]{background:Canvas;color:CanvasText;"
-    "border-color:Highlight}}}\n")
+_CSS["highlight.css"] = asset_text("highlight.css")
 
 
 # --- ✍️ Still annotations (#269 注釈): a leader line to a short note, corner brackets around a part, a still arrow; the circle is highlight_html(shape="circle") ---
@@ -1008,32 +877,7 @@ def arrow_html(direction: str = "right", *, label: str | None = None, id: str | 
     return f'<span class="ui-arrow" data-ui-arrow="{direction}"{hidden}{identity}>{svg}{words}</span>'
 
 
-_CSS["annotate.css"] = (
-    "@layer components{"
-    # the leader: part, line and note in a row (or a column for above / below); the line keeps its length, the note wraps
-    ".ui-leader{display:inline-flex;flex-wrap:wrap;align-items:center;box-sizing:border-box;width:max-content;max-width:100%;vertical-align:middle}"
-    ".ui-leader-part{flex:0 0 auto;max-width:100%}"
-    ".ui-leader[data-ui-leader-side=left]{flex-direction:row-reverse}"
-    ".ui-leader[data-ui-leader-side=above]{flex-direction:column-reverse;align-items:flex-start}"
-    ".ui-leader[data-ui-leader-side=below]{flex-direction:column;align-items:flex-start}"
-    ".ui-leader-line{flex:0 0 auto;box-sizing:border-box;width:24px;height:0;border-top:2px solid var(--ui-accent);pointer-events:none}"
-    ".ui-leader:is([data-ui-leader-side=above],[data-ui-leader-side=below]) .ui-leader-line{width:0;height:16px;margin-left:12px;border-top:0;"
-    "border-left:2px solid var(--ui-accent)}"
-    ".ui-leader-note{flex:0 1 auto;box-sizing:border-box;max-width:100%;padding:2px 8px;font-size:.875rem;color:var(--ui-fg);background:var(--ui-panel);"
-    "border:1px solid var(--ui-accent);border-radius:var(--ui-radius);overflow-wrap:anywhere}"
-    # the brackets: eight still strokes in the background, two per corner
-    ".ui-brackets{--ui-bracket:var(--ui-accent);--ui-bracket-len:14px;--ui-bracket-w:2px;display:inline-block;box-sizing:border-box;max-width:100%;"
-    "padding:6px 10px;background:"
-    + ",".join(f"linear-gradient(var(--ui-bracket),var(--ui-bracket)) {corner}/{size} no-repeat"
-               for corner in ("left top", "right top", "left bottom", "right bottom")
-               for size in ("var(--ui-bracket-len) var(--ui-bracket-w)", "var(--ui-bracket-w) var(--ui-bracket-len)")) + "}"
-    "div.ui-brackets{display:block}"
-    # the arrow: a stroke in the accent colour, as tall as the text
-    ".ui-arrow{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;color:var(--ui-fg)}"
-    ".ui-arrow-svg{display:block;flex:none;width:1.5em;height:1.5em;fill:none;stroke:var(--ui-accent);stroke-width:2.5;stroke-linecap:round;"
-    "stroke-linejoin:round;pointer-events:none}"
-    "@media(forced-colors:active){.ui-leader-line{border-color:CanvasText}.ui-leader-note{border-color:CanvasText}"
-    ".ui-brackets{forced-color-adjust:none;--ui-bracket:CanvasText;color:CanvasText}.ui-arrow-svg{stroke:CanvasText}}}\n")
+_CSS["annotate.css"] = asset_text("annotate.css")
 
 
 def badge(text: str, *, status: str | None = None) -> str:
@@ -1060,14 +904,7 @@ def count_badge_html(icon: str, count: int, *, label: str, id: str | None = None
             f'<span class="ui-count-badge-count" aria-hidden="true">{count}</span></span>')
 
 
-_CSS["count-badge.css"] = (
-    "@layer components{.ui-count-badge{position:relative;display:inline-flex;align-items:center;justify-content:center;"
-    "min-width:44px;min-height:44px;padding:4px;vertical-align:middle}"
-    ".ui-count-badge-icon{font-size:1.5rem;line-height:1}"
-    ".ui-count-badge-count{position:absolute;top:0;right:0;min-width:1.25em;padding:.1em .35em;border-radius:999px;"
-    "background:var(--ui-danger);color:var(--ui-panel);font-size:.75rem;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center}"
-    ""
-    "@media(forced-colors:active){.ui-count-badge-count{background:Mark;color:Canvas;border:1px solid CanvasText}}}\n")
+_CSS["count-badge.css"] = asset_text("count-badge.css")
 
 def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str = "新", id: str | None = None) -> str:
     """✏️ The old value struck through and the new value beside it (#269 投稿 3-17): a ``<del>`` and an ``<ins>``. A visually hidden
@@ -1083,13 +920,7 @@ def revision_html(old: str, new: str, *, old_label: str = "旧", new_label: str 
             f' <ins><span class="ui-visually-hidden">{escape(new_label)}: </span>{escape(new)}</ins></span>')
 
 
-_CSS["revision.css"] = (
-    "@layer components{.ui-revision{display:inline;overflow-wrap:anywhere}"
-    ""
-    ".ui-revision del,.ui-revision ins{position:relative}"
-    ".ui-revision del{text-decoration:line-through;color:var(--ui-muted)}"
-    ".ui-revision ins{text-decoration:none;font-weight:600;margin-inline-start:.4em}"
-    "@media(forced-colors:active){.ui-revision del,.ui-revision ins{color:CanvasText}}}\n")
+_CSS["revision.css"] = asset_text("revision.css")
 
 
 # --- Tool-screen patterns (社内ツールの画面の型): named layouts from existing parts -----------------
@@ -1573,62 +1404,7 @@ def tool_screen_html(pattern: str, spec: Any = None, **fields: Any) -> str:
     return _TOOL_SCREEN_BUILDERS[pattern](data)
 
 
-_CSS["tool-screens.css"] = (
-    "@layer components{"
-    # 1 kanban
-    ".ui-kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:start;margin:8px 0}"
-    ".ui-kanban-col{min-width:0}.ui-kanban-stack{display:grid;gap:8px}.ui-kanban-card{margin:0}"
-    # 2 gantt
-    ".ui-gantt{display:grid;gap:4px;margin:8px 0}.ui-gantt-axis,.ui-gantt-row{display:grid;grid-template-columns:minmax(96px,28%) minmax(0,1fr);gap:8px;align-items:center}"
-    ".ui-gantt-label{min-width:0;overflow-wrap:anywhere;font-size:.9rem}.ui-gantt-ticks{display:flex;justify-content:space-between;color:var(--ui-muted);font-size:.75rem}"
-    ".ui-gantt-track{display:grid;grid-template-columns:repeat(var(--ui-gantt-days),minmax(0,1fr));height:28px;background:color-mix(in srgb,var(--ui-muted) 18%,transparent);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
-    ".ui-gantt-bar{min-width:0;margin-block:4px;background:var(--ui-accent);border-radius:2px}"
-    # 3 calendar
-    ".ui-calendar{margin:8px 0}.ui-cal-grid th,.ui-cal-grid td{width:14.28%;vertical-align:top}.ui-cal-day{min-height:4.5rem}"
-    ".ui-cal-day time{display:block;font-weight:600;margin-bottom:4px}.ui-cal-events{list-style:none;margin:0;padding:0;font-size:.75rem}"
-    ".ui-cal-events li{margin:2px 0;overflow-wrap:anywhere}.ui-cal-empty{background:transparent}"
-    # 4 timeline
-    ".ui-activity{margin:8px 0}.ui-activity-list{list-style:none;margin:0;padding:0;border-left:2px solid var(--ui-border)}"
-    ".ui-activity-item{display:grid;grid-template-columns:minmax(64px,max-content) minmax(0,1fr);gap:8px 16px;margin:0;padding:8px 0 8px 16px;position:relative}"
-    ".ui-activity-item::before{content:\"\";position:absolute;left:-5px;top:1.1em;width:8px;height:8px;border-radius:50%;background:var(--ui-accent)}"
-    # 5 master-detail
-    ".ui-master-detail{display:grid;grid-template-columns:minmax(160px,32%) minmax(0,1fr);gap:12px;margin:8px 0;align-items:start}"
-    ".ui-md-list{display:grid;gap:4px;min-width:0}.ui-md-row{display:block;margin:0}.ui-md-input{position:absolute;inline-size:1px;block-size:1px;margin:0;overflow:hidden;clip-path:inset(50%);opacity:0}"
-    ".ui-md-pick{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer;min-height:44px}"
-    ".ui-md-input:checked+.ui-md-pick{border-color:var(--ui-accent);outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    ".ui-md-input:focus-visible+.ui-md-pick{outline:2px solid var(--ui-accent);outline-offset:2px}"
-    ".ui-md-detail{min-width:0;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:12px;background:var(--ui-panel)}"
-    ".ui-md-panel{display:none}.ui-md-empty{margin:0}"
-    "@media(max-width:600px){.ui-master-detail{grid-template-columns:1fr}}"
-    # 7 inbox
-    ".ui-inbox{display:grid;gap:8px;margin:8px 0}.ui-inbox-item{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0}"
-    ".ui-inbox-body{min-width:0;flex:1 1 200px}.ui-inbox-acts{display:flex;flex-wrap:wrap;gap:8px}"
-    ".ui-inbox-acts .ui-button[data-ui-inbox-act=approve]{border-color:var(--ui-accent);font-weight:600}"
-    # 8 wizard
-    ".ui-wizard{margin:8px 0}.ui-wizard-marks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}"
-    ".ui-wizard-mark{display:inline-block}.ui-wizard-input{position:absolute;inline-size:1px;block-size:1px;margin:0;overflow:hidden;clip-path:inset(50%);opacity:0}"
-    ".ui-wizard-mark span{display:inline-block;padding:8px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);min-height:44px;box-sizing:border-box}"
-    ".ui-wizard-input:checked+span{border-color:var(--ui-accent);font-weight:700;outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    ".ui-wizard-panel{display:none;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:12px;background:var(--ui-panel)}"
-    ".ui-wizard-next{margin:16px 0 0;text-align:end}.ui-wizard-next .ui-button{cursor:pointer}"
-    # 9 dashboard
-    ".ui-dashboard{margin:8px 0}"
-    # 10 facets
-    ".ui-facet-checks{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px 12px;margin:8px 0}"
-    ".ui-facet-checks legend{padding:0 4px}.ui-facet-checks .ui-check{display:flex;align-items:center;gap:8px;min-height:44px}"
-    # 11 bulk (count via CSS counters: no script)
-    ".ui-bulk{margin:8px 0;counter-reset:ui-bulk}.ui-bulk-check:checked{counter-increment:ui-bulk}"
-    ".ui-bulk-bar{display:none;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px;padding:8px 12px;"
-    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel)}"
-    ".ui-bulk:has(.ui-bulk-check:checked) .ui-bulk-bar{display:flex}"
-    ".ui-bulk-n::before{content:counter(ui-bulk)}"
-    ".ui-bulk-check{width:1.25rem;height:1.25rem;accent-color:var(--ui-accent)}"
-    # 12 history
-    ".ui-history{margin:8px 0}.ui-history-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}"
-    ".ui-history-item{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px 12px;background:var(--ui-panel)}"
-    ".ui-history-item header{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:4px}"
-    "@media(forced-colors:active){.ui-gantt-bar{background:Mark}.ui-activity-item::before{background:CanvasText}}"
-    "}\n")
+_CSS["tool-screens.css"] = asset_text("tool-screens.css")
 
 
 def card(
@@ -4516,17 +4292,7 @@ def state_catalog() -> dict[str, Any]:
                       for sample in state_samples()]}
 
 
-_CSS["states.css"] = (
-    "@layer components{.ui-states,.ui-state-grid,.ui-state-sample,.ui-state-frame{min-width:0;overflow-wrap:anywhere}"
-    ".ui-state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.75rem}"
-    ".ui-state-frame{max-width:100%;padding:.5rem .75rem;border:1px dashed var(--ui-border)}.ui-state-narrow{width:320px}"
-    ".ui-state-name{margin:0 0 .25rem;font-size:.875rem}.ui-state-field{display:grid;gap:.5rem}"
-    ".ui-state-sample .ui-card{margin:0}"
-    ".ui-state-sample .ui-button,.ui-state-sample .ui-input{min-height:44px;max-width:100%}"
-    ".ui-state-sample .ui-input{width:100%}"
-    ".ui-state-index{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:0;padding:0;list-style:none}"
-    ".ui-state-list{margin:.5rem 0;padding:0;list-style:none}"
-    ".ui-state-index a,.ui-state-list a,.ui-catalog a{display:inline-flex;align-items:center;min-height:44px}}\n")
+_CSS["states.css"] = asset_text("states.css")
 
 
 def _catalog_mapping(value: Any, required: set[str], optional: set[str], label: str) -> dict:
@@ -4705,11 +4471,7 @@ def file_capacity_html(*, id: str, label: str = "ファイルを選択") -> str:
             'data-ui-file-capacity-output aria-live="polite">ファイル未選択</output></div>')
 
 
-_CSS["file-capacity.css"] = (
-    ".ui-file-capacity{display:grid;gap:.5rem;min-width:0}"
-    ".ui-file-capacity label{overflow-wrap:anywhere}"
-    ".ui-file-capacity input{box-sizing:border-box;min-width:0;max-width:100%;width:100%;font:inherit}"
-    ".ui-file-capacity output{display:block;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}\n")
+_CSS["file-capacity.css"] = asset_text("file-capacity.css")
 
 
 _JS["file-capacity.js"] = r"""/* File metadata only. The host supplies the canonical pixel-grid.js base64Length. */
@@ -4765,12 +4527,7 @@ def input_field(*, id: str, label: str, value: str = "", type: str = "text",
             f'<p class="ui-field-error" id="{key}">{escape(error)}</p></div>')
 
 
-_CSS["input.css"] = (
-    # ⚠️ input_field error (#269 投稿 2-12): a message next to the field, no shake.
-    "@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}"
-    ".ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}"
-    '.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}'
-    "@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}\n")
+_CSS["input.css"] = asset_text("input.css")
 
 _JS["input.js"] = r"""/* ⚠️ input_field (#269 投稿 2-12): setInputError(input, message) and the ui-input-error event (detail: {message}) for pages that do not
    import this module (dispatch one on the input or a parent). An empty or null message clears the error. The message is textContent, never markup. No shake. */
@@ -4841,22 +4598,7 @@ def bubble_html(text: str = "", *, trusted_html: str | None = None, speaker: str
     return f'<div class="ui-bubble" role="note" data-ui-side="{side}"{ident}{label}>{who}<div class="ui-bubble-slot" data-ui-slot>{body}</div></div>'
 
 
-_CSS["bubble.css"] = (
-    "@layer components{.ui-bubble{--ui-bubble-edge:var(--ui-border);position:relative;background:var(--ui-panel);color:var(--ui-fg);"
-    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.25rem 0 1rem;overflow-wrap:anywhere}"
-    ".ui-bubble::before{content:\"\";position:absolute;width:.9rem;height:.9rem;background:inherit;border:1px solid transparent;"
-    "border-block-start-color:var(--ui-bubble-edge);border-inline-start-color:var(--ui-bubble-edge);transform:rotate(45deg);"
-    "top:-.5rem;inset-inline-start:1.5rem}.ui-bubble:dir(rtl)::before{transform:rotate(-45deg)}"
-    ".ui-bubble-who{margin:0 0 .25rem;font-weight:600;color:var(--ui-muted)}"
-    ".ui-bubble-slot>:first-child{margin-top:0}.ui-bubble-slot>:last-child{margin-bottom:0}"
-    ".ui-bubble-slot img,.ui-bubble-slot video,.ui-bubble-slot svg,.ui-bubble-slot canvas{max-width:100%;height:auto}"
-    ".ui-bubble-slot table{display:block;max-width:100%;overflow-x:auto}"
-    "@media not all and (max-width:600px){.ui-bubble{float:inline-end;clear:inline-end;width:min(40%,24rem);margin-block:.25rem 1rem;margin-inline:1.5rem 0}"
-    ".ui-bubble::before{top:1rem;inset-inline-start:-.5rem;border-block-start-color:transparent;border-block-end-color:var(--ui-bubble-edge)}"
-    ".ui-bubble[data-ui-side=start]{float:inline-start;clear:inline-start;margin-inline:0 1.5rem}"
-    ".ui-bubble[data-ui-side=start]::before{inset-inline-start:auto;inset-inline-end:-.5rem;border-color:transparent;"
-    "border-block-start-color:var(--ui-bubble-edge);border-inline-end-color:var(--ui-bubble-edge)}}"
-    "@media(forced-colors:active){.ui-bubble{--ui-bubble-edge:CanvasText}.ui-bubble::before{forced-color-adjust:none;background:Canvas}}}\n")
+_CSS["bubble.css"] = asset_text("bubble.css")
 
 
 def checkbox(label: str, *, id: str, checked: bool = False) -> str:
@@ -4881,20 +4623,7 @@ def switch_html(label: str, *, id: str, checked: bool = False, disabled: bool = 
             f'<span class="ui-switch-state" aria-hidden="true" data-on="{escape(on, quote=True)}" data-off="{escape(off, quote=True)}"></span></label>')
 
 
-_CSS["switch.css"] = (
-    # 🔘 switch_html: the checkbox itself is the track (appearance:none) and its ::before the knob; nothing moves over time, so there is no motion
-    # to reduce. The label row is at least 44px high for a finger; the on/off word comes from data-on / data-off.
-    "@layer components{.ui-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;touch-action:manipulation}"
-    ".ui-switch-input{appearance:none;-webkit-appearance:none;flex:0 0 auto;position:relative;box-sizing:border-box;width:44px;height:24px;margin:0;"
-    "border:2px solid var(--ui-muted);border-radius:12px;background:var(--ui-panel);cursor:pointer}"
-    '.ui-switch-input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ui-muted)}'
-    ".ui-switch-input:checked{border-color:var(--ui-accent);background:var(--ui-accent)}.ui-switch-input:checked::before{left:22px;background:var(--ui-bg)}"
-    ""
-    ".ui-switch:has(.ui-switch-input:disabled){opacity:.5;cursor:default}.ui-switch-input:disabled{cursor:default}"
-    ".ui-switch-state{min-width:2em;color:var(--ui-muted);font-size:.875em}.ui-switch-state::before{content:attr(data-off)}"
-    ".ui-switch-input:checked~.ui-switch-state::before{content:attr(data-on)}"
-    "@media(forced-colors:active){.ui-switch-input{border-color:CanvasText}.ui-switch-input::before{background:CanvasText}"
-    ".ui-switch-input:checked{background:Highlight}}}\n")
+_CSS["switch.css"] = asset_text("switch.css")
 
 _JS["switch.js"] = r"""/* 🔘 switch_html (#269 02): the switch is a native checkbox with role="switch", so a click, a tap and Space already toggle it without this
    module, and the browser reports its state as aria-checked. This adds Enter, which a checkbox ignores; a held key toggles once. Nothing stored or sent. */
@@ -4931,11 +4660,7 @@ def conclusion_html(text: str = "", *, trusted_html: str | None = None, title: s
             f'<p class="ui-conclusion-title"><strong>{escape(title)}</strong></p>{body}</div>')
 
 
-_CSS["conclusion.css"] = (
-    "@layer components{.ui-conclusion{--ui-conclusion:var(--ui-accent);background:color-mix(in srgb,var(--ui-conclusion) 10%,var(--ui-bg));"
-    "border:1px solid var(--ui-conclusion);border-inline-start-width:.4rem;border-radius:var(--ui-radius);padding:.75rem 1rem;margin:1.5rem 0;overflow-wrap:anywhere}"
-    ".ui-conclusion[data-ui-tone=warn]{--ui-conclusion:var(--ui-danger)}"
-    ".ui-conclusion-title{margin:0 0 .35rem;font-size:1.05em}.ui-conclusion>:last-child{margin-bottom:0}}\n")
+_CSS["conclusion.css"] = asset_text("conclusion.css")
 
 
 def details(summary: str, text: str = "", *, open: bool = False, trusted_html: str | None = None) -> str:
@@ -4974,13 +4699,7 @@ def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み�
             + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
 
 
-_CSS["skeleton.css"] = (
-    # 🦴 skeleton_html: a bar is one text line (1em high, .6em apart: the 1.6 line height of base.css), the last one 60% wide; a faint --ui-muted, no shimmer.
-    "@layer components{.ui-skeleton{position:relative;display:flex;flex-direction:column;gap:.6em;min-width:0;max-width:100%;padding:.3em 0}"
-    ""
-    ".ui-skeleton-line{display:block;height:1em;border-radius:4px;background:var(--ui-muted);opacity:.35}.ui-skeleton-line+.ui-skeleton-line:last-child{width:60%}"
-    ".ui-skeleton-media{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--ui-radius);background:var(--ui-muted);opacity:.35}"
-    "@media(forced-colors:active){.ui-skeleton-line,.ui-skeleton-media{border:1px solid GrayText}}}\n")
+_CSS["skeleton.css"] = asset_text("skeleton.css")
 
 
 def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list[str]:
@@ -6309,32 +6028,13 @@ def output_palettes() -> dict[str, dict[str, str]]:
     return {**{scheme: auto_theme_tokens()[scheme] for scheme in ("dark", "light")}, **grounds}
 
 
-_CSS["output.css"] = "@media screen{@layer components{" + "".join(   # on paper the page's own colours: a print drops the grounds
-    f'.ui-output[data-ui-ground={name}]{{' + ";".join(f"{token}:{tokens[token]}" for token in ("--ui-panel", "--ui-fg", "--ui-border"))
-    + f';color-scheme:{"light" if name == "light" else "dark"}}}' for name, tokens in output_palettes().items()) + "}}"
-_CSS["dial.css"] = "@layer components{" + DIAL_CSS + "}"
+_CSS["output.css"] = asset_text("output.css")
+_CSS["dial.css"] = asset_text("dial.css")
 
 
 # --- Scroll regions: a row or a table wider than its place gets ‹ › buttons, edge fades and (tables) a second scrollbar on top.
 # Lifted from the parent repository's observatory (site/ui/scroll-controls.js and its rules), so no page keeps its own copy.
-_CSS["scroll.css"] = (
-    "@layer components{.ui-scroll{min-width:0;max-width:100%;position:relative}.ui-scroll-row{display:flex;align-items:center;gap:8px;width:100%}"
-    '.ui-scroll-row>[data-ui-scroll]{display:flex;flex:1 1 auto;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;gap:8px;white-space:nowrap;'
-    "overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--ui-muted) var(--ui-bg)}.ui-scroll-row>[data-ui-scroll]>*{flex:0 0 auto}"
-    ".ui-scroll-arrow{flex:0 0 32px;width:32px;height:40px;min-height:40px;padding:0;font-size:24px;line-height:1;color:var(--ui-accent);background:var(--ui-panel);"
-    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}.ui-scroll-arrow:disabled{opacity:.35;cursor:default}"
-    '.ui-scroll-row.ui-scroll-left::before,.ui-scroll-row.ui-scroll-right::after{content:"";pointer-events:none;position:absolute;top:0;bottom:0;width:16px;z-index:1}'
-    ".ui-scroll-row.ui-scroll-left::before{left:40px;background:linear-gradient(to right,var(--ui-bg),transparent)}"
-    ".ui-scroll-row.ui-scroll-right::after{right:40px;background:linear-gradient(to left,var(--ui-bg),transparent)}"
-    ".ui-scroll-table>[data-ui-scroll]{max-height:64vh;max-height:64dvh;overflow:auto;overscroll-behavior-x:contain;scrollbar-gutter:stable}"
-    ".ui-scroll-table>[data-ui-scroll] thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--ui-border)}"
-    ".ui-scroll-bar{display:flex;align-items:center;gap:8px;padding:8px;background:var(--ui-panel);border:1px solid var(--ui-border);border-bottom:0;"
-    "border-radius:var(--ui-radius) var(--ui-radius) 0 0}.ui-scroll-over>[data-ui-scroll]{border-top-left-radius:0;border-top-right-radius:0}"
-    ".ui-scroll-bar .ui-scroll-arrow{height:32px;min-height:32px}.ui-scroll-hint{font-size:.75rem;white-space:nowrap;color:var(--ui-muted)}"
-    ".ui-scroll-top{flex:1 1 auto;min-width:0;height:24px;overflow-x:scroll;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-color:var(--ui-muted) var(--ui-bg)}"
-    ".ui-scroll-spacer{height:1px}.ui-scroll :focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    "@media(max-width:600px){.ui-scroll-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}"
-    "@media(prefers-reduced-motion:reduce){[data-ui-scroll],.ui-scroll-top{scroll-behavior:auto}}}")
+_CSS["scroll.css"] = asset_text("scroll.css")
 
 _JS["scroll.js"] = r"""/* PSWB scroll: ‹ › buttons, edge fades and (tables) a top scrollbar for every [data-ui-scroll="row"|"table"] (scroll_html). No dependencies, nothing stored or sent; scroll.css draws it. */
 const states=new Set();
@@ -6472,21 +6172,7 @@ def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | Non
             '<ol class="ui-toast-list" data-ui-toast-list></ol></section>')
 
 
-_CSS["toast.css"] = (
-    # 🍞 toast_html: the notices stand at the foot (centred on a phone, at the right on a wide screen) and never take a click meant for the
-    # page (only the notices themselves catch the pointer). The live regions are visually hidden; nothing moves, so nothing to reduce.
-    "@layer components{.ui-toasts{position:fixed;z-index:50;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;"
-    "flex-direction:column;align-items:center;pointer-events:none}"
-    ""
-    ".ui-toast-list{display:flex;flex-direction:column;gap:8px;width:min(28rem,100%);margin:0;padding:0;list-style:none}.ui-toast-list:empty{display:none}"
-    ".ui-toast{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;color:var(--ui-fg);background:var(--ui-panel);"
-    "border:1px solid var(--ui-muted);border-left:4px solid var(--ui-accent);border-radius:var(--ui-radius);box-shadow:0 4px 12px rgb(0 0 0/.25)}"
-    '.ui-toast[data-ui-tone=error]{border-left-color:var(--ui-danger)}.ui-toast[data-ui-tone=error] .ui-toast-text::before{content:"⛔ "}'
-    ".ui-toast-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}"
-    ".ui-toast-close{flex:0 0 auto;min-width:44px;min-height:44px;padding:0;font-size:20px;line-height:1;color:inherit;background:transparent;border:0;"
-    "border-radius:var(--ui-radius);cursor:pointer;touch-action:manipulation}.ui-toast-close:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
-    "@media not all and (max-width:600px){.ui-toasts{left:auto;right:16px;bottom:16px;align-items:flex-end}}"
-    "@media(forced-colors:active){.ui-toast{border-color:CanvasText}}}\n")
+_CSS["toast.css"] = asset_text("toast.css")
 
 _JS["toast.js"] = r"""/* 🍞 toast_html (#269 07): showToast(message, {tone, timeout, root}) and the ui-toast event (detail: {message, tone, timeout}) for pages that do not
    import this module. The message is read from the region's live line (a new node each time, so the same words are read again) and shown with a ✖️
@@ -6616,15 +6302,7 @@ def rows_html(items: Any, *, label: str, delete: bool = True, reorder: bool = Tr
             '<p class="ui-rows-news" role="status" aria-live="polite" data-ui-rows-news></p></div>')
 
 
-_CSS["rows.css"] = (
-    "@layer components{.ui-rows-list{list-style:none;margin:0;padding:0;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}"
-    ".ui-row{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 4px 4px 12px;border-top:1px solid var(--ui-border)}.ui-row:first-child{border-top:0}"
-    ".ui-row-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.ui-row-acts{display:flex;flex:0 0 auto;gap:4px}"
-    ".ui-row-act{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:48px;min-height:48px;padding:0 8px;"
-    "font:inherit;font-size:20px;line-height:1;color:var(--ui-fg);background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);"
-    "cursor:pointer;touch-action:manipulation}.ui-row-act:disabled{opacity:.35;cursor:default}"
-    ""
-    ".ui-rows-news{min-height:1.5em;margin:.25rem 0;color:var(--ui-muted)}}\n")
+_CSS["rows.css"] = asset_text("rows.css")
 
 _JS["rows.js"] = r"""/* PSWB rows (#269 09, 20): 🗑️ deletes a row, ⬆️ ⬇️ move it, all buttons (tap, click, Tab + Enter/Space), no swipe, drag or hover. rows_html builds the list; Python's rows_step is the reference for rowsStep. */
 export function rowsStep(order,action,index){
@@ -6818,31 +6496,7 @@ def waffle_html(label: str, *, id: str, value: int | None = None, maximum: int =
     return progress_html(label, id=id, value=value, maximum=maximum, shape="waffle", indeterminate=indeterminate)
 
 
-_CSS["busy.css"] = (
-    # ⏳ busy_html and 📊 progress_html: still marks only (no spin, no moving stripes), so there is nothing for prefers-reduced-motion to stop.
-    "@layer components{.ui-busy-status{display:flex;align-items:center;gap:.5em;min-height:1.5em;margin:.5rem 0;color:var(--ui-fg)}"
-    ".ui-busy-mark[hidden]{display:none}"
-    ".ui-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;margin:.5rem 0;max-width:100%}"
-    ".ui-progress>label{grid-column:1/-1}.ui-progress-text{min-width:3em;text-align:end;color:var(--ui-muted);font-variant-numeric:tabular-nums}"
-    ".ui-progress-bar{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:12px;margin:0;border:1px solid var(--ui-muted);"
-    "border-radius:6px;background:var(--ui-panel);color:var(--ui-accent);overflow:hidden}"
-    ".ui-progress-bar::-webkit-progress-bar{background:transparent}.ui-progress-bar::-webkit-progress-value{background:var(--ui-accent)}"
-    ".ui-progress-bar::-moz-progress-bar{background:var(--ui-accent)}"
-    ".ui-progress-bar:indeterminate{background:repeating-linear-gradient(135deg,var(--ui-panel) 0 6px,var(--ui-muted) 6px 9px)}"
-    ".ui-progress-bar:indeterminate::-moz-progress-bar{animation:none;background:transparent}"
-    ".ui-progress-ring-face{position:relative;width:48px;height:48px;justify-self:start}.ui-progress[data-ui-progress-shape] .ui-progress-bar{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;appearance:none;-webkit-appearance:none}.ui-progress-ring-svg{display:block;width:48px;height:48px}.ui-progress-ring-track,.ui-progress-ring-value{fill:none;stroke-width:4}.ui-progress-ring-track{stroke:var(--ui-border)}.ui-progress-ring-value{stroke:var(--ui-accent)}"
-    # 📏 ticks, 🧇 waffle and 🫙 tank: a lit mark is filled, an unlit one outlined; the tank's level is an SVG rect. Still, like the rest.
-    ".ui-progress-face{position:relative;justify-self:start;min-width:0;max-width:100%}"
-    ".ui-progress-dots{display:flex;flex-wrap:wrap;gap:3px}"
-    ".ui-progress-dot{display:block;box-sizing:border-box;width:8px;height:20px;border:1px solid var(--ui-muted);border-radius:2px;background:transparent}"
-    ".ui-progress-dot[data-on]{background:var(--ui-accent);border-color:var(--ui-accent)}"
-    ".ui-progress[data-ui-progress-shape=waffle] .ui-progress-dots{display:grid;grid-template-columns:repeat(10,14px)}"
-    ".ui-progress[data-ui-progress-shape=waffle] .ui-progress-dot{width:14px;height:14px;border-radius:50%}"
-    ".ui-progress-tank{display:block;box-sizing:border-box;width:40px;height:96px;border:2px solid var(--ui-muted);border-radius:4px 4px 8px 8px;background:var(--ui-panel)}"
-    ".ui-progress-tank-fill{fill:var(--ui-accent)}"
-    "@media(forced-colors:active){.ui-progress-bar{border-color:CanvasText}.ui-progress-ring-track{stroke:GrayText}.ui-progress-ring-value{stroke:Highlight}"
-    ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}.ui-progress-dot[data-on]{background:Highlight;border-color:Highlight}"
-    ".ui-progress-tank{border-color:CanvasText}.ui-progress-tank-fill{fill:Highlight}}}\n")
+_CSS["busy.css"] = asset_text("busy.css")
 
 _JS["busy.js"] = r"""/* ⏳ busy_html and 📊 progress_html (#269 04/05, 投稿 2-04): setBusy and setProgress, and the ui-busy / ui-progress events for pages that do not import
    this module (dispatch one on the box or inside it). Numbers are written as given, never rounded. A ring (data-ui-progress-shape=ring) keeps the
@@ -6928,13 +6582,7 @@ def notice_html(text: str, *, label: str = "Notice", tone: str = "info", href: s
             f'<strong class="ui-notice-label">{escape(label)}</strong><span class="ui-notice-text">{escape(text)}</span>{link}</section>')
 
 
-_CSS["notice.css"] = (
-    "@layer components{.ui-notice{--ui-notice:var(--ui-accent);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;"
-    "background:color-mix(in srgb,var(--ui-notice) 14%,var(--ui-bg));border:solid var(--ui-notice);border-width:2px 0;padding:.5rem 1rem;"
-    "margin:1rem 0;overflow-wrap:anywhere}.ui-notice[data-ui-tone=warn]{--ui-notice:var(--ui-danger)}"
-    ".ui-notice[data-ui-pinned]{position:sticky;bottom:0}.ui-notice-text{flex:1 1 12rem;min-width:0}"
-    ".ui-notice-link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0 .5rem;font-weight:600}"
-    ".ui-notice-link:focus-visible{outline:3px solid var(--ui-fg);outline-offset:2px}}\n")
+_CSS["notice.css"] = asset_text("notice.css")
 
 
 # One row per part of a pager: (part, emoji, action, the variants that show it), in the order they stand. Every variant is in the markup and the
@@ -7052,9 +6700,9 @@ export function bindPager(root=document){
   pagerSet(el)}}
 if(typeof document!=="undefined")bindPager();
 """
-_CSS["stage.css"] = "@layer components{" + STAGE_CSS + "}"
-_CSS["status.css"] = "@layer components{" + STATUS_CSS + "}"
-_CSS["pager.css"] = "@layer components{" + PAGER_CSS + "}"
+_CSS["stage.css"] = asset_text("stage.css")
+_CSS["status.css"] = asset_text("status.css")
+_CSS["pager.css"] = asset_text("pager.css")
 
 
 # --- 🎠 An image slider (#269 12): ⬅️ ➡️ and one dot per slide, a swipe on a touch screen and ←/→/Home/End; pager_index is the reference ---
@@ -7132,32 +6780,7 @@ def _console_shelf(cards: Any, *, label: str, id: str | None) -> str:
             f'<ul class="ui-shelf-row">{"".join(rows)}</ul></section>')
 
 
-_CSS["carousel.css"] = (
-    "@layer components{.ui-carousel{max-width:100%;margin:var(--ui-space) 0}"
-    ".ui-carousel-slides{touch-action:pan-y;user-select:none}.ui-carousel-slide{margin:0}.ui-carousel-slide[hidden]{display:none}"
-    ".ui-carousel-slide img{display:block;width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;-webkit-user-drag:none}"
-    ".ui-carousel-slide figcaption{margin-top:.25rem;color:var(--ui-muted);overflow-wrap:anywhere}"
-    ".ui-carousel-bar{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}"
-    ".ui-carousel-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:0}"
-    ".ui-carousel-go,.ui-carousel-dot{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;"
-    "padding:0 6px;font:inherit;line-height:1;color:var(--ui-fg);background:transparent;border:1px solid transparent;border-radius:var(--ui-radius);"
-    "cursor:pointer;touch-action:manipulation}.ui-carousel-go{font-size:22px;background:var(--ui-panel);border-color:var(--ui-border)}"
-    ".ui-carousel-dot{font-size:16px;color:var(--ui-muted)}.ui-carousel-dot[aria-current]{color:var(--ui-accent)}"
-    ".ui-carousel-go:disabled{opacity:.35;cursor:default}"
-    ".ui-carousel-at{min-width:3em;text-align:center;color:var(--ui-muted)}"
-    ".ui-shelf-row{display:flex;gap:16px;margin:0;padding:8px 0 16px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;"
-    "scroll-snap-type:x mandatory;scroll-padding-inline:8px}.ui-shelf-row>li{display:grid;grid-template-rows:1fr;justify-items:center;gap:8px;flex:0 0 auto;width:256px;scroll-snap-align:start}"
-    ".ui-console{display:grid;grid-template-columns:32px 160px 32px;grid-template-areas:'pad screen keys' 'name name name';"
-    "align-items:center;gap:8px;box-sizing:border-box;width:256px;padding:16px 8px;border-radius:24px;color:var(--ui-fg);text-decoration:none;"
-    "background:color-mix(in srgb,var(--ui-accent) 24%,var(--ui-panel));border:1px solid var(--ui-border)}"
-    ".ui-console:focus-visible{border-color:var(--ui-accent)}"
-    ".ui-console-pad{grid-area:pad;font-size:24px;text-align:center;color:var(--ui-muted)}"
-    ".ui-console-keys{grid-area:keys;font-size:16px;letter-spacing:-2px;text-align:center;color:var(--ui-accent)}"
-    ".ui-console-screen{grid-area:screen;display:grid;place-items:center;height:112px;overflow:hidden;font-size:48px;line-height:1;"
-    "background:var(--ui-bg);border-radius:8px;border:8px solid color-mix(in srgb,var(--ui-fg) 24%,var(--ui-bg))}"
-    ".ui-console-screen img{width:100%;height:100%;object-fit:cover}"
-    ".ui-console-name{grid-area:name;text-align:center;overflow-wrap:anywhere}"
-    ".ui-console-text{text-align:center;color:var(--ui-muted);overflow-wrap:anywhere}}\n")
+_CSS["carousel.css"] = asset_text("carousel.css")
 
 _JS["carousel.js"] = r"""/* PSWB carousel (#269 12): ⬅️ ➡️, a dot per slide, a 48px horizontal swipe (finger or pen) and ←/→/Home/End in the slider; one slide shown, no motion. carousel_html builds it; Python's pager_index is the reference for carouselIndex. */
 export function carouselIndex(index,count,action,wrap=false){
@@ -7247,46 +6870,10 @@ def compare_slider_html(before: Any, after: Any, *, label: str, value: int = 50,
             f'aria-valuetext="{b} {value}% · {a} {100 - value}%" data-ui-compare-range data-ui-compare-before="{b}" data-ui-compare-after="{a}"></figure>')
 
 
-_CSS["compare.css"] = (
-    # 🔀 The before image is cut with clip-path at --ui-compare percent (.ui-compare holds 50, a style attribute another value, and compare.js sets it from the slider).
-    # The figure and the frame shrink to the after image as drawn (its own size, made smaller to fit the width and 70dvh, never larger), so
-    # the frame has no letterbox: a percent of the frame is that percent of the photo, and the range below is as wide as the photo.
-    "@layer components{.ui-compare{--ui-compare:50;box-sizing:border-box;width:fit-content;max-width:100%;margin:var(--ui-space) auto}"
-    ".ui-compare-frame{position:relative;box-sizing:border-box;width:fit-content;max-width:100%;margin-inline:auto;overflow:hidden;line-height:0;user-select:none}"
-    ".ui-compare-frame img{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;max-height:70dvh;-webkit-user-drag:none}"
-    ".ui-compare-frame .ui-compare-before{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;clip-path:inset(0 calc(100% - var(--ui-compare) * 1%) 0 0)}"
-    ".ui-compare-line{position:absolute;top:0;bottom:0;left:calc(var(--ui-compare) * 1%);width:2px;margin-left:-1px;background:var(--ui-accent);pointer-events:none}"
-    ".ui-compare-tag{position:absolute;top:8px;padding:2px 8px;font-size:.875rem;line-height:1.5;color:var(--ui-fg);background:var(--ui-panel);"
-    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);pointer-events:none}"
-    ".ui-compare-tag[data-ui-compare-side=before]{left:8px}.ui-compare-tag[data-ui-compare-side=after]{right:8px}"
-    ".ui-compare-range{display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0 0;accent-color:var(--ui-accent);touch-action:manipulation}"
-    "@media(forced-colors:active){.ui-compare-line{background:Highlight}.ui-compare-tag{border-color:CanvasText}}}\n")
+_CSS["compare.css"] = asset_text("compare.css")
 
 
-_CSS["params.css"] = (
-    "@layer components{"
-    ".ui-params{display:grid;gap:12px;padding:16px;background:var(--ui-panel);border:1px solid var(--ui-border);"
-    "border-radius:var(--ui-radius);box-sizing:border-box}"
-    ".ui-params-choices{display:grid;gap:6px}"
-    ".ui-params-choices .ui-button{width:100%;min-height:44px;text-align:left}"
-    ".ui-params-actions{display:flex;flex-wrap:wrap;gap:8px}"
-    ".ui-params-actions .ui-button{flex:1;min-height:44px}"
-    ".ui-params-row{display:grid;gap:6px}"
-    ".ui-params-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}"
-    ".ui-params-label{color:var(--ui-muted);min-width:0}"
-    ".ui-params-value{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}"
-    ".ui-params-range{display:block;width:100%;min-height:44px;margin:0;accent-color:var(--ui-accent);touch-action:manipulation}"
-    ".ui-params-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;"
-    "padding-top:10px;border-top:1px solid var(--ui-border)}"
-    ".ui-params-metric{display:grid;gap:2px;min-width:0}"
-    ".ui-params-metric dt{color:var(--ui-muted);font-size:.85rem}"
-    ".ui-params-metric dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}"
-    ".ui-params-note{margin:0;color:var(--ui-muted);font-size:.85rem}"
-    "}\n"
-    # Keep the selected face above a theme's generic button background.
-    "@layer theme{.ui-params-choices .ui-button[aria-pressed=true]{background:var(--ui-accent);"
-    "color:var(--ui-bg);border-color:var(--ui-accent)}}\n"
-)
+_CSS["params.css"] = asset_text("params.css")
 
 
 def parameter_controls_css() -> str:
@@ -7435,17 +7022,7 @@ DEFAULT_KEYBOARD_ROWS = (
     ("Space", "Enter"),
 )
 
-_CSS["keyboard.css"] = (
-    "@layer components{"
-    ".ui-keyboard{display:grid;gap:6px;padding:10px;background:var(--ui-panel);border:1px solid var(--ui-border);"
-    "border-radius:var(--ui-radius);box-sizing:border-box;user-select:none}"
-    ".ui-keyboard-row{display:flex;gap:4px;justify-content:center}"
-    ".ui-keyboard-key{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;border:1px solid var(--ui-border);"
-    "border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font:inherit;font-weight:600;cursor:pointer}"
-    ".ui-keyboard-key[data-ui-wide=true]{flex:2 1 0}"
-    ".ui-keyboard-key[aria-pressed=true]{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}"
-    "}\n"
-)
+_CSS["keyboard.css"] = asset_text("keyboard.css")
 
 
 def keyboard_css() -> str:
@@ -7498,19 +7075,7 @@ def keyboard_html(
     )
 
 
-_CSS["trackpad.css"] = (
-    "@layer components{"
-    ".ui-trackpad{--ui-cursor-x:50;--ui-cursor-y:50;display:grid;gap:8px;padding:12px;background:var(--ui-panel);"
-    "border:1px solid var(--ui-border);border-radius:var(--ui-radius);box-sizing:border-box}"
-    ".ui-trackpad-surface{position:relative;height:180px;background:var(--ui-bg);border:1px solid var(--ui-border);"
-    "border-radius:var(--ui-radius);touch-action:none;overflow:hidden;cursor:crosshair}"
-    ".ui-trackpad-cursor{position:absolute;left:calc(var(--ui-cursor-x) * 1%);top:calc(var(--ui-cursor-y) * 1%);"
-    "width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ui-accent);"
-    "border:2px solid var(--ui-bg);pointer-events:none}"
-    ".ui-trackpad-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}"
-    ".ui-trackpad-pos{color:var(--ui-muted);font-size:.85rem;font-variant-numeric:tabular-nums}"
-    "}\n"
-)
+_CSS["trackpad.css"] = asset_text("trackpad.css")
 
 
 def trackpad_css() -> str:
@@ -7776,18 +7341,8 @@ def toolbar_html(groups: Any, *, label: str = "道具", id: str | None = None, c
 
 
 
-_CSS["toolbar.css"] = (
-    "@layer components{.ui-toolbar{display:flex;flex-direction:column;gap:8px}"
-    ".ui-toolbar-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ui-toolbar-row[hidden]{display:none}"
-    ".ui-toolbar-row>button,.ui-toolbar-row>a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;"
-    "min-width:48px;min-height:48px;padding:0 8px;font-size:24px;line-height:1;text-decoration:none;touch-action:manipulation}"
-    ".ui-toolbar-row>button:disabled{opacity:.32}}\n"
-)
-_CSS["current-item.css"] = (
-    "@layer components{.ui-current-items > [aria-current=step]{"
-    "font-weight:700;text-decoration:underline;text-decoration-color:var(--ui-accent);"
-    "text-decoration-thickness:.16em;text-underline-offset:.18em}}\n"
-)
+_CSS["toolbar.css"] = asset_text("toolbar.css")
+_CSS["current-item.css"] = asset_text("current-item.css")
 _JS["async-task.js"] = """/**
  * Run a browser task with optional deadline. cancel() rejects the pending result,
  * and the operation can observe the AbortSignal to stop its own work.
@@ -8222,18 +7777,7 @@ def capture_overlay_document(page_html: str = "", *, title: str = "Capture", the
                            title=title, theme=theme, css=bundled_css() + parts["css"])
 
 
-_CSS["capture.css"] = (
-    "@layer components{.ui-capture{position:fixed;z-index:50;inset:auto 0 0 0;max-height:60vh;overflow:auto;background:var(--ui-panel);color:var(--ui-fg);"
-    "border-top:2px solid var(--ui-accent);padding:8px 12px;box-shadow:0 -2px 8px #0003}"
-    ".ui-capture-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.ui-capture-status{font-variant-numeric:tabular-nums}"
-    ".ui-capture-live{padding:.1rem .4rem;border:1px solid #b71c1c;background:#b71c1c;color:#fff;font-weight:700}"
-    ".ui-capture-detect{font-weight:600;padding-inline-start:6px;border-inline-start:4px solid var(--ui-border)}"
-    ".ui-capture-detect[data-state=found]{border-inline-start-color:var(--ui-accent)}.ui-capture-detect[data-state=missing]{border-inline-start-color:var(--ui-danger)}"
-    ".ui-capture-hide{margin-inline-start:auto;min-height:44px;min-width:44px}"
-    ".ui-capture .ui-seed{margin:4px 0}.ui-capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}"
-    ".ui-capture-cell{margin:0;min-width:0}.ui-capture-cell img{display:block;width:100%;height:auto;max-height:20vh;object-fit:contain;"
-    "background:var(--ui-bg);border:1px solid var(--ui-border)}.ui-capture-cell figcaption{font-size:.8rem;color:var(--ui-muted);overflow-wrap:anywhere}"
-    "@media not all and (max-width:600px){.ui-capture{inset:12px 12px auto auto;width:min(380px,40vw);border:2px solid var(--ui-accent);border-radius:var(--ui-radius)}}}\n")
+_CSS["capture.css"] = asset_text("capture.css")
 
 _JS["capture.js"] = r"""// 🎬 capture.js: the capture overlay (capture_overlay_html). No motion: every change is written at once.
 export const CAPTURE_DETECTION = {waiting: "⏳ 待機中", found: "🎯 要素を検出", missing: "⚠️ 未検出"};
@@ -8320,15 +7864,7 @@ def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> s
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')
 
 
-_CSS["sheet.css"] = (
-    "@layer components{.ui-sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;box-sizing:border-box;width:100%;max-width:min(100vw,640px);max-height:85vh;max-height:85dvh;"
-    "overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));color:var(--ui-fg);background:var(--ui-panel);"
-    "border:1px solid var(--ui-border);border-bottom:0;border-radius:16px 16px 0 0}.ui-sheet::backdrop{background:rgba(0,0,0,.5)}"
-    ".ui-sheet-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:12px 0 8px;background:var(--ui-panel)}"
-    ".ui-sheet-title{flex:1 1 auto;min-width:0;margin:0;font-size:1.1rem;overflow-wrap:anywhere}.ui-sheet-head form{margin:0}.ui-sheet-body{overflow-wrap:anywhere}:where(.ui-sheet-body) img{max-width:100%;height:auto}"
-    ".ui-sheet-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:20px;"
-    "line-height:1;color:var(--ui-fg);background:transparent;border:1px solid var(--ui-border);border-radius:var(--ui-radius);cursor:pointer}"
-    "body:has(.ui-sheet:modal){overflow:hidden}}\n")
+_CSS["sheet.css"] = asset_text("sheet.css")
 
 _JS["sheet.js"] = r"""/* PSWB sheet (#269 15): a button opens its bottom sheet (a modal <dialog>); Tab and Shift+Tab stay inside; ✖️, Esc and the backdrop close it and the focus goes back to the button. sheet_html builds it. */
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
@@ -8389,11 +7925,7 @@ def confirm_html(*, id: str, title: str, message: str, open_label: str, confirm_
     return f'<div class="ui-confirm" data-ui-confirm="{key}">{sheet_html(body, id=key, title=title, open_label=open_label, close_label=cancel_label)}</div>'
 
 
-_CSS["confirm.css"] = (
-    "@layer components{.ui-confirm .ui-sheet-open,.ui-confirm-actions .ui-button{min-width:44px;min-height:44px}"
-    ".ui-confirm-message{margin:0;overflow-wrap:anywhere}"
-    ".ui-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;align-items:center}"
-    "}\n")
+_CSS["confirm.css"] = asset_text("confirm.css")
 
 _JS["confirm.js"] = r"""/* ✅ confirm_html (#269 投稿 2-06): a button opens a bottom sheet (sheet.js); confirm and cancel are method=dialog buttons (no swipe).
    bindConfirm() sends ui-confirm (detail: {confirmed}) when the sheet closes. Nothing stored or sent. */
@@ -8501,20 +8033,7 @@ def tour_html(steps: Sequence[dict[str, str]], *, id: str, open: bool = True, ok
     return opener + f'<div class="ui-tour" id="{key}" data-ui-tour{" data-ui-tour-open" if open else ""}>' + "".join(marks) + "</div>"
 
 
-_CSS["coachmark.css"] = (
-    # 🔦 The ring is one fixed box over the target: its border is the ring and its spread shadow the dim; pointer-events:none, so the
-    # target and the page still take a tap. The card is the bottom sheet (sheet.css), beside the page (not modal), above the dim.
-    "@layer components{.ui-coach-ring{position:fixed;z-index:60;box-sizing:border-box;pointer-events:none;border:3px solid var(--ui-accent);"
-    "border-radius:var(--ui-radius)}.ui-coach[data-ui-coach-dim=on]>.ui-coach-ring{box-shadow:0 0 0 200vmax rgb(0 0 0/.55)}"
-    ".ui-coach>.ui-sheet{z-index:61}.ui-coach>.ui-sheet[data-ui-coach-side=top]{inset:0 0 auto 0;border-top:0;border-bottom:1px solid var(--ui-border);"
-    "border-radius:0 0 16px 16px;padding-top:env(safe-area-inset-top)}"
-    ".ui-coach-text{margin:0;overflow-wrap:anywhere}.ui-coach .ui-pager{margin:8px 0 0}"
-    ".ui-coach-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px 0 8px}"
-    ".ui-coach-actions .ui-button{min-width:44px;min-height:44px}"
-    ".ui-coach-spot{position:fixed;z-index:55;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;"
-    "padding:0;font-size:20px;line-height:1;color:var(--ui-fg);background:var(--ui-panel);border:2px solid var(--ui-accent);border-radius:50%;"
-    "cursor:pointer;touch-action:manipulation}.ui-coach-ring[hidden],.ui-coach-spot[hidden]{display:none}"
-    "@media(forced-colors:active){.ui-coach-ring,.ui-coach-spot{border-color:Highlight}}}\n")
+_CSS["coachmark.css"] = asset_text("coachmark.css")
 
 _JS["coachmark.js"] = r"""/* 🔦 coachmark_html / tour_html: one coachmark open at a time (opening one closes the others with "replaced"); the target is scrolled
    to the middle at once (no smooth scroll) and ringed by a fixed box whose shadow dims the rest, and the card (a non-modal dialog) stands on the
@@ -8670,19 +8189,7 @@ def btk_adapter(adapter_id: str, url: str | None = None) -> dict[str, Any]:
 
 
 # 🎛️ studio.css: the shared row of controls (.ui-studio-row: the GIF maker, the play studio, the portfolio's tools and DRAgoWing's heatmap page).
-_CSS["studio.css"] = ("@layer components{.ui-studio-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}"
-                      ".ui-studio-row .ui-input:not([type=color]){flex:1 1 192px;min-width:0}"   # 🎨 a swatch never stretches into a bar
-                      ".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px;box-sizing:border-box}"   # 📏 one 48px row
-                      ".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px;padding:0}"
-                      ".ui-studio{display:grid;gap:8px;min-width:0}.ui-studio-lead{margin:0}"
-                      ".ui-studio-output{min-width:0}.ui-studio-output:empty{display:none}"
-                      ".ui-studio-details{margin:0}"
-                      # 📚 wrapping category buttons keep one row height; ⏩ a parameter label keeps a gap before its input (#674)
-                      ".ui-studio-row>label,.ui-studio-row label{display:inline-flex;align-items:center;gap:8px;min-width:0}"
-                      ".ui-studio-row label>input[type=file]{min-width:0;box-sizing:border-box}"
-                      ".ui-choice-nav{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}"
-                      ".ui-choice-nav>.ui-button{display:inline-flex;align-items:center;justify-content:flex-start;"
-                      "min-height:48px;white-space:normal;overflow-wrap:anywhere;text-align:start;box-sizing:border-box}}")
+_CSS["studio.css"] = asset_text("studio.css")
 
 
 
@@ -10135,18 +9642,7 @@ _JS["journal.js"] = asset_text("journal.js")
 
 
 
-_CSS["imagestudio.css"] = ("@layer components{.ui-imagestudio label{display:block;margin:8px 0}.ui-imagestudio textarea{width:100%;box-sizing:border-box;font-family:var(--ui-font-mono,monospace)}"
-                           ".ui-imagestudio .ui-input{max-width:100%;box-sizing:border-box}.ui-is-status{margin:8px 0;font-weight:600;overflow-wrap:anywhere}.ui-imagestudio[data-error] .ui-is-status{color:var(--ui-danger)}"
-                           ".ui-is-board{position:relative;width:100%;max-width:1280px;overflow:hidden;line-height:0;border:thin solid var(--ui-border);touch-action:pan-y;"
-                           "background:conic-gradient(#fff 25%,#d8d8d8 0 50%,#fff 0 75%,#d8d8d8 0) 0 0/16px 16px}.ui-is-board[data-capture]{touch-action:none}"
-                           ".ui-is-board svg{display:block;width:100%;height:auto}.ui-is-board:focus-visible{outline:medium solid var(--ui-accent);outline-offset:8px}"
-                           ".ui-is-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0;padding:0;border:0}.ui-is-bar legend{padding:0 0 8px}"
-                           ".ui-is-bar label,.ui-is-bar .ui-input{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;min-width:0;max-width:100%}.ui-is-bar .ui-input{width:auto}"
-                           ".ui-is-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:0 16px}.ui-is-grid>*{min-width:0}.ui-is-grid input[type=number]{width:100%}"
-                           ".ui-imagestudio input[type=range]{width:100%;min-width:0;box-sizing:border-box}"
-                           ".ui-is-layers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ui-is-layers button[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-bg)}"
-                           ".ui-imagestudio input[type=color]{width:48px;height:40px;padding:0}.ui-is-history{margin:8px 0;padding-left:24px}.ui-is-history li{margin:8px 0}"
-                           ".ui-is-file{max-width:100%;min-width:0}.ui-imagestudio details{margin:8px 0}.ui-imagestudio details summary{cursor:pointer}}")
+_CSS["imagestudio.css"] = asset_text("imagestudio.css")
 
 
 
