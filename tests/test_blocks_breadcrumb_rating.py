@@ -158,6 +158,27 @@ class StepperAndListExtensionTests(unittest.TestCase):
         self.assertIn(".ui-stepper li>small{", pagelib.page_fragment_css(fragment))
         self.assertEqual(text_lines([block]), ["✓ 1 入力 — 2分 <目安>", "▶ 2 確認 — 上長", "  3 完了"])
 
+    def test_a_timeline_is_the_same_steps_with_times(self):
+        block = {"type": "stepper", "look": "timeline", "current": 2, "steps": [{"label": "受付", "time": "9:10", "note": "窓口"}, {"label": "配達 <中>", "time": "12:40"}, "到着"]}
+        fragment = pagelib.page_fragment([block])
+        self.assertEqual(fragment, (
+            '<ol class="ui-stepper" aria-label="手順" data-ui-look="timeline"><li data-state="done"><span>9:10</span> 受付<span class="ui-visually-hidden">（済）</span><small>窓口</small></li>'
+            '<li aria-current="step"><span>12:40</span> 配達 &lt;中&gt;</li><li>到着</li></ol>'))
+        self.assertIn(".ui-stepper[data-ui-look=timeline]{", pagelib.page_fragment_css(fragment))
+        self.assertEqual(text_lines([block]), ["✓ 1 9:10 受付 — 窓口", "▶ 2 12:40 配達 <中>", "  3 到着"])
+        self.assertEqual(pagelib.page_fragment([{"type": "stepper", "look": "timeline", "steps": ["a"] * 30}]).count("<li"), 30)
+        for bad in ({"look": "tall"}, {"look": "timeline", "steps": ["a"] * 31}, {"steps": [{"label": "a", "time": "9:10"}, "b"]}):
+            with self.subTest(bad=str(bad)[:60]), self.assertRaises(ValueError):
+                pagelib.page_fragment([{"type": "stepper", "steps": ["a", "b"], **bad}])
+
+    def test_a_timeline_without_current_is_a_plan_and_marks_no_step(self):
+        for given in ({}, {"current": 0}):
+            block = {"type": "stepper", "look": "timeline", "steps": [{"label": "出発", "time": "9:00"}, "到着"], **given}
+            fragment = pagelib.page_fragment([block])
+            self.assertNotIn("aria-current", fragment)
+            self.assertNotIn("data-state", fragment)
+            self.assertNotIn("▶", "".join(text_lines([block])))
+
     def test_current_one_past_the_last_step_means_all_done(self):
         block = {"type": "stepper", "steps": ["a", {"label": "b", "note": "n"}], "current": 3}
         fragment = pagelib.page_fragment([block])
