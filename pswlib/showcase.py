@@ -12,6 +12,7 @@ from html import escape
 from typing import Any
 
 from pswlib.page import render_document  # 📄 #710: page documents live in pswlib/page.py
+from pswlib.runbook import steps_html, steps_validate  # 🤖 #710: runbooks live in pswlib/runbook.py
 from pysaiyanweboo import (
     CANDIDATE_THEMES,
     EMBEDDED_UI_JS,
@@ -26,8 +27,6 @@ from pysaiyanweboo import (
     notice,
     page_heading,
     stat_tiles,
-    steps_html,
-    steps_validate,
     table_html,
 )
 

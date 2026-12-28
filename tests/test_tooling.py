@@ -484,6 +484,7 @@ from support import node26, node_js  # noqa: E402
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
 from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
+from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
 JS = pysaiyanweboo.js_source("repository-diagnostics.js")
 CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
 
@@ -1276,7 +1277,7 @@ def test_published_guide_spec_keeps_build_results_for_a_later_overlay(tmp_path, 
     def no_run(*args, **kwargs):
         pytest.fail("a final-artifact overlay must reuse the recorded runbook results")
 
-    monkeypatch.setattr(pysaiyanweboo, "run_steps", no_run)
+    monkeypatch.setattr(runbooklib, "run_steps", no_run)
     model = guidelib.guide_model(published, "example/widget")
     assert "widget.py" in model and "observed-once" in model
     rebuilt = pagelib.add_back_nav(pagelib.page_document(published), "example/widget", chrome=True)

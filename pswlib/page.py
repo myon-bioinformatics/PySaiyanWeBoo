@@ -48,7 +48,8 @@ def _bind_entry() -> None:
         import pysaiyanweboo as entry  # noqa: F811
     from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
     from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
-    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
+    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")

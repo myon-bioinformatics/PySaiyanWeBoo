@@ -1216,7 +1216,7 @@ class RunbookBrowserTests(unittest.TestCase):
     def test_a_guide_tab_pulldown_and_steps_that_really_ran(self):
         """🔬 The runbook page block in a 🔬 検証結果 tab: the pulldown shows one way to run at a time and is kept over a reload, and the
         steps run_steps executed show their real output (✅ and ❌). ``PSWB_GIFS`` keeps page-verify-guide.gif."""
-        from pysaiyanweboo import run_steps
+        from pswlib.runbook import run_steps
         from pswlib.page import PAGE_SCHEMA, page_document
         step = lambda i, t, c, **k: {'id': i, 'title': t, 'command': c, **k}
         spec = {'schema': pagelib.PAGE_SCHEMA, 'title': '🔬 検証結果', 'blocks': [{'type': 'tabs', 'tabs': [
