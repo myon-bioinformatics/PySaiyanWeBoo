@@ -3970,7 +3970,9 @@ def test_one_way_to_say_narrow():
     """📐 Every part changes its layout at one of three widths: 📱 600px (a phone), 💻 960px (a tablet), 🖥 1200px (a desktop), all
     multiples of 8. A rule for the narrow side reads (max-width:N) and one for the wide side its other half, not all and (max-width:N),
     so the two never meet or miss at a pixel; a script asks matchMedia the same words."""
-    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8")
+    # 📦 #710: the browser JS/CSS data moved to pswlib/assets is read too
+    written = (ROOT / "pysaiyanweboo.py").read_text(encoding="utf-8") + "".join(
+        path.read_text(encoding="utf-8") for path in sorted((ROOT / "pswlib" / "assets").iterdir()))
     widths = re.findall(r"(?:@media|matchMedia\(['\"])[^{'\"]*?\((?:max|min)-width:[^)]*\)[^{'\"]*", written)
     assert len(widths) >= 20
     for query in widths:

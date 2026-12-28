@@ -2,8 +2,8 @@
 
 ``html_import_files`` builds the Japanese HTML import tool (``index.html``, ``extract.mjs`` and, without ``shared_base``, the browser helpers)
 as a path-to-bytes mapping. ``adopt_document`` applies the shared presentation to an audited, double-quoted static export.
-``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.html_import``. The shared helpers stay in ``pysaiyanweboo``,
-and so do the tool's data: ``_HTML_IMPORT_JS`` (``extract.mjs``), ``_HTML_IMPORT_BODY`` and ``_HTML_IMPORT_CSS``.
+``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.html_import``. The shared helpers stay in ``pysaiyanweboo``.
+The tool's data, ``_HTML_IMPORT_JS`` (``extract.mjs``), ``_HTML_IMPORT_BODY`` and ``_HTML_IMPORT_CSS``, is package data in ``pswlib/assets/``.
 """
 from __future__ import annotations
 
@@ -11,10 +11,13 @@ import json
 import re
 from html import escape
 
+from pswlib.assets import asset_text
+
+_HTML_IMPORT_JS = asset_text("html-import.mjs")
+_HTML_IMPORT_BODY = asset_text("html-import-body.txt")
+_HTML_IMPORT_CSS = asset_text("html-import.css")
+
 from pysaiyanweboo import (
-    _HTML_IMPORT_BODY,
-    _HTML_IMPORT_CSS,
-    _HTML_IMPORT_JS,
     _require_local_script_path,
     _spec_href,
     _theme_name,

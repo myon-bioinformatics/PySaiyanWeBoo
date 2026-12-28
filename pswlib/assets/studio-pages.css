@@ -1,0 +1,92 @@
+/* studio layout */
+body:where([data-page~="studio"]){font-size:13px;line-height:1.5;margin:0}
+:where([data-page~="studio"]) button:where(:not(.ui-toolbar-row>*)),:where([data-page~="studio"]) .button{display:inline-flex;align-items:center;justify-content:center;gap:5px;text-decoration:none;min-height:38px;padding:10px 12px}
+:where([data-page~="studio"]) .button{font:inherit;cursor:pointer;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
+:where([data-page~="studio"]) button:hover,:where([data-page~="studio"]) .button:hover{border-color:var(--ui-accent);background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-panel))}
+:where([data-page~="studio"]) .primary{background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-bg);font-weight:700}
+:where([data-page~="studio"]) input[type=file]{display:none}
+:where([data-page~="studio"]) main{display:grid;grid-template-columns:250px minmax(0,1fr) 238px;min-height:100vh}
+:where([data-page~="studio"]) aside{padding:24px 20px;background:var(--ui-panel)}
+:where([data-page~="studio"]) aside.tools{border-right:1px solid var(--ui-border)}
+:where([data-page~="studio"]) aside.inspector{border-left:1px solid var(--ui-border)}
+:where([data-page~="studio"]) h1{font-size:25px;line-height:1.55;letter-spacing:-1px;margin:12px 0}
+:where([data-page~="studio"]) h2{font-size:15px;line-height:1.6;margin:8px 0}
+:where([data-page~="studio"]) .eyebrow{font-size:10px;letter-spacing:2px;font-weight:800;color:var(--ui-muted);margin:0 0 12px}
+:where([data-page~="studio"]) .hint,:where([data-page~="studio"]) .note{font-size:11px;color:var(--ui-muted);line-height:1.85}
+:where([data-page~="studio"]) .note{margin-top:18px}
+:where([data-page~="studio"]) .two{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+:where([data-page~="studio"]) .tools>.ui-toolbar{margin:24px 0 16px}
+:where([data-page~="studio"]) .active{background:color-mix(in srgb,var(--ui-accent) 22%,var(--ui-panel))!important;border-color:var(--ui-accent)!important;color:var(--ui-fg)!important;font-weight:700}
+:where([data-page~="studio"]) label{display:block;font-size:11px;margin:12px 0 7px}
+:where([data-page~="studio"]) input,:where([data-page~="studio"]) textarea,:where([data-page~="studio"]) select{display:block;width:100%;font-size:13px;padding:9px;margin-top:5px}
+:where([data-page~="studio"]) select{width:auto;max-width:100%;padding:8px}
+:where([data-page~="studio"]) input[type=color]{height:35px;padding:3px}
+:where([data-page~="studio"]) input[type=range]{padding:0}
+:where([data-page~="studio"]) input[type=checkbox]{display:inline;width:auto;margin:0 7px 0 0}
+:where([data-page~="studio"]) .check{display:flex;align-items:center}
+:where([data-page~="studio"]) .wide{width:100%;margin:6px 0}
+:where([data-page~="studio"]) .section{border-top:1px solid var(--ui-border);padding-top:20px;margin-top:22px}
+:where([data-page~="studio"]) .workspace{padding:30px;min-width:0}
+:where([data-page~="studio"]) .canvas-heading{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:5px 0 24px}
+:where([data-page~="studio"]) .canvas-heading h2{font-size:22px;font-weight:500;letter-spacing:-.5px}
+:where([data-page~="studio"]) .canvas-heading span{font-size:11px;white-space:nowrap;color:var(--ui-muted)}
+:where([data-page~="studio"]) .board{position:relative;aspect-ratio:16/9;background:repeating-conic-gradient(#e4e9e2 0 25%,#f7f9f4 0 50%) 0/20px 20px;box-shadow:0 12px 45px color-mix(in srgb,var(--ui-fg) 8%,transparent);outline:none;touch-action:none}
+:where([data-page~="studio"]) .board svg{width:100%;height:100%;display:block;user-select:none}
+:where([data-page~="studio"]) .board g[data-layer]{cursor:move}
+:where([data-page~="studio"]) .board .selection{pointer-events:none}
+:where([data-page~="studio"]) .board .handle{pointer-events:all;cursor:nwse-resize}
+:where([data-page~="studio"]) .canvas-footer{display:flex;justify-content:space-between;gap:10px;font-size:10px;line-height:1.5;color:var(--ui-muted);margin:16px 0}
+:where([data-page~="studio"]) .canvas-settings{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--ui-border);padding-top:24px;margin-top:30px}
+:where([data-page~="studio"]) .canvas-settings label{margin:0;max-width:76px}
+:where([data-page~="studio"]) .canvas-settings input[type=color]{width:45px}
+:where([data-page~="studio"]) .canvas-settings input[type=number]{width:68px}
+:where([data-page~="studio"]) .canvas-settings .check{max-width:none}
+:where([data-page~="studio"]) .layers{max-height:240px;overflow:auto;margin-bottom:12px}
+:where([data-page~="studio"]) .layers button{width:100%;justify-content:space-between;margin-bottom:5px;text-align:left}
+:where([data-page~="studio"]) .layers small{color:var(--ui-muted);font-size:9px}
+:where([data-page~="studio"]) output{float:right;color:var(--ui-accent)}
+:where([data-page~="studio"]) .inspector h2{font-size:14px;margin-bottom:20px}
+:where([data-page~="studio"]) dialog{border:1px solid var(--ui-border);border-radius:14px;max-width:480px;padding:30px;color:var(--ui-fg)}
+:where([data-page~="studio"]) dialog::backdrop{background:color-mix(in srgb,var(--ui-bg) 60%,transparent)}
+:where([data-page~="studio"]) dialog textarea{max-width:100%;word-break:break-all}
+:where([data-page~="studio"]) #error-text{white-space:pre-wrap;line-height:1.8}
+:where([data-page~="studio"]) #shelf-dialog,:where([data-page~="studio"]) #base64-dialog{width:min(600px,92vw);max-width:600px}
+:where([data-page~="studio"]) .shelf-actions{display:flex;gap:10px;margin:12px 0}
+:where([data-page~="studio"]) .shelf-list{max-height:320px;overflow-y:auto;margin:15px 0;display:flex;flex-direction:column;gap:10px}
+:where([data-page~="studio"]) .shelf-card{display:flex;align-items:center;justify-content:space-between;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;gap:12px}
+:where([data-page~="studio"]) .shelf-card-info{display:flex;align-items:center;gap:12px;overflow:hidden}
+:where([data-page~="studio"]) .shelf-thumb{width:48px;height:48px;object-fit:contain;background:repeating-conic-gradient(#e4e9e2 0 25%,#f7f9f4 0 50%) 0/10px 10px;border:1px solid var(--ui-border);border-radius:4px;flex-shrink:0}
+:where([data-page~="studio"]) .shelf-details{font-size:11px;overflow:hidden}
+:where([data-page~="studio"]) .shelf-details strong{display:block;font-size:12px;color:var(--ui-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:where([data-page~="studio"]) .shelf-details span{color:var(--ui-muted)}
+:where([data-page~="studio"]) .shelf-card-actions{display:flex;gap:6px;flex-shrink:0}
+:where([data-page~="studio"]) #base64-text{font:11px var(--ui-font-mono);resize:vertical}
+:where([data-page~="studio"]) #base64-dialog form{display:inline}
+:where([data-page~="studio"]) #base64-dialog p{font-size:12px;line-height:1.8}
+@media not all and (max-width:1200px){:where([data-page~="studio"]) .workspace{padding:44px}}
+@media(max-width:1200px){:where([data-page~="studio"]) main{grid-template-columns:210px minmax(0,1fr)}:where([data-page~="studio"]) .inspector{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}:where([data-page~="studio"]) .inspector>.eyebrow{display:none}:where([data-page~="studio"]) .inspector>.section{margin:0;border:0;padding:0}:where([data-page~="studio"]) .workspace{padding:22px}}
+@media(max-width:600px){:where([data-page~="studio"]) main{display:flex;flex-direction:column}:where([data-page~="studio"]) .workspace{order:-1;padding:18px}:where([data-page~="studio"]) .canvas-heading h2{font-size:17px}:where([data-page~="studio"]) .canvas-heading{margin-bottom:16px}:where([data-page~="studio"]) .canvas-footer{display:block}:where([data-page~="studio"]) .canvas-footer span{display:block;margin:5px 0}:where([data-page~="studio"]) .tools{display:block}:where([data-page~="studio"]) .tools h1,:where([data-page~="studio"]) .tools>.hint{display:none}:where([data-page~="studio"]) .tools>.ui-toolbar{margin:8px 0}:where([data-page~="studio"]) .inspector{display:block}:where([data-page~="studio"]) .inspector>.section{margin-top:20px}:where([data-page~="studio"]) .canvas-settings{margin-top:20px;padding-top:15px}:where([data-page~="studio"]) .board{width:100%}:where([data-page~="studio"]) aside{padding:18px}:where([data-page~="studio"]) .tools>.section{margin-top:15px}}
+
+:where([data-page~="studio"]) #pixel-editor .workspace{display:block;padding:0}
+:where([data-page~="studio"]) #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
+
+/* 💻 ⇄ 📱 an emoji face (a control with data-ui-word) is read at 20 px, not at the studio's small text size; a toolbar's are its own (toolbar.css) */
+:where([data-page~="studio"]) button[data-ui-word]:where(:not(.ui-toolbar-row>*)),:where([data-page~="studio"]) summary[data-ui-word],:where([data-page~="studio"]) label[data-ui-word]{font-size:20px;line-height:1}
+
+/* 📽️ the one slide editor (phone-first, the same page on a PC): the slide is pinned on top (PySaiyanWeBoo's .ui-stage) and the emoji controls scroll under it (landscape: beside it) */
+body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
+:where([data-page~="slides"]) input[type=file]{display:none}
+:where([data-page~="slides"]) .button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;cursor:pointer;text-decoration:none;background:var(--ui-panel);color:var(--ui-fg);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
+:where([data-page~="slides"]) .slides{display:flex;flex-direction:column;height:100dvh;max-width:960px;margin:0 auto}
+:where([data-page~="slides"]) .ui-stage{background:#fff;border:0;box-shadow:0 8px 24px rgba(0,0,0,.16);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:where([data-page~="slides"]) .slides-svg svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+:where([data-page~="slides"]) .slides-pick{position:absolute;box-sizing:border-box;border:2px dashed var(--ui-accent);pointer-events:none}
+:where([data-page~="slides"]) .slides-pick[hidden],:where([data-page~="slides"]) .slides-edit[hidden]{display:none}
+:where([data-page~="slides"]) .slides-grip{position:absolute;right:-16px;bottom:-16px;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--ui-accent);color:var(--ui-bg);font-size:16px;pointer-events:auto;touch-action:none}
+:where([data-page~="slides"]) .slides-edit{flex:1 1 100%;box-sizing:border-box;margin:0;min-height:88px;padding:8px;font-size:16px;line-height:1.5;border:2px solid var(--ui-accent);resize:vertical}
+:where([data-page~="slides"]) .slides-deck{flex:1;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;gap:16px;padding:16px}
+:where([data-page~="slides"]) .slides-tools{flex:1 1 328px;min-width:0}
+:where([data-page~="slides"]) .slides-status{flex:1 1 128px;margin:0;align-self:center;min-height:24px;font-size:16px;overflow-wrap:anywhere}
+:where([data-page~="slides"]) .slides-status[data-error=true]{color:var(--ui-danger)}
+@media(orientation:landscape) and (max-height:560px),not all and (max-width:960px){:where([data-page~="slides"]) .slides{flex-direction:row;max-width:none}:where([data-page~="slides"]) .ui-stage{max-width:72vw;--ui-stage-room:100dvh}:where([data-page~="slides"]) .slides-deck{flex-direction:column;flex-wrap:nowrap}:where([data-page~="slides"]) .slides-tools,:where([data-page~="slides"]) .slides-status{flex:none}}
+@media not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
