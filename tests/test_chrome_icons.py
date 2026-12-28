@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 from pswlib import chrome_icons as icons
 import pysaiyanweboo as ui
 from pswlib import doors as doorlib   # 🚪 #710: Door-to-Door and the source panel live in pswlib/doors.py
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 
 
 def test_pinned_inline_shapes_are_inert_and_keep_glyph_identity():
@@ -38,10 +39,10 @@ def test_icon_scope_names_and_original_door_options():
         "📚": {"label": "Library", "slot": "side", "href": "#library"},
         "🎲": {"label": "Toy", "slot": "side", "href": "#toy"},
     }}
-    default = ui.chrome_html(spec)
+    default = chromelib.chrome_html(spec)
     assert Probe(default).icons == [] and ">🔗</summary>" in default
-    assert default == ui.chrome_html(spec, svg_icons=False)
-    chrome = ui.chrome_html(spec, svg_icons=True)
+    assert default == chromelib.chrome_html(spec, svg_icons=False)
+    chrome = chromelib.chrome_html(spec, svg_icons=True)
     assert Probe(chrome).icons.count("link") == 1
     assert Probe(chrome).icons.count("home") == 1
     assert Probe(chrome).icons.count("book-open") == 1
@@ -105,7 +106,7 @@ def test_emoji_to_icon_names_are_pinned_literals():
 
 
 def test_chrome_settings_and_every_common_menu_use_pinned_names():
-    chrome = ui.chrome_html({"home": "/"}, svg_icons=True)
+    chrome = chromelib.chrome_html({"home": "/"}, svg_icons=True)
     assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
     assert '<span hidden aria-hidden="true">⚙️</span>' in _summary(chrome, "settings")
     for kind, name in (("favorites", "star"), ("switches", "toggle-left"), ("spots", "sticky-note"), ("open", "folder-open"),
@@ -121,8 +122,8 @@ def test_header_custom_tools_and_chat_menu_get_svg():
         "💬": {"label": "Chat", "chat": {}},
         "🔍": {"label": "Find", "slot": "side", "links": [{"label": "Search", "href": "#find"}]},
     }}
-    plain = ui.chrome_html(spec)
-    chrome = ui.chrome_html(spec, svg_icons=True)
+    plain = chromelib.chrome_html(spec)
+    chrome = chromelib.chrome_html(spec, svg_icons=True)
     assert 'href="#library" aria-label="Library" title="Library"><svg class="ui-chrome-icon" data-ui-chrome-icon="book-open" ' in chrome
     assert 'data-ui-chrome-icon="bell" ' in _summary(chrome, "tool") and "Alerts" in _summary(chrome, "tool")
     assert 'data-ui-chrome-icon="message" ' in _summary(chrome, "chat")
@@ -158,16 +159,16 @@ def test_add_site_chrome_passes_svg_icons_to_chrome_and_door():
         chrome_at, foot_at = html.index('<div class="ui-chrome'), html.index('<footer class="ui-door-foot"')
         return html[chrome_at:foot_at], html[foot_at:]
 
-    plain = ui.add_site_chrome(page, links, site=site)
-    assert plain == ui.add_site_chrome(page, links, site=site, svg_icons=False)
+    plain = chromelib.add_site_chrome(page, links, site=site)
+    assert plain == chromelib.add_site_chrome(page, links, site=site, svg_icons=False)
     assert _names(plain) == []
-    chrome, foot = parts(ui.add_site_chrome(page, links, site=site, svg_icons=True))
+    chrome, foot = parts(chromelib.add_site_chrome(page, links, site=site, svg_icons=True))
     assert {"settings", "star", "home", "sticky-note"} <= set(_names(chrome))
     assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
     assert _names(foot) == ["log-out", "star", "link"]
     assert foot.count(NOTICE) == 1 and chrome.count(NOTICE) == 1
     # a site without a door: the foot has no pull-down, and still gets its SVG and notice
-    chrome, foot = parts(ui.add_site_chrome(page, links, site={"foot": [CARD, LINK]}, svg_icons=True))
+    chrome, foot = parts(chromelib.add_site_chrome(page, links, site={"foot": [CARD, LINK]}, svg_icons=True))
     assert "settings" in _names(chrome)
     assert _names(foot) == ["star", "link"] and foot.count(NOTICE) == 1
 
@@ -183,7 +184,7 @@ def test_bare_file_without_pswlib_keeps_emoji_when_svg_requested():
             return None
 
     calls = [
-        lambda: ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}}, svg_icons=True),
+        lambda: chromelib.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}}, svg_icons=True),
         lambda: doorlib.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True),
         lambda: doorlib.door_html(None, foot=True, links=[CARD, LINK], svg_icons=True),
         lambda: doorlib.door_html(DOOR, compact=True, svg_icons=True),
@@ -202,11 +203,11 @@ def test_bare_file_without_pswlib_keeps_emoji_when_svg_requested():
             sys.modules["pswlib.chrome_icons"] = saved
     for text, svg in zip(bare, expected):
         assert _names(text) == [] and NOTICE not in text
-    assert bare[0] == ui.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}})
+    assert bare[0] == chromelib.chrome_html({"home": "/", "tools": {"💬": {"label": "Chat", "chat": {}}}})
     assert bare[1] == doorlib.door_html(DOOR, foot=True, links=[CARD, LINK])
     assert bare[2] == doorlib.door_html(None, foot=True, links=[CARD, LINK])
     assert bare[3] == doorlib.door_html(DOOR, compact=True)
-    assert "data-ui-chrome-icon" in ui.chrome_html({"home": "/"}, svg_icons=True)
+    assert "data-ui-chrome-icon" in chromelib.chrome_html({"home": "/"}, svg_icons=True)
 
 
 def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
@@ -224,11 +225,12 @@ def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
             "            raise ModuleNotFoundError(name)\n"
             "sys.meta_path.insert(0, Missing())\n"
             "import pysaiyanweboo as ui\n"
-            "from pswlib import doors as doorlib\n"   # 🚪 #710: the door lives in pswlib/doors.py, which an installed distribution finds
+            "from pswlib import doors as doorlib\n"
+            "from pswlib import chrome as chromelib\n"   # 🚪 #710: the door lives in pswlib/doors.py, which an installed distribution finds
             "assert ui.__file__.startswith(" + repr(str(tmp_path)) + "), ui.__file__\n"
             "links = [{'emoji': '🔗', 'label': 'Link', 'href': 'https://example.com/'}]\n"
-            "assert ui.chrome_html({'home': '/'}, svg_icons=True) == ui.chrome_html({'home': '/'})\n"
+            "assert chromelib.chrome_html({'home': '/'}, svg_icons=True) == chromelib.chrome_html({'home': '/'})\n"
             "assert doorlib.door_html(None, foot=True, links=links, svg_icons=True) == doorlib.door_html(None, foot=True, links=links)\n"
-            "assert 'data-ui-chrome-icon' not in ui.chrome_html({'home': '/'}, svg_icons=True)\n")
+            "assert 'data-ui-chrome-icon' not in chromelib.chrome_html({'home': '/'}, svg_icons=True)\n")
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr

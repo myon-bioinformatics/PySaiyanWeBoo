@@ -417,9 +417,8 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
 
 # ⬇️ The shared helpers, imported after the definitions above: importing this module first then finishes it before
 # pysaiyanweboo (which imports it back for the gaze-avatar component) asks for its names.
+from pswlib.chrome import _CHROME_WORDS, _chrome_face_parts  # noqa: E402
 from pysaiyanweboo import (  # noqa: E402
-    _CHROME_WORDS,
-    _chrome_face_parts,
     _PART_HEX6,
     _attr_json,
     _element_id,

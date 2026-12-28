@@ -49,6 +49,7 @@ from pswlib import chat as chatlib   # 💬 #711 Phase 4: the chat lives in pswl
 from pswlib import quiz as quizlib   # ❓ #711 Phase 4: the quiz lives in pswlib/quiz.py
 from pswlib import showcase as showcaselib   # 🎨 #711 Phase 4: the showcase lives in pswlib/showcase.py
 from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -337,7 +338,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertNotIn('<nav class="ui-back"', page)
         for link in links:
             self.assertEqual(len(re.findall(r'<a\b[^>]* href="' + re.escape(link["href"]) + r'"', page)), 1)
-        self.assertEqual(ui.add_site_chrome(page, links), page)                                        # a page that has them keeps them
+        self.assertEqual(chromelib.add_site_chrome(page, links), page)                                        # a page that has them keeps them
         self.assertEqual(ui.add_back_nav(plain, "myon-bioinformatics/xprobe"), ui.add_back_nav(plain, links))   # without chrome: as it was
         self.assertNotIn("ui-chrome", ui.add_back_nav(plain, links))
         body = page[page.index("<body"):]
@@ -363,21 +364,21 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertNotIn('id="door"', body)                                                           # 🏠 🐙 are the header's: no 🚪 repeats them
         self.assertNotIn("bindDoor", body)                                                            # nor door.js, with nothing to bind
         self.assertRegex(body, rf'📦 {len(page.encode("utf-8")) / 1024:.0f} KB')
-        bare = ui.add_site_chrome("<!doctype html><html><head><title>T &amp; U</title></head><body><main><p>x</p></main></body></html>", links[:1], title="DOCS")
+        bare = chromelib.add_site_chrome("<!doctype html><html><head><title>T &amp; U</title></head><body><main><p>x</p></main></body></html>", links[:1], title="DOCS")
         said = [json.loads(html.unescape(t)) for t in re.findall(r'<span class="ui-board-item"><span data-texts="([^"]*)">', bare)]
         self.assertEqual([t["ja"] for t in said], ["T & U：このページの案内。", "🏠 で戻れます。"])            # 📟 nothing of its own to say: a line any page can,
         self.assertEqual([t["en"] for t in said], ["T & U: a guide to this page.", "🏠 takes you back home."])   # in every language
-        self.assertEqual({len(t) for t in said}, {len(ui.CHROME_LANGS)})
+        self.assertEqual({len(t) for t in said}, {len(chromelib.CHROME_LANGS)})
         self.assertIn('<html><head>', bare)                                                            # a page with no Japanese of its own keeps its <html>,
         self.assertIn('data-ui-chrome lang="en">', bare)                                               # and the chrome starts in English
         self.assertIn('<strong>DOCS</strong>', bare)
         csp = "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-x'; style-src 'sha256-y'\"><title>T</title></head><body><main></main></body></html>"
-        policy = re.search(r'Content-Security-Policy" content="([^"]*)"', ui.add_site_chrome(csp, links))[1]
+        policy = re.search(r'Content-Security-Policy" content="([^"]*)"', chromelib.add_site_chrome(csp, links))[1]
         self.assertGreater(policy.count("'sha256-"), 4)                                                # the parts' hashes join the page's, nothing wider
         self.assertNotIn("unsafe-inline", policy)
         for bad in ([], [{"label": "x"}], "o/r", [{"label": "🏠 a", "href": "./"}] * 9):
             with self.subTest(bad=str(bad)[:20]), self.assertRaisesRegex(ValueError, "links lists 1 to 8"):
-                ui.add_site_chrome(plain, bad)
+                chromelib.add_site_chrome(plain, bad)
 
     def test_the_side_door_lists_where_the_page_points_outside(self):
         """🚪 in the side: the papers and OSS a page cites, read from the page itself (``page_doors``), between 📤 and ❓; the portfolio's
@@ -396,22 +397,22 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertNotIn('data-menu="door"', plain)
         oss = [{"label": "📜 temml (MIT)", "href": "https://www.npmjs.com/package/temml/v/0.14.0"},          # 📜 a site's OSS (MAKIMONO's oss())
                {"label": "📜 again", "href": "https://temml.org/"}]                                       # a door the page has keeps its own name
-        site = ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"}], site={"doors": oss})
+        site = chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "https://myon-bioinformatics.github.io/Aoi/"}], site={"doors": oss})
         door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', site[site.index('<div class="ui-world-side">'):])
         self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]), [
             ("https://doi.org/10.1000/xyz", "📄 論文"), ("https://temml.org/", "🧮 Temml"), ("https://github.com/myon-bioinformatics/xprobe", "🐙 GitHub"),
             ("https://www.npmjs.com/package/temml/v/0.14.0", "📜 temml (MIT)")])
-        only = ui.add_site_chrome(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}),
+        only = chromelib.add_site_chrome(ui.page_document({"schema": "pswb-page/1", "title": "T", "blocks": [{"type": "text", "text": "x"}]}),
                                   [{"label": "🏠 Aoi", "href": "/"}], site={"doors": oss[:1]})
         self.assertIn('href="https://www.npmjs.com/package/temml/v/0.14.0">📜 temml (MIT)</a>', only)        # a page that cites nothing still shows its OSS
         with self.assertRaises(ValueError):
-            ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "/"}], site={"doors": [{"label": "x", "key": "y"}]})
-        rows = ui.chrome_html({"home": "/", "doors": [{"label": "📄 a", "href": "https://doi.org/1"}]})
+            chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Aoi", "href": "/"}], site={"doors": [{"label": "x", "key": "y"}]})
+        rows = chromelib.chrome_html({"home": "/", "doors": [{"label": "📄 a", "href": "https://doi.org/1"}]})
         self.assertIn('<a class="ui-world-home" href="/"', rows)                                         # one place: 🏠 is a link, as it was
         self.assertIn('data-menu="door"', rows)
         for bad in ({"doors": [{"label": "x", "key": "y"}]}, {"home": [{"label": "x", "key": "y"}]}, {"home": []}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                ui.chrome_html(bad)
+                chromelib.chrome_html(bad)
 
     def test_the_side_door_fits_discovered_labels_including_emoji(self):
         home = [{"label": "🏠 Home", "href": "/"}]
@@ -422,14 +423,14 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
                     href = "https://github.com/example/project/actions/runs/123"
                     plain = ('<!doctype html><html><head><title>T</title></head><body><main>'
                              f'<a href="{href}">{label}</a></main></body></html>')
-                    built = ui.add_site_chrome(plain, home)
+                    built = chromelib.add_site_chrome(plain, home)
                     door = re.search(r'data-menu="door">.*?<div class="ui-world-panel">(.*?)</div></details>', built)
                     self.assertIsNotNone(door)
                     self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', door[1]),
                                      [(href, (emoji + " " + "x" * length)[:40])])
                     self.assertIn(f'<a href="{href}">{label}</a></main>', built)
         with self.assertRaisesRegex(ValueError, "label must be 1..40 characters"):
-            ui.add_site_chrome('<html><head><title>T</title></head><body><main></main></body></html>',
+            chromelib.add_site_chrome('<html><head><title>T</title></head><body><main></main></body></html>',
                                home, site={"doors": [{"label": "x" * 41, "href": "https://example.org/"}]})
 
     def test_the_side_door_keeps_the_sites_oss_on_a_page_with_many_citations(self):
@@ -437,7 +438,7 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         oss = [{"label": "📜 Library (MIT)", "href": citations[-1]["href"]},
                {"label": "📜 Math (MIT)", "href": "https://example.org/math"}]
         spec = {"schema": "pswb-page/1", "title": "Catalog", "blocks": [{"type": "links", "items": citations}]}
-        page = ui.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
+        page = chromelib.add_site_chrome(ui.page_document(spec), [{"label": "🏠 Home", "href": "/"}],
                                   site={"doors": [*oss, oss[0]]})
         door = re.search(r'data-menu="door"><summary[^>]*>🚪</summary><div class="ui-world-panel">(.*?)</div></details>', page)
         self.assertIsNotNone(door)
@@ -451,12 +452,12 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         page declares is placed and a screen's views bring theirs."""
         words = {"道具": ["Tools", "Outils", "Herramientas", "Ferramentas", "أدوات", "工具", "Инструменты", "Alat", "Werkzeuge", "Zana"]}
         page = ("<!doctype html><html lang=\"en\"><head><meta name=\"description\" content=\"道具の画面。\"><title>T</title></head><body><main><h1>道具</h1></main>"
-                + ui.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]}) + "</body></html>")
+                + chromelib.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]}) + "</body></html>")
         site = {"home": False, "tools": {"🔗": {"label": "リンク", "label_en": "Links", "links": [{"label": "🐙 GitHub", "href": "https://github.com/x"}]}},
                 "items": [{"text": "🧰 道具"}], "words": words, "door": [{"emoji": "🏠", "label": "Tools", "href": "./#tools"}, {"emoji": "🗺️", "label": "地図", "href": "./tools/#maps"}],
                 "foot": [{"emoji": "🐦", "label": "X", "href": "https://twitter.com/x"}]}
-        studio = "<body>" + ui.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</body>"
-        built = ui.add_site_chrome(page, [], title="MYON", site=site, views={"studio": studio})
+        studio = "<body>" + chromelib.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</body>"
+        built = chromelib.add_site_chrome(page, [], title="MYON", site=site, views={"studio": studio})
         body = built[built.index("<body"):]
         self.assertNotIn('class="ui-world-home"', body)
         self.assertEqual([html.unescape(t) for t in re.findall(r'<span class="ui-board-item">([^<]*)</span>', body)], ["道具の画面。", "🧰 道具"])
@@ -468,22 +469,22 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<option value="([^"]*)"', foot), ["./#tools", "./tools/#maps"])     # 🚪 the site's pages, no 📌
         self.assertIn('href="https://twitter.com/x"', foot)
         self.assertNotIn(" selected disabled", foot)                                                     # … and none is the page itself, unless it says so:
-        here = ui.add_site_chrome(page, [], title="MYON", site={**site, "here": "./tools/#maps"})         # 📍 a site of several pages, on each of them
+        here = chromelib.add_site_chrome(page, [], title="MYON", site={**site, "here": "./tools/#maps"})         # 📍 a site of several pages, on each of them
         self.assertIn('<option value="./tools/#maps" selected disabled>🗺️ 地図 (current)</option>', here[here.index('<footer class="ui-door-foot">'):])
         with self.assertRaisesRegex(ValueError, "current must be the href of one of the pages"):
-            ui.add_site_chrome(page, [], site={**site, "here": "./elsewhere.html"})
+            chromelib.add_site_chrome(page, [], site={**site, "here": "./elsewhere.html"})
         with self.assertRaisesRegex(ValueError, "site has"):
-            ui.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}], site={"here": "./"})          # here names one of ``door``'s
+            chromelib.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}], site={"here": "./"})          # here names one of ``door``'s
         self.assertIn('<html lang="ja">', built)
         self.assertEqual(ui.board_sentences("一つ目。二つ目！ Third one. markdown.py は切らない。五つ目。"), [{"text": "一つ目。"}, {"text": "二つ目！"}, {"text": "Third one."}])
         self.assertEqual(ui.board_sentences("x" * 200)[0]["text"], "x" * 119 + "…")
         sheet = page.replace("<title>T</title>", '<title>T</title><link rel="stylesheet" href="vendor/css/bundle.css">')
-        self.assertNotIn('body[data-ui-theme="green"]', ui.add_site_chrome(sheet, [], site=site))        # 🎨 the bundle it links has them
+        self.assertNotIn('body[data-ui-theme="green"]', chromelib.add_site_chrome(sheet, [], site=site))        # 🎨 the bundle it links has them
         self.assertIn('body[data-ui-theme="green"]', built)
         with self.assertRaisesRegex(ValueError, "site has"):
-            ui.add_site_chrome(page, [], site={"board": {}})
+            chromelib.add_site_chrome(page, [], site={"board": {}})
         with self.assertRaisesRegex(ValueError, "links lists 1 to 8"):
-            ui.add_site_chrome(page, [], site={"home": False})
+            chromelib.add_site_chrome(page, [], site={"home": False})
 
     def test_page_cli_puts_the_way_back_first_with_repository(self):
         """🏠 --page SPEC --repository OWNER/REPO: the common header owns the nav before <main>; without it, none."""
@@ -3464,7 +3465,7 @@ def test_a_bubble_refuses(args, kwargs, word):
 
 def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     """🧰 chrome_html: 📟 the board (HH:MM:SS), the page's own emoji, ⭐ ⚙️ 🏠 in the header; 🗒️ (this page's own), its side emoji, ⋯ in the side."""
-    html = ui.chrome_html(CHROME)
+    html = chromelib.chrome_html(CHROME)
     assert html.startswith('<div class="ui-chrome ui-world-head" id="tools-chrome" data-ui-chrome lang="ja"><div class="ui-board"')
     assert "<header" not in html and "<footer" not in html and ' style="' not in html            # the page's own header; no style attribute for a strict CSP
     assert '<span class="ui-board-clock" data-clock>--:--:--</span>' in html and html.count('<span class="ui-board-min" data-at="09:30"></span>') == 2
@@ -3478,7 +3479,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert '<li><a href="#export"><span class="ui-world-arrow" aria-hidden="true"></span>🧾 出力のしかた</a><button type="button" class="ui-world-star"' in side
     for waits in ('data-menu="favorites" hidden', 'data-menu="save" hidden', 'data-menu="clip" hidden', 'data-menu="settings" hidden', 'data-menu="more" hidden'):
         assert waits in html
-    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(round_face.round_face_parts()) - 2 == len(ui.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
+    assert 'data-pause="⏯️" data-resume="▶️"' in html and html.count('<option value="') - html.count("<option value=\"\"") - len(round_face.round_face_parts()) - 2 == len(chromelib.CHROME_LANGS) + len(ui.THEMES) + len(ui.CANDIDATE_THEMES) == 18   # no spell controls without explicit registration (🫧's parts are ⚙️'s own)
     assert '<select data-ui-theme-switch aria-label="配色" title="配色" data-t="theme"><option value="">このページの色</option><option value="modern">⬛ モダン</option>' in html
     assert re.findall(r'data-scroll="(top|bottom)"[^>]*>([^<]+)</button>', side) == [("top", "🔝"), ("bottom", "🔚")]
     assert re.search(r'data-scroll-region hidden[^>]*data-t="scroll-region">↔️</button>', side)
@@ -3488,7 +3489,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     assert "data-fullscreen hidden" in more and "data-share-native hidden" in more
     assert more.index("data-share-link") < more.index("data-share-quote") < more.index("data-share-x") < more.index("data-share-said")
     assert side.count("data-scroll=") == 2 and 'data-labels="{&quot;ja&quot;:&quot;パラレル都市&quot;,&quot;en&quot;:&quot;Parallel cities&quot;}"' in head
-    bare = ui.chrome_html()
+    bare = chromelib.chrome_html()
     assert "ui-board" not in bare and "ui-world-home" not in bare and "⏯️" not in bare and 'data-menu="spots" hidden><summary' in bare
 
 
@@ -3519,7 +3520,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
 ])
 def test_the_chrome_refuses(spec, word):
     with pytest.raises(ValueError, match=re.escape(word)):
-        ui.chrome_validate(spec)
+        chromelib.chrome_validate(spec)
 
 
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
@@ -3563,7 +3564,7 @@ def test_one_look_for_hidden_words_the_focus_ring_and_a_tools_headings():
                                                                                "outline:2px solid var(--ui-accent)")), (name, selector)
             assert not selector.strip().endswith(" h3") or body != "margin:24px 0 8px", (name, selector)
     for name, part in ui.COMPONENTS.items():
-        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
+        builder = inspect.getsource(studio.imagestudio_html if part["html"] == "imagestudio_html" else round_face.gaze_avatar_html if part["html"] == "gaze_avatar_html" else journal.journal_html if part["html"] == "journal_html" else chatlib.chat_html if part["html"] == "chat_html" else quizlib.quiz_html if part["html"] == "quiz_html" else showcaselib.showcase_html if part["html"] == "showcase_html" else coordlib.coordinates_html if part["html"] == "coordinates_html" else doorlib.door_html if part["html"] == "door_html" else doorlib.source_panel_html if part["html"] == "source_panel_html" else pylab.pylab_html if part["html"] == "pylab_html" else chromelib.chrome_html if part["html"] == "chrome_html" else getattr(ui, part["html"]))   # 🖌️ #717 🙂 #711 Phase 3 🧾💬❓🎨 #711 Phase 4
         if "ui-visually-hidden" in builder or "ui-tool " in builder:
             assert part["css"][:1] == ("shared.css",), name
 
@@ -3910,7 +3911,7 @@ def test_one_way_to_keep_in_this_browser(tmp_path):
     for name, source in ui._JS.items():
         assert source.count("localStorage") == source.count("function keeper("), name
         assert name == "ui.js" or name not in keeps or take in source, name
-    assert ui.shell_js().count("function keeper(") == 1 and "localStorage" not in ui.shell_js().replace(take, "")
+    assert chromelib.shell_js().count("function keeper(") == 1 and "localStorage" not in chromelib.shell_js().replace(take, "")
     if not node26():
         return
     script = tmp_path / "keeper.mjs"
@@ -4090,14 +4091,14 @@ def test_opt_in_chrome_help_reuses_sheet_and_tour_openers():
             ui.tour_html(steps, id="bad", **kwargs)
     with pytest.raises(ValueError):
         ui.sheet_html("", id="bad", title="Bad", chrome_help=1)
-    chrome = ui.chrome_html()                                                  # ❓ manuals and 💡 hints: side menus of their own, hidden until a view has one
+    chrome = chromelib.chrome_html()                                                  # ❓ manuals and 💡 hints: side menus of their own, hidden until a view has one
     side = chrome[chrome.index('<div class="ui-world-side">'):]
     assert side.index('data-menu="help"') < side.index('data-menu="hint"') < side.index('data-menu="more"')
     assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="help" hidden><summary aria-label="使い方" title="使い方" data-t="help">❓</summary>' in side
     assert '<details class="ui-world-menu" name="tools-chrome-menus" data-menu="hint" hidden><summary aria-label="ヒント" title="ヒント" data-t="hint">💡</summary>' in side
     for emoji in ("❓", "💡"):
         with pytest.raises(ValueError):
-            ui.chrome_html({"tools": {emoji: {"href": "#x"}}})
+            chromelib.chrome_html({"tools": {emoji: {"href": "#x"}}})
 
 
 def test_compare_slider_is_two_images_and_a_native_range():
@@ -4267,7 +4268,7 @@ def test_a_chat_that_python_answers_carries_its_room_and_the_header_brings_it_on
     plain = ui.component_parts("chrome", tool())
     assert "data-chat-python" not in plain["html"] and "export function pythonRoom" not in plain["js"] and plain["js"].startswith(ui.js_source("chat.js"))
     with pytest.raises(ValueError):
-        ui.chrome_html(tool(python={**room, "warm": "later"}))
+        chromelib.chrome_html(tool(python={**room, "warm": "later"}))
 
 
 def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
@@ -4285,7 +4286,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     assert ui.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
                                                                  '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
                                                                  'aria-label="Close" title="Close">✖️</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
-    assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in ui.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
+    assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in chromelib.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
     assert ui.css_source("chat.css") + ui.css_source("busy.css") + ui.css_source("shared.css") + ui.css_source("sheet.css") in parts["css"] and "globalThis.pswbChat=" in parts["js"]
@@ -4298,7 +4299,7 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
     # 📱 a modal sheet on a phone, shown beside the page from 960px: the scroll lock and the Tab trap are a modal sheet's only
     assert "wide.matches?sheet.show():sheet.showModal()" in parts["js"] and 'if(event.key!=="Tab"||!dialog.matches(":modal"))return' in parts["js"]
     assert "body:has(.ui-sheet:modal){overflow:hidden}" in parts["css"] and ".ui-chrome [data-menu=chat] .ui-world-panel{display:contents}" in parts["css"]
-    assert ui.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert chromelib.chrome_validate({"tools": {"💬": {"chat": {}}}})["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     # ⏳ the chat's emoji wears the status line's first sign, and status(text, part) puts a gauge under the line
     assert "summary[data-mark]:not([data-mark=''])::after{content:attr(data-mark)" in parts["css"] and ".ui-progress-bar{" in parts["css"] and ".ui-chat-progress" not in parts["css"]   # (the shared progress bar)
     assert "talk.firstElementChild.dataset.mark=" in parts["js"] and 'chat.status=(text,part)=>' in parts["js"]
@@ -4316,53 +4317,53 @@ def test_the_chromes_chat_takes_keep_and_keeps_under_the_chrome_id_and_chat():
         spec = chat(keep=True)
         if spec_id:
             spec["id"] = spec_id
-        checked = ui.chrome_validate(spec)
+        checked = chromelib.chrome_validate(spec)
         assert checked["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": [], "keep": True}
         html = ui.component_parts("chrome", spec)["html"]
         assert chatlib.chat_html(chat_id=box, placeholder="💬", keep=True) in html and chatlib.chat_html(chat_id=box, placeholder="💬") not in html   # the placeholder is the emoji
         assert f'<section class="ui-chat" id="{box}" data-ui-chat ' in html and 'data-chat-keep' in html and html.count('data-chat-export=') == 2
-    assert ui.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
-    assert ui.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert chromelib.chrome_validate(chat(keep=False))["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
+    assert chromelib.chrome_validate(chat())["tools"]["💬"]["chat"] == {"placeholder": "💬", "ready": True, "chips": []}
     assert "data-chat-keep" not in ui.component_parts("chrome", chat(keep=False))["html"]
     assert 'keeper("ui-chat:"+box.id)' in ui.js_source("chat.js")
-    assert chatlib.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in ui.chrome_html(chat(keep=True))
+    assert chatlib.chat_html(chat_id="tools-chat", placeholder="💬", keep=True) in chromelib.chrome_html(chat(keep=True))
 
 
 def test_header_chat_id_is_independent_of_the_shared_chrome():
     # The same header identity keeps language/favorites site-wide. The chat has its own identity.
     for chat_id in ("front-chat", "workbench-chat"):
         spec = {"tools": {"💬": {"chat": {"chat_id": chat_id, "keep": True}}}}
-        checked = ui.chrome_validate(spec)
+        checked = chromelib.chrome_validate(spec)
         assert checked["tools"]["💬"]["chat"]["chat_id"] == chat_id
-        assert ui.chrome_validate(checked) == checked
-        markup = ui.chrome_html(spec)
+        assert chromelib.chrome_validate(checked) == checked
+        markup = chromelib.chrome_html(spec)
         assert 'id="tools-chrome" data-ui-chrome' in markup
         assert chatlib.chat_html(chat_id=chat_id, placeholder="💬", keep=True) in markup
         assert f'id="{chat_id}-sheet" aria-labelledby="{chat_id}-sheet-title"' in markup
         assert 'id="tools-chat"' not in markup
-    assert set(ui.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
+    assert set(chromelib.chrome_validate({"tools": {"🗺": {"body": "a"}, "🧪": {"body": "b"}}})["tools"]) == {"🗺", "🧪"}
 
 
 def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     """💾 one emoji, the choices in its panel: a row is a link or an action the page answers; ⚙️ and ⋯ take the page's rows too."""
     spec = {"id": "studio", "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "🖼 PNG <1x>", "key": "png"}, {"label": "📦 JSON", "key": "json"}, {"label": "Docs", "href": "./docs/"}]}},
             "settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "screen": [{"label": "📋 シェルフ", "key": "shelf"}]}
-    checked = ui.chrome_validate(spec)
+    checked = chromelib.chrome_validate(spec)
     assert checked["tools"]["💾"]["links"] == [{"label": "🖼 PNG <1x>", "key": "png"}, {"label": "📦 JSON", "key": "json"}, {"label": "Docs", "href": "./docs/"}]
     assert (checked["settings"], checked["screen"]) == ([{"label": "📱 スマホ版", "href": "./phone/"}], [{"label": "📋 シェルフ", "key": "shelf"}])
-    html = ui.chrome_html(spec)
+    html = chromelib.chrome_html(spec)
     shown = re.sub(r"<template\b.*?</template>", "", html, flags=re.S)        # 💻 ⇄ 📱 waits in a template for a view that has the switch
     assert re.findall(r'<button type="button" data-chrome-action="([a-z]+)">([^<]*)</button>', shown) == [("png", "🖼 PNG &lt;1x&gt;"), ("json", "📦 JSON"), ("shelf", "📋 シェルフ")]
     module = ui.js_source("chrome.js")                                    # 🔘 an action row is a <button>, never a link to "#" dressed as one
     assert 'role="button"' not in html and "'role','button'" not in module and "href='#'" not in module
-    assert not re.search(r'href="#"[^>]*role="button"', ui.chrome_html({"id": "every", "page_formats": ["markdown", "html", "json"], **spec}))
+    assert not re.search(r'href="#"[^>]*role="button"', chromelib.chrome_html({"id": "every", "page_formats": ["markdown", "html", "json"], **spec}))
     assert not re.search(r'href="#"[^>]*role="button"', (ROOT / "ui.html").read_text(encoding="utf-8"))
     settings = html[html.index("⚙️"):html.index("🗒️")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
     assert settings.index("data-lang") < settings.index('<a href="./phone/">📱 スマホ版</a>')
     more = html[html.index("⋯"):]
     assert more.index('data-scroll="bottom"') < more.index('data-chrome-action="shelf"')
-    plain = ui.chrome_validate({})
-    assert (plain["settings"], plain["screen"]) == ([], []) and "data-chrome-action" not in re.sub(r"<template\b.*?</template>", "", ui.chrome_html({}), flags=re.S)
+    plain = chromelib.chrome_validate({})
+    assert (plain["settings"], plain["screen"]) == ([], []) and "data-chrome-action" not in re.sub(r"<template\b.*?</template>", "", chromelib.chrome_html({}), flags=re.S)
     module = ui.js_source("chrome.js")                                     # the page hears the key; the chrome does nothing else with it
     assert "send(act,{key:act.dataset.chromeAction})" in module and "new win.CustomEvent('ui-chrome-action',{bubbles:true,detail})" in module
 
@@ -4405,36 +4406,36 @@ def test_the_chrome_saves_this_page_from_every_header():
     menu = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="save" hidden>.*?</details>', html, re.S)[0]
     opens = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="open" hidden>.*?</details>', html, re.S)[0]
     formats = lambda html: re.findall(r'data-save="([a-z]+)">([^<]+)<', menu(html))
-    plain = menu(ui.chrome_html({}))
+    plain = menu(chromelib.chrome_html({}))
     assert formats(plain) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML"), ("json", "🧾 JSON")]
-    assert "data-save-load" not in ui.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
+    assert "data-save-load" not in chromelib.chrome_html({}) and plain.count("💾") == 1 and 'data-t="save"' in plain   # no state to take back
     assert '<output data-save-said aria-live="polite"></output>' in plain
-    kept = ui.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
+    kept = chromelib.chrome_html({"spell": {"scope": "demo", "keys": ["a"]}})
     assert 'type="file" accept=".json,.toon,application/json" data-save-load ' in opens(kept) and 'data-t="save-load"' in opens(kept)
     assert 'data-save-load hidden' not in opens(kept)
     assert "data-save-load" not in menu(kept) and "📂" not in menu(kept)                 # 💾 is what goes out, and only that
     # the page's formats follow; one named as the chrome's stands in for it (and its 📂); a 💾 of links among tools is the same rows
     spec = {"spell": {"scope": "demo", "keys": ["a"]}, "save": [{"label": "🎼 MIDI", "key": "midi"}],
             "tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📦 JSON <own>", "key": "json"}]}}}
-    own = ui.chrome_html(spec)
+    own = chromelib.chrome_html(spec)
     assert formats(own) == [("markdown", "📝 Markdown"), ("html", "🌐 HTML")] and "data-save-load" not in own
     assert re.findall(r'data-chrome-action="([a-z]+)">([^<]*)<', menu(own)) == [("midi", "🎼 MIDI"), ("json", "📦 JSON &lt;own&gt;")]
     assert own.count("💾") == 1 and 'data-menu="tool"' not in own                      # one 💾, not two
     assert ".ui-world-rows li[hidden]{display:none}" in ui.component_parts("chrome", {})["css"]   # the chrome's row a page's own key stands in for is gone, not only marked
-    other = ui.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
+    other = chromelib.chrome_html({"tools": {"💾": {"label": "記録", "label_en": "Log", "body": "a page may mean something else by it"}}})
     assert other.count("💾") == 2 and 'data-menu="tool"' in other                       # not a list of formats: it stays the page's
     # a view of a screen brings its formats while it shows, and a framed page's own 💾 becomes that view's rows
-    views = ui.chrome_html({"views": {"studio": {"save": [{"label": "🖼 PNG", "key": "png"}]}}})
+    views = chromelib.chrome_html({"views": {"studio": {"save": [{"label": "🖼 PNG", "key": "png"}]}}})
     assert '<div data-chrome-slot="save"><ul class="ui-world-rows"><li><button type="button" data-chrome-action="png">🖼 PNG</button></li></ul></div>' in views
-    framed = ui.render_document(trusted_html="<main></main>" + ui.chrome_rows_script(
+    framed = ui.render_document(trusted_html="<main></main>" + chromelib.chrome_rows_script(
         {"tools": {"💾": {"label": "保存", "label_en": "Save", "links": [{"label": "📽 PPTX", "key": "pptx"}]}}}), title="s")
-    hosted = ui.chrome_hosting({}, views={"studio": framed})
+    hosted = chromelib.chrome_hosting({}, views={"studio": framed})
     assert hosted["views"]["studio"]["save"] == [{"label": "📽 PPTX", "key": "pptx"}] and "tools" not in hosted["views"]["studio"]
-    page_own = ui.chrome_hosting({"save": [{"label": "A", "key": "a"}]}, framed)        # the page itself: its 💾 stays among tools, and joins
-    assert page_own["save"] == [{"label": "A", "key": "a"}] and re.findall(r'data-chrome-action="([a-z]+)"', menu(ui.chrome_html(page_own))) == ["a", "pptx"]
+    page_own = chromelib.chrome_hosting({"save": [{"label": "A", "key": "a"}]}, framed)        # the page itself: its 💾 stays among tools, and joins
+    assert page_own["save"] == [{"label": "A", "key": "a"}] and re.findall(r'data-chrome-action="([a-z]+)"', menu(chromelib.chrome_html(page_own))) == ["a", "pptx"]
     for bad in ({"save": [{"label": "x"}]}, {"save": "midi"}, {"views": {"v": {"save": [{"key": "k"}]}}}):
         with pytest.raises(ValueError):
-            ui.chrome_validate(bad)
+            chromelib.chrome_validate(bad)
     js = ui.js_source("chrome.js")                                         # made in the page and sent nowhere
     assert "export function pageMarkdown(root)" in js and "schema:'pswb-page-save/1'" in js and "URL.createObjectURL(new Blob([text],{type}))" in js
 
@@ -4443,16 +4444,16 @@ def test_a_pages_copies_move_into_the_clip_menu():
     """📋 Copies go out too: 📋, beside 💾, holds them with what the page copied or had typed into it (🕘, newest first, by
     session_clip_save's rules) and 🧹. A text field, a link or a button marked ``data-chrome-copy`` gives its row there; ``copyText``
     says what it copied. 📤 is no button of its own: ⋯ shares, so the side is 🗒️ 📂 💾 📋 ⋯."""
-    plain = ui.chrome_html({})
+    plain = chromelib.chrome_html({})
     side = plain[plain.index('<div class="ui-world-side">'):]
     clip = re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="clip" hidden>.*?</details>', side, re.S)[0]
     assert 'data-menu="share"' not in plain and "data-clip-held" not in side[:side.index('data-menu="clip"')]
-    assert all(len(ui._CHROME_WORDS[w]) == len(ui.CHROME_LANGS) for w in ("clip", "pin", "print", "fullscreen", "share-native", "share-link"))
+    assert all(len(chromelib._CHROME_WORDS[w]) == len(chromelib.CHROME_LANGS) for w in ("clip", "pin", "print", "fullscreen", "share-native", "share-link"))
     assert side.index('data-menu="save"') < side.index('data-menu="clip"') < side.index('data-menu="more"') and "data-share-quote" not in clip
     assert '<ol class="ui-world-rows" data-clip-held></ol>' in clip and 'data-clip-clear hidden' in clip and '<output data-clip-said aria-live="polite"></output>' in clip
-    assert len(ui._CHROME_WORDS["clip-clear"]) == len(ui.CHROME_LANGS)
+    assert len(chromelib._CHROME_WORDS["clip-clear"]) == len(chromelib.CHROME_LANGS)
     js = ui.js_source("chrome.js")
-    assert js.startswith(ui.shell_js()) and "function sessionClipSave(" in js
+    assert js.startswith(chromelib.shell_js()) and "function sessionClipSave(" in js
     assert f"SESSION_CLIP_MAX_ENTRIES={ui.SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={ui.SESSION_CLIP_MAX_CHARS};" in js
     assert "COPIES='textarea[data-chrome-copy],pre[data-chrome-copy],a[data-chrome-copy],button[data-chrome-copy]'" in js
     assert "keeper('pswb-clip')" in js                                                                # 🕘 kept through a reload
@@ -4468,12 +4469,12 @@ def test_a_pages_own_way_in_and_out_moves_into_the_header():
     listed in 📂, any other control in 💾, and the chrome works the page's control, so the page's script does not change. The
     components that take or save files say so: 🎞 the GIF maker, 📄 the HTML import."""
     opens = lambda html: re.search(r'<details class="ui-world-menu" name="[^"]+" data-menu="open" hidden>.*?</details>', html, re.S)[0]
-    plain = ui.chrome_html({})
+    plain = chromelib.chrome_html({})
     assert "<input" not in opens(plain) and 'data-t="open"' in opens(plain) and '<output data-open-said aria-live="polite"></output>' in opens(plain)
     assert plain.index('data-menu="open"') < plain.index('data-menu="save"') and plain.count("📂") == 1      # 📂 then 💾, one of each
-    assert len(ui._CHROME_WORDS["open"]) == len(ui.CHROME_LANGS) == 11
+    assert len(chromelib._CHROME_WORDS["open"]) == len(chromelib.CHROME_LANGS) == 11
     with pytest.raises(ValueError):
-        ui.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
+        chromelib.chrome_validate({"open": [{"label": "invalid"}]})               # open actions require a key or link
     js = ui.js_source("chrome.js")
     assert "root.querySelectorAll('[data-chrome-io],button[data-chrome-share]:not([data-chrome-copy]),'+COPIES)" in js
     assert "src.files=given.files" in js and "src.click()" in js and "a.dataset.chromeShareAction=" in js
@@ -4529,20 +4530,20 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     the key and the value, and the page sets what is in effect."""
     notation = {"label": "🧾 Notation", "key": "mode", "options": [{"label": "Modern", "value": "modern"}, {"label": "JSON <raw>", "value": "json"}]}
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, notation]}
-    assert ui.chrome_validate(spec)["settings"][1] == notation
-    settings = ui.chrome_html(spec)
+    assert chromelib.chrome_validate(spec)["settings"][1] == notation
+    settings = chromelib.chrome_html(spec)
     settings = settings[settings.index("⚙️"):settings.index("🗒️")]
     choice = '<label class="ui-world-lang">🧾 <select data-chrome-choice="mode" aria-label="Notation" title="Notation"><option value="modern">Modern</option><option value="json">JSON &lt;raw&gt;</option></select></label>'
     assert choice in settings and settings.index("data-ui-theme-switch") < settings.index(choice) < settings.index('<a href="./phone/">')
-    assert 'aria-label="表示" title="表示"' in ui.chrome_html({"settings": [{**notation, "label": "表示"}]})   # no emoji: the words show
+    assert 'aria-label="表示" title="表示"' in chromelib.chrome_html({"settings": [{**notation, "label": "表示"}]})   # no emoji: the words show
     for bad in ([{"label": "A", "value": "a"}], [{"label": "A", "value": "a"}] * 2, [{"label": "A", "value": "A b"}, {"label": "B", "value": "b"}], "ab"):
         with pytest.raises(ValueError, match="options are"):
-            ui.chrome_validate({"settings": [{**notation, "options": bad}]})
+            chromelib.chrome_validate({"settings": [{**notation, "options": bad}]})
     # A long catalogue (Portfolio notes beside the handbook) still fits one pull-down; 25 does not.
     many = [{"label": f"N{i}", "value": f"n{i}"} for i in range(24)]
-    assert len(ui.chrome_validate({"settings": [{**notation, "options": many}]})["settings"][0]["options"]) == 24
+    assert len(chromelib.chrome_validate({"settings": [{**notation, "options": many}]})["settings"][0]["options"]) == 24
     with pytest.raises(ValueError, match="options are"):
-        ui.chrome_validate({"settings": [{**notation, "options": many + [{"label": "N24", "value": "n24"}]}]})
+        chromelib.chrome_validate({"settings": [{**notation, "options": many + [{"label": "N24", "value": "n24"}]}]})
     module = ui.js_source("chrome.js")
     assert "send(c,{key:c.dataset.chromeChoice,value:c.value})" in module
 
@@ -4552,8 +4553,8 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     The header keeps it, says it on <html> (data-ui-off / data-ui-on) so CSS alone can follow, and tells the page."""
     si = {"label": "🧭 SI base units", "key": "si", "on": True}
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, si, {"label": "途中式", "key": "steps", "on": False}]}
-    assert ui.chrome_validate(spec)["settings"][1] == si
-    html = ui.chrome_html(spec)
+    assert chromelib.chrome_validate(spec)["settings"][1] == si
+    html = chromelib.chrome_html(spec)
     settings, panel = html[html.index("⚙️"):html.index("🗒️")], html[html.index('data-menu="switches"'):html.index("⚙️")]
     assert html.index("⭐") < html.index('data-menu="switches"') < html.index('data-menu="settings"') and 'aria-label="オン・オフ"' in panel and "🔘" in panel
     assert "data-chrome-switch" not in settings and '<a href="./phone/">' in settings and '<a href="./phone/">' not in panel   # ⚙️ keeps the rest
@@ -4561,34 +4562,34 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
              'data-default="on" checked aria-label="SI base units" title="SI base units"></label>')
     assert drawn in panel
     assert '>途中式 <input type="checkbox" role="switch" data-chrome-switch="steps" data-default="off" aria-label="途中式" title="途中式"></label>' in panel   # off: not checked; no emoji: the words show
-    assert 'data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">🔘</summary><div class="ui-world-panel"></div>' in ui.chrome_html({})   # no switch: it stays hidden
-    hosted = ui.chrome_html(ui.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))}))
+    assert 'data-menu="switches" hidden><summary aria-label="オン・オフ" title="オン・オフ" data-t="switches">🔘</summary><div class="ui-world-panel"></div>' in chromelib.chrome_html({})   # no switch: it stays hidden
+    hosted = chromelib.chrome_html(chromelib.chrome_hosting({}, "", {"calc": ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))}))
     assert 'data-menu="switches" hidden' in hosted and '<div data-chrome-slot="switches">' + drawn + "</div>" in hosted                                                        # a view brings its own while it shows
     for bad in ("on", 1, None):
         with pytest.raises(ValueError, match="a switch's on is true or false"):
-            ui.chrome_validate({"settings": [{**si, "on": bad}]})
+            chromelib.chrome_validate({"settings": [{**si, "on": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
-        ui.chrome_validate({"settings": [{**si, "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})   # a switch or a choice
+        chromelib.chrome_validate({"settings": [{**si, "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})   # a switch or a choice
     # 🖼️ a switch whose emoji another meaning keeps carries its own picture: a drawn SVG (DRAgoWing's icon_svg), placed 24px before the track
     flame = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges">'
              '<rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg>')
     outline = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2 2H22V22H2Z" fill="#2563eb"/></svg>'
     assert '<svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2 2H22V22H2Z" fill="#2563eb"/></svg> <input' \
-        in ui.chrome_html({"settings": [{"label": "🔥 先に温める", "key": "warm", "on": False, "icon": outline}]})
+        in chromelib.chrome_html({"settings": [{"label": "🔥 先に温める", "key": "warm", "on": False, "icon": outline}]})
     warm = {"label": "🔥 先に温める", "key": "warm", "on": False, "icon": flame}
-    drawn_icon = ui.chrome_html({"settings": [warm]})
+    drawn_icon = chromelib.chrome_html({"settings": [warm]})
     assert ('<label class="ui-world-lang ui-world-switch"><svg class="ui-world-switch-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
             'viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="1" fill="#f97316" fill-opacity="1"/></svg> <input type="checkbox" role="switch" '
             'data-chrome-switch="warm" data-default="off" aria-label="先に温める" title="先に温める"></label>') in drawn_icon and "🔥" not in drawn_icon[drawn_icon.index('data-menu="switches"'):drawn_icon.index("⚙️")].split("</summary>")[1]
-    assert ui.chrome_rows_of(ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
+    assert chromelib.chrome_rows_of(ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [warm]})))["settings"] == [warm]
     for bad in ("x", {"schema": "ironmate-pixel-grid/1"}, flame.replace('width="24"', 'width="48"'), outline.replace("/></svg>", ' onload="x()"/></svg>'),
                 outline.replace("</svg>", "<script>x()</script></svg>"), outline.replace("#2563eb", "url(#x)"), outline.replace("M2 2", "M2 2&quot;"), outline + outline):
         with pytest.raises(ValueError, match="a switch's icon is a drawn SVG, 24 px square, of path and rect"):
-            ui.chrome_validate({"settings": [{**warm, "icon": bad}]})
+            chromelib.chrome_validate({"settings": [{**warm, "icon": bad}]})
     with pytest.raises(ValueError, match="settings lists"):
-        ui.chrome_validate({"settings": [{"label": "🧰 道具", "key": "tools", "icon": flame}]})                # only a switch has an icon
-    page = ui.render_document(title="t", trusted_html="<p>x</p>" + ui.chrome_rows_script({"settings": [si]}))
-    assert ui.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
+        chromelib.chrome_validate({"settings": [{"label": "🧰 道具", "key": "tools", "icon": flame}]})                # only a switch has an icon
+    page = ui.render_document(title="t", trusted_html="<p>x</p>" + chromelib.chrome_rows_script({"settings": [si]}))
+    assert chromelib.chrome_rows_of(page)["settings"] == [si]                                           # a page declares one as any row
     module, css = ui.js_source("chrome.js"), ui.css_source("chrome.css")
     assert "save({switches});showSwitches();send(c,{key:c.dataset.chromeSwitch,value})" in module
     assert "menu.hidden=!menu.querySelector('[data-chrome-switch]')" in module
@@ -4600,17 +4601,17 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
 def test_settings_ends_with_the_restore_spell_in_eleven_languages():
     """📜 ⚙️ ends with 復活の呪文 (after the page's own rows): the box, 漢 ア あ, 📜 and 🔮, each said in the catalogue's eleven
     languages; no control is offered until a site registers its scope and keys."""
-    assert "data-spell-config" not in ui.chrome_html()
+    assert "data-spell-config" not in chromelib.chrome_html()
     spell = {"scope": "world-test", "keys": ["ui-world:village", "ui-chrome:tools-chrome"]}
     for bad in ({"scope": "", "keys": ["a"]}, {"scope": "a", "keys": []}, {"scope": "a", "keys": ["a", "a"]}, {"scope": "a", "keys": [0]}):
         with pytest.raises(ValueError, match="spell requires"):
-            ui.chrome_validate({"spell": bad})
-    html = ui.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "spell": spell})
+            chromelib.chrome_validate({"spell": bad})
+    html = chromelib.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "spell": spell})
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
     settings = html[html.index("⚙️"):html.index("🗒️")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
     assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
-    assert all(len(ui._CHROME_WORDS[k]) == len(ui.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
+    assert all(len(chromelib._CHROME_WORDS[k]) == len(chromelib.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
     module, records = ui.js_source("chrome.js"), ui.js_source("records.js")
     for name in ("saveText", "saveState", "spellText", "spellBytes"):
         assert module.count(f"function {name}(") == 1 and f"export function {name}(" in records
@@ -4622,17 +4623,17 @@ def test_artifact_spell_is_declared_once_and_is_not_a_site_setting():
     site = {"scope": "settings", "keys": ["theme"]}
     world = {"scope": "adventure", "keys": ["hero", "world"]}
     music = {"scope": "song", "keys": ["draft"]}
-    page = ui.chrome_rows_script({"page_formats": [], "artifact_spell": world})
-    spec = ui.chrome_hosting({"page_formats": [], "spell": site}, views={
-        "world": page, "other-world": page, "music": ui.chrome_rows_script({"artifact_spell": music})})
-    checked = ui.chrome_validate(spec)
+    page = chromelib.chrome_rows_script({"page_formats": [], "artifact_spell": world})
+    spec = chromelib.chrome_hosting({"page_formats": [], "spell": site}, views={
+        "world": page, "other-world": page, "music": chromelib.chrome_rows_script({"artifact_spell": music})})
+    checked = chromelib.chrome_validate(spec)
     assert checked["views"]["world"]["artifact_spell"] == world
     assert checked["views"]["other-world"]["artifact_spell"] == world  # explicit shared hero/state owner
-    html = ui.chrome_html(spec)
+    html = chromelib.chrome_html(spec)
     assert html.count('data-artifact-spell>') == 6  # write and cast, each of the three declared views
     assert html.count('data-spell-config=') == 7   # site settings remain distinct
     assert html.count('data-spell="write"') == html.count('data-spell="cast"') == 4
-    root = ui.chrome_html(ui.chrome_hosting({}, page))
+    root = chromelib.chrome_html(chromelib.chrome_hosting({}, page))
     assert root.count('data-artifact-spell-root') == 2 and root.count('data-spell-config=') == 2
     assert 'data-page-formats=""' in root
     for bad in ({"scope": "settings", "keys": ["theme"]},
@@ -4642,7 +4643,7 @@ def test_artifact_spell_is_declared_once_and_is_not_a_site_setting():
                 {"scope": "", "keys": ["draft"]},
                 {"scope": "duplicate", "keys": ["draft", "draft"]}):
         with pytest.raises(ValueError, match="spell"):
-            ui.chrome_validate({"spell": site, "artifact_spell": world,
+            chromelib.chrome_validate({"spell": site, "artifact_spell": world,
                                 "views": {"bad": {"artifact_spell": bad}}})
 
 
@@ -4650,9 +4651,9 @@ def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema(
     """🧹 No old name on the way in: a spell spec is exactly {scope, keys} (no aliases from former keys), and a page spec is only
     pswb-page/1 (the web-ui page schema is not read). No one keeps anything under the old names (no players yet)."""
     spell = {"scope": "world-test", "keys": ["theme", "pins"]}
-    assert ui.chrome_validate({"spell": spell})["spell"] == spell
+    assert chromelib.chrome_validate({"spell": spell})["spell"] == spell
     with pytest.raises(ValueError):
-        ui.chrome_validate({"spell": {**spell, "aliases": {"former-theme": "theme"}}})
+        chromelib.chrome_validate({"spell": {**spell, "aliases": {"former-theme": "theme"}}})
     for schema in ("web-ui-page/1", "pswb-page/2"):
         with pytest.raises(ValueError, match="expected schema pswb-page/1"):
             ui.page_document({"schema": schema, "title": "利用ガイド", "blocks": [{"type": "text", "text": "移行中"}]})
@@ -4665,27 +4666,27 @@ def test_a_page_declares_its_rows_once_and_every_host_places_them():
     shelf = {"screen": [{"label": "📋 シェルフ", "key": "shelf"}, {"label": "💻 To textual ↔️ 📱 To iconic", "key": "labels"}], "replaces": "#studio-head,#labels-switch"}
     notation = {"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}],
                 "words": {"表示": ["Display", "Affichage", "Visualización", "Exibição", "العرض", "显示", "Вид", "Tampilan", "Anzeige", "Mwonekano"]}}
-    framed = "<html><head></head><body>" + ui.chrome_rows_script(shelf) + "<main>studio</main></body></html>"
-    page = "<main>front</main>" + ui.chrome_rows_script(notation)
-    assert ui.chrome_rows_of(framed)["replaces"] == "#studio-head,#labels-switch" and ui.chrome_rows_of("<main></main>") == {}
-    spec = ui.chrome_hosting({"id": "tools", "words": {"GIF工房": ["GIF studio"] * 10}}, page, {"image-studio": framed, "gif": "<main>gif</main>"})
+    framed = "<html><head></head><body>" + chromelib.chrome_rows_script(shelf) + "<main>studio</main></body></html>"
+    page = "<main>front</main>" + chromelib.chrome_rows_script(notation)
+    assert chromelib.chrome_rows_of(framed)["replaces"] == "#studio-head,#labels-switch" and chromelib.chrome_rows_of("<main></main>") == {}
+    spec = chromelib.chrome_hosting({"id": "tools", "words": {"GIF工房": ["GIF studio"] * 10}}, page, {"image-studio": framed, "gif": "<main>gif</main>"})
     assert spec["settings"] == notation["settings"] and set(spec["words"]) == {"GIF工房", "表示"} and set(spec["views"]) == {"image-studio"}
-    html = ui.chrome_html(spec)
+    html = chromelib.chrome_html(spec)
     assert '<template data-chrome-view="image-studio" data-replaces="#studio-head,#labels-switch"><div data-chrome-slot="settings"></div><div data-chrome-slot="more"><ul class="ui-world-rows">' in html
     assert html.index('data-chrome-choice="mode"') < html.index("<template")                  # the page's own row is there from the start
     assert html.count('data-chrome-action="shelf"') == 1 and html.index('data-chrome-action="shelf"') > html.index("<template")
-    assert ui.chrome_html({"replaces": "#own-menu"}).startswith('<div class="ui-chrome ui-world-head" id="tools-chrome" data-ui-chrome lang="ja" data-replaces="#own-menu">')
+    assert chromelib.chrome_html({"replaces": "#own-menu"}).startswith('<div class="ui-chrome ui-world-head" id="tools-chrome" data-ui-chrome lang="ja" data-replaces="#own-menu">')
     for bad, match in (({"views": {"Big": {}}}, "views maps"), ({"views": {"a": {"tools": {}}}}, "view a has"), ({"replaces": "studio"}, "replaces lists"),
                        ({"views": {"a": {"screen": [{"label": "x", "key": "Bad Key"}]}}}, "a key is")):
         with pytest.raises(ValueError, match=match):
-            ui.chrome_validate(bad)
+            chromelib.chrome_validate(bad)
     with pytest.raises(ValueError, match="ui-chrome-rows has"):
-        ui.chrome_rows_script({"rows": []})
+        chromelib.chrome_rows_script({"rows": []})
     module = ui.js_source("chrome.js")
     assert "document.addEventListener('ui-chrome-view',e=>host(e.detail?.name,e.detail?.root))" in module and "hide(document,el.dataset.replaces);host(null,document)" in module
     auto = ('<template data-chrome-auto="[data-ui-labels-switch],[data-ui-design-iconic]"><div data-chrome-slot="switches"><label class="ui-world-lang ui-world-switch">🔤 '
             '<input type="checkbox" role="switch" data-chrome-switch="labels" data-default="off" aria-label="テキスト風" title="テキスト風" data-t="text_like"></label></div></template>')
-    assert auto in ui.chrome_html({}) and auto in html                            # 🔤 words or icons needs no declaration: the view holds 💻 ⇄ 📱, and 🔘 has its switch
+    assert auto in chromelib.chrome_html({}) and auto in html                            # 🔤 words or icons needs no declaration: the view holds 💻 ⇄ 📱, and 🔘 has its switch
     assert "if(k&&auto.includes(t)&&el.querySelector('[data-chrome-hosted] [data-chrome-action=\"'+k+'\"]'))continue" in module   # a declared 💻 wins
 
 
@@ -4897,53 +4898,53 @@ def test_every_word_the_chrome_brings_is_in_eleven_languages():
     """🌐 The catalogue: every word in all eleven languages (a format keeps its {0} in each), every key a part writes is in it, a
     catalogue word in a link's label is found (formats are not), and the languages a page, a board item or a door page can carry."""
     ui = pysaiyanweboo
-    codes = [code for code, _ in ui.CHROME_LANGS]
-    assert all(len(row) == len(codes) == 11 and all(w.strip() for w in row) for row in ui._CHROME_WORDS.values())
+    codes = [code for code, _ in chromelib.CHROME_LANGS]
+    assert all(len(row) == len(codes) == 11 and all(w.strip() for w in row) for row in chromelib._CHROME_WORDS.values())
     for key in ("in", "about"):
-        assert all("{0}" in w for w in ui._CHROME_WORDS[key]), key
+        assert all("{0}" in w for w in chromelib._CHROME_WORDS[key]), key
     spec = {"schema": "pswb-page/1", "title": "ガイド", "description": "説明。", "blocks": [{"type": "heading", "text": "見出し"}]}
     page = ui.add_back_nav(ui.page_document(spec), "myon-bioinformatics/xprobe", chrome=True)
-    stand_in = ui.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
+    stand_in = chromelib.add_site_chrome("<!doctype html><html><head><title>T</title></head><body><main></main></body></html>", [{"label": "🏠 ポートフォリオ", "href": "https://x.test/"}])
     keys = set(re.findall(r'data-t="(\w+)"', page + stand_in))
-    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(ui._CHROME_WORDS) and "data-tx" not in page
+    assert keys >= {"home", "settings", "language", "theme", "blink", "links", "size"} and keys <= set(chromelib._CHROME_WORDS) and "data-tx" not in page
     module = ui.js_source("chrome.js")
     catalogue = json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", module)[1])
-    assert not set(ui._CHROME_WORDS) & set(ui._PAGE_WORDS) and set(catalogue) == (set(ui._CHROME_WORDS) | set(ui._PAGE_WORDS)) - {"about", "about2"}
+    assert not set(chromelib._CHROME_WORDS) & set(ui._PAGE_WORDS) and set(catalogue) == (set(chromelib._CHROME_WORDS) | set(ui._PAGE_WORDS)) - {"about", "about2"}
     assert all(len(row) == 11 and all(w.strip() for w in row) for row in ui._PAGE_WORDS.values())          # the body's words: eleven languages too
     for key, row in ui._PAGE_WORDS.items():                                                       # a format keeps its {0} {1} in each language
         assert {frozenset(re.findall(r"\{\d\}", w)) for w in row} == {frozenset(re.findall(r"\{\d\}", row[0]))}, key
     assert ui.STEP_STATUSES[0] == ("todo", "調査中") and ui.STEP_LABELS["filter"] == ui.STEP_LABELS["status"] == "状態" and ui.STEP_LABELS["record"] == "再現記録"
     carried = lambda built: set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", built.split("bindChrome")[0].rsplit("const CHROME_LANGS=", 1)[1])[1]))
-    assert carried(page) == set(ui._CHROME_WORDS) - {"about", "about2"}                            # a page carries only the body's words it holds:
+    assert carried(page) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # a page carries only the body's words it holds:
     steps = {"type": "runbook", "books": [{"label": "b", "runbook": {"key": "k/b", "steps": [{"id": "a", "title": "t", "command": "c", "run": True}]}}]}
     with_book = ui.add_back_nav(ui.page_document({**spec, "blocks": [steps]}), "myon-bioinformatics/xprobe", chrome=True)
-    assert {"record", "state-todo", "copy", "loaded", "run"} <= carried(with_book) - set(ui._CHROME_WORDS) and "feat-name" not in carried(with_book)
+    assert {"record", "state-todo", "copy", "loaded", "run"} <= carried(with_book) - set(chromelib._CHROME_WORDS) and "feat-name" not in carried(with_book)
     # 🧰🌍 shell_js: the script a world and the chrome share; a world's words join the catalogue, a page given holds only its body words
-    shell = ui.shell_js({"pet": ["なでる"] + ["Pet"] * 10}, page="")
-    assert module.startswith(ui.shell_js()) and set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", shell)[1])) == set(ui._CHROME_WORDS) - {"about", "about2"} | {"pet"}
+    shell = chromelib.shell_js({"pet": ["なでる"] + ["Pet"] * 10}, page="")
+    assert module.startswith(chromelib.shell_js()) and set(json.loads(re.search(r"CHROME_TEXT=(\{.*?\});", shell)[1])) == set(chromelib._CHROME_WORDS) - {"about", "about2"} | {"pet"}
     assert all(f"export {kind} {name}" in shell for kind, name in (("function", "addWords"), ("const", "sayIn"), ("function", "sayAround"), ("function", "bindBoard")))
     assert "bindChrome" not in shell and "bindTheme" not in shell
     with pytest.raises(ValueError, match="words maps a key"):
-        ui.shell_js({"pet": ["なでる", "Pet"]})
-    assert (ui.chrome_word("home"), ui.chrome_word("home", "fr"), ui.chrome_word("in", "en", 5), ui.chrome_word("record", "de")) == ("ホーム", "Accueil", "in 5 min", "Ihr Protokoll")
+        chromelib.shell_js({"pet": ["なでる", "Pet"]})
+    assert (chromelib.chrome_word("home"), chromelib.chrome_word("home", "fr"), chromelib.chrome_word("in", "en", 5), chromelib.chrome_word("record", "de")) == ("ホーム", "Accueil", "in 5 min", "Ihr Protokoll")
     assert ui.page_language(page) == "ja" and ui.page_language("<html><body><main><p>Pick a template and send.</p><pre>日本語</pre></main></body></html>") == "en"
-    assert ui.chrome_validate({"lang": "ar"})["lang"] == "ar" and '<option value="ar" lang="ar" selected>' in ui.chrome_html({"lang": "ar"})
-    assert ui.chrome_validate({"board": {"items": [{"text": "🏠 家", "labels": {"en": "🏠 Home"}}]}})["board"]["items"][0]["labels"] == {"en": "🏠 Home"}
+    assert chromelib.chrome_validate({"lang": "ar"})["lang"] == "ar" and '<option value="ar" lang="ar" selected>' in chromelib.chrome_html({"lang": "ar"})
+    assert chromelib.chrome_validate({"board": {"items": [{"text": "🏠 家", "labels": {"en": "🏠 Home"}}]}})["board"]["items"][0]["labels"] == {"en": "🏠 Home"}
     door = {"schema": doorlib.DOOR_SCHEMA, "pages": [{"emoji": "🏠", "label": "家", "href": "./", "labels": {"en": "Home", "fr": "Maison"}}], "k": 0}
     assert doorlib.door_validate(door)["pages"][0]["labels"] == {"en": "Home", "fr": "Maison"}
     for bad, word in (({"lang": "xx"}, "lang is one of"), ({"board": {"items": [{"text": "a", "labels": {"ja": "a"}}]}}, "labels maps"),
                       ({"board": {"items": [{"text": "a", "labels": {"en": ""}}]}}, "labels must be")):
         with pytest.raises(ValueError, match=re.escape(word)):
-            ui.chrome_validate(bad)
+            chromelib.chrome_validate(bad)
     with pytest.raises(ValueError, match="labels maps"):
         doorlib.door_validate({**door, "pages": [{**door["pages"][0], "labels": {"xx": "?"}}]})
     words = {"GIF工房": ["GIF studio", "Atelier GIF", "Taller GIF", "Oficina GIF", "استوديو GIF", "GIF 工坊", "Студия GIF", "Studio GIF", "GIF-Werkstatt", "Studio ya GIF"]}
-    assert ui.chrome_validate({"words": words})["words"] == words and 'data-words="{&quot;GIF工房&quot;:[&quot;GIF studio&quot;' in ui.chrome_html({"words": words})
+    assert chromelib.chrome_validate({"words": words})["words"] == words and 'data-words="{&quot;GIF工房&quot;:[&quot;GIF studio&quot;' in chromelib.chrome_html({"words": words})
     for bad in ({"GIF工房": ["one"]}, {"": words["GIF工房"]}, {f"w{i}": words["GIF工房"] for i in range(65)}, ["GIF工房"]):
         with pytest.raises(ValueError):
-            ui.chrome_validate({"words": bad})
+            chromelib.chrome_validate({"words": bad})
     plain = ui.add_part(ui.render_document(trusted_html="<main><p>x</p></main>", title="t"), ui.component_parts("chrome"), at="top")
-    assert carried(plain) == set(ui._CHROME_WORDS) - {"about", "about2"}                            # add_part keeps a page's body words only
+    assert carried(plain) == set(chromelib._CHROME_WORDS) - {"about", "about2"}                            # add_part keeps a page's body words only
 
 
 COORD_SPEC = {"id": "map", "point": {"lat": 35.68134, "lon": 139.7665, "label": "東京駅"}, "radius": 100, "pins": "site-map-pins/1", "share": True,
@@ -8395,22 +8396,22 @@ def test_artifact_io_can_disable_page_snapshots_and_declare_native_rows():
     native = {"label": "Base64", "key": "base64", "native": True}
     own = {"page_formats": [], "open": [{"label": "Clipboard", "key": "clipboard", "native": True}],
            "save": [native]}
-    page = ui.chrome_rows_script(own)
-    hosted = ui.chrome_hosting({"spell": spell}, page)
+    page = chromelib.chrome_rows_script(own)
+    hosted = chromelib.chrome_hosting({"spell": spell}, page)
     assert hosted["page_formats"] == [] and hosted["save"] == [native]
-    html = ui.chrome_html(hosted)
+    html = chromelib.chrome_html(hosted)
     assert 'data-page-formats=""' in html and "data-save-load" not in html
     assert not re.findall(r'data-save="[a-z]+"', html)
     assert 'data-chrome-action="base64" data-chrome-native' in html and 'data-chrome-action="clipboard" data-chrome-native' in html
     assert "data-spell-config" in html  # settings recovery is still separate
-    spec = ui.chrome_hosting({"page_formats": [], "spell": spell}, views={"image": page, "document": ui.chrome_rows_script({"page_formats": ["markdown"]})})
+    spec = chromelib.chrome_hosting({"page_formats": [], "spell": spell}, views={"image": page, "document": chromelib.chrome_rows_script({"page_formats": ["markdown"]})})
     assert spec["views"]["image"]["page_formats"] == [] and spec["views"]["document"]["page_formats"] == ["markdown"]
-    assert re.findall(r'data-save="([a-z]+)"', ui.chrome_html(spec)) == ["markdown"]
+    assert re.findall(r'data-save="([a-z]+)"', chromelib.chrome_html(spec)) == ["markdown"]
     for bad in (["exe"], ["json", "json"], "json", [False]):
         with pytest.raises(ValueError, match="page_formats"):
-            ui.chrome_validate({"page_formats": bad})
+            chromelib.chrome_validate({"page_formats": bad})
     with pytest.raises(ValueError, match="native"):
-        ui.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})
+        chromelib.chrome_validate({"save": [{"label": "bad", "key": "bad", "native": False}]})
 
 
 
@@ -8496,21 +8497,21 @@ def test_the_chrome_names_its_palettes_in_the_page_language():
     select = html.partition("data-ui-theme-switch")[2].partition("</select>")[0]
     names = re.findall(r'<option value="([\w-]+)">\S+ ([^<]+)</option>', select)
     assert [n for n, _ in names] == [*ui.THEMES, *ui.CANDIDATE_THEMES]
-    assert dict(names) == {n: ui._CHROME_WORDS["theme-" + n][0] for n in (*ui.THEMES, *ui.CANDIDATE_THEMES)}
+    assert dict(names) == {n: chromelib._CHROME_WORDS["theme-" + n][0] for n in (*ui.THEMES, *ui.CANDIDATE_THEMES)}
     assert all(re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", said) for _, said in names)      # none of them in English on a Japanese page
     for n in (*ui.THEMES, *ui.CANDIDATE_THEMES):
-        assert len(ui._CHROME_WORDS["theme-" + n]) == len(ui.CHROME_LANGS) and ui._CHROME_WORDS["theme-" + n][1].lower().startswith(n.split("-")[0])
+        assert len(chromelib._CHROME_WORDS["theme-" + n]) == len(chromelib.CHROME_LANGS) and chromelib._CHROME_WORDS["theme-" + n][1].lower().startswith(n.split("-")[0])
 
 
 def test_a_joined_views_header_declaration_is_read_at_build_and_not_repeated_in_the_screen():
     """🆔 Nine views each declare ``ui-chrome-rows``; the host's header reads them when it is built, so the screen
     carries none of them: one id stays one. A declaration inside a view's own <template> is that panel's and stays."""
-    rows = ui.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})
-    inner = "<template>" + ui.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</template>"
+    rows = chromelib.chrome_rows_script({"settings": [{"label": "🧾 表示", "key": "mode", "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}]})
+    inner = "<template>" + chromelib.chrome_rows_script({"screen": [{"label": "📋 シェルフ", "key": "shelf"}]}) + "</template>"
     views = [{"source": f"tools/{name}/index.html", "name": name, "title": name, "framed": False,
               "document": f'<body><main id="{name}-main"><p>{name}</p></main>{rows}{inner if name == "one" else ""}</body>'}
              for name in ("one", "two", "three")]
-    assert all(ui.chrome_rows_of(view["document"])["settings"] for view in views)      # the host can still read each
+    assert all(chromelib.chrome_rows_of(view["document"])["settings"] for view in views)      # the host can still read each
     screen = ui.views_html(views)
     assert screen.count('id="ui-chrome-rows"') == 1 and "📋 シェルフ" in screen        # only the nested panel's own
     assert 'id="ui-chrome-rows"' not in screen.replace(inner, "")
@@ -8532,12 +8533,12 @@ def test_the_empty_favorites_panel_says_so_in_the_chrome_language():
     """⭐ With nothing starred, the panel said only ☆ (hidden from readers). It now says there are no favorites yet,
     in the chrome's own language, and 🌐 has the sentence in all eleven languages (#698)."""
     for lang, said in (("ja", "お気に入りはまだありません"), ("en", "No favorites yet"), ("de", "Noch keine Favoriten")):
-        markup = ui.chrome_html({"lang": lang})
+        markup = chromelib.chrome_html({"lang": lang})
         panel = markup.partition('data-menu="favorites"')[2].partition("</details>")[0]
         empty = re.search(r'<p class="ui-world-empty" data-fav-empty>(.*?)</p>', panel)
         assert empty and 'aria-hidden="true">☆</span>' in empty[1] and f">{said}</span>" in empty[1], lang
         texts = json.loads(html.unescape(re.search(r'data-texts="([^"]*)"', empty[1])[1]))
-        assert texts == dict(zip([code for code, _ in ui.CHROME_LANGS], ui._CHROME_WORDS["fav-empty"]))
+        assert texts == dict(zip([code for code, _ in chromelib.CHROME_LANGS], chromelib._CHROME_WORDS["fav-empty"]))
         assert 'aria-hidden="true">☆</p>' not in panel
     assert ".ui-world-empty[data-fav-empty]{font-size:1rem}" in ui.css_source("chrome.css")
 
@@ -8570,14 +8571,14 @@ def test_github_like_theme_reads_on_cards_and_the_chrome_carries_it_whole():
     assert '.ui-card{\n  background:var(--ui-panel);\n  color:var(--ui-fg);' in css
     page = ('<html><head><title>T</title><style>body{background:#0d1117;color:#d1f7c4}</style></head>'
             '<body><article class="ui-card">Document tools</article></body></html>')
-    out = ui.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}])
+    out = chromelib.add_site_chrome(page, [{"label": "🏠 Home", "href": "./"}])
     assert 'body[data-ui-theme="github-like"] .ui-card' in out and "color-scheme:light" in out
     assert "@layer theme{body[data-ui-theme=\"github-like\"]" not in out  # unlayered, so it outranks the page sheet
 
 
 def test_right_dock_summaries_are_named_in_every_language():
     """🗒️ The side dock's icon summaries carry aria-label and title, and 🌐 has each word (#698)."""
-    markup = ui.chrome_html()
+    markup = chromelib.chrome_html()
     side = markup.partition('class="ui-world-side"')[2]
     summaries = re.findall(r"<summary ([^>]*)>([^<]*)</summary>", side)
     assert len(summaries) >= 7
@@ -8601,7 +8602,7 @@ import sys
 import pysaiyanweboo as p
 def loaded():
     return {n for n in sys.modules if n.startswith('pswlib.')}
-BASE = {'pswlib.assets', 'pswlib.play'}   # 📦 #710: read at import for the browser JS/CSS data in pswlib/assets
+BASE = {'pswlib.assets', 'pswlib.play', 'pswlib.chrome'}   # 📦 #710: read at import for the browser data in pswlib/assets and the chrome
 assert loaded() == BASE, loaded()
 for name in ('ui.js', 'theme.js', 'dial.js', 'pager.js'):
     assert p.js_source(name)
@@ -8647,9 +8648,9 @@ def test_common_svg_chrome_is_explicit_and_keeps_original_faces():
     from pswlib.chrome_icons import icon_html
     spec = {"home": "/", "tools": {"🔗": {"label": "Links", "links": [{"label": "Original", "href": "#world"}]},
                                    "🎲": {"slot": "side", "label": "Toy", "href": "#toy"}}}
-    old = ui.chrome_html(spec)
+    old = chromelib.chrome_html(spec)
     assert 'data-ui-chrome-icon' not in old and '>🔗</summary>' in old
-    new = ui.chrome_html(spec, svg_icons=True)
+    new = chromelib.chrome_html(spec, svg_icons=True)
     assert icon_html("🔗") + '</summary>' in new
     assert '>🎲</a>' in old and '>🎲</a>' in new
     assert new.count("Copyright (c) 2026 UV Foundry LLC") == 1

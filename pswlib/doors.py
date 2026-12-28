@@ -18,13 +18,10 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+from pswlib.chrome import CHROME_LANGS, _chrome_icon, _chrome_icon_notice, _chrome_labels
 from pysaiyanweboo import (
-    CHROME_LANGS,
     _attr_json,
     _bounded_int,
-    _chrome_icon,
-    _chrome_icon_notice,
-    _chrome_labels,
     _door_href,
     _emoji_field,
     _text_field,

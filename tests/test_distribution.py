@@ -22,7 +22,7 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
-                 "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
+                 "pswlib/chrome.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
                  "pswlib/assets/coordinates.js", "pswlib/assets/coordinates.css", "pswlib/assets/door.js", "pswlib/assets/door.css",
                  "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/page-words.json",
@@ -146,8 +146,9 @@ from pathlib import Path
 base, provider = (Path(arg).resolve() for arg in sys.argv[1:])
 sys.path[:0] = [str(base), str(provider)]
 import pysaiyanweboo as ui
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 assert "markdown" not in sys.modules
-assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play"}   # 📦 #710: browser data read at import
+assert {n for n in sys.modules if n.startswith("pswlib")} <= {"pswlib", "pswlib.assets", "pswlib.play", "pswlib.chrome"}   # 📦 #710: browser data and the chrome read at import
 assert importlib.util.find_spec("render_market") is None
 for kinds in (64, 128, 4096, "kana"):
     state = {"文字": "保存🍠" * 20}
@@ -186,8 +187,8 @@ for module, relative in (
     (studio_data, "pswlib/studio_data.py"),
 ):
     assert Path(module.__file__).resolve() == base / relative, (module.__file__, relative)
-assert "data-ui-chrome-icon" not in ui.chrome_html()
-assert chrome_icons.icon_html("⭐") in ui.chrome_html(svg_icons=True)
+assert "data-ui-chrome-icon" not in chromelib.chrome_html()
+assert chrome_icons.icon_html("⭐") in chromelib.chrome_html(svg_icons=True)
 assert 'data-chrome-copy="中間データ"' in studio_data.studio_data_html("installed", {"toon": "TOON"})
 etch = etch_sketch_ui.etch_sketch_html(title="<fixture>", element_id="installed-etch")
 assert 'id="installed-etch"' in etch and '<strong>&lt;fixture&gt;</strong>' in etch

@@ -481,6 +481,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pysaiyanweboo  # noqa: E402
 import pytest  # noqa: E402
 from support import node26, node_js  # noqa: E402
+from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 JS = pysaiyanweboo.js_source("repository-diagnostics.js")
 CSS = pysaiyanweboo.css_source("repository-diagnostics.css")
 
@@ -943,14 +944,14 @@ def test_copied_artifact_chrome_with_pswlib(tmp_path):
     shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
     shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
     code = ('import pysaiyanweboo as u, sys\n'
-
-            'sys.stdout.write(u.chrome_html() + u.chrome_html({"lang": "en"}))')
+            'from pswlib import chrome as chromelib\n'
+            'sys.stdout.write(chromelib.chrome_html() + chromelib.chrome_html({"lang": "en"}))')
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
                           cwd=tmp_path, capture_output=True, text=True, timeout=20)
     assert done.returncode == 0, done.stderr
     assert 'data-chrome-face' in done.stdout
-    assert done.stdout == pysaiyanweboo.chrome_html() + pysaiyanweboo.chrome_html({"lang": "en"})
+    assert done.stdout == chromelib.chrome_html() + chromelib.chrome_html({"lang": "en"})
 
 
 def test_one_module_and_no_old_name():
