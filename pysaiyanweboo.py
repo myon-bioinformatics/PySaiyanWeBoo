@@ -1358,7 +1358,7 @@ _CSS["parts.css"] = (
     ".ui-checklist-head{margin:0 0 8px;overflow-wrap:anywhere}.ui-checklist::after{content:'☑ ' counter(ui-done) ' / ' counter(ui-all);content:'☑ ' counter(ui-done) ' / ' counter(ui-all)/'';align-self:flex-end;order:2;color:var(--ui-muted);padding:8px 0 0}"
     ".ui-checklist li{counter-increment:ui-all}.ui-checklist li:has(:checked){counter-increment:ui-all ui-done}"
     ".ui-checklist label{cursor:pointer}.ui-checklist input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}"
-    ".ui-gallery{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
+    ".ui-gallery{position:relative;margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}.ui-gallery:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}"
     ".ui-gallery>ul{display:flex;gap:16px;margin:0;padding:8px 8px 16px;list-style:none}.ui-gallery>ul>li{display:flex;flex:0 0 min(208px,80%);min-inline-size:0;scroll-snap-align:center}.ui-gallery[data-ui-look~=wide]>ul>li{flex-basis:min(480px,88%)}"
     ".ui-gallery-card{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:16px;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel);color:inherit;text-decoration:none;overflow-wrap:anywhere}"
     ".ui-gallery-card>small{color:var(--ui-muted)}.ui-gallery-art{font-size:2.5rem;line-height:1.25}.ui-gallery-card>img{inline-size:100%;aspect-ratio:16/9;object-fit:contain}.ui-gallery[data-ui-look~=wide]>ul>li>.ui-gallery-card>img{aspect-ratio:auto;height:auto;max-block-size:80dvh}"
@@ -1397,6 +1397,19 @@ _CSS["parts.css"] = (
     ".ui-filter:has([data-ui-none]:checked):not(:has([value]:not([data-ui-none]):checked))>.ui-list{visibility:hidden}"
     ".ui-filter:has(input:not([value='0']):checked)>.ui-list>li{visibility:hidden;block-size:0;overflow:clip;counter-increment:none}"
     + "".join(f".ui-filter:has([value='{k}']:checked)>.ui-list>[data-ui-tags~='{k}']{{visibility:visible;block-size:auto;overflow:visible;counter-increment:ui-shown}}" for k in range(1, 9)) +
+    # 🧮 tally: CSS counters add up what is chosen (--v: a row's own value; --c1..--c9: the value of each shared choice). Where :has() is
+    # unknown the sum would say 0, so it is not shown. The reset button is HTML's own.
+    ".ui-tally{margin:16px 0;counter-reset:ui-tally-n ui-tally-sum}.ui-tally>*{margin:0}.ui-tally .ui-list-row>span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}.ui-tally .ui-list-row{flex-wrap:wrap}"
+    ".ui-tally input{flex:none;inline-size:24px;block-size:24px;margin:0;accent-color:var(--ui-accent)}.ui-tally select{box-sizing:border-box;max-inline-size:100%;min-inline-size:64px;min-block-size:40px;padding:0 8px;font:inherit;color:var(--ui-fg);background:var(--ui-panel);border:thin solid var(--ui-border);border-radius:8px}"
+    ".ui-tally li:has(:is(input,option:not(:first-child)):checked){background:var(--ui-panel);font-weight:600}.ui-tally li:has(input:checked){counter-increment:ui-tally-n 1 ui-tally-sum var(--v,0)}"
+    ".ui-tally li:has(:disabled){color:var(--ui-muted);text-decoration:line-through}.ui-tally label:has(input:enabled){cursor:pointer}"
+    + "".join(f".ui-tally li:has(option:nth-child({k + 1}):checked){{counter-increment:ui-tally-n {k} ui-tally-sum calc(var(--v,0)*{k})}}"
+              f".ui-tally[data-ui-answers] li:has(option:nth-child({k + 1}):checked){{counter-increment:ui-tally-n 1 ui-tally-sum var(--c{k},0)}}" for k in range(1, 10)) +
+    ".ui-tally-sum{display:none;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 0;font-variant-numeric:tabular-nums}@supports selector(:has(*)){.ui-tally-sum{display:flex}}"
+    ".ui-tally-sum>b{margin-inline-start:auto;font-size:1.25rem}.ui-tally-sum>span>i::before{content:counter(ui-tally-n)}.ui-tally-sum>b>i::before{content:counter(ui-tally-sum)}.ui-tally-sum i{font-style:normal}"
+    ".ui-tally-sum>.ui-button{min-inline-size:48px;min-block-size:48px}.ui-tally>small{color:var(--ui-muted);overflow-wrap:anywhere}"
+    ".ui-tally-cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:.25rem;padding:8px 0!important;list-style:none}.ui-tally-cells label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;box-sizing:border-box;min-block-size:56px;padding:.25rem 0;border:thin solid var(--ui-border);border-radius:8px;font-size:.875rem;overflow-wrap:anywhere;text-align:center}"
+    ".ui-tally-cells label:has(:checked){border:.25rem solid var(--ui-accent);padding:.0625rem 0}.ui-tally-cells label:has(:disabled){border-style:dashed}.ui-tally-cells label:focus-within{outline:.125rem solid var(--ui-accent);outline-offset:.125rem}"
     # 🧭 nav: one row that scrolls sideways; the page (or place) you are at is bold with a thick edge. sticky keeps it at the top, and a #link's target clear of it
     ".ui-navbar{margin:16px 0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;border:thin solid var(--ui-border);border-radius:8px;background:var(--ui-panel)}.ui-navbar>ul{display:flex;margin:0;padding:0;list-style:none}.ui-navbar li{flex:none}"
     ".ui-navbar a{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-inline-size:48px;min-block-size:48px;padding:8px 16px;color:inherit;text-decoration:none;white-space:nowrap}"
@@ -1434,6 +1447,12 @@ _CSS["records.css"] = ("@layer components{.ui-records table.ui-table{margin:8px 
                        ".ui-stepper li::before{content:counter(ui-step);display:grid;place-items:center;inline-size:32px;block-size:32px;border:thin solid currentColor;border-radius:50%}"
                        ".ui-stepper li[data-state=done]::before{content:'✓'}.ui-stepper li[aria-current]{font-weight:700}.ui-stepper li[aria-current]::before{border-width:.25rem}"
                        ".ui-stepper li>small{font-weight:400;color:var(--ui-muted)}"
+                       # 🕘 look: timeline: the same steps from top to bottom, a line between their marks, each with its time
+                       ".ui-stepper[data-ui-look=timeline]{flex-direction:column;gap:0}"
+                       ".ui-stepper[data-ui-look=timeline]>li{position:relative;display:block;box-sizing:border-box;min-block-size:56px;padding:.25rem 0 16px 48px;text-align:start}"
+                       ".ui-stepper[data-ui-look=timeline]>li::before{position:absolute;inset:0 auto auto 0;box-sizing:border-box;background:var(--ui-bg)}"
+                       ".ui-stepper[data-ui-look=timeline]>li:not(:last-child)::after{content:'';position:absolute;inset:32px auto 0 .95rem;border-inline-start:.125rem solid var(--ui-border)}"
+                       ".ui-stepper[data-ui-look=timeline]>li>span:first-child:not(.ui-visually-hidden){color:var(--ui-muted);font-variant-numeric:tabular-nums}.ui-stepper[data-ui-look=timeline]>li>small{display:block}"
                        # 📋 list: rows of an icon, a text and a small note; a row with href is one link at least 48px tall.
                        ".ui-list{margin:16px 0;padding:0;list-style:none;border:thin solid var(--ui-border);border-radius:8px}"
                        ".ui-list li+li{border-top:thin solid var(--ui-border)}"
@@ -3230,11 +3249,11 @@ def media_timeline_html(tracks: Any, *, duration_us: int, position_us: int = 0,
 PAGE_SCHEMA = "pswb-page/1"
 PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "details", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
                "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
-               "nav", "menu", "pager", "search")
+               "nav", "menu", "pager", "search", "tally")
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
                                  "badges", "section", "tabs", "mode-panels", "stats", "progress", "details", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
                                  "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
-                                 "nav", "menu", "pager", "search"})
+                                 "nav", "menu", "pager", "search", "tally"})
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
 _TABS_MAX = 8
 _TABS_CSS = (".ui-tabs{margin:var(--ui-space) 0}"
@@ -3337,33 +3356,41 @@ def _page_face_block(block: Mapping[str, Any]) -> str:
                            shape=block.get("shape", "round"), badge=block.get("badge", ""))
 
 
-def _stepper_steps(steps: Any) -> list[tuple[str, str]]:
-    """Each step as (label, note): a step is text or ``{label, note?}``."""
-    if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
-        raise ValueError("stepper has 2..8 steps")
+def _stepper_steps(steps: Any, *, tall: bool = False) -> list[tuple[str, str, str]]:
+    """Each step as (label, note, time): a step is text or ``{label, note?}``. ``tall`` (look: timeline) takes up to 30, and a ``time``."""
+    if not isinstance(steps, list) or not 2 <= len(steps) <= (30 if tall else 8):
+        raise ValueError("a timeline has 2..30 steps" if tall else "stepper has 2..8 steps")
     out = []
     for step in steps:
-        note = ""
+        note = time = ""
         if isinstance(step, dict):
-            if step.keys() - {"label", "note"}:
-                raise ValueError("a step is text or has label and optional note")
+            if step.keys() - ({"label", "note", "time"} if tall else {"label", "note"}):
+                raise ValueError("a step is text or has label and optional note" + (" and time" if tall else ""))
             note = _spec_text(step["note"], "step note", limit=100) if "note" in step else ""
+            time = _spec_text(step["time"], "step time", limit=40) if "time" in step else ""
             step = step.get("label")
-        out.append((_spec_text(step, "step", limit=100, required=True), note))
+        out.append((_spec_text(step, "step", limit=100, required=True), note, time))
     return out
 
 
+def _is_timeline(block: Mapping[str, Any]) -> bool:
+    if block.get("look", "") not in ("", "timeline"):
+        raise ValueError("stepper look is timeline")
+    return block.get("look") == "timeline"
+
+
 def _page_stepper_block(block: Mapping[str, Any]) -> str:
-    steps, current = _stepper_steps(block.get("steps")), block.get("current", 1)
-    if type(current) is not int or not 1 <= current <= len(steps) + 1:   # one past the last step: every step is done
+    tall = _is_timeline(block)
+    steps, current = _stepper_steps(block.get("steps"), tall=tall), block.get("current", 0 if tall else 1)
+    if type(current) is not int or not (0 if tall else 1) <= current <= len(steps) + 1:   # 0: a plan, nothing under way; one past the last step: every step is done
         raise ValueError("stepper current is a step number from 1")
     label = _spec_text(block.get("label", "手順"), "stepper label", limit=100, required=True)
-    return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}">' + "".join(
+    return (f'<ol class="ui-stepper" aria-label="{escape(label, quote=True)}"{' data-ui-look="timeline"' if tall else ""}>' + "".join(
         "<li" + (' data-state="done"' if n < current else ' aria-current="step"' if n == current else "") + ">"
-        + escape(step)
+        + (f"<span>{escape(time)}</span> " if time else "") + escape(step)
         + ('<span class="ui-visually-hidden">（済）</span>' if n < current else "")
         + (f"<small>{escape(note)}</small>" if note else "") + "</li>"
-        for n, (step, note) in enumerate(steps, 1)) + "</ol>")
+        for n, (step, note, time) in enumerate(steps, 1)) + "</ol>")
 
 
 def _list_value(value: Any) -> str:
@@ -3679,6 +3706,102 @@ def _page_search_block(block: Mapping[str, Any]) -> str:
             + "".join(f'<input type="hidden" name="{escape(name, quote=True)}" value="{escape(value, quote=True)}">' for name, value in raw["hidden"]) + "</form>")
 
 
+def _tally_spec(block: Mapping[str, Any]) -> dict[str, Any]:
+    """A tally's fields, checked: ``rows`` of (item, value, most, count or choice number); an item without text is a gap between cells."""
+    def whole(row: Mapping[str, Any], key: str, low: int, high: int, default: int) -> int:
+        if type(row.get(key, default)) is not int or not low <= row.get(key, default) <= high:
+            raise ValueError(f"tally {key} is a whole number in {low}..{high}")
+        return row.get(key, default)
+    cells, choices, items = "cells" in str(block.get("look", "")).split(), block.get("choices", []), block.get("items")
+    if not isinstance(choices, list) or len(choices) > 9 or len(choices) == 1:
+        raise ValueError("tally has 2..9 choices")
+    for choice in choices:
+        if not isinstance(choice, dict) or choice.keys() != {"text", "value"}:
+            raise ValueError("a tally choice has text and value")
+        _spec_text(choice["text"], "tally choice", limit=100, required=True)
+        whole(choice, "value", -1_000_000, 1_000_000, 0)
+    if choices and (cells or _row_flag(block, "one")):
+        raise ValueError("tally choices go with rows, not with cells or one")
+    if not isinstance(items, list) or not 1 <= len(items) <= 120:
+        raise ValueError("tally has 1..120 items")
+    rows, chosen = [], 0
+    for item in items:
+        if not isinstance(item, dict) or item.keys() - {"text", "icon", "note", "value", "most", "count", "off"}:
+            raise ValueError("a tally item has text and optional icon, note, value, most, count and off")
+        row = _filled(item)
+        if "text" not in row and cells and not row:
+            rows.append(({}, 0, 0, 0))
+            continue
+        _spec_text(row.get("text"), "tally text", limit=300, required=True)
+        most = len(choices) if choices else whole(row, "most", 1, 9, 1)
+        if choices and row.keys() & {"most", "value"} or most > 1 and not choices and (cells or _row_flag(block, "one")):
+            raise ValueError("tally: most counts a row's own number; choices, cells and one do without it")
+        count = whole(row, "count", 0, most, 0)
+        if _row_flag(row, "off") and count:
+            raise ValueError("a tally item that is off is not chosen")
+        chosen += count > 0
+        rows.append((row, whole(row, "value", -1_000_000, 1_000_000, 0), most, count))
+    if _row_flag(block, "one") and chosen > 1:
+        raise ValueError("tally one: true starts with one item chosen at most")
+    return {"rows": rows, "choices": choices, "cells": cells, "columns": whole(block, "columns", 1, 12, 6),
+            "label": _spec_text(block.get("label", "数える"), "tally label", limit=100, required=True), "unit": _spec_text(block.get("unit", ""), "tally unit", limit=20),
+            "sums": bool(choices) or any("value" in row for row, *_ in rows)}
+
+
+def _page_tally_block(block: Mapping[str, Any]) -> str:
+    """🧮 Rows (or ``look: cells``, a seat map) a reader chooses from; CSS counters keep the number chosen and the total. A row is a
+    checkbox, a native pull-down of 0..``most`` (≤ 9), or, with ``choices``, one of those shared answers and its points; ``one: true``
+    makes radios. A native reset puts the first state back. No script; nothing is stored or sent."""
+    spec, look = _tally_spec(block), _block_look(block, "cells")
+    label, unit, one = escape(spec["label"], quote=True), escape(spec["unit"]), _row_flag(block, "one")
+    kind = f'type="radio" name="ui-tally-{_block_id(block)}"' if one else 'type="checkbox"'
+    rows = []
+    for row, value, most, count in spec["rows"]:
+        if not row:
+            rows.append('<li aria-hidden="true"></li>')
+            continue
+        off = " disabled" if row.get("off") else ""
+        words = _row_text(row, "icon", "b", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "text", "span") + _row_text(row, "note", "small", limit=100)
+        price = f'<span class="ui-list-value">{value}{" " if unit else ""}{unit}</span>' if "value" in row and not spec["cells"] else ""
+        style = f' style="--v:{value}"' if value else ""
+        if spec["choices"] or most > 1:
+            names = [escape(choice["text"]) for choice in spec["choices"]] or [str(n) for n in range(1, most + 1)]
+            options = "".join(f'<option{" selected" if n == count else ""}>{name}</option>' for n, name in enumerate(["—" if spec["choices"] else "0", *names]))
+            rows.append(f'<li{style}><label class="ui-list-row">{words}{price}<select autocomplete="off"{off}>{options}</select></label></li>')
+        else:
+            box = f'<input {kind} autocomplete="off"{" checked" if count else ""}{off}>'
+            rows.append(f'<li{style}><label>{box}{words}</label></li>' if spec["cells"] else f'<li{style}><label class="ui-list-row">{box}{words}{price}</label></li>')
+    points = "".join(f"--c{n}:{choice['value']};" for n, choice in enumerate(spec["choices"], 1))
+    holder = f'<ul class="ui-tally-cells" style="--n:{spec["columns"]}"' if spec["cells"] else '<ul class="ui-list"'
+    note = _row_text(_filled(block), "note", "small")
+    # method=dialog: Enter in a box sends nothing anywhere
+    return (f'<form class="ui-tally" method="dialog" aria-label="{label}"{f" data-ui-answers style={chr(34)}{points}{chr(34)}" if points else ""}{look}>'
+            f'<p><b>{escape(spec["label"])}</b></p>{holder}>{"".join(rows)}</ul>'
+            '<p class="ui-tally-sum"><button type="reset" class="ui-button" aria-label="最初に戻す">↺</button><span>計 <i></i></span>'
+            + (f'<b>合計 <i></i>{" " if unit else ""}{unit}</b>' if spec["sums"] else "") + f"</p>{note}</form>")
+
+
+def _terminal_tally_block(block: Mapping[str, Any]) -> list[str]:
+    from pswlib.ascii_artist import _cell_width
+    spec = _tally_spec(block)
+    unit, choices, lines, number, total = " " + spec["unit"] if spec["unit"] else "", spec["choices"], ["🧮 " + spec["label"]], 0, 0
+    width = max((_cell_width(row.get("text", "")) for row, *_ in spec["rows"]), default=0)
+    drawn = []
+    for row, value, most, count in spec["rows"]:
+        number += bool(count) if choices else count
+        total += choices[count - 1]["value"] if choices and count else value * count
+        if spec["cells"]:
+            before, after = "[]" if count else "× " if row.get("off") else "  "
+            drawn.append(before + row.get("text", "") + after + " " * (width - _cell_width(row.get("text", ""))))
+            continue
+        mark = "×" if row.get("off") else f"[{choices[count - 1]['text'] if count else '—'}]" if choices else f"[{count}]" if most > 1 else "☑" if count else "☐"
+        lines.append(f"{mark} " + (row["icon"] + " " if "icon" in row else "") + row["text"] + (f" — {row['note']}" if "note" in row else "")
+                     + (f"  {value}{unit}" if "value" in row else ""))
+    lines += ["".join(drawn[at:at + spec["columns"]]).rstrip() for at in range(0, len(drawn), spec["columns"])]
+    lines.append(f"計 {number}" + (f"  合計 {total}{unit}" if spec["sums"] else ""))
+    return lines + (block["note"].split("\n") if block.get("note", "").strip() else [])
+
+
 def _page_breadcrumb_block(block: Mapping[str, Any]) -> str:
     items = _breadcrumb_items(block.get("items"))
     label = _spec_text(block.get("label", "パンくずリスト"), "breadcrumb label", limit=100, required=True)
@@ -3766,7 +3889,7 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "stats": {"items"}, "progress": {"id", "label", "value", "maximum", "shape", "indeterminate"},
         "media-timeline": {"tracks", "duration_us", "position_us", "label"},
         "file-capacity": {"id", "label"},
-        "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label"}, "list": {"items", "look"},
+        "notice": {"text", "tone", "title"}, "stepper": {"steps", "current", "label", "look"}, "tally": {"items", "label", "unit", "choices", "one", "columns", "note", "id", "look"}, "list": {"items", "look"},
         "accordion": {"items", "one", "id", "look"}, "bubbles": {"items"}, "checklist": {"items", "title", "look"},
         "dialog": {"title", "label", "note", "id", "look", "blocks"}, "divider": {"text"},
         "filter": {"items", "tags", "label", "one", "id", "look"}, "switch": {"label", "on", "note", "blocks", "off", "id", "look"}, "gallery": {"items", "label", "look"},
@@ -3857,7 +3980,7 @@ def _page_badges_block(block: dict[str, Any]) -> str:
 _PART_BLOCKS = {"list": _page_list_block, "checklist": _page_checklist_block, "breadcrumb": _page_breadcrumb_block,
                 "bubbles": _page_bubbles_block, "rating": _page_rating_block, "divider": _page_divider_block,
                 "filter": _page_filter_block,
-                "nav": _page_nav_block, "menu": _page_menu_block, "pager": _page_pager_block, "search": _page_search_block}
+                "nav": _page_nav_block, "menu": _page_menu_block, "pager": _page_pager_block, "search": _page_search_block, "tally": _page_tally_block}
 
 
 def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
@@ -4114,6 +4237,7 @@ _TERMINAL_PARTS = {
     "menu": lambda b: ["▾ " + b.get("label", "メニュー")] + [_terminal_row(r, "text", "  " + (r.get("icon") or "•") + " ") for r in b["items"]],
     "pager": lambda b: [f"{_PAGER_WAYS[way][0]} {title} <{href}>" for way, title, href in _pager_links(b)],
     "search": _terminal_search_block,
+    "tally": _terminal_tally_block,
     "divider": lambda b: [f"── {b['text']} ──" if b.get("text", "").strip() else "─" * 24],
 }
 
@@ -4193,9 +4317,10 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
     if kind == "face":
         return _terminal_face_block(block)
     if kind == "stepper":
-        current = block.get("current", 1)
+        current = block.get("current", 0 if _is_timeline(block) else 1)
         return [("✓" if n < current else "▶" if n == current else " ") + f" {n} {step}" + (f" — {note}" if note else "")
-                for n, (step, note) in enumerate(_stepper_steps(block["steps"]), 1)]
+                for n, (step, note) in enumerate(((f"{time} {step}" if time else step, note)
+                                                  for step, note, time in _stepper_steps(block["steps"], tall=_is_timeline(block))), 1)]
     if kind == "breadcrumb":
         items = _breadcrumb_items(block["items"])   # the page itself (last) shows no address, as it is no link on the page
         return [" › ".join(text + (f" <{href}>" if href and n < len(items) - 1 else "") for n, (text, href) in enumerate(items))]
@@ -4285,7 +4410,7 @@ def page_fragment_css(fragment: str) -> str:
     if any(name in fragment for name in ("data-ui-choices", "ui-stats", "ui-callout", "ui-stepper", "ui-list", "ui-breadcrumb", "ui-rating")):
         css += css_source("records.css")
     if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
-                                         "ui-screen", "ui-toggle-row", "ui-filter-chips", "ui-navbar", "ui-menu", "ui-series", "ui-search", "data-ui-look")):
+                                         "ui-screen", "ui-toggle-row", "ui-filter-chips", "ui-navbar", "ui-menu", "ui-series", "ui-search", "ui-tally", "data-ui-look")):
         css += css_source("parts.css")
     if "data-ui-ground" in fragment:
         css += css_source("output.css")
@@ -4612,7 +4737,8 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``round_face_wear``, colors by part or worn item, an expression from ``round_face_expressions`` or eyes and mouth from
     ``round_face_looks`` (eyes, mouth, and cheeks ``round`` or ``none``), size 32..256 and label; or an emoji, drawn when ``round_face_emoji`` has it and shown as text otherwise),
     ``stepper`` (2..8 steps, each text or ``{label, note?}``, and the current step number from 1; earlier steps show ✓, one past the last
-    means all done), ``list`` (1..100 rows of text with an optional icon, note, trailing value and href; a row with href is one link),
+    means all done; ``look: timeline`` stacks up to 30, each with an optional ``time``), ``tally`` (items of text, icon, note, a whole ``value``, ``most``, ``count`` and ``off``
+    a reader chooses from, with the number chosen and the total under them; ``choices`` of text and value shared by the rows, ``one``, ``look: cells`` with ``columns``), ``list`` (1..100 rows of text with an optional icon, note, trailing value and href; a row with href is one link),
     ``breadcrumb`` (2..8 items, each text or ``{label, href?}``, and an optional label: a ``nav``; the last item is the page itself),
     ``rating`` (1..10 items ``{label, value, note?}`` and an optional maximum 3..10, default 5; values in steps of 0.5 on a ``<meter>``),
     ``checklist`` (rows of text, checked and note a reader can tick; counted, not stored), ``accordion`` (items of text, note, open and blocks; ``one: true``
@@ -11599,6 +11725,8 @@ _CSS["chrome.css"] = (
     "@media not all and (max-width:960px){.ui-chrome .ui-world-side{position:fixed;right:0;top:50%;transform:translateY(-50%);flex-direction:column;padding:8px;border:1px solid var(--ui-border);border-right:0;background:var(--ui-panel)}"
     # the page's column ends before the side bar (72px, as the panels do); where its own centring leaves more, it stays centred
     ".ui-chrome~.ui-page,.ui-chrome~* .ui-page{margin-inline-end:max(72px,(100% - var(--ui-max,960px))/2)}"
+    # a view as wide as the window has no column to end: the view itself (a framed app, or a main of its own layout) stops there
+    ".ui-chrome~[data-ui-view]>:is(.ui-view-frame,main:not(.ui-page)){width:calc(100% - 72px)}"
     ".ui-chrome .ui-world-side .ui-world-menu>summary,.ui-chrome .ui-world-side .ui-world-tool{width:48px;height:48px}"
     ".ui-chrome .ui-world-tools .ui-world-panel{right:72px}"   # a header menu drops beside the side bar, not over its emoji
     ".ui-chrome .ui-world-side .ui-world-panel{top:50%;right:72px;transform:translateY(-50%);width:min(320px,calc(100vw - 88px));max-height:min(80vh,480px)}"
