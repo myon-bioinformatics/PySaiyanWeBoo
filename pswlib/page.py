@@ -658,12 +658,13 @@ def _breadcrumb_items(items: Any) -> list[tuple[str, str | None]]:
 
 @_from_entry
 def _page_nav_block(block: Mapping[str, Any]) -> str:
-    """🧭 Links in one row that scrolls sideways; ``here: true`` marks the one you are at (it may have no ``href``)."""
+    """🧭 Links in one row that scrolls sideways; ``here: true`` marks the one you are at (it may have no ``href``). With ``look: sections``
+    a document shows one of the sections it leads to at a time (``render_market.nav_sections``)."""
     label, rows = _spec_text(block.get("label", "ナビゲーション"), "nav label", limit=100, required=True), _block_rows(block, ("label", "icon", "href", "here"))
     here = [_row_flag(row, "here") for row in rows]
     if sum(here) > 1 or any("href" not in row and not at for row, at in zip(rows, here)):
         raise ValueError("a nav item has an href, or is the one that is here")
-    return (f'<nav class="ui-navbar" aria-label="{escape(label, quote=True)}"{_block_look(block, "sticky")}><ul>' + "".join(
+    return (f'<nav class="ui-navbar" aria-label="{escape(label, quote=True)}"{_block_look(block, "sticky", "sections")}><ul>' + "".join(
         "<li><a" + (f' href="{escape(_spec_href(row["href"]), quote=True)}"' if "href" in row else "") + (' aria-current="page"' if at else "") + ">"
         + _row_text(row, "icon", "span", limit=8, attrs=' aria-hidden="true"') + _row_text(row, "label", "span", limit=100) + "</a></li>"
         for row, at in zip(rows, here)) + "</ul></nav>")
@@ -1358,6 +1359,10 @@ def page_fragment_css(fragment: str) -> str:
     if any(name in fragment for name in ("ui-accordion", "ui-bubbles", "ui-checklist", "ui-dialog", "ui-gallery", "ui-rule",
                                          "ui-screen", "ui-toggle-row", "ui-filter-chips", "ui-navbar", "ui-menu", "ui-series", "ui-search", "ui-tally", "data-ui-look")):
         css += css_source("parts.css")
+    at = max(map(int, re.findall(r' data-ui-nav-at="(\d+)"', fragment)), default=0)   # 🧭 the link of the open section is marked, with no script
+    if at:
+        css += ",".join(f'.ui-nav-sections:has(>[data-ui-nav-at="{n}"][open])>.ui-navbar li:nth-child({n})>a' for n in range(1, at + 1)) + (
+            "{padding-block-end:4px;border-block-end:4px solid var(--ui-accent);font-weight:700}")
     if "data-ui-ground" in fragment:
         css += css_source("output.css")
     if "ui-toggle-row" in fragment:
@@ -1595,7 +1600,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     keeps one open), ``dialog`` (a button ``label`` that opens title, note and blocks: HTML's popover), ``gallery`` (cards of title, note, art or src, and href in one row
     that scrolls sideways), ``switch`` (label, on, note; ``blocks`` show while on, ``off`` while off), ``filter`` (chips from ``tags`` that narrow items of a ``list`` row and
     its ``tags`` "a|b"; ``one: true`` picks one), ``bubbles`` (a conversation: text, who, side, reaction), ``divider`` (a rule, with a word), ``nav`` (a row of links with icon, label, href, and here for the one you are at;
-    ``look: sticky`` keeps it at the top), ``menu`` (a button that opens a list of links beside it), ``pager`` (prev, next and up of a series, each with its ``_href``), ``search`` (a GET form to an
+    ``look: sticky`` keeps it at the top, ``look: sections`` shows one section it leads to at a time), ``menu`` (a button that opens a list of links beside it), ``pager`` (prev, next and up of a series, each with its ``_href``), ``search`` (a GET form to an
     https site's search: label, action, name, placeholder, value, button and hidden name–value pairs; it opens in a new tab), ``screen`` (window, phone or browser around a note and blocks). ``look`` (clear, strong, shadow) dresses a box-like block;
     ``tabs`` also take ``segments`` and ``links`` ``buttons``. In ``items``, an empty cell is a field left out,
     ``progress`` (id, label, value, maximum, shape), ``media-timeline`` (relative tracks and clips in microseconds), ``tabs`` (2..8 ``{label, blocks}`` switched by radios without a script — e.g.

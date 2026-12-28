@@ -599,7 +599,7 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 | `dialog` | `title, label?, note?, id?, blocks?` | a button (`label`, else the title) that opens a `popover` | a `🪟 title` box, shown open |
 | `screen` | `title, chrome?` (`window`, `phone`, `browser`)`, note?, blocks?, close?` | a frame around real blocks; `close: true` adds a real ✕ that takes the screen off the page (a checkbox and CSS `:has`, no script), so a card can be put away where it stands, between `bubbles` for example, with no popover; `close: fold` keeps the bar as one line and hides the body, and the same box (↩) brings it back | a box; ✕ after its title |
 | `breadcrumb` | `items` (2..8: texts or `{label, href?}`)`, label?` | a `<nav>`; the last item is the page itself (`aria-current="page"`, never a link) | `ホーム <../> › 道具 › 計算` |
-| `nav` | `items{label, icon?, href, here?}, label?` | links in one row that scrolls sideways; `here: true` (one at most, its `href` may be left out) is `aria-current="page"`; `look: sticky` keeps it at the top | `▶ 🧮 label <href>`, one per line |
+| `nav` | `items{label, icon?, href, here?}, label?` | links in one row that scrolls sideways; `here: true` (one at most, its `href` may be left out) is `aria-current="page"`; `look: sticky` keeps it at the top, `look: sections` shows one of the sections it leads to at a time | `▶ 🧮 label <href>`, one per line |
 | `menu` | `items{text, href, icon?, note?}, label?, id?` | a button that opens the links beside it (`popover`: Esc, outside or the button closes it) | `▾ label`, its links indented |
 | `pager` | `prev, prev_href, next, next_href, up?, up_href?` (one of the first two pairs is enough) | 前へ / 次へ of a series (`rel="prev"`, `rel="next"`) and the page above | `次へ → title <href>` |
 | `search` | `action` (`https:`, no query)`, label?, name?` (else `q`)`, placeholder?, value?, button?, hidden{name, value}?` | a GET form to that site's search, in a new tab; it says where the words go | `🔍 label <action?hidden&name=>` |
@@ -614,7 +614,7 @@ An `href` is relative, `#id` or `https:`; blocks nest at most 4 deep; an unknown
 A `card` has a `note` and an `action` with its `href`, too. `tabs`, `progress`, `dialog`, `accordion`, `switch`, `filter` and `menu` make their own id from what they
 hold; name one (`id`) only when two on a page are identical. `filter` is for one short list written in the page and needs no script;
 rows searched by typed words, a status or several keys at once are `data-ui-filter`'s (`facet_filter()`, the `tool-screen` patterns).
-A `nav` takes `sticky` as well; it keeps its ground with `clear`. A `menu` link to a place on the same page closes the menu where `sheet.js` is loaded (`views_html` pages with a menu, pages with a bottom sheet);
+A `nav` takes `sticky` and `sections` as well; it keeps its ground with `clear`. With `sections`, the document around the first such `nav` is cut at the headings its links name by the host (`render_market.nav_sections`, on a document whose headings have ids): one shows at a time, 📖 全部開く and paper show them all, and no script runs. A `menu` link to a place on the same page closes the menu where `sheet.js` is loaded (`views_html` pages with a menu, pages with a bottom sheet);
 elsewhere a tap outside does. A host whose Content-Security-Policy has `form-action` must allow the `search` action's origin there, and a sandboxed frame needs
 `allow-forms allow-popups`: without them the browser blocks the form. `page_document` sets no such policy.
 

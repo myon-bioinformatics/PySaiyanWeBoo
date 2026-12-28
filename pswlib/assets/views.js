@@ -18,7 +18,9 @@ export function bindViews(){
  const framed='iframe.ui-view-frame';   // 🖼 a framed app is the view's own frame: a frame a joined view holds (a preview) is that view's
  const mark=()=>{const door=document.querySelector('[data-door-select]');if(!door?.options.length)return;   // 🚪 where you are: the place inside the view (#tokyo) if it has a row, else the view, else the page the door marks as this one, else its first (🏠: no row of its own)
   const at=name=>name&&[...door.options].find(o=>o.value.endsWith('#'+name));let here='';try{here=decodeURIComponent(location.hash.slice(1))}catch(e){}door.value=(at(here)||at(asked?.view.id)||at(current)||at(document.querySelector('[data-ui-view-group]:not([hidden])')?.dataset.uiViewGroup)||door.querySelector('option:disabled')||door.options[0]).value};
- const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame)return(document.getElementById(target)||view).scrollIntoView();
+ const inside=(view,target,fragment)=>{const frame=view.querySelector(framed);if(!frame){const at=document.getElementById(target)||view;   // a heading in a closed <details> (a nav's sections) opens it first
+   for(let d=at.closest('details:not([open])');d;d=d.parentElement.closest('details:not([open])'))d.open=true;
+   return at.scrollIntoView()}
   const go=()=>{if(location.hash===fragment)frame.contentWindow.location.replace('about:srcdoc'+fragment)};
   if(frame.dataset.ready)go();else frame.addEventListener('load',go,{once:true})};   // 🖼️ a framed app's own #section
  const runs=type=>['','text/javascript','module'].includes(type);

@@ -317,3 +317,25 @@ class RenderMarketTests(unittest.TestCase):
         self.assertTrue(all(call.args[0] is spec for call in renderer.call_args_list))
         self.assertIs(market.fence_renderers(dragowing=dragowing)["dragowing-figure"],
                       dragowing.figure_fence_html)
+
+
+def test_nav_sections_shows_one_named_section_at_a_time():
+    """🧭 look: sections cuts a document at the headings the nav names, into native details of one name; anything else is left alone."""
+    import re
+    from pswlib import page as pagelib, render_market as market
+    nav = pagelib.page_fragment([{"type": "nav", "look": "sticky sections", "items": [
+        {"icon": "📈", "label": "図 <a>", "href": "#図"}, {"label": "外", "href": "https://example.com/"}, {"label": "箱の中", "href": "#boxed"},
+        {"label": "表", "href": "#表"}, {"label": "無い", "href": "#none"}]}])
+    before, figure = '<h1 id="t">題</h1><p>前</p>', '<h2 id="図">図</h2><p>1</p><h3 id="other">ほか</h3><div><h3 id="boxed">箱</h3></div>'
+    table, after = '<h3 id="表">表</h3><ul><li>2</li></ul>', '<h1 id="next">次の文書</h1><p>後</p>'
+    html = market.nav_sections(before + nav + "<p>案内</p>" + figure + table + after)
+    assert html.startswith(before + '<div class="ui-nav-sections">' + nav) and html.endswith("</details></div>" + after)
+    sections = re.findall(r'<details class="ui-nav-section" name="(ui-nav-[0-9a-f]{8})" data-ui-nav-at="(\d+)"( open)?><summary>(.*?)</summary>(.*?)</details>', html, re.S)
+    assert [(at, shown, label, body) for _, at, shown, label, body in sections] == [
+        ("1", " open", "📈図 &lt;a&gt;", figure), ("4", "", "表", table)]                        # a heading in a box, an address and a missing one cut nothing
+    assert len({name for name, *_ in sections}) == 1 and "<p>案内</p><details" in html
+    css = pagelib.page_fragment_css(html)
+    assert '[data-ui-nav-at="4"][open])>.ui-navbar li:nth-child(4)>a' in css and '[data-ui-nav-at="5"]' not in css
+    assert "@media print{.ui-nav-all{display:none}.ui-nav-section::details-content{content-visibility:visible}}" in css
+    for left in (before + figure + table, before + nav.replace(" sections", "") + figure + table, before + nav + figure):
+        assert market.nav_sections(left) == left

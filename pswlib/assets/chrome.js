@@ -559,28 +559,30 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  // <view>-part-N (the page's: <chrome>-part-N). 🖼️ A frame it shows and may read (a preview; not a framed view's own app) adds its
  // h2 to h4 that have an id, in its place: such a row scrolls to its heading and has no ☆ (what a preview shows comes and goes).
  // 🗒️ reads again each time it opens.
+ // A heading in a closed <details> (a nav's sections) opens it first.
  let shown=[];
+ const reveal=h=>{for(let d=h?.closest('details:not([open])');d;d=d.parentElement.closest('details:not([open])'))d.open=true;return h};
  const place=(name,root)=>{shown=[name,root];for(const li of spots.querySelectorAll('[data-here]'))li.remove();
   const scope=!name||!root||root===document?document:root.ownerDocument===document?root:null,whole=scope===document;
   here=page(location.pathname)+(name?'#'+name:'');title=(document.title.trim()||here).slice(0,40);
-  const heads=scope?[...scope.querySelectorAll(whole?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(h.tagName==='H2'||h.id&&h.dataset.part===undefined)&&(whole||h.getClientRects().length)):[];   // a view's: those it shows; h3, h4 by the id the page gave them
+  const heads=scope?[...scope.querySelectorAll(whole?'main :is(h2,h3,h4)':'h2,h3,h4')].filter(h=>!el.contains(h)&&h.textContent.trim()&&(h.tagName==='H2'||h.id&&h.dataset.part===undefined)&&(whole||h.getClientRects().length||h.closest('.ui-nav-section'))):[];   // a view's: those it shows; h3, h4 by the id the page gave them
   heads.forEach((h,i)=>{if(!h.id||h.dataset.part!==undefined){h.id=(name||el.id)+'-part-'+(i+1);h.dataset.part=''}});   // an id given here follows the view once it is named
   const framed=scope?[...scope.querySelectorAll(whole?'main iframe:not(.ui-view-frame)':'iframe:not(.ui-view-frame)')].flatMap(f=>{let d=null;try{d=f.contentDocument}catch{}
-    return d&&f.getClientRects().length?[...d.querySelectorAll('h2[id],h3[id],h4[id]')].filter(h=>h.textContent.trim()&&h.getClientRects().length).map(h=>[f,h]):[]}):[],
+    return d&&f.getClientRects().length?[...d.querySelectorAll('h2[id],h3[id],h4[id]')].filter(h=>h.textContent.trim()&&(h.getClientRects().length||h.closest('.ui-nav-section'))).map(h=>[f,h]):[]}):[],
    all=heads.map(h=>[h,h]).concat(framed);
   if(framed.length)all.sort(([a],[b])=>a===b?0:a.compareDocumentPosition(b)&4?-1:1);   // stable: a frame's headings stay in their order
   const rows=[row(name?'#'+name:'#',title,'📍'),...all.map(([at,h])=>{const li=row(at===h?'#'+h.id:name?'#'+name:'#',h.textContent.trim().slice(0,40)),a=li.querySelector('a');
     li.dataset.level=h.tagName[1];a.setAttribute('translate','no');   // a section reads as its heading does, not as a catalogue word it happens to spell
-    if(at===h)a.dataset.head=h.id;
+    if(at===h){a.dataset.head=h.id;a.addEventListener('click',()=>reveal(document.getElementById(h.id)))}
     else{a.dataset.frameHead=h.id;li.querySelector('.ui-world-star').remove();
-     a.addEventListener('click',e=>{e.preventDefault();at.contentDocument?.getElementById(h.id)?.scrollIntoView({block:'start',behavior:'instant'})})}
+     a.addEventListener('click',e=>{e.preventDefault();reveal(at.contentDocument?.getElementById(h.id))?.scrollIntoView({block:'start',behavior:'instant'})})}
     return li})];
   for(const li of rows)li.dataset.here='';spots.prepend(...rows);rows[0].querySelector('a').setAttribute('aria-current','page')},
  // 🔖 #<view>-part-N from elsewhere (⭐, a link): the screen knows #<view>, so that opens first; the section is there once its view shows.
-  part=name=>{if(pend&&name&&pend.startsWith(name+'-part-')){const at=document.getElementById(pend);if(at){history.replaceState(null,'','#'+pend);at.scrollIntoView()}pend='';return}
+  part=name=>{if(pend&&name&&pend.startsWith(name+'-part-')){const at=document.getElementById(pend);if(at){history.replaceState(null,'','#'+pend);reveal(at).scrollIntoView()}pend='';return}
    let want='';try{want=decodeURIComponent(location.hash.slice(1))}catch{}
    const m=/^(.+)-part-\d+$/.exec(want),at=m&&document.getElementById(want);
-   if(at)at.scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
+   if(at)reveal(at).scrollIntoView();else if(m&&m[1]!==name&&m[1]!==el.id&&document.getElementById(m[1])){pend=want;location.replace('#'+m[1])}};
  place();
  const spotsMenu=spots.closest('details');spotsMenu?.querySelector('summary')?.addEventListener('click',()=>{if(!spotsMenu.open){place(...shown);show()}});   // read before it shows
  let fav=(Array.isArray(kept.fav)?kept.fav:[]).filter(f=>f&&typeof f.label==='string'&&typeof f.href==='string'&&/^(\/(?!\/)|https:\/\/)/.test(f.href));
