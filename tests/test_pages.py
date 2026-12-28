@@ -6555,7 +6555,7 @@ console.log('collection filtering contract passed');"""
 # ═══ 📥 source panel ══════════════════════════════════════════════════════════════════════════════════════
 # The generic source panel: a name (one GET) or pasted JSON read through a consumer's declarative spec into Markdown tables.
 #
-# Python (``pysaiyanweboo.source_*``) extracts; markdown's ``table`` writes each pipe table; ``source.js`` must agree.
+# Python (``pswlib.doors.source_*``) extracts; markdown's ``table`` writes each pipe table; ``source.js`` must agree.
 # ``tests/fixtures/source/cases.toon`` is run by both.
 
 FIX = ROOT / "tests" / "fixtures" / "source"

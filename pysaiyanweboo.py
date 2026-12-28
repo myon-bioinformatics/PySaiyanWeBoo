@@ -13670,7 +13670,7 @@ if(typeof document==="object"&&document.querySelector("[data-ui-view]"))bindView
 """
 
 
-_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pysaiyanweboo.door_options, emoji_path, door_draw) is the reference. */
+_JS["door.js"] = r"""/* PSWB door: a Door-to-Door pull-down, emoji transitions ("A → B", "A ↔ B") and a seeded draw. Python (pswlib.doors.door_options, emoji_path, door_draw) is the reference. */
 export function mulberry32(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^a>>>15,a|1);t=((t+Math.imul(t^t>>>7,t|61))^t)>>>0;return((t^t>>>14)>>>0)/4294967296}}
 const DROP="\\ufe0e\\ufe0f \\t\\n\\v\\f\\r\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 export const emojiKey=e=>e.replace(new RegExp("["+DROP+"]","g"),"");
@@ -13808,7 +13808,7 @@ _CSS["source.css"] = ("@layer components{.ui-source label{display:block;margin:8
                       ".ui-source-row .ui-input{flex:1 1 192px;min-width:0}.ui-source>textarea.ui-input{width:100%;box-sizing:border-box;margin-bottom:8px}"
                       ".ui-source-error{margin:8px 0;color:var(--ui-danger);font-weight:600;overflow-wrap:anywhere}.ui-source-error[hidden],.ui-source .ui-output[hidden]{display:none}}")
 
-_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pysaiyanweboo.source_*) extracts; Markdown tables are markdown.table's, and this must agree. */
+_JS["source.js"] = r"""/** PSWB source: read a name (one GET per press, never retried) or JSON you pasted, through a consumer's declarative spec, in the page. Nothing is stored. Python (pswlib.doors.source_*) extracts; Markdown tables are markdown.table's, and this must agree. */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object' && module.exports) module.exports=api;

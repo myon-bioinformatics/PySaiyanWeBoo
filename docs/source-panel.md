@@ -6,11 +6,12 @@ script and its stylesheet are `pysaiyanweboo.py` data, so a consumer writes no J
 ```python
 import markdown as md  # myon-bioinformatics/markdown.py
 import pysaiyanweboo
+from pswlib import doors   # Door-to-Door and the source panel live in pswlib.doors
 spec = parse_toon(Path("pokeapi.spec.toon").read_text(encoding="utf-8"))  # ironlib.json_structure
-page_html = pysaiyanweboo.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
+page_html = doors.source_panel_html(spec)          # the panel (the spec rides in a data attribute)
 pysaiyanweboo.bundled_css()                                  # includes source.css (or css_source / --css-bundle)
 pysaiyanweboo.js_source("source.js")                         # classic <script>; binds every [data-ui-source]
-extract = pysaiyanweboo.source_extract(spec, response_text)  # {"title", "tables": [{"headers", "rows"}]}
+extract = doors.source_extract(spec, response_text)  # {"title", "tables": [{"headers", "rows"}]}
 markdown = "# " + " ".join(str(extract["title"]).splitlines()) + "\n\n" + "\n".join(
     md.table(table["headers"], table["rows"]) for table in extract["tables"])
 ```

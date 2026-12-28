@@ -1,4 +1,4 @@
-_note: "Shared by tests/test_pages.py (pysaiyanweboo.source_extract, then markdown.table) and SOURCE_JS in the same file (source.js in Node): both must give the same Markdown or the same error text."
+_note: "Shared by tests/test_pages.py (pswlib.doors.source_extract, then markdown.table) and SOURCE_JS in the same file (source.js in Node): both must give the same Markdown or the same error text."
 extract[20]:
   - name: scalars
     spec:

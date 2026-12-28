@@ -1081,7 +1081,7 @@ its scripts or styles without `'unsafe-inline'` gets the two hashes added to tha
 ```python
 page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("chrome", {"home": "../../index.html#tools", "board": {"title": "TOOLS", "items": [{"text": "🎞 GIF"}]}}), at="top", scope=".ui-chrome")
 page = pysaiyanweboo.add_part(page, pysaiyanweboo.component_parts("door", door, foot=True, links=[{"emoji": "🐦", "label": "X", "href": "https://x.com/me"}], size=True), scope=".ui-door-foot")
-page = pysaiyanweboo.stamp_page_size(page)
+page = pswlib.doors.stamp_page_size(page)   # Door-to-Door lives in pswlib.doors
 ```
 
 ![🧰 chrome and 🚪 the door's foot: ☆ a section, 🌐 English, the door to the next page keeps both, ⭐ leads back, ⋯ ⬇️](docs/evidence/component-chrome.gif)

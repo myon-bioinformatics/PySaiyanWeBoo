@@ -61,7 +61,7 @@ from pswlib import workbench as wb
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
 from pysaiyanweboo import (
-    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts, source_panel_html,
+    bundled_css, contrast_ratio, render_document, route_links, section_browser, shared_scripts,
     theme_wall_document, write_js,
 )
 from btk import serve_static
@@ -8641,7 +8641,8 @@ class DoorBrowserTests(unittest.TestCase):
     def test_the_seeded_draw_the_options_and_the_notation_equal_pythons(self):
         import random
         import pysaiyanweboo
-        from pysaiyanweboo import component_document, door_draw, door_options, door_validate, emoji_path, example_data, mulberry32
+        from pysaiyanweboo import component_document, example_data
+        from pswlib.doors import door_draw, door_options, door_validate, emoji_path, mulberry32   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         door = door_validate(example_data('door'))
         with serve_pages({'door.html': component_document("door", door)}) as origin:
             with sync_playwright() as playwright:
@@ -8746,7 +8747,7 @@ class DoorBrowserTests(unittest.TestCase):
         """🚪 door_html(compact=True) on two pages: only 🚪 and the pull-down are drawn (one 56px row), a choice goes there, the browser's
         own way back shows the current page again, the same door opens a second time, and a guard can still stop a trip."""
         import pysaiyanweboo
-        from pysaiyanweboo import door_html
+        from pswlib.doors import door_html   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         pages_of = lambda current: {'schema': 'pswb-door/1', 'current': current, 'k': 0, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🅰️', 'label': 'A', 'href': './a.html'},
             {'emoji': '🅱️', 'label': 'B', 'href': './b.html'}]}
@@ -8798,7 +8799,8 @@ class DoorBrowserTests(unittest.TestCase):
 
     def test_the_pulldown_goes_there_can_be_stopped_and_draws_again(self):
         import json
-        from pysaiyanweboo import component_document, door_options, door_validate
+        from pysaiyanweboo import component_document
+        from pswlib.doors import door_options, door_validate   # 🚪 #710: Door-to-Door lives in pswlib/doors.py
         spec = {'schema': 'pswb-door/1', 'current': './door.html', 'k': 2, 'seed': 3, 'pages': [
             {'emoji': '🏠', 'label': 'Home', 'href': './home.html'}, {'emoji': '🚪', 'label': 'Door', 'href': './door.html'},
             {'emoji': '🅰️', 'label': 'A', 'href': './a.html', 'group': 'discover'}, {'emoji': '🅱️', 'label': 'B', 'href': './b.html', 'group': 'discover'},
@@ -11261,7 +11263,7 @@ API = 'https://pokeapi.co/api/v2/pokemon/'
 
 def source_page_files(directory):
     # A classic script, not type=module: browsers block module scripts from file:// (origin null).
-    body = '<main class="ui-page">' + source_panel_html(SOURCE_SPEC) + '</main><script src="./js/source.js"></script>'
+    body = '<main class="ui-page">' + doorlib.source_panel_html(SOURCE_SPEC) + '</main><script src="./js/source.js"></script>'
     root = Path(directory)
     (root / 'index.html').write_text(render_document(trusted_html=body, css=bundled_css()), encoding='utf-8')
     write_js(root)
