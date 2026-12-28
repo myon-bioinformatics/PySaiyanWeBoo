@@ -339,7 +339,7 @@ def test_nav_sections_shows_one_named_section_at_a_time():
     # 📖 The checkbox stands before the sections, not in a :has(): Chrome 161 took seconds for each restyle with :has(:checked) beside
     # a long textarea. All shown, what is off the screen waits to be drawn (paper draws it whole); in a closed section a figure
     # driven by its scroll stands still, or it restyles the page every frame.
-    assert ":has(:checked)" not in css and ":has(>.ui-nav-all" not in css
+    assert not re.search(r"ui-nav-[a-z]+(?:>[^,{]*)?:(?:not\(:)?has\([^{]*:checked", css)
     assert ".ui-nav-every:checked~.ui-nav-section::details-content{content-visibility:auto;contain-intrinsic-size:auto 1000px}" in css
     assert ".ui-nav-every:not(:checked)~.ui-nav-section:not([open]) :is(.dw-dot,.dw-cursor,.ui-tab-row){animation:none!important}" in css
     assert "@media print{.ui-nav-every,.ui-nav-all{display:none}.ui-nav-section::details-content{content-visibility:visible}}" in css
