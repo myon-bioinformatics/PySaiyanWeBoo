@@ -35,7 +35,8 @@ def _bind_entry() -> None:
     from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
     from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
     from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
-    sources = {name: (sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else entry) for name in _ENTRY_NAMES}
+    from pswlib import gif as giflib  # #710: GIF documents live in pswlib/gif.py
+    sources = {name: (sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else giflib if hasattr(giflib, name) else entry) for name in _ENTRY_NAMES}
     missing = [name for name, src in sources.items() if not hasattr(src, name)]
     if missing:
         raise ImportError(f"pysaiyanweboo is missing {missing}")

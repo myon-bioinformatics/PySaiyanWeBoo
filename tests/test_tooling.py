@@ -19,6 +19,8 @@ import pytest
 import yaml
 
 import pysaiyanweboo
+from pswlib import diagnostics as diagnosticslib  # #710: split out of pysaiyanweboo.py
+from pswlib import bundles as bundleslib  # #710: split out of pysaiyanweboo.py
 from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
@@ -611,16 +613,16 @@ def test_renderer_requires_repository_identity():
 def test_the_page_body_is_also_the_component():
     """repository_diagnostics_body() is the page's body (the page itself is unchanged), so a page of your own or COMPONENTS reuse it."""
     import pytest
-    body = pysaiyanweboo.repository_diagnostics_body("myon-bioinformatics/ascii_artist")
-    page = pysaiyanweboo.repository_diagnostics_page("myon-bioinformatics/ascii_artist")
+    body = diagnosticslib.repository_diagnostics_body("myon-bioinformatics/ascii_artist")
+    page = diagnosticslib.repository_diagnostics_page("myon-bioinformatics/ascii_artist")
     assert '<main class="ui-page">' + body + "</main>" in page and "<script" not in body
     assert body.startswith('<img src="./icon.png" width="80" height="80"') and 'id="metadata"' in body and 'id="observations"' in body
     parts = pysaiyanweboo.component_parts("repository-diagnostics", "x/y")
-    assert parts["html"] == pysaiyanweboo.repository_diagnostics_body("x/y") and parts["css"] == CSS
+    assert parts["html"] == diagnosticslib.repository_diagnostics_body("x/y") and parts["css"] == CSS
     assert parts["js"] == JS + '\nRepositoryDiagnostics.mount(document, "./repository-diagnostics.json");\n'
     for bad in ({"icon": "data:image/png;base64,AAAA"}, {"json_name": "../x.json?y"}):
         with pytest.raises(ValueError):
-            pysaiyanweboo.repository_diagnostics_body("o/r", **bad)
+            diagnosticslib.repository_diagnostics_body("o/r", **bad)
     assert "<span>' + esc(url) + '</span>" in JS                                   # a link only for https://, other URLs as text
 
 
@@ -636,24 +638,24 @@ def test_build_meta_assembles_real_gh_identity_observations(tmp_path):
     (tmp_path / "_site/index.html").write_text("out\n")
     head = ghi.checkout_head(tmp_path)
     env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "a" * 40, "GITHUB_REF_NAME": "87/merge"}
-    meta = pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, version=1, ignore=("_site",))
+    meta = diagnosticslib.build_meta(head, status=ghi.git_status(tmp_path), env=env, version=1, ignore=("_site",))
     assert list(meta) == ["version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"]
     assert (meta["version"], meta["sha"], meta["shortSha"], meta["ref"]) == ("1", head["sha"], head["sha"][:8], "main")
     assert meta["commitUrl"] == "https://github.com/o/r/commit/" + head["sha"] and meta["dirty"] is False
     (tmp_path / "b.txt").write_text("b\n")
-    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env=env, ignore=("_site",))["dirty"] is True
-    assert pysaiyanweboo.build_meta(head, status=ghi.git_status(tmp_path), env={})["commitUrl"] is None
-    html = pysaiyanweboo.build_meta_html(meta)
+    assert diagnosticslib.build_meta(head, status=ghi.git_status(tmp_path), env=env, ignore=("_site",))["dirty"] is True
+    assert diagnosticslib.build_meta(head, status=ghi.git_status(tmp_path), env={})["commitUrl"] is None
+    html = diagnosticslib.build_meta_html(meta)
     assert html.startswith('<p id="build-meta" class="ui-muted">Version 1 · <a href="https://github.com/o/r/commit/')
     assert "first &lt;line&gt;" in html and "(dirty" not in html
 
 
 def test_build_meta_is_unknown_rather_than_clean_when_unobserved():
-    meta = pysaiyanweboo.build_meta(None, env={"GITHUB_REPOSITORY": "o/r"})
+    meta = diagnosticslib.build_meta(None, env={"GITHUB_REPOSITORY": "o/r"})
     assert meta == dict.fromkeys(("version", "sha", "shortSha", "ref", "committedAt", "subject", "commitUrl", "dirty"))
-    assert pysaiyanweboo.build_meta(None, status={"truncated": True, "records": []}, env={})["dirty"] is None
-    assert pysaiyanweboo.build_meta_html(meta) == '<p id="build-meta" class="ui-muted"><span>Commit unknown</span> · (dirty unknown)</p>'
-    assert pysaiyanweboo.build_meta_html({**meta, "dirty": True}).endswith(" · (dirty)</p>")
+    assert diagnosticslib.build_meta(None, status={"truncated": True, "records": []}, env={})["dirty"] is None
+    assert diagnosticslib.build_meta_html(meta) == '<p id="build-meta" class="ui-muted"><span>Commit unknown</span> · (dirty unknown)</p>'
+    assert diagnosticslib.build_meta_html({**meta, "dirty": True}).endswith(" · (dirty)</p>")
 
 
 def test_renderer_mounts_the_page_from_one_json():
@@ -663,7 +665,7 @@ def test_renderer_mounts_the_page_from_one_json():
 
 
 def test_repository_diagnostics_page_is_self_contained():
-    html = pysaiyanweboo.repository_diagnostics_page("myon-bioinformatics/markdown")
+    html = diagnosticslib.repository_diagnostics_page("myon-bioinformatics/markdown")
     assert html.startswith("<!doctype html>")
     assert "<title>myon-bioinformatics/markdown repository diagnostics</title>" in html
     assert "cdn.jsdelivr.net" not in html and "<link rel=\"stylesheet\"" not in html
@@ -677,15 +679,15 @@ def test_repository_diagnostics_page_is_self_contained():
 
 def test_repository_diagnostics_page_options_and_rejections():
     import pytest
-    html = pysaiyanweboo.repository_diagnostics_page("o/r", theme="github-like", icon=None, favicon=None, json_name="d.json", jsonl_name="d.jsonl")
+    html = diagnosticslib.repository_diagnostics_page("o/r", theme="github-like", icon=None, favicon=None, json_name="d.json", jsonl_name="d.jsonl")
     assert '<body data-ui-theme="github-like">' in html and "<img" not in html and 'mount(document, "./d.json")' in html
     for repository in ("markdown", "o/r/x", "<b>/r", ""):
         with pytest.raises(ValueError):
-            pysaiyanweboo.repository_diagnostics_page(repository)
+            diagnosticslib.repository_diagnostics_page(repository)
     with pytest.raises(ValueError):
-        pysaiyanweboo.repository_diagnostics_page("o/r", json_name="../x.json?y")
+        diagnosticslib.repository_diagnostics_page("o/r", json_name="../x.json?y")
     with pytest.raises(ValueError):
-        pysaiyanweboo.repository_diagnostics_page("o/r", theme="nope")
+        diagnosticslib.repository_diagnostics_page("o/r", theme="nope")
 
 
 def test_table_escapes_and_classes():
@@ -757,24 +759,24 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
     import sys
     brand = ("acme", {"--ui-bg": "#ffffff", "--ui-fg": "#000000"})
     target = tmp_path / "site.css"
-    fields = pysaiyanweboo.write_bundle(target, theme="terminal", brand=brand, extra_css=".x{}", note="scripts/x.py")
+    fields = bundleslib.write_bundle(target, theme="terminal", brand=brand, extra_css=".x{}", note="scripts/x.py")
     text = target.read_text(encoding="utf-8")
     head, body = text.split("\n", 1)
     assert head == f"/* pswb-bundle/1 commit={fields['commit']} sha256={hashlib.sha256(body.encode()).hexdigest()} scripts/x.py*/"
-    assert fields["commit"] == (pysaiyanweboo.source_commit() or "unknown")
+    assert fields["commit"] == (bundleslib.source_commit() or "unknown")
     assert body == themelib.core_css("terminal") + themelib.theme_css(*brand) + ".x{}"
-    assert pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
-    assert "stale" in pysaiyanweboo.check_bundle(target, theme="terminal")[0]
+    assert bundleslib.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}") == []
+    assert "stale" in bundleslib.check_bundle(target, theme="terminal")[0]
     target.write_text(text + "/*hand*/", encoding="utf-8")
-    assert "sha256" in pysaiyanweboo.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}")[0]
-    assert pysaiyanweboo.check_bundle(tmp_path / "none.css")
+    assert "sha256" in bundleslib.check_bundle(target, theme="terminal", brand=brand, extra_css=".x{}")[0]
+    assert bundleslib.check_bundle(tmp_path / "none.css")
     import pytest
     with pytest.raises(ValueError):
-        pysaiyanweboo.write_bundle(target, note="two\nlines")
+        bundleslib.write_bundle(target, note="two\nlines")
     second = tmp_path / "second.css"
-    pysaiyanweboo.write_bundle(second, theme=None, extra_css=".y{}")  # a sheet loaded after the first: no second core
+    bundleslib.write_bundle(second, theme=None, extra_css=".y{}")  # a sheet loaded after the first: no second core
     assert second.read_text(encoding="utf-8").split("\n", 1)[1] == ".y{}"
-    assert pysaiyanweboo.check_bundle(second, theme=None, extra_css=".y{}") == []
+    assert bundleslib.check_bundle(second, theme=None, extra_css=".y{}") == []
     # The CLI is the same two calls, so Node (vendor/py_launch.cjs) and python -S consumers get the same bytes.
     spec = tmp_path / "brand.json"
     spec.write_text('{"name": "acme", "tokens": {"--ui-bg": "#ffffff", "--ui-fg": "#000000"}}', encoding="utf-8")
@@ -787,7 +789,7 @@ def test_write_bundle_and_check_bundle_round_trip(tmp_path):
 
 
 def test_source_commit_is_the_checkout_head_or_the_install_record():
-    commit = pysaiyanweboo.source_commit()
+    commit = bundleslib.source_commit()
     assert commit is None or (len(commit) == 40 and int(commit, 16) >= 0)
 
 
@@ -811,7 +813,7 @@ def test_every_page_says_which_pswb_drew_it():
     match = sharedlib.GENERATOR_META.search(page)
     assert match and match.group(1) == (sharedlib.installed_commit() or "checkout")  # never the checkout's HEAD: it moves
     assert page.index('name="generator"') < page.index("<title>")
-    assert sharedlib.GENERATOR_META.search(pysaiyanweboo.repository_diagnostics_page("o/r"))
+    assert sharedlib.GENERATOR_META.search(diagnosticslib.repository_diagnostics_page("o/r"))
 
 
 def test_core_prints_and_respects_reduced_motion_and_auto_scheme():
