@@ -86,8 +86,8 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
    if(preset()!=="0")try{const area=toleranceArea(la,lo,r),t=areaTexts(area);
     add(w("center"),t.center_radius);add(w("bounds"),t.bounds);add(w("bbox"),t.bbox);add(w("json"),t.json);
     add(w("g_circle"),t.google_circle);add(w("m_circle"),t.mapkit_circle);add(w("g_rect"),t.google_rectangle);add(w("m_region"),t.mapkit_region);add(w("g_area"),t.google_area_url);add(w("a_area"),t.apple_area_url)}
-   catch(e){add(w("tolerance"),e.message);current=null}
-   try{const tile=xyzTile(la,lo,Number(zoom.value));add(w("tile"),tile.path)}catch(e){add(w("tile"),e.message)}
+   catch(e){add(w("tolerance"),said.bad_radius??e.message);current=null}
+   try{const tile=xyzTile(la,lo,Number(zoom.value));add(w("tile"),tile.path)}catch(e){add(w("tile"),said.bad_zoom??e.message)}
   }catch(e){status.textContent=said.bad_point??e.message}extras()};
  const setRadius=r=>{const hit=radios.find(x=>x.value===String(r));(hit||radios.find(x=>x.value==="custom")).checked=true;if(!hit)radius.value=String(r)};
  const setPoint=p=>{lat.value=fixed(p.lat,6);lon.value=fixed(p.lon,6);if(name)name.value=p.label||"";if(p.radius_m!==undefined)setRadius(p.radius_m);show()};

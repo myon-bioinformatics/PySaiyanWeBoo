@@ -229,7 +229,8 @@ def coordinates_validate(spec: Any = None) -> dict[str, Any]:
     """``{"id", "words", "point", "radius", "places", "pins", "share"}``, all optional; ``None`` is the plain tool.
 
     ``id``      prefixes the fields' ids (default ``coord``)
-    ``words``   says the tool in another language: any of the keys ``coordinates_html`` and ``coordinates.js`` use, up to 120 characters each
+    ``words``   says the tool in another language: any of the keys ``coordinates_html`` and ``coordinates.js`` use, up to 120 characters each (``bad_point``, ``bad_radius`` and
+                ``bad_zoom`` say what a field refuses)
     ``point``   ``{"lat", "lon", "label"?}``: where the tool starts
     ``radius``  the tolerance it starts with: 0 (the point only), 25, 100, 350, 1000 or 3000 metres
     ``places``  1..200 named points ``{"id", "label", "lat", "lon", "href"?}``: a list to pick from, and the places inside the radius (listed when one is).
