@@ -19,7 +19,7 @@ AUDIT_PIN = (
 )
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
-                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/image_tools.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
+                 "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
                  "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py",
                  "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/parts.py", "pswlib/bundles.py", "pswlib/gif.py", "pswlib/diagnostics.py", "pswlib/btk_adapters.py", "pswlib/components.py", "pswlib/counter_orbs.py", "pswlib/site.py", "pswlib/slide_deck.py", "pswlib/assets.py", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
@@ -158,9 +158,9 @@ for kinds in (64, 128, 4096, "kana"):
     assert partslib.save_state(partslib.save_text(state, kinds), kinds) == state
 assert "pswlib.rgba" not in sys.modules
 pixel = (1, 1, bytes((60, 80, 120, 127)))
-from pswlib import studio, image_tools   # 🖌️ #717: the studio and image tools live in pswlib/
+from pswlib import rgba, studio   # 🖌️ #717: the studio lives in pswlib/
 assert studio.studio_png_decode(studio.studio_png_encode(*pixel)) == pixel
-assert image_tools.image_error(pixel, image_tools.image_thumbnail(pixel, 1, 1))["exact_rgba_pixels"] == 1
+assert rgba.metrics(pixel, rgba.tile(*pixel, 1, 1))["exact_rgba_pixels"] == 1
 for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules

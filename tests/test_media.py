@@ -28,7 +28,6 @@ from pswlib.browser import mount_html
 from pswlib.shared import classic_script
 from support import node26, node_js
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
-from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -636,8 +635,8 @@ def test_page_spells_keep_the_browser_alphabet_and_space_policy():
         partslib.spell_text(raw, "abcd")
 
 
-def test_image_digest_uses_shared_codecs_and_btk_sampling():
-    from pswlib import cacherecycle as cache, rgba
+def test_the_studio_reads_and_writes_png_through_the_shared_codec():
+    from pswlib import cacherecycle as cache
 
     pixels = bytes((255, 0, 0, 0, 0, 0, 255, 255)) * 2
     source = (2, 2, pixels)
@@ -652,34 +651,16 @@ def test_image_digest_uses_shared_codecs_and_btk_sampling():
     with patch.object(cache, "resize_pixels", wraps=cache.resize_pixels) as resize:
         assert studio.studio_png_decode(guidelib.home_screen_icon(png, 1)) == (1, 1, bytes([255]) * 4)
         resize.assert_called_once_with(*source, 1, opaque=True, nearest=True)
-    with patch.object(rgba, "tile", wraps=rgba.tile) as tile, patch.object(rgba, "metrics", wraps=rgba.metrics) as metrics:
-        thumbnail = image_tools.image_thumbnail(source, 1, 2)
-        assert thumbnail == (1, 2, bytes((128, 0, 128, 128)) + bytes([255]) * 4)
-        assert image_tools.image_error(thumbnail, thumbnail)["exact_rgba_pixels"] == 2
-        assert tile.call_count == metrics.call_count == 1
-    for data in (pixels, bytearray(pixels)):
-        original = bytes(data)
-        image = (2, 2, data)
-        for height, expected_pixels in ((1, pixels[:8]), (2, pixels), (3, pixels + b"\xff" * 8)):
-            assert image_tools.image_thumbnail(image, 2, height) == (2, height, expected_pixels)
-        transparent = (1, 1, bytes((255, 0, 0, 0)))
-        other = (1, 1, bytes((0, 255, 0, 0)))
-        assert image_tools.image_error(transparent, other) == {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0,
-                                                     "exact_rgba_pixels": 0, "pixels": 1}
-        assert bytes(data) == original
-    assert image_tools.image_thumbnail(source, 2, 2)[2] is pixels
-    mutable = bytearray(pixels)
-    snapshot = image_tools.image_thumbnail((2, 2, mutable), 2, 2)[2]
-    mutable[0] ^= 255
-    assert type(snapshot) is bytes and snapshot == pixels
-    for invalid in (pixels[:-1], pixels + b"\x00"):
-        with pytest.raises(ValueError):
-            image_tools.image_thumbnail((2, 2, invalid), 2, 2)
-    with pytest.raises(ValueError):
-        image_tools.image_thumbnail((2, 2, pixels[:-1]), 1, 1)
-    with pytest.raises(ValueError):
-        image_tools.image_error(source, (1, 4, pixels))
 
+
+def test_a_deck_is_drawn_without_loading_the_whole_library():
+    """🪶 A browser room draws a scene with the studio's own modules; pysaiyanweboo is not among them."""
+    code = ("import sys\nfrom pswlib import slide_deck, studio\nscene = studio.studio_demo_scene()\n"
+            "deck = slide_deck.slide_deck_validate({'schema': slide_deck.SLIDE_DECK_SCHEMA, 'slides': [scene, scene]})\n"
+            "assert studio.studio_render(deck['slides'][1]).startswith('<svg')\n"
+            "print(*sorted(name for name in sys.modules if name.startswith(('pysaiyanweboo', 'pswlib.'))))")
+    ran = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert ran.stdout.split() == ["pswlib.assets", "pswlib.shared", "pswlib.slide_deck", "pswlib.studio"]
 
 
 # 🟦 #711 Phase 3 review: the reachable paths of pswlib/pixel_grid.py that no test ran, and the pixel-grid fill of _JSModules.
