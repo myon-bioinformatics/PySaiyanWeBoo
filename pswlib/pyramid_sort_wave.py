@@ -19,10 +19,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from html import escape
 import json
+import re
 
 from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import _attr_json, _refuse_style_end, script_json
-from pswlib.theme import design_label_attrs, _attr_text, _design_regions, _game_stage_css  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib.theme import design_label_attrs, _attr_labels, _attr_text, _design_regions, _game_stage_css, _part_words  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = [
     "ALGORITHMS",
@@ -43,7 +44,15 @@ ALGORITHMS = {
     "selection_sort": "Selection Sort",
     "bogo_sort": "Bogo Sort",
 }
-
+_LIVE = ("ops", "status", "sorted", "sweep", "done", "capped")   # 🔤 the lines the replay writes
+_WORDS = {
+    "play": "▶️ Play / Restart", "next": "⏭️ Next", "wave": "🌊 Wave Sweep", "speed": "Speed",
+    "algorithm": "Algorithm", "controls": "Controls", "ops": "{n} operations",
+    "status": "Shape: Pyramid · {n} bars · shuffled start",
+    "empty": "Shape: Pyramid · {n} bars · no FFSS traces, wave sweep only",
+    "sorted": "Sorted — running white wave sweep", "sweep": "Completion wave sweep", "done": "Complete",
+    "capped": "Capped cleanly at {n} — {name} never finished",
+}
 
 
 def _validate_bars(value: int) -> int:
@@ -102,6 +111,8 @@ def pyramid_sort_wave_html(
     bars: int | None = None,
     traces: Iterable[Mapping[str, object]] = (),
     design: bool = False,
+    show_title: bool = True,
+    words: Mapping[str, str] | None = None,
 ) -> str:
     """Return a self-contained HTML fragment replaying FFSS sort traces.
 
@@ -112,12 +123,19 @@ def pyramid_sort_wave_html(
     wave advances one bar per logical frame. ``bars`` defaults to the traces'
     ``bar_count`` (``DEFAULT_BARS`` without traces) and must match it. With no
     traces only the wave sweep over the ordered pyramid is offered. ``title``
-    is rendered as text.
+    is rendered as text. ``words`` overrides any label or status line of ``_WORDS``
+    as plain text; ``{n}`` is the count and ``{name}`` the algorithm. With
+    ``show_title=False`` the host has its own h1: the algorithm's name is an h2.
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
     workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design)
     eid = _validate_part_scope(element_id, "element_id")
+    if not isinstance(show_title, bool):
+        raise ValueError("show_title must be bool")
+    labels = _part_words(words, _WORDS, "pyramid")
+    if {slot for word in labels.values() for slot in re.findall(r"\{.*?\}", word)} - {"{n}", "{name}"}:
+        raise ValueError("a pyramid word fills only {n} and {name}")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = _attr_text(title)
     config_json = _attr_json({"bars": n}, ensure_ascii=True)
@@ -126,46 +144,19 @@ def pyramid_sort_wave_html(
         f'<option value="{i}">{i + 1}. {escape(item["name"])}</option>'
         for i, item in enumerate(replay))
     disabled = "" if replay else " disabled"
-    first = escape(replay[0]["name"]) if replay else "Wave Sweep"
-    start = "shuffled start" if replay else "no FFSS traces, wave sweep only"
+    say = _attr_labels(labels)
+    attrs = lambda key: design_label_attrs(labels[key]) if design else ""
+    first = escape(replay[0]["name"]) if replay else say["wave"]
+    heading = "h1" if show_title else "h2"
+    live_json = script_json({key: labels[key] for key in _LIVE}, ensure_ascii=True, separators=(",", ":"))
 
     css = (
-        _game_stage_css(eid) +
-        f"#{eid} .psw-head{{text-align:center;margin-bottom:12px}}"
-        f"#{eid} .psw-step{{font-size:13px;letter-spacing:.14em;"
-        "color:var(--muted);margin:0 0 4px}"
-        f"#{eid} .psw-title{{font-size:clamp(22px,4vw,30px);margin:0;"
-        "letter-spacing:.02em}"
-        f"#{eid} .psw-stage{{width:min(100%,440px);background:var(--panel);"
-        "border:1px solid var(--line);border-radius:16px;padding:16px 14px 12px;"
-        "box-shadow:0 20px 50px rgba(0,0,0,.45)}"
-        f"#{eid} canvas{{display:block;width:100%;height:auto;border-radius:10px;"
-        "background:#06070c}"
-        f"#{eid} .psw-ops{{text-align:center;margin:12px 0 4px;"
-        "font-variant-numeric:tabular-nums;font-size:16px;color:var(--text)}"
-        f"#{eid} .psw-sub{{text-align:center;font-size:12px;"
-        "color:var(--muted);margin:0}"
-        f"#{eid} .psw-controls{{width:min(100%,440px);display:flex;"
-        "flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}"
-        f"#{eid} select,#{eid} button{{background:#141928;color:var(--text);"
-        "border:1px solid #2b324b;border-radius:10px;padding:8px 12px;"
-        "font-size:13px;cursor:pointer}"
-        f"#{eid} button.psw-primary{{background:#183448;border-color:#2f7c9e;"
-        "color:#dff9ff}"
-        f"#{eid} select:hover,#{eid} button:hover{{border-color:var(--accent)}}"
-        f"#{eid} .psw-speed{{display:flex;align-items:center;gap:6px;"
-        "font-size:12px;color:var(--muted);padding:0 6px}"
+        _game_stage_css(eid, "psw", 440, "sub") +
+        f"#{eid} .psw-step{{letter-spacing:.14em;color:var(--ui-muted);margin:0 0 4px}}"
+        f"#{eid} .psw-ops{{margin:12px 0 4px}}"
+        f"#{eid} .psw-sub{{color:var(--ui-muted);margin:0}}"
     )
-    if design:
-        css += (f"#{eid} [data-ui-design-workspace]{{display:contents}}"
-                f"#{eid} .psw-controls{{gap:var(--ui-game-control-gap,8px)}}"
-                f"#{eid} .psw-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
-                f"#{eid} .psw-sub{{font-size:var(--ui-game-status-size,12px)}}")
     _refuse_style_end(css)
-    play_design = design_label_attrs("▶️ Play / Restart") if design else ""
-    next_design = design_label_attrs("⏭️ Next") if design else ""
-    wave_design = design_label_attrs("🌊 Wave Sweep") if design else ""
-
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
 
     return (
@@ -173,25 +164,25 @@ def pyramid_sort_wave_html(
         f'<section id="{eid}" class="pyramid-sort-wave" '
         f'data-pyramid-config="{config_json}" aria-label="{safe_title}">'
         f'<script type="application/json" data-psw-traces>{replay_json}</script>'
+        f'<script type="application/json" data-psw-words>{live_json}</script>'
         + workspace + f'<header class="psw-head"{head_design}>'
         f'<p class="psw-step" data-psw-step>{min(1, len(replay))} / {len(replay)}</p>'
-        f'<h1 class="psw-title" data-psw-title>{first}</h1>'
+        f'<{heading} class="psw-title" data-psw-title>{first}</{heading}>'
         "</header>"
+        # 🎛️ the controls stand above the tall pyramid, so they show without scrolling
+        f'<section class="psw-controls" aria-label="{say["controls"]}"{control_design}>'
+        f'<select class="ui-input" data-psw-algo aria-label="{say["algorithm"]}"{disabled}>{options}</select>'
+        f'<button type="button" class="ui-button" data-psw-play{disabled}{attrs("play")}>{say["play"]}</button>'
+        f'<button type="button" class="ui-button" data-psw-next{disabled}{attrs("next")}>{say["next"]}</button>'
+        f'<button type="button" class="ui-button" data-psw-wave{attrs("wave")}>{say["wave"]}</button>'
+        f'<label class="psw-speed">{say["speed"]} '
+        '<input type="range" min="1" max="64" value="8" data-psw-speed>'
+        "</label></section>"
         f'<div class="psw-stage"{stage_design}>'
         '<canvas data-psw-canvas width="420" height="440"></canvas>'
-        '<p class="psw-ops" data-psw-ops>0 operations</p>'
-        f'<p class="psw-sub" data-psw-status>Shape: Pyramid · {n} bars · '
-        f"{start}</p>"
-        "</div>"
-        f'<section class="psw-controls" aria-label="Controls"{control_design}>'
-        f'<select data-psw-algo aria-label="Algorithm"{disabled}>{options}</select>'
-        f'<button type="button" class="psw-primary" data-psw-play{disabled}{play_design}>'
-        "Play / Restart</button>"
-        f'<button type="button" data-psw-next{disabled}{next_design}>Next</button>'
-        f'<button type="button" data-psw-wave{wave_design}>Wave Sweep</button>'
-        '<label class="psw-speed">Speed '
-        '<input type="range" min="1" max="64" value="8" data-psw-speed>'
-        "</label></section>" + workspace_end + "</section>"
+        f'<p class="psw-ops" data-psw-ops>{say["ops"].replace("{n}", "0")}</p>'
+        f'<p class="psw-sub" data-psw-status>{say["status" if replay else "empty"].replace("{n}", str(n))}</p>'
+        "</div>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )
 
@@ -204,6 +195,8 @@ _SCRIPT = r"""
   const N = cfg.bars;
   // FFSS checkpoints embedded at build time: the page replays, it never sorts.
   const TRACES = JSON.parse(root.querySelector("[data-psw-traces]").textContent);
+  const WORDS = JSON.parse(root.querySelector("[data-psw-words]").textContent);
+  const say = (key, slots = {}) => WORDS[key].replace(/\{(\w+)\}/g, (all, slot) => slots[slot] ?? all);
   const cv = root.querySelector("[data-psw-canvas]");
   const ctx = cv.getContext("2d");
   const stepLabel = root.querySelector("[data-psw-step]");
@@ -271,7 +264,7 @@ _SCRIPT = r"""
     const cps = trace.checkpoints;
     if (f < cps.length) {
       const [op, order] = cps[f];
-      opsLabel.textContent = `${op.toLocaleString()} operations`;
+      opsLabel.textContent = say("ops", {n: op.toLocaleString()});
       draw(order);
     } else {
       draw(cps[cps.length - 1][1], f - cps.length);
@@ -282,12 +275,8 @@ _SCRIPT = r"""
     const cps = trace.checkpoints;
     draw(cps[cps.length - 1][1]);
     // Fast playback can skip the last checkpoint; the record owns the final count.
-    if (trace.operations !== undefined) opsLabel.textContent = `${trace.operations.toLocaleString()} operations`;
-    if (trace.status === "capped") {
-      statusLabel.textContent = `Capped cleanly at ${trace.step_cap} — ${trace.name} never finished`;
-    } else {
-      statusLabel.textContent = "Complete";
-    }
+    if (trace.operations !== undefined) opsLabel.textContent = say("ops", {n: trace.operations.toLocaleString()});
+    statusLabel.textContent = trace.status === "capped" ? say("capped", {n: trace.step_cap, name: trace.name}) : say("done");
   }
 
   function play(next) {
@@ -304,8 +293,8 @@ _SCRIPT = r"""
     const meta = TRACES[idx];
     stepLabel.textContent = `${idx + 1} / ${TRACES.length}`;
     algoTitle.textContent = meta.name;
-    opsLabel.textContent = "0 operations";
-    statusLabel.textContent = `Shape: Pyramid · ${N} bars · shuffled start`;
+    opsLabel.textContent = say("ops", {n: 0});
+    statusLabel.textContent = say("status", {n: N});
     play(meta);
   }
 
@@ -318,7 +307,7 @@ _SCRIPT = r"""
     }
     if (f !== shown) {
       if (f === trace.checkpoints.length) {
-        statusLabel.textContent = "Sorted — running white wave sweep";
+        statusLabel.textContent = say("sorted");
       }
       show(f);
       shown = f;
@@ -331,7 +320,7 @@ _SCRIPT = r"""
   playBtn.addEventListener("click", () => startAlgo(currentIdx));
   nextBtn.addEventListener("click", () => startAlgo((currentIdx + 1) % TRACES.length));
   waveBtn.addEventListener("click", () => {
-    statusLabel.textContent = "Completion wave sweep";
+    statusLabel.textContent = say("sweep");
     play({ status: "sorted", checkpoints: [[0, ordered]], wave: N });
   });
 

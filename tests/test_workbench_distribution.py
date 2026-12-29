@@ -189,13 +189,15 @@ def test_pixel_editor_resets_the_selected_slot():
       return elements.get(id);
     };
     const bind = new Function("Option", source + "\nreturn bindPixelEditor;")(option);
-    const before = ["#00000000", "#112233ff", "#44556680"];
+    const before = ["#00000000", "#112233ff", "#44556680"], saved = [], said = [];
     const editor = bind({
       root: {querySelector: $},
       catalog: {masks: ["cloud"], effects: ["normal"], sizes: [32], palettes: {test: before},
                 labels: {test: "Test"}, grids: {"cloud/normal/32": ["2"]}},
       gridTools: {canonical: value => JSON.parse(JSON.stringify(value)), rgba: () => []},
-      status(text, error) { if (error) throw Error(text); },
+      status(text, error) { if (error) throw Error(text); said.push(text); },
+      saveOriginal: async (name, value) => { saved.push([name, value]); return "TOON"; },
+      readOriginal: async text => JSON.parse(text),
     });
     $("#ink").value = "2";
     $("#ink").events.change();
@@ -228,10 +230,11 @@ def test_pixel_editor_resets_the_selected_slot():
     const other = {schema: original.schema, width: 1, height: 1,
       colors: ["#00000000", "#abcdef80"], pixels: [[1]]};
     const open = text => $("#grid-file").events.change({target: {files: [{size: 900, text}]}});
-    // The editor's own JSON export keeps procedural_mask. Reopening it is
+    // The editor's own export keeps procedural_mask. Reopening it is
     // still an import, so it must remain protected when switching presets.
     await $("#generate").events.click();
     const generated = editor.grid, clean = editor.edited;
+    await $("#grid-toon").events.click();
     await open(async () => JSON.stringify(generated));
     const reloaded = editor.grid, reloadedProtected = editor.edited;
     await $("#generate").events.click();
@@ -280,7 +283,7 @@ def test_pixel_editor_resets_the_selected_slot():
     const latestReset = editor.grid;
     return {painted, selected, colors, original, suggested, afterSuggestion, regional, undone, regionalOptions,
             editedOriginal, restored, restoredReset, editedDuringImport, afterStale, other, latest, latestReset,
-            generated, clean, reloaded, reloadedProtected, regenerated, undoImport, undoGrid, undoGenerate};
+            saved, savedSaid: said.includes("TOONで保存しました。"), generated, clean, reloaded, reloadedProtected, regenerated, undoImport, undoGrid, undoGenerate};
     '''
     source = sourceslib.js_source("pixel-editor.js").replace("export function bindPixelEditor", "function bindPixelEditor")
     process = subprocess.run(
@@ -306,9 +309,83 @@ def test_pixel_editor_resets_the_selected_slot():
     assert result["latest"] == result["other"]
     assert result["latestReset"] == {**result["other"], "resampling": "edited"}
     assert result["generated"] == result["reloaded"] == result["undoGrid"]
+    assert result["saved"] == [["ironmate-grid", result["generated"]]] and result["savedSaid"] is True
     assert result["generated"]["resampling"] == "procedural_mask"
     assert result["clean"] is result["regenerated"] is result["undoGenerate"] is False
     assert result["reloadedProtected"] is result["undoImport"] is True
+
+
+def test_workbench_scene_core_and_page_operations():
+    """🖌️ ``StudioCore`` on the slides' page gives Ironmate's recorded answers; the page buttons go through the deck's ``edit``; an
+    original is TOON where a host writes it, else JSON, and opens from either."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to run the workbench's scene core")
+    script = wb.workbench_static_assets()["studio.js"].decode()
+    between = lambda start, end: script[script.index(start):script.index(end, script.index(start))]
+    check = r'''
+const assert = require("node:assert/strict");
+const cases = JSON.parse(require("node:fs").readFileSync(0, "utf8")), C = globalThis.StudioCore, made = {};
+const calls = {validate: C.validate, layerSVG: l => C.layerSVG(l), svg: ([scene, scale]) => C.svg(scene, undefined, scale), textLayout: l => C.textLayout(l)};
+for (const {fn, arg, ...want} of cases) {
+  if (!calls[fn]) continue;
+  let got;
+  try { got = {ok: calls[fn](arg)}; } catch (error) { got = {error: error.message}; }
+  // the page keeps the emoji font before the generic one (PSWB's own order is in the record)
+  if (typeof got.ok === "string") got.ok = got.ok.replaceAll("'Noto Color Emoji', sans-serif", "sans-serif, 'Noto Color Emoji'");
+  assert.deepEqual(got, want, fn);
+  made[fn] = (made[fn] || 0) + 1;
+}
+// Japanese breaks between the dictionary's words; a long word breaks between whole characters
+const wrap = (text, w) => C.textLayout({text, w, wrap: true}, s => [...new Intl.Segmenter("ja").segment(s)].length);
+assert.deepEqual(wrap("カタカナとひらがなと漢字", 11), [["カタカナとひらがなと", "漢字"]]);
+assert.deepEqual(wrap("one two three", 7), [["one two", "three"]]);
+assert.deepEqual(wrap("👨‍👩‍👧‍👦e\u0301🇯🇵XYZ", 1), [["👨‍👩‍👧‍👦", "e\u0301", "🇯🇵", "X", "Y", "Z"]]);
+assert.deepEqual(wrap("first\r\n\r\nlast\n", 20), [["first"], [""], ["last"], [""]]);
+const refused = text => { try { return C.imageText(text).mime; } catch (error) { return error.message; } };
+assert.deepEqual(["data:image/gif;base64,R0lGODlh", "data:image/png,abc", "!!!", "data:image/jpeg;base64,iVBORw0KGgoAAAAN"].map(refused),
+  ["対応していない画像MIMEです", "data URIが不正です", "Base64形式または容量が不正です", "画像形式またはMIME宣言が実データと一致しません"]);
+(async () => {
+  const clip = text => C.clipboardImage(async () => { throw Error("入れられません"); }, {readText: async () => text}).catch(error => [error.code, error.message]);
+  assert.deepEqual(await clip("メモ"), ["clipboard-no-image", "クリップボードにPNG・JPEG・WebP画像または画像Base64テキストがありません"]);
+  assert.deepEqual(await clip("data:image/png;base64,!!!"), ["clipboard-invalid-image", "クリップボードの画像が不正です: Base64形式または容量が不正です"]);
+  assert.deepEqual(await clip("iVBORw0KGgoAAAAN"), ["clipboard-invalid-image", "入れられません"]);
+  const asked = [], D = {edit: (deck, action, active) => {
+    asked.push([action, active]);
+    if (deck.slides.length >= 3 && action !== "delete") throw Error("スライドは最大20枚です。");
+    const slides = action === "delete" ? deck.slides.slice(1) : [...deck.slides, action];
+    return {deck: {...deck, slides}, active: slides.length - 1};
+  }};
+  const page = new Function("D", 'let deck = {slides: ["a"]}, active = 0, selected = "layer"; const change = fn => fn();' + TURN
+    + ' return {acts, turn, get state() { return [deck.slides, active, selected]; }};')(D);
+  page.acts["slide-copy"]();
+  assert.deepEqual(page.state, [["a", "duplicate"], 1, "layer"]);   // the copy keeps the selection
+  page.acts["slide-add"]();
+  assert.deepEqual(page.state, [["a", "duplicate", "add"], 2, null]);
+  assert.throws(() => page.acts["slide-add"](), /最大20枚/);
+  page.acts["slide-delete"]();
+  assert.deepEqual([page.state, asked.length], [[["duplicate", "add"], 1, null], 4]);
+  const files = [], toon = new Function("save", "toonViaHost", ORIGINAL + " return {saveOriginal, readOriginal};"),
+    keep = (name, data) => files.push([name, data]);
+  const host = toon(keep, async (op, value) => op === "dump" ? "a: 1" : {a: 1}), alone = toon(keep, async () => { throw Error("no TOON host"); });
+  assert.deepEqual([await host.saveOriginal("x", {a: 1}), await alone.saveOriginal("x", {a: 1})], ["TOON", "JSON"]);
+  assert.deepEqual(files, [["x.toon", "a: 1"], ["x.json", '{"a":1}']]);
+  assert.deepEqual([await host.readOriginal("a: 1"), await alone.readOriginal(' {"a": 1}')], [{a: 1}, {a: 1}]);
+  await assert.rejects(alone.readOriginal("a: 1"), /JSON なら開けます/);
+  console.log(JSON.stringify(made));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    source = (between("globalThis.StudioCore = ", "const WorkbenchPixelGrid = ")
+              + "const TURN = " + json.dumps(between("const turn = ", "const acts = ") + "const acts = {" + between('  "slide-add": ', "  new: () =>") + "};") + ";\n"
+              + "const ORIGINAL = " + json.dumps(between("async function saveOriginal(", "// 📋 Copied as text")) + ";\n" + check)
+    golden = (Path(__file__).parent / "fixtures/studio_golden.json").read_text(encoding="utf-8")
+    done = subprocess.run([node, "-e", source], input=json.dumps(json.loads(golden)["cases"]), text=True, capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert json.loads(done.stdout) == {"svg": 78, "validate": 147, "layerSVG": 102, "textLayout": 30}
 
 
 def test_studio_layer_reset_is_local_and_preserves_no_fill():

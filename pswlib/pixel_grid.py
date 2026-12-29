@@ -8,6 +8,8 @@ pysaiyanweboo and the studio's in ``pswlib.studio``; ``pixel-grid.js`` keeps the
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import math
 import re
@@ -491,9 +493,62 @@ def _pg_median_cut(colors: list[tuple[tuple[int, int, int], int]], count: int) -
     return sorted(set(result))
 
 
+# 📥 Strict, dependency-free PNG/JPEG/WebP clipboard-text ingress (transferred from Ironmate's studio_ingress.py).
+# Pure validation only: OS picker/camera/clipboard permissions belong to adapters.
+STUDIO_INGRESS_MAX_BYTES = 32 * 1024 * 1024
+_INGRESS_DATA_URI = re.compile(r"^data:([a-z0-9.+-]+/[a-z0-9.+-]+)?(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*;base64,", re.I)
+_INGRESS_B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+
+
+def studio_ingress_sniff(data: bytes) -> str | None:
+    """Identify PNG, JPEG, or WebP from leading magic bytes; return None otherwise."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and len(data) >= 12 and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def studio_ingress_decode(text: str, *, max_bytes: int = STUDIO_INGRESS_MAX_BYTES) -> tuple[str, bytes]:
+    """Decode one strict standard padded Base64 image or data URI within ``max_bytes``."""
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be positive")
+    value = text.removeprefix("\ufeff").strip()
+    match = _INGRESS_DATA_URI.match(value)
+    declared = None
+    if match:
+        declared = (match.group(1) or "").lower() or None
+        if declared == "image/jpg":
+            declared = "image/jpeg"
+        value = value[match.end():]
+    elif value.lower().startswith("data:"):
+        raise ValueError("invalid data URI")
+    if declared and declared not in ("image/png", "image/jpeg", "image/webp"):
+        raise ValueError("unsupported MIME")
+    encoded = re.sub(r"\s+", "", value)
+    if not encoded or len(encoded) > 4 * ((max_bytes + 2) // 3):
+        raise ValueError("empty or oversized Base64")
+    if len(encoded) % 4 or not _INGRESS_B64.fullmatch(encoded):
+        raise ValueError("invalid standard padded Base64")
+    size = len(encoded) // 4 * 3 - (len(encoded) - len(encoded.rstrip("=")))
+    if size > max_bytes:
+        raise ValueError("empty or oversized image")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except binascii.Error as exc:
+        raise ValueError("invalid Base64 padding") from exc
+    if not data or len(data) > max_bytes:
+        raise ValueError("empty or oversized image")
+    actual = studio_ingress_sniff(data)
+    if not actual or (declared and declared != actual):
+        raise ValueError("unsupported image or MIME mismatch")
+    return actual, data
+
+
 def _pg_decode_image_rows(data: bytes, max_pixels: int) -> tuple[int, int, list[bytes]]:
     from pswlib.studio import studio_png_decode   # 🖌️ #717: the studio lives in pswlib/studio.py
-    from pswlib.image_tools import studio_ingress_sniff   # 🖼️ #717: the image tools live in pswlib/image_tools.py
     mime = studio_ingress_sniff(data)
     if mime == "image/png":
         try:
@@ -531,7 +586,6 @@ def photo_grid_convert(
     max_pixels: int = 4_194_304,
 ) -> dict[str, Any]:
     """Image bytes, Base64, or data URI -> canonical ``ironmate-pixel-grid/1`` artifact (index 0 transparent)."""
-    from pswlib.image_tools import studio_ingress_decode, studio_ingress_sniff   # 🖼️ #717: the image tools live in pswlib/image_tools.py
     if type(size) is not int or size not in PIXEL_GRID_SIZES:
         raise ValueError("size must be 8, 16, 32, 64 or 128")
     if fit not in PHOTO_GRID_FITS:

@@ -2,13 +2,14 @@
 
 The workshop shell ``studio_html``, the scene checks, SVG, history, workspace files, PNG payload and the
 command line (``--studio-render``, ``--studio-base64``) live here. ``pysaiyanweboo`` does not re-export these names:
-callers import them from ``pswlib.studio``. The shared helpers stay in pysaiyanweboo, which imports this module only
+callers import them from ``pswlib.studio``. Drawing a scene needs ``pswlib.shared`` alone; pysaiyanweboo imports this module only
 where it reads the heatmap palette, builds ``imagestudio.js`` or runs the studio command line, so it stays standalone.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import functools
 import json
 import math
 import re
@@ -20,6 +21,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from pswlib.shared import _PART_HEX6, _element_id, _finite_number, _json_finite_float, _json_nonfinite, _math_round, _spec_text
 
 
 def studio_html(*, title: str, intro: str, picker: str = "", toolbar: str = "", banner: str = "",
@@ -1097,10 +1099,8 @@ def studio_png_decode(data: bytes) -> tuple[int, int, bytes]:
 
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise StudioError("PNGではありません")
-    from pswlib.image_tools import IMAGE_MAX_PIXELS   # 🔍 the comparison's limit, one number for both
-
     try:
-        return png_decode(data, max_pixels=IMAGE_MAX_PIXELS)
+        return png_decode(data, max_pixels=4_194_304)
     except UnsupportedPNG as exc:
         raise StudioError("8ビット・非インターレースの4MP以下のPNGに対応しています") from exc
     except ValueError as exc:
@@ -1120,22 +1120,19 @@ def studio_png_encode(width: int, height: int, rgba: bytes) -> bytes:
 def studio_image_source(scene: dict[str, Any]) -> Any:
     """For ``studio_svg``: each image layer's PNG after its own mosaic (cell and levels), made from the embedded original; layers that keep every pixel pass their image through.
     ✂️ A cropped layer's mosaic is made inside the crop's pixels (``studio_crop_rect``): its blocks start at the crop's corner and the rest of the original is left as it is, unseen."""
-    cache: dict[tuple[Any, ...], str] = {}
+    return lambda layer: layer["src"] if layer["cell"] == 1 and layer["levels"] == 256 else _studio_mosaic_source(
+        layer["src"], layer["cell"], layer["levels"], js_json(studio_image_effects(layer)["crop"]))
 
-    def source(layer: dict[str, Any]) -> str:
-        if layer["cell"] == 1 and layer["levels"] == 256:
-            return layer["src"]
-        key: tuple[Any, ...] = (layer["src"], layer["cell"], layer["levels"], js_json(studio_image_effects(layer)["crop"]))
-        if key not in cache:
-            width, height, rgba = studio_png_decode(base64.b64decode(layer["src"].split(",", 1)[1]))
-            x, y, w, h = studio_crop_rect(layer, width, height)
-            part = studio_mosaic_rgba(b"".join(rgba[(j * width + x) * 4:(j * width + x + w) * 4] for j in range(y, y + h)), w, h, layer["cell"], layer["levels"])
-            out = bytearray(rgba)
-            for j in range(h):
-                out[((y + j) * width + x) * 4:((y + j) * width + x + w) * 4] = part[j * w * 4:(j + 1) * w * 4]
-            cache[key] = "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, bytes(out))).decode("ascii")
-        return cache[key]
-    return source
+
+@functools.lru_cache(maxsize=4)   # ♻️ a scene drawn again while its text is typed does not work its photo out again
+def _studio_mosaic_source(src: str, cell: int, levels: int, crop: str) -> str:
+    width, height, rgba = studio_png_decode(base64.b64decode(src.split(",", 1)[1]))
+    x, y, w, h = studio_crop_rect({"crop": json.loads(crop)} if crop != "null" else {}, width, height)
+    part = studio_mosaic_rgba(b"".join(rgba[(j * width + x) * 4:(j * width + x + w) * 4] for j in range(y, y + h)), w, h, cell, levels)
+    out = bytearray(rgba)
+    for j in range(h):
+        out[((y + j) * width + x) * 4:((y + j) * width + x + w) * 4] = part[j * w * 4:(j + 1) * w * 4]
+    return "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, bytes(out))).decode("ascii")
 
 
 def studio_render(scene: Any, scale: Any = 1) -> str:
@@ -1166,6 +1163,8 @@ def _studio_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
             payload = studio_png_payload(args.studio_base64.read_bytes())
             _studio_write(args.output, payload["dataUri"] if args.data_uri else payload["base64"], args.force)
     except (StudioError, ValueError, OSError, UnicodeError, ArithmeticError) as error:
+        from pysaiyanweboo import _say   # 🪶 the command line alone needs it: drawing a scene does not load the whole library
+
         _say("⛔", f"invalid studio input: {error}")
         return 2
     return 0
@@ -1248,12 +1247,6 @@ def _studio_js_constants() -> str:
             f"const WSPACE={json.dumps(_STU_WSPACE)},MIDLETTER={json.dumps(_STU_MIDLETTER)},MIDNUM={json.dumps(_STU_MIDNUM)},MIDNUMLET={json.dumps(_STU_MIDNUMLET)},NEWLINE={json.dumps(_STU_NEWLINE)};\n"
             f"const KATAKANA={json.dumps(_STU_KATAKANA)},HAN_HIRAGANA={json.dumps(_STU_HAN_HIRAGANA)},PICTOGRAPHIC={json.dumps(_STU_PICTOGRAPHIC)};\n"
             f"const WORD_OVERRIDES={json.dumps(_STU_WORD_OVERRIDES)},GRAPHEME_OVERRIDES={json.dumps(_STU_GRAPHEME_OVERRIDES)};\n")
-
-
-# ⬇️ The shared helpers, imported after the definitions above: importing this module first then finishes it before
-# pysaiyanweboo (which imports it back for imagestudio.js) asks for its names.
-from pysaiyanweboo import _say
-from pswlib.shared import _PART_HEX6, _element_id, _finite_number, _json_finite_float, _json_nonfinite, _math_round, _spec_text
 
 
 # 🖌️ The image-studio browser program is assembled only when requested.
@@ -1557,6 +1550,18 @@ export function layerSVG(l,imageSource=x=>x.src){
 export function svg(scene,imageSource,scale=1){
  validate(scene);const size=outputSize(scene,scale);
  return`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="${scene.width}" height="${scene.height}" fill="${scene.background}"/>${scene.layers.map(l=>layerSVG(l,imageSource)).join("")}</svg>`}
+// ✂️ An image's mosaic is made inside the crop's pixels (crop → mosaic → blur): its blocks start at the crop's corner, the rest stays as it is, unseen.
+export function mosaicSource(img,cell,levels,crop){
+ const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+ const[x,y,w,h]=imageCropRect({crop:crop??undefined},canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,cell,levels));ctx.putImageData(data,x,y);
+ return canvas.toDataURL("image/png")}
+export async function scenePng(scene,imageSource,scale=1){
+ const size=outputSize(scene,scale),url=URL.createObjectURL(new Blob([svg(scene,imageSource,scale)],{type:"image/svg+xml"}));
+ try{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new StudioError("SVGの画像化に失敗しました"));img.src=url});
+  const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
+  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
+ finally{URL.revokeObjectURL(url)}}
 export class History{
  constructor(scene){this.items=[validate(scene)];this.index=0}
  get current(){return clone(this.items[this.index])}
@@ -1628,10 +1633,7 @@ function mount(root){
    const key=sourceKey(l);
    if(processed.has(key)){sources.set(key,processed.get(key));continue}
    if(l.cell===1&&l.levels===256){processed.set(key,l.src);sources.set(key,l.src);continue}
-   const img=await decoded(l.src),canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-   const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
-   const[x,y,w,h]=imageCropRect(l,canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,l.cell,l.levels));ctx.putImageData(data,x,y);
-   processed.set(key,canvas.toDataURL("image/png"));sources.set(key,processed.get(key));
+   processed.set(key,mosaicSource(await decoded(l.src),l.cell,l.levels,l.crop));sources.set(key,processed.get(key));
    if(processed.size>16)processed.delete(processed.keys().next().value)}
   return l=>sources.get(sourceKey(l))||l.src}
  const selectionSVG=l=>`<g class="selection" transform="translate(${l.x} ${l.y}) rotate(${l.rotation} ${l.w/2} ${l.h/2})"><rect width="${l.w}" height="${l.h}" fill="none" stroke="#126fef" stroke-width="2" stroke-dasharray="8 5"/><rect class="handle" data-handle="resize" x="${l.w-9}" y="${l.h-9}" width="18" height="18" rx="3" fill="#126fef" stroke="white" stroke-width="2"/></g>`;
@@ -1750,12 +1752,7 @@ function mount(root){
  el.blank.onclick=()=>{change(doc=>{doc.layers=[]});selected=null;say("New canvas (Undo brings the old one back)")};
  el.demo.onclick=guarded(()=>load(demoScene(),"Stamps and a heatmap; the numbers are invented for the picture"));
  el.stampdemo.onclick=guarded(()=>load(stampDemoScene(),"A clock, an arrow, a face and emoji: shapes and text kept as they are"));
- const pngBlob=async(scale=Number(el.scale.value))=>{
-  const doc=copy(scene),imageSource=await prepare(doc),size=outputSize(doc,scale),url=URL.createObjectURL(new Blob([svg(doc,imageSource,scale)],{type:"image/svg+xml"}));
-  try{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new StudioError("SVGの画像化に失敗しました"));img.src=url});
-   const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
-   return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
-  finally{URL.revokeObjectURL(url)}};
+ const pngBlob=async(scale=Number(el.scale.value))=>{const doc=copy(scene);return scenePng(doc,await prepare(doc),scale)};
  el.svg.onclick=guarded(async()=>{const doc=copy(scene);download("ironmate-image.svg",svg(doc,await prepare(doc),Number(el.scale.value)),"image/svg+xml");say("Saved the SVG")});
  el.png.onclick=guarded(async()=>{download("ironmate-image.png",await pngBlob(),"image/png");say("Saved the PNG")});
  let payload=null;const showB64=()=>{if(payload)el.b64text.value=payload[el.b64mode.value]};

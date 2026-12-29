@@ -1,4 +1,4 @@
-export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
+export function bindPixelEditor({ root, catalog, gridTools: C, save, saveOriginal, readOriginal, copyOrSave, pngPayload, status }) {
   // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
   let grid, previous = null, baselineColors = null, imported = false;
@@ -78,7 +78,6 @@ export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload,
       renderedColors = grid.colors;
     }
     if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
-    $("base64-output").value = "";
     for (const id of ["region-x1", "region-x2"]) $(id).max = grid.width;
     for (const id of ["region-y1", "region-y2"]) $(id).max = grid.height;
   }
@@ -237,9 +236,7 @@ export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload,
       status("ひとつ前の状態に戻しました。");
     }
   });
-  action("grid-json", () =>
-    save("ironmate-grid.json", JSON.stringify(grid, null, 2), "application/json"),
-  );
+  action("grid-toon", async () => status(`${await saveOriginal("ironmate-grid", C.canonical(grid))}で保存しました。`));
   action("grid-svg", () =>
     save("ironmate-grid.svg", C.svg(grid, Number($("scale").value)), "image/svg+xml"),
   );
@@ -249,9 +246,9 @@ export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload,
   action("grid-base64", async () => {
     const blob = await png(),
       bytes = new Uint8Array(await blob.arrayBuffer());
-    $("base64-output").value = pngPayload(bytes).dataUri;
+    const copied = await copyOrSave(pngPayload(bytes).dataUri, "ironmate-grid.base64.txt");
     status(
-      `PNG ${blob.size.toLocaleString()} bytes / data URI ${C.base64Length(blob.size, true).toLocaleString()}文字。選択してコピーできます。`,
+      `PNG ${blob.size.toLocaleString()} bytes / data URI ${C.base64Length(blob.size, true).toLocaleString()}文字を${copied ? "コピー" : ".txt で保存"}しました。`,
     );
   });
   $("grid").addEventListener("click", (e) => {
@@ -290,11 +287,11 @@ export function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload,
     const request = {};
     pendingImport = request;
     try {
-      if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      const contents = await file.text();
+      if (file.size > 4 * 1024 * 1024) throw Error("グリッドは4MiB以下です。");
+      const contents = await readOriginal(await file.text());
       if (pendingImport !== request) return;
-      update(JSON.parse(contents), { baseline: true, fromImport: true });
-      status("グリッドJSONを読み込みました。");
+      update(contents, { baseline: true, fromImport: true });
+      status("グリッドを読み込みました。");
     } catch (err) {
       if (pendingImport === request) status(err.message, true);
     } finally {

@@ -13,9 +13,11 @@ import json
 
 from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import _refuse_style_end, script_json
-from pswlib.theme import _attr_labels, _attr_text, _design_regions, _game_stage_css, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib.theme import _attr_labels, _attr_text, _design_regions, _game_stage_css, _part_words, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = ["tetris_board_html"]
+
+_WORDS = {"play": "▶️ Play / Pause", "restart": "↩️ Restart", "speed": "Speed", "controls": "Controls"}
 
 _PHASES = ("spawn", "fall", "lock", "clear")
 
@@ -104,7 +106,6 @@ def tetris_board_html(
     ``title`` is rendered as text and remains the accessible name when
     ``show_title=False`` lets the host supply its own heading. ``words`` may
     override the static play, restart, speed and controls labels as plain text.
-    Explicit button labels can include their own emoji; default markup is unchanged.
     ``design`` exposes only closed host layout regions and static labels;
     the existing rendering, event handling and data remain unchanged.
     """
@@ -112,13 +113,7 @@ def tetris_board_html(
     eid = _validate_part_scope(element_id, "element_id")
     if not isinstance(show_title, bool):
         raise ValueError("show_title must be bool")
-    if words is not None and not isinstance(words, Mapping):
-        raise ValueError("words must be a mapping")
-    words = {} if words is None else words
-    say = {"play": "Play / Pause", "restart": "Restart", "speed": "Speed", "controls": "Controls"}
-    if words.keys() - say.keys() or not all(isinstance(v, str) and v.strip() for v in words.values()):
-        raise ValueError("tetris words are play, restart, speed and controls, each some text")
-    say.update(words)
+    labels = _part_words(words, _WORDS, "tetris")
     safe_title = _attr_text(title)
     visible_title = f'<h1 class="tb-title" data-tb-title>{safe_title}</h1>' if show_title else ""
     replay = None if trace is None else _replay(trace)
@@ -127,36 +122,10 @@ def tetris_board_html(
     width = 8 if replay is None else replay["width"]
     height = 16 if replay is None else replay["height"]
 
-    css = (
-        _game_stage_css(eid) +
-        f"#{eid} .tb-head{{text-align:center;margin-bottom:12px}}"
-        f"#{eid} .tb-title{{font-size:clamp(22px,4vw,30px);margin:0}}"
-        f"#{eid} .tb-stage{{width:min(100%,280px);background:var(--panel);"
-        "border:1px solid var(--line);border-radius:16px;padding:16px 14px 12px}"
-        f"#{eid} canvas{{display:block;width:100%;height:auto;border-radius:10px;"
-        "background:#06070c;image-rendering:pixelated}"
-        f"#{eid} .tb-read{{text-align:center;margin:12px 0 4px;"
-        "font-variant-numeric:tabular-nums;font-size:16px}"
-        f"#{eid} .tb-controls{{width:min(100%,280px);display:flex;flex-wrap:wrap;"
-        "gap:8px;margin-top:12px;justify-content:center}"
-        f"#{eid} button{{background:#141928;color:var(--text);border:1px solid #2b324b;"
-        "border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer;min-height:44px}"
-        f"#{eid} button.tb-primary{{background:#183448;border-color:#2f7c9e;color:#dff9ff}}"
-        f"#{eid} .tb-speed{{display:flex;align-items:center;gap:6px;font-size:12px;"
-        "color:var(--muted);padding:0 6px}"
-        f"#{eid} .tb-speed input{{min-height:44px}}"
-    )
-    if design:
-        css += (f"#{eid} [data-ui-design-workspace]{{display:contents}}"
-                f"#{eid} .tb-controls{{gap:var(--ui-game-control-gap,8px)}}"
-                f"#{eid} .tb-controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
-                f"#{eid} .tb-read{{font-size:var(--ui-game-status-size,16px)}}")
-    if not show_title:
-        css += f"#{eid} .tb-head:empty{{display:none}}"
+    css = _game_stage_css(eid, "tb", 280, "read") + f"#{eid} canvas{{image-rendering:pixelated}}"
     _refuse_style_end(css)
-    play_design = design_label_attrs(words.get("play", "▶️ Play / Pause")) if design else ""
-    restart_design = design_label_attrs(words.get("restart", "↩️ Restart")) if design else ""
-    say = _attr_labels(say)
+    attrs = lambda key: design_label_attrs(labels[key]) if design else ""
+    say = _attr_labels(labels)
     script = _SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid))
     canvas_w = width * 16
     canvas_h = height * 16
@@ -172,8 +141,8 @@ def tetris_board_html(
         '<p class="tb-read" data-tb-read></p>'
         "</div>"
         f'<section class="tb-controls" aria-label="{say["controls"]}"{control_design}>'
-        f'<button type="button" class="tb-primary" data-tb-play{disabled}{play_design}>{say["play"]}</button>'
-        f'<button type="button" data-tb-restart{disabled}{restart_design}>{say["restart"]}</button>'
+        f'<button type="button" class="ui-button" data-tb-play{disabled}{attrs("play")}>{say["play"]}</button>'
+        f'<button type="button" class="ui-button" data-tb-restart{disabled}{attrs("restart")}>{say["restart"]}</button>'
         f'<label class="tb-speed">{say["speed"]} '
         '<input type="range" min="1" max="16" value="4" data-tb-speed>'
         "</label></section>" + workspace_end + "</section>"

@@ -10,7 +10,7 @@ import math
 
 from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import UI_FONT, _refuse_style_end, classic_script, script_json
-from pswlib.theme import _attr_labels, _attr_text, _design_regions, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
+from pswlib.theme import _attr_labels, _attr_text, _design_regions, _part_words, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
 
 __all__ = ["rotor_replay_html"]
 
@@ -123,10 +123,7 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
     data = _replay(record)
     if type(show_title) is not bool:
         raise ValueError("show_title must be bool")
-    if words is not None and (not isinstance(words, dict) or words.keys() - _WORDS.keys()
-                              or not all(isinstance(v, str) and v.strip() for v in words.values())):
-        raise ValueError("unknown or empty rotation label")
-    labels = {**_WORDS, **(words or {})}
+    labels = _part_words(words, _WORDS, "rotation")
     say = _attr_labels(labels)
     workspace, end, head, stage, controls = _design_regions(design, controls="live")
     attrs = lambda key: design_label_attrs(labels[key]) if design else ""

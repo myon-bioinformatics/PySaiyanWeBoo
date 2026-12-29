@@ -19,8 +19,7 @@ def slide_deck_validate(deck: Any) -> dict[str, Any]:
     """The deck if it is well formed, as a copy: ``{"schema": "ironmate-slide-deck/1", "title", "slides": [scene, ...]}`` with 1 to 20
     scenes (``studio_validate``) of one width and height, at most 32 MiB as JSON, a title of at most 200 characters (``Ironmate``
     when left out). A text box that says nothing about wrapping wraps."""
-    from pswlib import sources as sourceslib  # 📦 #710: browser modules and stylesheets live in pswlib/sources.py
-    from pswlib.studio import _stu_need, js_json, studio_validate   # 🖌️ #717: the studio lives in pswlib/studio.py
+    from pswlib.studio import _stu_len, _stu_need, js_json, studio_validate   # 🖌️ #717: the studio lives in pswlib/studio.py
     _stu_need(isinstance(deck, dict) and deck.get("schema") == SLIDE_DECK_SCHEMA and isinstance(deck.get("slides"), list)
               and 1 <= len(deck["slides"]) <= 20, "スライドは1〜20枚です。")
     size, slides = 0, []
@@ -34,7 +33,7 @@ def slide_deck_validate(deck: Any) -> dict[str, Any]:
         slides.append(checked)
     _stu_need(all(scene["width"] == slides[0]["width"] and scene["height"] == slides[0]["height"] for scene in slides), "全スライドを同じ幅・高さにしてください。")
     title = deck["title"] if isinstance(deck.get("title"), str) else "Ironmate"
-    _stu_need(sourceslib.utf16_length(title) <= 200, "資料名は200文字以下です。")
+    _stu_need(_stu_len(title) <= 200, "資料名は200文字以下です。")
     return {"schema": SLIDE_DECK_SCHEMA, "title": title, "slides": slides}
 
 def slide_deck_text(deck: Any) -> str:

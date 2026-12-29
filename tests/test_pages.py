@@ -52,7 +52,6 @@ import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib)
 from ironlib.json_structure import parse_toon
 from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
-from pswlib import image_tools   # 🖼️ #717: the image tools live in pswlib/image_tools.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
 from pswlib import journal   # 🧾 #711 Phase 4: the journal lives in pswlib/journal.py
@@ -1471,43 +1470,31 @@ assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#
         self.assertLess(len(payload.encode("utf-8")), 96 * 1024)
         node_js(script, payload)
 
-    def test_studio_ingress_validates_images_and_shelf(self):
-        """📥 studio_ingress_sniff, studio_ingress_decode, studio_ingress_parse_shelf (transferred from Ironmate's studio_ingress.py)."""
+    def test_studio_ingress_validates_images(self):
+        """📥 studio_ingress_sniff, studio_ingress_decode (transferred from Ironmate's studio_ingress.py)."""
         ui = pysaiyanweboo
         png = pixel_grid.pixel_grid_png({"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 1, "height": 1, "colors": ["#ff0000ff"], "pixels": [[0]]}, 1)
         jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 8
         webp = b"RIFF\x10\x00\x00\x00WEBP" + b"\x00" * 8
-        self.assertEqual(image_tools.studio_ingress_sniff(png), "image/png")
-        self.assertEqual(image_tools.studio_ingress_sniff(jpg), "image/jpeg")
-        self.assertEqual(image_tools.studio_ingress_sniff(webp), "image/webp")
-        self.assertIsNone(image_tools.studio_ingress_sniff(b"GIF89a"))
+        self.assertEqual(pixel_grid.studio_ingress_sniff(png), "image/png")
+        self.assertEqual(pixel_grid.studio_ingress_sniff(jpg), "image/jpeg")
+        self.assertEqual(pixel_grid.studio_ingress_sniff(webp), "image/webp")
+        self.assertIsNone(pixel_grid.studio_ingress_sniff(b"GIF89a"))
 
         png_b64 = base64.b64encode(png).decode("ascii")
-        self.assertEqual(image_tools.studio_ingress_decode(f"\ufeffdata:image/png;base64,{png_b64}"), ("image/png", png))
-        self.assertEqual(image_tools.studio_ingress_decode(png_b64), ("image/png", png))
+        self.assertEqual(pixel_grid.studio_ingress_decode(f"\ufeffdata:image/png;base64,{png_b64}"), ("image/png", png))
+        self.assertEqual(pixel_grid.studio_ingress_decode(png_b64), ("image/png", png))
         jpg_b64 = base64.b64encode(jpg).decode("ascii")
-        self.assertEqual(image_tools.studio_ingress_decode(f"data:image/jpg;base64,{jpg_b64}"), ("image/jpeg", jpg))
+        self.assertEqual(pixel_grid.studio_ingress_decode(f"data:image/jpg;base64,{jpg_b64}"), ("image/jpeg", jpg))
 
         for bad_text in (f"data:image/jpeg;base64,{png_b64}", "data:image/svg+xml;base64,PHN2Zz4=", "data:plain", png_b64.rstrip("=")):
             with self.assertRaises(ValueError):
-                image_tools.studio_ingress_decode(bad_text)
+                pixel_grid.studio_ingress_decode(bad_text)
         with self.assertRaises(ValueError):
-            image_tools.studio_ingress_decode(png_b64, max_bytes=len(png) - 1)
+            pixel_grid.studio_ingress_decode(png_b64, max_bytes=len(png) - 1)
 
-        shelf = image_tools.studio_ingress_parse_shelf([
-            {"type": "image", "data": f"data:image/png;base64,{png_b64}", "label": "Dot"},
-            "メモ: テスト",
-            "   ",
-        ])
-        self.assertEqual([(item["type"], item["label"], item["mime"]) for item in shelf],
-                         [("image", "Dot", "image/png"), ("text", "Item 2", None)])
-        with self.assertRaises(ValueError):
-            image_tools.studio_ingress_parse_shelf(["x"] * 21)
-        with self.assertRaises(ValueError):
-            image_tools.studio_ingress_parse_shelf([{"mime": "image/jpeg", "data": png_b64}])
-
-    def test_procedural_pixel_grid_photo_grid_and_size_estimator(self):
-        """🎨 Procedural pixel_grid_*, photo_grid_convert, and image_size_inspect / image_size_estimate (transferred from Ironmate)."""
+    def test_procedural_pixel_grid_and_photo_grid(self):
+        """🎨 Procedural pixel_grid_* and photo_grid_convert (transferred from Ironmate)."""
         ui = pysaiyanweboo
         for mask in pixel_grid.PIXEL_GRID_MASKS:
             art = pixel_grid.pixel_grid_render(mask=mask, palette="C02", effect="shadow", size=16)
@@ -1532,154 +1519,6 @@ assert.equal(pixelGridSvg({schema, width: 2, height: 2, colors: ["#00000000", "#
         self.assertEqual(pixel_grid.base64_bytes_for_chars(pixel_grid.base64_length(100)), 102)
         self.assertEqual(pixel_grid.base64_bytes_for_chars(135), 99)
         self.assertEqual(pixel_grid.base64_bytes_for_chars(pixel_grid.base64_length(102, True), True), 102)
-        signals, pixels = image_tools.image_size_inspect(cloud_png)
-        self.assertEqual((signals["format"], signals["width"], signals["height"]), ("png", 32, 32))
-        self.assertEqual(signals["cell_scale"], 2)
-        self.assertIsNotNone(pixels)
-
-        est = image_tools.image_size_estimate(cloud_png, limit_bytes=len(cloud_png), verify=True)
-        self.assertEqual(est["confidence"], "verified")
-        self.assertTrue(est["achievable"])
-        self.assertIsNotNone(est["recommended"])
-        dim_est = image_tools.image_size_estimate(width=64, height=64, nbytes=10_000, limit_chars=4_000, data_uri=True)
-        self.assertEqual(dim_est["confidence"], "low")
-        self.assertTrue(dim_est["data_uri"])
-
-    def test_image_candidate_selection_and_pareto_diagnostics(self):
-        """📊 image_diagnostic_row, image_pareto_indices, image_select_quality, image_rank_relations (transferred from Ironmate)."""
-        ui = pysaiyanweboo
-        px = lambda *pixels: b"".join(bytes(p) for p in pixels)
-        red, white = (255, 0, 0, 255), (255, 255, 255, 255)
-        ref = (2, 2, px(red, white, white, white))
-        shifted = (2, 2, px(white, red, white, white))
-        blank = (2, 2, px(white, white, white, white))
-
-        rows = [
-            image_tools.image_diagnostic_row(ref, ref, 0),
-            image_tools.image_diagnostic_row(ref, shifted, 1),
-            image_tools.image_diagnostic_row(ref, blank, 2),
-        ]
-        self.assertEqual(rows[0]["balance_score"], 100.0)
-        self.assertEqual(rows[0]["missing_foreground"], 0)
-        self.assertEqual(rows[1]["aligned_iou"], 1.0)
-        self.assertEqual(rows[2]["missing_foreground"], 1)
-
-        pareto = image_tools.image_pareto_indices(rows)
-        self.assertEqual(pareto["indices"], [0])
-
-        selected = image_tools.image_select_quality(rows, "balance_score", max_missing_foreground=0)
-        self.assertEqual(selected["selected_index"], 0)
-        self.assertEqual([e["index"] for e in selected["excluded"]], [1, 2])
-
-        relations = image_tools.image_rank_relations(rows, left="iou")
-        self.assertEqual(relations["balance_score"]["pairs"], 3)
-        with self.assertRaises(ValueError):
-            image_tools.image_select_quality(rows, "unknown_metric")
-
-    def test_two_images_are_compared_in_numbers_one_can_work_out_by_hand(self):
-        """🔍 image_error, image_blend, image_foreground, image_edge_energy, image_translate, mask_overlap, image_compare (Ironmate's image_compare and studio_image_quality)."""
-        ui = pysaiyanweboo
-        px = lambda *pixels: b"".join(bytes(p) for p in pixels)
-        red, clear, white, black = (255, 0, 0, 255), (0, 0, 0, 0), (255, 255, 255, 255), (0, 0, 0, 255)
-        a = (2, 2, px(red, clear, clear, clear))                              # one red pixel, top left
-        b = (2, 2, px(clear, red, clear, clear))                              # the same pixel, one to the right
-        self.assertEqual(image_tools.image_error(a, a), {"rgb_mae": 0.0, "rgb_rmse": 0.0, "alpha_mae": 0.0, "exact_rgba_pixels": 4, "pixels": 4})
-        error = image_tools.image_error(a, b)                                          # on white: 2 pixels differ, in green and blue, by 255 each
-        self.assertEqual((error["rgb_mae"], error["alpha_mae"], error["exact_rgba_pixels"]), (4 * 255 / 12, 2 * 255 / 4, 2))
-        self.assertAlmostEqual(error["rgb_rmse"], math.sqrt(4 * 255 * 255 / 12))
-        self.assertEqual(image_tools.image_error((1, 1, px((0, 0, 0, 128))), (1, 1, px(black)), (0, 0, 0))["rgb_mae"], 0.0)   # on black, half-clear black is black
-        self.assertEqual(image_tools.image_blend(a, b, 0), a); self.assertEqual(image_tools.image_blend(a, b, 10), b)
-        half = image_tools.image_blend((1, 1, px(red)), (1, 1, px((0, 0, 255, 255))), 5)
-        self.assertEqual(half, (1, 1, px((128, 0, 128, 255))))
-        self.assertEqual(image_tools.image_blend((1, 1, px(red)), (1, 1, px(clear)), 5), (1, 1, px((255, 0, 0, 128))))   # a clear pixel has no colour to mix in
-        self.assertEqual(image_tools.image_foreground((3, 1, px(red, white, (250, 250, 250, 255)))), {0})
-        self.assertEqual(image_tools.image_foreground((2, 1, px((0, 0, 0, 32), (0, 0, 0, 33)))), {1})                 # 32 away from white is not enough, 33 is
-        self.assertEqual(image_tools.image_edge_energy((2, 2, px(white, black, white, white))), [765, 765, 0, 0])      # right neighbour, then the one below
-        moved = image_tools.image_translate(a, 1, 0)
-        self.assertEqual((moved["image"], moved["clipped_nonfill"]), (b, 0))
-        self.assertEqual(image_tools.image_translate(moved["image"], -1, 0)["image"], a)                               # nothing clipped: back exactly
-        self.assertEqual(image_tools.image_translate(b, 1, 0)["clipped_nonfill"], 1)
-        self.assertEqual(image_tools.image_translate(a, 0, 5, white)["image"], (2, 2, px(white) * 4))
-        self.assertEqual(image_tools.mask_overlap(2, 2, {0}, {0}), {"IoU": 1.0, "Dice": 1.0, "Energy_Dice": None, "Symmetric_Near_Field": 1.0})
-        self.assertEqual(image_tools.mask_overlap(2, 2, set(), set())["IoU"], 1.0)
-        miss = image_tools.mask_overlap(2, 2, {0}, {1})                                # no overlap, but the two pixels touch by an edge: a half each way
-        self.assertEqual((miss["IoU"], miss["Dice"], miss["Symmetric_Near_Field"]), (0.0, 0.0, 0.5))
-        self.assertEqual(image_tools.mask_overlap(2, 2, {0}, {3})["Symmetric_Near_Field"], 0.0)                         # diagonal: not touching
-        self.assertEqual(image_tools.mask_overlap(2, 2, {0, 1}, {1, 3}, [5, 1, 0, 2])["Energy_Dice"], 2 * 1 / (6 + 3))
-        same = image_tools.image_compare(a, a)
-        self.assertEqual((same["IoU"], same["RGBA_L1_Similarity"], same["Aligned_IoU"], same["Alignment_L1_Pixels"]), (1.0, 1.0, 1.0, 0))
-        shifted = image_tools.image_compare(a, b)                                      # the shape is whole, one pixel to the right: said apart, not hidden
-        self.assertEqual((shifted["IoU"], shifted["Aligned_IoU"], shifted["Alignment_dx"], shifted["Alignment_dy"], shifted["Alignment_L1_Pixels"]), (0.0, 1.0, -1, 0, 1))
-        self.assertEqual(shifted["RGBA_L1_Similarity"], 1 - (4 * 255) / (16 * 255))
-        self.assertEqual(image_tools.image_compare(a, b, radius=0)["Aligned_IoU"], 0.0)
-        decoded = studio.studio_png_decode(pixel_grid.pixel_grid_png({"schema": pixel_grid.PIXEL_GRID_SCHEMA, "width": 2, "height": 2, "colors": ["#00000000", "#ff0000ff"], "pixels": [[1, 0], [0, 0]]}))
-        self.assertEqual(image_tools.image_compare(decoded, a)["RGBA_L1_Similarity"], 1.0)                             # a decoded PNG is an image
-        for call, message in ((lambda: image_tools.image_error(a, (1, 1, px(red))), "same size"), (lambda: image_tools.image_error((2, 2, b"x"), a), "an image is"),
-                              (lambda: image_tools.image_error((0, 2, b""), a), "an image is"), (lambda: image_tools.image_error(a, a, (0, 0, 256)), "background"),
-                              (lambda: image_tools.image_blend(a, b, 11), "blend needs"), (lambda: image_tools.image_blend(a, b, 1, 1), "blend needs"),
-                              (lambda: image_tools.image_translate(a, 0.5, 0), "integer translation"), (lambda: image_tools.image_translate(a, 1, 0, (0, 0, 0)), "fill"),
-                              (lambda: image_tools.mask_overlap(2, 2, {4}, set()), "outside grid"), (lambda: image_tools.mask_overlap(2, 2, {0}, {0}, [1, 2]), "energy"),
-                              (lambda: image_tools.mask_overlap(0, 2, set(), set()), "a grid has"), (lambda: image_tools.image_compare(a, b, radius=17), "radius"),
-                              (lambda: image_tools.image_compare(a, b, threshold=256), "threshold")):
-            with self.assertRaisesRegex(ValueError, message):
-                call()
-        rng = random.Random(11)                                               # random images: what must hold whatever the pixels are
-        for _ in range(20):
-            w, h = rng.randint(1, 6), rng.randint(1, 6)
-            x, y = ((w, h, bytes(rng.choice((0, 255, rng.randrange(256))) for _ in range(w * h * 4))) for _ in range(2))
-            result, back = image_tools.image_compare(x, y, radius=1), image_tools.image_compare(y, x, radius=1)
-            self.assertTrue(0 <= result["IoU"] <= result["Aligned_IoU"] <= 1 and 0 <= result["RGBA_L1_Similarity"] <= 1 and 0 <= result["Symmetric_Near_Field"] <= 1)
-            self.assertEqual((result["IoU"], result["Dice"], result["RGBA_L1_Similarity"]), (back["IoU"], back["Dice"], back["RGBA_L1_Similarity"]))
-            self.assertEqual(image_tools.image_error(x, x)["exact_rgba_pixels"], w * h)
-            self.assertLessEqual(image_tools.image_error(x, y)["rgb_mae"], image_tools.image_error(x, y)["rgb_rmse"] + 1e-9)
-
-    def test_many_images_with_a_status_each_become_one_page_and_a_summary(self):
-        """🗂️ image_thumbnail, image_digest_validate, image_digest_html, image_digest_markdown, image_digest (Ironmate's image_digest)."""
-        ui = pysaiyanweboo
-        red, blue = bytes((255, 0, 0, 255)), bytes((0, 0, 255, 255))
-        thumb = image_tools.image_thumbnail((4, 2, red * 2 + blue * 2 + red * 2 + blue * 2), 2, 3)   # 4 x 2 at width 2 is 2 x 1: the rest is white
-        self.assertEqual(thumb, (2, 3, red + blue + b"\xff" * 16))
-        self.assertEqual(image_tools.image_thumbnail((2, 2, red + blue + blue + red), 1, 1), (1, 1, bytes((128, 0, 128, 255))))   # the mean of what it covers
-        self.assertEqual(image_tools.image_thumbnail((1, 4, red * 4), 2, 2)[2], red * 4)                                   # taller than the tile: cut
-        spec = {"schema": image_tools.IMAGE_DIGEST_SCHEMA, "title": "Screens <1>", "rows": ["home", "list|2"], "cols": ["phone", "desktop"],
-                "meta": {"build": "abc", "link": "https://example.com/run?a=1&b=2"},
-                "cells": [{"row": "home", "col": "phone", "image": "shots/a.png", "status": "pass"},
-                          {"row": "home", "col": "desktop", "image": "shots/b.png", "status": "fail", "notes": ["320px:overlap", "<b>", "3", "4", "5", "6", "7"]},
-                          {"row": "list|2", "col": "phone"}]}
-        data = image_tools.image_digest_validate(spec)
-        self.assertEqual([c["status"] for c in data["cells"]], ["pass", "fail", "unknown"]); self.assertEqual(len(data["cells"][1]["notes"]), 6)
-        images = {"shots/a.png": studio.studio_png_encode(2, 2, red * 4), "shots/b.png": (3, 1, blue * 3)}             # PNG bytes, or an image already decoded
-        page, summary, info = image_tools.image_digest(spec, images)
-        self.assertEqual(info, {"schema": "ironmate-image-digest/1", "tile": [64, 128], "bytes": len(page.encode("utf-8")), "fits": True, "rows": 2, "cols": 2,
-                                "passed": 1, "statuses": {"fail": 1, "pass": 1, "unknown": 1}})
-        self.assertTrue(page.startswith("<!doctype html>") and "<title>Screens &lt;1&gt;</title>" in page and "<script" not in page and "http://" not in page)
-        self.assertEqual(page.count('<img src="data:image/png;base64,'), 2); self.assertEqual(page.count('width="64" height="128"'), 2)
-        self.assertIn('<td class="s-fail">', page); self.assertIn('<td class="missing">not run</td>', page); self.assertIn("320px:overlap<br>&lt;b&gt;", page)
-        self.assertIn('<a href="https://example.com/run?a=1&amp;b=2">link</a>', page); self.assertIn("Thumbnails 64x128 px · build abc", page)
-        png = base64.b64decode(re.search(r'base64,([A-Za-z0-9+/=]+)"', page)[1])
-        self.assertEqual(studio.studio_png_decode(png)[:2], (64, 128))
-        self.assertEqual(summary.splitlines(), ["<!-- ironmate-image-digest -->", "### Screens <1>", "", "1/4 passed; build abc. [Link](https://example.com/run?a=1&b=2)", "",
-                                                "| Row | Passed | Needs a look |", "| --- | --- | --- |", "| home | 1/2 | desktop (320px:overlap, &lt;b&gt;) |",
-                                                "| list&#124;2 | 0/2 | phone (unknown); desktop (not run) |"])
-        self.assertEqual(image_tools.image_digest_markdown(data, marker="<!-- mine -->").splitlines()[0], "<!-- mine -->")
-        noisy = {name: (200, 400, random.Random(i).randbytes(200 * 400 * 4)) for i, name in enumerate(images)}     # noise does not compress: the tiles must shrink
-        small_page, _, small = image_tools.image_digest(spec, noisy, max_bytes=20_000)
-        self.assertEqual((small["tile"], small["fits"]), ([32, 64], True)); self.assertLessEqual(len(small_page.encode("utf-8")), 20_000)
-        self.assertEqual(image_tools.image_digest(spec, noisy, max_bytes=20_000, tile=(16, 32))[2]["tile"], [16, 32])
-        for bad, message in (({**spec, "schema": "x"}, "expected schema"), ({**spec, "rows": ["a", "a"]}, "rows must be"), ({**spec, "cols": []}, "cols must be"),
-                             ({**spec, "cells": [{"row": "nope", "col": "phone"}]}, "listed row"), ({**spec, "cells": [spec["cells"][0]] * 2}, "two cells"),
-                             ({**spec, "cells": [{"row": "home", "col": "phone", "status": "Pass"}]}, "status must be"),
-                             ({**spec, "cells": [{"row": "home", "col": "phone", "image": "../x.png"}]}, "relative path"),
-                             ({**spec, "cells": [{"row": "home", "col": "phone", "image": "/etc/x.png"}]}, "relative path"),
-                             ({**spec, "cells": [{"row": "home", "col": "phone", "notes": ["x" * 201]}]}, "notes must be"),
-                             ({**spec, "meta": {"link": "http://example.com"}}, "https URL"), ({**spec, "title": "a\nb"}, "title must be")):
-            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
-                image_tools.image_digest_validate(bad)
-        for call, message in ((lambda: image_tools.image_digest(spec, {}), "no such image"), (lambda: image_tools.image_digest(spec, images, max_bytes=100), "max_bytes"),
-                              (lambda: image_tools.image_digest(spec, images, tile=(8, 8)), "tile must be"), (lambda: image_tools.image_thumbnail((2, 2, b"x"), 2, 2), "an image is"),
-                              (lambda: image_tools.image_thumbnail((1, 1, red), 0, 2), "thumbnail is")):
-            with self.assertRaisesRegex(ValueError, message):
-                call()
 
     def test_pixel_grid_svg_comes_back_as_its_pixels_through_ironmates_raster_profile(self):
         """🖨️ What DRAgoWing's pixel_grid_svg writes (the text below, as its tests hold it) is inside Ironmate's SVG raster profile (svg_dsl.rasterize, the fixed-SHA vendor/ironlib/svg_dsl.py)
