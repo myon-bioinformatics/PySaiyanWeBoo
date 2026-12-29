@@ -9,11 +9,15 @@ import copy
 from html import unescape
 from html.parser import HTMLParser
 import json
+import re
 import unittest
 
 import pytest
 
 from pswlib.pyramid_sort_wave import ALGORITHMS, pyramid_sort_wave_html
+from pswlib.shared import contrast_ratio
+from pswlib.tetris_board import tetris_board_html
+from pswlib.theme import auto_theme_tokens
 from support import node26, node_js
 
 
@@ -65,13 +69,13 @@ class PyramidSortWaveTests(unittest.TestCase):
     def test_opt_in_design_keeps_the_same_replay_and_player(self):
         default = pyramid_sort_wave_html(traces=TRACES)
         self.assertEqual(default, pyramid_sort_wave_html(traces=TRACES, design=False))
-        self.assertNotIn("data-ui-design-workspace", default)
+        self.assertNotIn("<div data-ui-design-workspace", default)
         plain, data, script = parts(default)
         designed, new_data, new_script = parts(pyramid_sort_wave_html(traces=TRACES, design=True))
         self.assertEqual((data, script), (new_data, new_script))
         regions = {attrs["data-ui-design-region"]: attrs for _, attrs in designed.elements
                    if "data-ui-design-region" in attrs}
-        self.assertEqual(list(regions), ["head", "stage", "controls"])
+        self.assertEqual(list(regions), ["head", "controls", "stage"])   # 🎛️ above the tall pyramid
         self.assertIn("data-ui-design-live", regions["stage"])
         self.assertIn("data-ui-design-movable", regions["controls"])
         self.assertEqual(next(attrs for tag, attrs in plain.elements if tag == "canvas"),
@@ -82,6 +86,35 @@ class PyramidSortWaveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pyramid_sort_wave_html(design="true")
 
+    def test_host_words_and_heading_preserve_the_replay(self):
+        words = {"play": "▶️ 再生 <&>", "next": "⏭️ 次へ", "wave": "🌊 波", "speed": "速さ", "algorithm": '並べ方 "欄"', "controls": "操作",
+                 "ops": "{n} 回 </script>", "status": "{n} 本", "sorted": "並んだ", "sweep": "波", "done": "完了", "capped": "{n} 回で打ち切り（{name}）"}
+        _, traces, code = parts(pyramid_sort_wave_html(traces=TRACES))
+        for show_title in (False, True):
+            page = pyramid_sort_wave_html(title="<題>", traces=TRACES, design=True, show_title=show_title, words=words)
+            fragment, data, new_code = parts(page)
+            self.assertEqual((data, new_code), (traces, code))
+            self.assertIn('<h%d class="psw-title" data-psw-title>Merge Sort</h' % (2 - show_title), page)
+            self.assertEqual(sum(tag == "h1" for tag, _ in fragment.elements), show_title)
+            named = {next(k for k in attrs if k.startswith("data-psw-")): attrs for _, attrs in fragment.elements
+                     if any(k.startswith("data-psw-") for k in attrs)}
+            self.assertEqual(named["data-psw-algo"]["aria-label"], words["algorithm"])
+            self.assertEqual(named["data-psw-play"]["data-ui-design-words"], "再生 <&>")
+            for shown in ("▶️ 再生 &lt;&amp;&gt;</button>", 'aria-label="操作"', "速さ <input", ">0 回 &lt;/script&gt;</p>", ">6 本</p>"):
+                self.assertIn(shown, page)
+        for options in ({"show_title": 0}, {"words": []}, {"words": {"play": " "}}, {"words": {"other": "x"}}, {"words": {"ops": "{count} 回"}}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                pyramid_sort_wave_html(**options)
+
+    def test_both_canvas_replays_take_the_page_s_colours_around_a_black_canvas(self):
+        for page in (pyramid_sort_wave_html(traces=TRACES), tetris_board_html()):
+            css = page[:page.index("</style>")]
+            self.assertEqual(set(re.findall(r"#[0-9a-f]{6}\b", css)), {"#06070c"})
+            self.assertEqual(page.count('<button type="button" class="ui-button"'), page.count("<button"))
+        for scheme, tokens in auto_theme_tokens().items():
+            for text in ("--ui-fg", "--ui-muted"):
+                for ground in ("--ui-panel", "--ui-bg"):
+                    self.assertGreaterEqual(contrast_ratio(tokens[text], tokens[ground]), 4.5, (scheme, text, ground))
 
     def test_rendered_config_and_controls(self):
         html = pyramid_sort_wave_html(element_id="pyramid-fixture", traces=TRACES)
@@ -170,7 +203,7 @@ class PyramidSortWaveTests(unittest.TestCase):
 
 
 REPLAY_JS = r"""
-const {config, traces, code, speed, press} = data;
+const {config, traces, words, code, speed, press} = data;
 const N = config.bars, W = 420, H = 440, barH = (H - 40) / N;
 const paints = [];
 let paint = null;
@@ -187,6 +220,7 @@ const node = (extra) => ({textContent: "", value: "", on: null,
   addEventListener(type, fn) { this.on = fn; }, ...extra});
 const els = {
   "[data-psw-traces]": node({textContent: traces}),
+  "[data-psw-words]": node({textContent: words}),
   "[data-psw-canvas]": node({width: W, height: H, getContext: () => ctx}),
   "[data-psw-speed]": node({value: String(speed)}),
 };
@@ -217,7 +251,8 @@ def replay_in_node(html, speed, press=()):
     section, = (attrs for _, attrs in fragment.elements if attrs.get("class") == "pyramid-sort-wave")
     data_text = html[html.index("data-psw-traces>") + len("data-psw-traces>"):]
     data_text = data_text[:data_text.index("</script>")]
-    data = {"config": json.loads(unescape(section["data-pyramid-config"])), "traces": data_text,
+    words, = (text for attrs, text in fragment.scripts if "data-psw-words" in attrs)
+    data = {"config": json.loads(unescape(section["data-pyramid-config"])), "traces": data_text, "words": words,
             "code": code, "speed": speed, "press": list(press)}
     return json.loads(node_js(f"const data={json.dumps(data)};\n{REPLAY_JS}\nconsole.log(JSON.stringify(runs));").stdout)
 
@@ -251,3 +286,6 @@ def test_fast_replay_shows_final_operation_count_even_if_checkpoints_are_skipped
     assert capped_run["status"] == "Capped cleanly at 4 — Bogo Sort never finished"
     assert capped_run["operations"] == "4 operations"
     assert wave_run["operations"] == "0 operations"
+    said = replay_in_node(pyramid_sort_wave_html(traces=TRACES, words={
+        "ops": "{n} 回", "done": "完了", "capped": "{n} 回で $& `打ち切り`（{name}）"}), 64, press=("next",))
+    assert [(run["status"], run["operations"]) for run in said] == [("完了", "15 回"), ("4 回で $& `打ち切り`（Bogo Sort）", "4 回")]

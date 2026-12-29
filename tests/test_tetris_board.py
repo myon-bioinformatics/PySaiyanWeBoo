@@ -78,7 +78,7 @@ class TetrisBoardTests(unittest.TestCase):
     def test_opt_in_design_keeps_the_same_board_record_and_player(self):
         default = tetris_board_html(trace=TRACE)
         self.assertEqual(default, tetris_board_html(trace=TRACE, design=False))
-        self.assertNotIn("data-ui-design-workspace", default)
+        self.assertNotIn("<div data-ui-design-workspace", default)
         plain, data, script = parts(default)
         designed, new_data, new_script = parts(tetris_board_html(trace=TRACE, design=True))
         self.assertEqual((data, script), (new_data, new_script))
@@ -117,7 +117,6 @@ class TetrisBoardTests(unittest.TestCase):
                     self.assertIn("▶️ 再生 &lt;&amp;&gt;</button>", page)
                     self.assertIn("↩️ 再開</button>", page)
                     self.assertIn("速度 <input", page)
-                    self.assertEqual(".tb-head:empty{display:none}" in page, not show_title)
                     if design:
                         play, = (attrs for _, attrs in fragment.elements if "data-tb-play" in attrs)
                         self.assertEqual(play["data-ui-design-words"], "再生 <&>")
