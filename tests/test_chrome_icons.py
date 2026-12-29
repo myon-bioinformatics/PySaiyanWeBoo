@@ -245,7 +245,7 @@ def test_favorite_labels_keep_the_place_name_when_language_changes(tmp_path):
     import subprocess
     from pswlib import sources
 
-    labels = ["地図", '図 & "計算"']
+    labels = ["青空の広場", '図 & "計算"']
     markup = chromelib.chrome_html({"home": "/", "places": [
         {"label": label, "href": "#" + str(i)} for i, label in enumerate(labels)]})
     class Probe(HTMLParser):
@@ -271,13 +271,15 @@ def test_favorite_labels_keep_the_place_name_when_language_changes(tmp_path):
     script = """
 import assert from 'node:assert/strict';
 import {sayIn, chromeWord} from './chrome.mjs';
-const labels = LABELS;
+const forms=['feat-public','feat-options','feat-all'];
+const labels = [...LABELS, ...forms.map(k=>chromeWord('ja',k,'tiny',2))];
 const nodes=labels.map(label=>({dataset:{t:'star',labelTarget:label}, attrs:{'aria-pressed':'false'}, setAttribute(k,v){this.attrs[k]=v},hasAttribute(k){return k in this.attrs},matches(s){return s==='button'}}));
 const root={querySelectorAll:s=>s==='[data-t],[data-labels],[data-texts]'?nodes:[]};
 for(const lang of ['ja','en','fr','es','pt','ar','zh','ru','id','de','sw','ja']){
  sayIn(root,lang);
  for(let n=0;n<nodes.length;n++){
-  const expected=chromeWord(lang,'star')+(lang==='ja'?'：':': ')+labels[n];
+  const target=n>=2?chromeWord(lang,forms[n-2],'tiny',2):labels[n];
+  const expected=chromeWord(lang,'star')+(lang==='ja'?'：':': ')+target;
   assert.equal(nodes[n].attrs['aria-label'],expected);
   assert.equal(nodes[n].attrs.title,expected);
   assert.equal(nodes[n].attrs['aria-pressed'],'false');

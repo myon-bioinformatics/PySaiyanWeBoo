@@ -6604,7 +6604,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
             if (s && !p.closest('script,style,[aria-hidden=true]')) out.push({where: p.closest('option') ? 'option' : 'text', s,
                 skip: !!p.closest('[data-clock], [data-lang], [data-ui-theme-switch] option[value]:not([value=""])')}) }
         for (const n of [root, ...root.querySelectorAll('*')]) for (const a of ['aria-label', 'title', 'placeholder'])
-            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: addressTitle(n, a)});
+            if (n.getAttribute(a)?.trim()) out.push({where: a, s: n.getAttribute(a).trim(), skip: addressTitle(n, a), target: n.dataset.labelTarget || ''});
         return out })"""
 
     def test_every_word_the_chrome_brings_follows_every_language(self):
@@ -6612,7 +6612,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
         (the page's own words stay as they are; endonyms and theme names are names). The door relabels its pull-down, the board says
         "in N min" in the language, and the page says ja in <html lang> while the chrome and the foot say the visitor's.
         ``PSWB_GIFS`` keeps site-chrome-languages.gif (⚙️ open, language by language)."""
-        from pswlib.chrome import CHROME_LANGS
+        from pswlib.chrome import CHROME_LANGS, chrome_word
         from pswlib.components import component_parts
         from pswlib.page import add_back_nav, add_part, page_document
         spec = {"schema": "pswb-page/1", "title": "xprobe ガイド", "description": "単一ファイルのテスト支援。まずは 1 行で。",
@@ -6642,7 +6642,14 @@ class SiteChromeBrowserTests(unittest.TestCase):
                         cam.hold(240)
                         now = page.evaluate(self.WORDS)
                         self.assertEqual(len(now), len(first), code)
-                        same = [b['s'] for a, b in zip(first, now) if not a['skip'] and a['s'] not in own and letters(a['s']) and (a['s'] == b['s'] or kana.search(b['s']))]
+                        # A star speaks the localized action plus the page's own named place.
+                        # Verify that full name exactly; own content is not a catalogue word.
+                        for a, b in zip(first, now):
+                            if a.get('target') in own:
+                                target = chrome_word('help', code) if a['target'] == '使い方' else a['target']
+                                self.assertEqual(b['s'], chrome_word('star', code) + ': ' + target, code)
+                                self.assertEqual(b['target'], a['target'])
+                        same = [b['s'] for a, b in zip(first, now) if not a['skip'] and a['s'] not in own and a.get('target') not in own and letters(a['s']) and (a['s'] == b['s'] or kana.search(b['s']))]
                         if same:
                             left[code] = same
                         self.assertEqual(page.evaluate("[document.querySelector('.ui-chrome').lang, document.querySelector('.ui-door-foot').lang, document.documentElement.lang]"), [code, code, 'ja'])
