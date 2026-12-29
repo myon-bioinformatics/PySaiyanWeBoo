@@ -72,6 +72,7 @@ _JS = _JSModules({   # 📦 #710: the core browser modules are package data in p
     "ui.js": asset_text("ui.js"),
     "records.js": asset_text("records.js"),
     "controls.js": asset_text("controls.js"),
+    "handwriting.js": asset_text("handwriting.js"),
     "collection.js": asset_text("collection.js"),
     "navigation.js": asset_text("navigation.js"),
     "repository-diagnostics.js": asset_text("repository-diagnostics.js"),
