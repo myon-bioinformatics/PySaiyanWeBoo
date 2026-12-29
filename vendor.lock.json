@@ -274,11 +274,11 @@
     {
       "repository": "myon-bioinformatics/ascii_artist",
       "ref": "main",
-      "commit": "44ad0f1bdd2f379509bc0fa231bf5a397be8be2d",
+      "commit": "180af0600a2cc37651cc64eb8749e8de1b6762ba",
       "source": "ascii_artist.py",
       "destination": "pswlib/ascii_artist.py",
-      "blob_sha": "f5135a1551e0d4cf53419bac6e4eebba96d7226e",
-      "sha256": "9501f18ab887d1395a8b4098eaa2c19a60a6ee6479ae73f3b37a4d65f88b613a"
+      "blob_sha": "5391a3e3010414a9f2f6f96979b6bff5e8f3ced7",
+      "sha256": "c818809f3c65dbc68944d6d369740eadf4e934077d7617ef2923b2a96d9d88af"
     },
     {
       "repository": "myon-bioinformatics/TaxOntOy",
