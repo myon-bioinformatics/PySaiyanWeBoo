@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import functools
 import json
 import math
 import re
@@ -1119,22 +1120,19 @@ def studio_png_encode(width: int, height: int, rgba: bytes) -> bytes:
 def studio_image_source(scene: dict[str, Any]) -> Any:
     """For ``studio_svg``: each image layer's PNG after its own mosaic (cell and levels), made from the embedded original; layers that keep every pixel pass their image through.
     ✂️ A cropped layer's mosaic is made inside the crop's pixels (``studio_crop_rect``): its blocks start at the crop's corner and the rest of the original is left as it is, unseen."""
-    cache: dict[tuple[Any, ...], str] = {}
+    return lambda layer: layer["src"] if layer["cell"] == 1 and layer["levels"] == 256 else _studio_mosaic_source(
+        layer["src"], layer["cell"], layer["levels"], js_json(studio_image_effects(layer)["crop"]))
 
-    def source(layer: dict[str, Any]) -> str:
-        if layer["cell"] == 1 and layer["levels"] == 256:
-            return layer["src"]
-        key: tuple[Any, ...] = (layer["src"], layer["cell"], layer["levels"], js_json(studio_image_effects(layer)["crop"]))
-        if key not in cache:
-            width, height, rgba = studio_png_decode(base64.b64decode(layer["src"].split(",", 1)[1]))
-            x, y, w, h = studio_crop_rect(layer, width, height)
-            part = studio_mosaic_rgba(b"".join(rgba[(j * width + x) * 4:(j * width + x + w) * 4] for j in range(y, y + h)), w, h, layer["cell"], layer["levels"])
-            out = bytearray(rgba)
-            for j in range(h):
-                out[((y + j) * width + x) * 4:((y + j) * width + x + w) * 4] = part[j * w * 4:(j + 1) * w * 4]
-            cache[key] = "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, bytes(out))).decode("ascii")
-        return cache[key]
-    return source
+
+@functools.lru_cache(maxsize=4)   # ♻️ a scene drawn again while its text is typed does not work its photo out again
+def _studio_mosaic_source(src: str, cell: int, levels: int, crop: str) -> str:
+    width, height, rgba = studio_png_decode(base64.b64decode(src.split(",", 1)[1]))
+    x, y, w, h = studio_crop_rect({"crop": json.loads(crop)} if crop != "null" else {}, width, height)
+    part = studio_mosaic_rgba(b"".join(rgba[(j * width + x) * 4:(j * width + x + w) * 4] for j in range(y, y + h)), w, h, cell, levels)
+    out = bytearray(rgba)
+    for j in range(h):
+        out[((y + j) * width + x) * 4:((y + j) * width + x + w) * 4] = part[j * w * 4:(j + 1) * w * 4]
+    return "data:image/png;base64," + base64.b64encode(studio_png_encode(width, height, bytes(out))).decode("ascii")
 
 
 def studio_render(scene: Any, scale: Any = 1) -> str:
