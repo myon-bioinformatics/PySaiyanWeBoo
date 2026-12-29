@@ -213,13 +213,13 @@ def test_studio_header_formats_are_the_toolbar_actions_not_page_snapshots():
 def test_deck_original_is_toon_through_a_host_and_json_without_one():
     # 📜 📤 TOON asks a host over ui-toon (Ironmate's dump_toon runs there); unclaimed, the same deck is kept as JSON. 📥 reads both.
     script = SCRIPT[SCRIPT.index('/* Slides UI'):]
-    assert 'save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text))' in script
-    assert 'save("ironmate-slides.json", text, "application/json")' in script
-    assert 'await toonViaHost("parse", text)' in script and '\\.(?:json|toon)$' in script
+    assert 'await saveOriginal("ironmate-slides", JSON.parse(D.deckText(deck)))' in script   # 👾 the dot art saves and opens the same way
+    assert 'await readOriginal(await file.text())' in script and '\\.(?:json|toon)$' in script
     assert 'new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })' in SCRIPT
     groups, _, _ = wb.workbench_toolbar()
     opener = next(c for _, g in groups for control in g if control["act"] == "import" for c in control["candidates"] if c.get("act") == "open")
     assert opener["accept"] == ".toon,.json,application/json"
+    assert 'グリッドTOONを開く' in wb._WORKBENCH_PIXEL_PANEL_HTML and f'accept="{opener["accept"]}"' in wb._WORKBENCH_PIXEL_PANEL_HTML
 
 
 def test_deck_pptx_is_written_by_ironmate_through_the_host():

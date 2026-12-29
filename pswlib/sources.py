@@ -495,7 +495,7 @@ _JS["pixel-editor.js"] = asset_text("pixel-editor.js")
 
 # 📽️ The slide deck for a page (Ironmate's one slide editor): the functions of slide_deck_*, the same values.
 # ✂️ 🌫️ An image layer's crop and blur (pswlib.studio: studio_image_effects, studio_image_svg, studio_crop_rect, studio_crop_layer), once for
-# imagestudio.js (joined in below, like heatmap-color.js) and for the workbench's inspector (imageCropped; the slides' core, Ironmate's StudioCore, checks and draws crop and blur itself).
+# imagestudio.js (joined in below, like heatmap-color.js), whose scene functions are the workbench's StudioCore too.
 _JS["image-effects.js"] = asset_text("image-effects.js")
 
 _JS["imagestudio.js"] = asset_text("imagestudio.js")

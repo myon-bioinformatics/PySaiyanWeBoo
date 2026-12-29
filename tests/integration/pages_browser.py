@@ -11894,7 +11894,7 @@ class NativeIOBrowserTests(unittest.TestCase):
             root = Path(directory)
             (root / "index.html").write_text(generated, encoding="utf-8")
             (root / "style.css").write_bytes(assets["style.css"])
-            (root / "studio.js").write_text("const StudioCore = {};\n" + script, encoding="utf-8")
+            (root / "studio.js").write_text(script, encoding="utf-8")
             with serve_static(directory) as origin, sync_playwright() as playwright:
                 browser = browser_engine(playwright).launch()
                 try:
@@ -11920,11 +11920,11 @@ class NativeIOBrowserTests(unittest.TestCase):
                             before = page.evaluate("window.IronmateWorkbench.grid")
                             self.assertEqual(before["resampling"], "procedural_mask")
                             with page.expect_download() as event:
-                                page.locator("#grid-json").click()
+                                page.locator("#grid-toon").click()   # no host writes TOON here: the same grid as JSON
                             exported = event.value.path()
                             self.assertEqual(json.loads(exported.read_text()), before)
                             page.locator("#grid-file").set_input_files(exported)
-                            expect(page.locator("#pixel-status")).to_have_text("グリッドJSONを読み込みました。")
+                            expect(page.locator("#pixel-status")).to_have_text("グリッドを読み込みました。")
                             self.assertEqual(page.evaluate("window.IronmateWorkbench.grid"), before)
 
                             picker.select_option("triangle")

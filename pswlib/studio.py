@@ -1550,6 +1550,18 @@ export function layerSVG(l,imageSource=x=>x.src){
 export function svg(scene,imageSource,scale=1){
  validate(scene);const size=outputSize(scene,scale);
  return`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="${scene.width}" height="${scene.height}" fill="${scene.background}"/>${scene.layers.map(l=>layerSVG(l,imageSource)).join("")}</svg>`}
+// ✂️ An image's mosaic is made inside the crop's pixels (crop → mosaic → blur): its blocks start at the crop's corner, the rest stays as it is, unseen.
+export function mosaicSource(img,cell,levels,crop){
+ const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+ const[x,y,w,h]=imageCropRect({crop:crop??undefined},canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,cell,levels));ctx.putImageData(data,x,y);
+ return canvas.toDataURL("image/png")}
+export async function scenePng(scene,imageSource,scale=1){
+ const size=outputSize(scene,scale),url=URL.createObjectURL(new Blob([svg(scene,imageSource,scale)],{type:"image/svg+xml"}));
+ try{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new StudioError("SVGの画像化に失敗しました"));img.src=url});
+  const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
+  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
+ finally{URL.revokeObjectURL(url)}}
 export class History{
  constructor(scene){this.items=[validate(scene)];this.index=0}
  get current(){return clone(this.items[this.index])}
@@ -1621,10 +1633,7 @@ function mount(root){
    const key=sourceKey(l);
    if(processed.has(key)){sources.set(key,processed.get(key));continue}
    if(l.cell===1&&l.levels===256){processed.set(key,l.src);sources.set(key,l.src);continue}
-   const img=await decoded(l.src),canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-   const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
-   const[x,y,w,h]=imageCropRect(l,canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,l.cell,l.levels));ctx.putImageData(data,x,y);
-   processed.set(key,canvas.toDataURL("image/png"));sources.set(key,processed.get(key));
+   processed.set(key,mosaicSource(await decoded(l.src),l.cell,l.levels,l.crop));sources.set(key,processed.get(key));
    if(processed.size>16)processed.delete(processed.keys().next().value)}
   return l=>sources.get(sourceKey(l))||l.src}
  const selectionSVG=l=>`<g class="selection" transform="translate(${l.x} ${l.y}) rotate(${l.rotation} ${l.w/2} ${l.h/2})"><rect width="${l.w}" height="${l.h}" fill="none" stroke="#126fef" stroke-width="2" stroke-dasharray="8 5"/><rect class="handle" data-handle="resize" x="${l.w-9}" y="${l.h-9}" width="18" height="18" rx="3" fill="#126fef" stroke="white" stroke-width="2"/></g>`;
@@ -1743,12 +1752,7 @@ function mount(root){
  el.blank.onclick=()=>{change(doc=>{doc.layers=[]});selected=null;say("New canvas (Undo brings the old one back)")};
  el.demo.onclick=guarded(()=>load(demoScene(),"Stamps and a heatmap; the numbers are invented for the picture"));
  el.stampdemo.onclick=guarded(()=>load(stampDemoScene(),"A clock, an arrow, a face and emoji: shapes and text kept as they are"));
- const pngBlob=async(scale=Number(el.scale.value))=>{
-  const doc=copy(scene),imageSource=await prepare(doc),size=outputSize(doc,scale),url=URL.createObjectURL(new Blob([svg(doc,imageSource,scale)],{type:"image/svg+xml"}));
-  try{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new StudioError("SVGの画像化に失敗しました"));img.src=url});
-   const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
-   return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
-  finally{URL.revokeObjectURL(url)}};
+ const pngBlob=async(scale=Number(el.scale.value))=>{const doc=copy(scene);return scenePng(doc,await prepare(doc),scale)};
  el.svg.onclick=guarded(async()=>{const doc=copy(scene);download("ironmate-image.svg",svg(doc,await prepare(doc),Number(el.scale.value)),"image/svg+xml");say("Saved the SVG")});
  el.png.onclick=guarded(async()=>{download("ironmate-image.png",await pngBlob(),"image/png");say("Saved the PNG")});
  let payload=null;const showB64=()=>{if(payload)el.b64text.value=payload[el.b64mode.value]};
