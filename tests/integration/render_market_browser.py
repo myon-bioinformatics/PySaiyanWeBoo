@@ -672,12 +672,18 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                                     {**e, "boxes": boxes} if e is event else e
                                     for e in layout["events"]]}
                                 for policy in (False, True):
-                                    with self.assertRaisesRegex(
-                                        ValueError, "complete finite positive boxes in every event"
-                                    ):
-                                        evaluate_layout_checkpoint(
-                                            altered, allow_overlap=policy, within=within,
-                                            local_scroll=state)
+                                    # The canonical BTK receipt demands matching stationary
+                                    # geometry across every frame before accepting local scroll.
+                                    # Missing/reordered boxes now return a failed verdict rather
+                                    # than reaching the passing-layout validation exception.
+                                    rejected = evaluate_layout_checkpoint(
+                                        altered, allow_overlap=policy, within=within,
+                                        local_scroll=state)
+                                    self.assertFalse(rejected["ok"], rejected)
+                                    self.assertIn("local_scroll_unverified", rejected["failed"])
+                                    outside = "outside:" + selectors[-1]
+                                    self.assertIn(outside, rejected["failed"])
+                                    self.assertNotIn(outside, rejected["accepted"])
                                     same_frame_mutations.append({"mutation": name, "allow_overlap": policy})
                             self.assertEqual(len(same_frame_mutations), 4)
                         auxiliary_mutations = []
