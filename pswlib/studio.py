@@ -2,7 +2,7 @@
 
 The workshop shell ``studio_html``, the scene checks, SVG, history, workspace files, PNG payload and the
 command line (``--studio-render``, ``--studio-base64``) live here. ``pysaiyanweboo`` does not re-export these names:
-callers import them from ``pswlib.studio``. The shared helpers stay in pysaiyanweboo, which imports this module only
+callers import them from ``pswlib.studio``. Drawing a scene needs ``pswlib.shared`` alone; pysaiyanweboo imports this module only
 where it reads the heatmap palette, builds ``imagestudio.js`` or runs the studio command line, so it stays standalone.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from pswlib.shared import _PART_HEX6, _element_id, _finite_number, _json_finite_float, _json_nonfinite, _math_round, _spec_text
 
 
 def studio_html(*, title: str, intro: str, picker: str = "", toolbar: str = "", banner: str = "",
@@ -1097,10 +1098,8 @@ def studio_png_decode(data: bytes) -> tuple[int, int, bytes]:
 
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise StudioError("PNGではありません")
-    from pswlib.image_tools import IMAGE_MAX_PIXELS   # 🔍 the comparison's limit, one number for both
-
     try:
-        return png_decode(data, max_pixels=IMAGE_MAX_PIXELS)
+        return png_decode(data, max_pixels=4_194_304)
     except UnsupportedPNG as exc:
         raise StudioError("8ビット・非インターレースの4MP以下のPNGに対応しています") from exc
     except ValueError as exc:
@@ -1166,6 +1165,8 @@ def _studio_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
             payload = studio_png_payload(args.studio_base64.read_bytes())
             _studio_write(args.output, payload["dataUri"] if args.data_uri else payload["base64"], args.force)
     except (StudioError, ValueError, OSError, UnicodeError, ArithmeticError) as error:
+        from pysaiyanweboo import _say   # 🪶 the command line alone needs it: drawing a scene does not load the whole library
+
         _say("⛔", f"invalid studio input: {error}")
         return 2
     return 0
@@ -1248,12 +1249,6 @@ def _studio_js_constants() -> str:
             f"const WSPACE={json.dumps(_STU_WSPACE)},MIDLETTER={json.dumps(_STU_MIDLETTER)},MIDNUM={json.dumps(_STU_MIDNUM)},MIDNUMLET={json.dumps(_STU_MIDNUMLET)},NEWLINE={json.dumps(_STU_NEWLINE)};\n"
             f"const KATAKANA={json.dumps(_STU_KATAKANA)},HAN_HIRAGANA={json.dumps(_STU_HAN_HIRAGANA)},PICTOGRAPHIC={json.dumps(_STU_PICTOGRAPHIC)};\n"
             f"const WORD_OVERRIDES={json.dumps(_STU_WORD_OVERRIDES)},GRAPHEME_OVERRIDES={json.dumps(_STU_GRAPHEME_OVERRIDES)};\n")
-
-
-# ⬇️ The shared helpers, imported after the definitions above: importing this module first then finishes it before
-# pysaiyanweboo (which imports it back for imagestudio.js) asks for its names.
-from pysaiyanweboo import _say
-from pswlib.shared import _PART_HEX6, _element_id, _finite_number, _json_finite_float, _json_nonfinite, _math_round, _spec_text
 
 
 # 🖌️ The image-studio browser program is assembled only when requested.
