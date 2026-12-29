@@ -56,6 +56,12 @@ def test_quest_replay_rejects_modified_shape():
     assert js_call('play.js', 'data.map(c=>{try{m.validateReplay(c);return false}catch{return true}})', cases) == [True]*len(cases)
 
 
+def test_a_page_may_import_the_garden_rules_beside_its_own_play_buttons():
+    """🌱 A page that takes only ``randomWord`` / ``counterGarden`` may hold its own ``[data-play]`` buttons: the studio binds its <main> alone."""
+    assert js_call('play.js', '(m.bindPlay({querySelectorAll:q=>(data.push(q),[])}),data)', []) == ['main[data-play]']
+    assert '<main class="ui-page" data-play>' in play.play_document()
+
+
 PLAYBACK_PLAN = [
     {"note": "A4", "start_us": 0, "duration_us": 250000},
     {"note": "C5", "start_us": 250000, "duration_us": 250000},
