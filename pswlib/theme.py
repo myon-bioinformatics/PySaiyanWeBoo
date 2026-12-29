@@ -290,6 +290,15 @@ def _attr_labels(words: Mapping) -> dict:
 
 
 @_from_entry
+def _part_words(words: Mapping[str, str] | None, defaults: Mapping[str, str], name: str) -> dict:
+    """🎮 A Canvas part's words: its ``defaults`` with the host's own over them, each some text and none unknown."""
+    if words is not None and (not isinstance(words, Mapping) or words.keys() - defaults.keys()
+                              or not all(isinstance(v, str) and v.strip() for v in words.values())):
+        raise ValueError(f"{name} words are {', '.join(defaults)}, each some text")
+    return {**defaults, **(words or {})}
+
+
+@_from_entry
 def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, str, str, str, str]:
     """🎮 A Canvas part's optional host design: the workspace's opening and closing tags and the head, stage and
     controls region attributes (controls ``movable`` or ``live``); five empty strings when ``design`` is False."""
@@ -302,16 +311,26 @@ def _design_regions(design: bool, *, controls: str = "movable") -> tuple[str, st
 
 
 @_from_entry
-def _game_stage_css(eid: str) -> str:
-    """🎮 The dark, centred stage a Canvas game part's scoped CSS opens with (tetris board, pyramid sort wave)."""
+def _game_stage_css(eid: str, part: str, width: int, status: str) -> str:
+    """🎮 The scoped CSS a Canvas replay opens with (tetris board, pyramid sort wave): the page's own colours around a black
+    canvas. ``part`` prefixes its classes, ``width`` caps its stage and controls, ``status`` is its line the design sizes."""
+    at = f"#{eid} .{part}-"
     return (
-        f"#{eid}{{--bg:#07080d;--panel:#10131d;--line:#23283b;--text:#eef1f8;"
-        "--muted:#98a2b8;--accent:#6ce5ff;display:flex;flex-direction:column;"
-        "align-items:center;padding:20px 14px 32px;box-sizing:border-box;"
-        "background:radial-gradient(circle at 50% 25%,#121728 0%,var(--bg) 68%);"
-        "color:var(--text);"
-        f"font-family:{UI_FONT}}}"
+        f"#{eid}{{display:flex;flex-direction:column;align-items:center;gap:16px;font-family:{UI_FONT}}}"
         f"#{eid} *{{box-sizing:border-box}}"
+        f"#{eid} [data-ui-design-workspace]{{display:contents}}"
+        f"{at}head{{text-align:center}}{at}head:empty{{display:none}}"
+        f"{at}title{{font-size:clamp(22px,4vw,30px);margin:0}}"
+        f"{at}stage{{width:min(100%,{width}px);background:var(--ui-panel,#8881);"
+        "border:1px solid var(--ui-border,#8888);border-radius:16px;padding:16px 14px 12px;"
+        "text-align:center;font-variant-numeric:tabular-nums}"
+        f"#{eid} canvas{{display:block;width:100%;height:auto;border-radius:10px;background:#06070c}}"
+        f"{at}{status}{{margin:12px 0 4px;font-size:var(--ui-game-status-size,16px)}}"
+        f"{at}controls{{width:min(100%,{width}px);display:flex;flex-wrap:wrap;"
+        "gap:var(--ui-game-control-gap,8px);justify-content:center}"
+        f"{at}controls>*{{min-height:44px;max-width:100%}}"
+        f"{at}controls button{{padding:var(--ui-game-control-padding,8px) 12px}}"
+        f"{at}speed{{display:flex;align-items:center;gap:8px;color:var(--ui-muted)}}"
     )
 
 
