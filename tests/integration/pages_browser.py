@@ -9362,7 +9362,8 @@ class CoordinatesBrowserTests(unittest.TestCase):
                 'words': {'title': '📍 地図URL・座標ピン留め', 'lead': '緯度・経度から Apple Maps と Google Maps の URL を作成。', 'place': '地点をえらぶ', 'free': '自由入力',
                           'name': '地点名（任意）', 'pin': '📌 ピン留め', 'repin': '📌 ピンを更新', 'unpin': '解除', 'pinned': 'ピン留めしました。', 'no_pins': 'ピンはまだありません。',
                           'saved': 'このブラウザに保存しました。', 'r0': '地点のみ', 'point_only': '地点のみ', 'radius': '半径: {n} m', 'within': '{n}件（中心からの直線距離）',
-                          'copied': 'コピーしました。', 'valid': '有効です。', 'bad_point': '緯度は−90〜90、経度は−180〜180の数値を入力してください。', 'link': '地点リンク'}}
+                          'copied': 'コピーしました。', 'valid': '有効です。', 'bad_point': '緯度は−90〜90、経度は−180〜180の数値を入力してください。', 'link': '地点リンク',
+                          'bad_radius': '半径は0より大きい数です。', 'bad_zoom': 'ズームは0〜22です。'}}
         with serve_pages({'map.html': componentslib.component_document("coordinates", spec)}) as origin:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
@@ -9406,6 +9407,12 @@ class CoordinatesBrowserTests(unittest.TestCase):
                     self.assertEqual(box.locator('[data-pins-list] li span').all_inner_texts(), ['半径: 100 m', '地点のみ'])
                     box.locator('input[type="radio"][value="custom"]').check()
                     box.locator('[data-radius]').fill('3500')                                                    # both places are inside 3.5 km of the tower
+                    box.locator('[data-zoom]').fill('23')                                                        # what a field refuses is said in the spec's words
+                    self.assertIn('ズームは0〜22です。', box.locator('[data-out]').text_content())
+                    box.locator('[data-radius]').fill('0')
+                    self.assertIn('半径は0より大きい数です。', box.locator('[data-out]').text_content())
+                    box.locator('[data-zoom]').fill('16')
+                    box.locator('[data-radius]').fill('3500')
                     self.assertEqual(box.locator('[data-nearby-count]').inner_text(), '2件（中心からの直線距離）')
                     near = box.locator('[data-nearby-list] li')
                     self.assertEqual(near.nth(0).inner_text(), '東京タワー (0 m)')
