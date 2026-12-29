@@ -11,7 +11,7 @@ a plain section (🏠 too) leaves at once, so the page holds one <main> (#743). 
 select) points at it, 📟 the board says what it is, and the chrome hears which view shows (ui-chrome-view). A framed view's frame tells
 the host when it loads (ui-view-frame {name, frame}); globalThis.uiViews {mount, show, current} lets the host move between views.
 🗂️ Plain sections switch the same way: each <section id=name data-ui-view>, the first (or #home) by default, view_tabs' [data-ui-nav]
-links marked aria-current. Loading the module binds the page (once). */
+links marked aria-current. Unknown nonempty fragments show a notice and link back without losing the current view; native host anchors keep their behavior. Loading the module binds the page (once). */
 export function bindViews(){
  const views=[...document.querySelectorAll('[data-ui-view]')],names=views.map(v=>v.id),home=document.getElementById('home')||views[0];let current='',lead=JSON.parse(home?.dataset.about||'[]').length,own=null;
  if(!views.length||globalThis.uiViews)return globalThis.uiViews;
@@ -57,7 +57,15 @@ export function bindViews(){
   if(view.dataset.title)document.title=view.dataset.title;tell(view);
   for(const n of document.querySelectorAll('[data-ui-nav]'))if(n.dataset.uiNav===view.id)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');
   for(const tabs of document.querySelectorAll('[data-ui-view-group]'))tabs.hidden=!tabs.querySelector('[data-ui-nav][aria-current=page]')};
- const show=(view,target,fragment)=>{const far=view.querySelector(':scope>template[data-src]');
+ let missingRoute=null;
+ const clearMissingRoute=()=>{missingRoute?.remove();missingRoute=null};
+ const sayMissingRoute=()=>{const ja=document.documentElement.lang==='ja',view=views.find(v=>v.id===current)||home;
+  const notice=document.createElement('p'),back=document.createElement('a');
+  notice.className='ui-page';notice.dataset.uiViewNotFound='';notice.setAttribute('role','status');
+  notice.append(document.createTextNode(ja?'指定された画面が見つかりません。 ':'The requested view was not found. '));
+  back.href='#'+encodeURIComponent(home.id);back.textContent=home.id==='home'?(ja?'一覧へ':'View list'):(ja?'最初の画面へ':'First view');
+  notice.append(back);view.before(notice);missingRoute=notice;notice.scrollIntoView({block:'start'})};
+ const show=(view,target,fragment)=>{clearMissingRoute();const far=view.querySelector(':scope>template[data-src]');
   if(asked){asked.view.querySelector(':scope>[data-ui-view-wait]')?.remove();asked.view.removeAttribute('aria-busy');asked=null}
   if(far){const request={view};asked=request;document.documentElement.dataset.uiViewLoading=view.id;
    const wait=document.createElement('p');wait.dataset.uiViewWait='';wait.className='ui-page';wait.setAttribute('role','status');
@@ -69,11 +77,13 @@ export function bindViews(){
    return fetched.get(view).then(()=>{if(asked===request)show(view,target,fragment)})}
   delete document.documentElement.dataset.uiViewLoading;mount(view);activate(view);
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
- const route=()=>{const fragment=location.hash;let name='';
-  try{name=decodeURIComponent(fragment.slice(1).split('?',1)[0])}catch{}
+ const route=()=>{clearMissingRoute();const fragment=location.hash,raw=fragment.slice(1).split('?',1)[0];let name='';
+  try{name=decodeURIComponent(raw)}catch{}
   if(names.includes(name))return show(document.getElementById(name));
   const owner=name&&views.find(v=>(v.dataset.routes||'').split(' ').includes(name)||v.querySelector(':scope>template')?.content.getElementById(name)||v.contains(document.getElementById(name))||held.get(v)?.getElementById(name));
-  if(owner)return show(owner,name,fragment);if(!name||!current)show(home);else if(asked)show(document.getElementById(current))};
+  if(owner)return show(owner,name,fragment);
+  if(!raw||!current)show(home);else if(asked)show(document.getElementById(current));
+  if(raw&&!document.getElementById(name))sayMissingRoute()};
  addEventListener('hashchange',route);addEventListener('pageshow',()=>setTimeout(mark));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();
  return globalThis.uiViews={mount,show,get current(){return current}};
