@@ -55,7 +55,7 @@ const sayWord=(lang,text)=>{const t=text.trim();if(!t)return null;if(WORD.has(t)
  if(t.includes(' › ')){const names=t.split(' › '),said=names.map(n=>sayWord(lang,n));if(said.some(w=>w!==null))return text.replace(t,()=>said.map((w,i)=>w??names[i]).join(' › '))}   // "🌍 村 › 🌲 森": a path of names, name by name
  return null};
 export const sayIn=(root,lang,mine=()=>true)=>{const pick=m=>m[lang]||m.en||m.ja;for(const n of root.querySelectorAll('[data-t],[data-labels],[data-texts]')){if(!mine(n))continue;
- if(n.dataset.t||n.dataset.labels){const w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
+ if(n.dataset.t||n.dataset.labels){let w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);if(n.dataset.labelTarget)w+=(lang==='ja'?'：':': ')+n.dataset.labelTarget;n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
  if(n.dataset.texts){n.textContent=pick(JSON.parse(n.dataset.texts));n.dir='auto'}}
  const keep=n=>!mine(n)||n.closest('script,style,pre,code,textarea,[contenteditable],[translate=no],[data-texts]');
  if(root.createTreeWalker||root.ownerDocument?.createTreeWalker){const doc=root.createTreeWalker?root:root.ownerDocument,walk=doc.createTreeWalker(root.body??root,4);
@@ -552,7 +552,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  sel?.addEventListener('change',()=>{setLang(sel.value);save({lang})});
  el.addEventListener('change',e=>{const c=e.target.closest('[data-chrome-choice]');if(c)send(c,{key:c.dataset.chromeChoice,value:c.value})});   // a choice of the page's own (a notation, a layout)
  let here,title,pend='';const key=a=>a.origin===location.origin?page(a.pathname)+a.hash:a.href,
-  row=(href,text,mark='')=>{const li=document.createElement('li'),a=document.createElement('a'),arrow=document.createElement('span'),b=document.createElement('button');a.href=href;arrow.className='ui-world-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=mark;a.append(arrow,text);b.type='button';b.className='ui-world-star';b.dataset.t='star';li.append(a,b);return li},
+  row=(href,text,mark='')=>{const li=document.createElement('li'),a=document.createElement('a'),arrow=document.createElement('span'),b=document.createElement('button');a.href=href;arrow.className='ui-world-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=mark;a.append(arrow,text);b.type='button';b.className='ui-world-star';b.dataset.t='star';b.dataset.labelTarget=text;li.append(a,b);return li},
   spots=el.querySelector('.ui-world-spots'),favs=el.querySelector('.ui-world-favs');
  // 🗒️ is what shows: the page, or the view a screen says is open (ui-chrome-view) — its #name under the tab's title, then its contents,
  // the h2 to h4 of its own root, each level set in (a framed view keeps its sections to itself). A heading with no id gets

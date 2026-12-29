@@ -244,14 +244,16 @@ def _chrome_texts(key: str, lang: str) -> str:
 
 
 @_from_entry
-def _chrome_said(key: str, labels: dict[str, str] | None = None) -> str:
+def _chrome_said(key: str, labels: dict[str, str] | None = None, *, target: str = "") -> str:
     """aria-label and title of one word (ja, the page's own); ``data-t`` names the word 🌐 swaps in, or ``labels`` carries a tool's own
     words. A tool's label with no words of other languages is just said: 🌐 finds it by its words when it is a catalogue word."""
     ja = labels["ja"] if labels else _CHROME_WORDS[key][0]
-    said = f'aria-label="{escape(ja, quote=True)}" title="{escape(ja, quote=True)}"'
-    if labels and set(labels.values()) == {ja}:
+    suffix = f' data-label-target="{escape(target, quote=True)}"' if target else ""
+    name = f"{ja}：{target}" if target else ja
+    said = f'aria-label="{escape(name, quote=True)}" title="{escape(name, quote=True)}"'
+    if labels and set(labels.values()) == {ja} and not target:
         return said
-    return said + (f' data-labels="{_attr_json(labels)}"' if labels else f' data-t="{key}"')
+    return said + (f' data-labels="{_attr_json(labels)}"' if labels else f' data-t="{key}"') + suffix
 
 
 @_from_entry
@@ -915,7 +917,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
 
     board, tools = chrome["board"], chrome["tools"]
     rows = "".join(f'<li><a href="{escape(p["href"], quote=True)}"><span class="ui-world-arrow" aria-hidden="true"></span>{escape(p["label"])}</a>'
-                   f'<button type="button" class="ui-world-star" aria-pressed="false" {_chrome_said("star")}>☆</button></li>' for p in chrome["places"])
+                   f'<button type="button" class="ui-world-star" aria-pressed="false" {_chrome_said("star", target=p["label"])}>☆</button></li>' for p in chrome["places"])
     move = "".join(f'<button type="button" data-scroll="{to}" {_chrome_said(word)}>{glyph}</button>' for to, word, glyph in (("top", "up", "🔝"), ("bottom", "down", "🔚")))
     move += f'<button type="button" data-scroll-region hidden {_chrome_said("scroll-region")}>↔️</button>'
     move += (f'<button type="button" data-pin-page aria-pressed="false" {_chrome_said("pin")}>📌</button>'
@@ -1054,7 +1056,7 @@ const sayWord=(lang,text)=>{const t=text.trim();if(!t)return null;if(WORD.has(t)
  if(t.includes(' › ')){const names=t.split(' › '),said=names.map(n=>sayWord(lang,n));if(said.some(w=>w!==null))return text.replace(t,()=>said.map((w,i)=>w??names[i]).join(' › '))}   // "🌍 村 › 🌲 森": a path of names, name by name
  return null};
 export const sayIn=(root,lang,mine=()=>true)=>{const pick=m=>m[lang]||m.en||m.ja;for(const n of root.querySelectorAll('[data-t],[data-labels],[data-texts]')){if(!mine(n))continue;
- if(n.dataset.t||n.dataset.labels){const w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
+ if(n.dataset.t||n.dataset.labels){let w=n.dataset.labels?pick(JSON.parse(n.dataset.labels)):chromeWord(lang,n.dataset.t);if(n.dataset.labelTarget)w+=(lang==='ja'?'：':': ')+n.dataset.labelTarget;n.setAttribute('aria-label',w);if(n.hasAttribute('title')||n.matches('button'))n.setAttribute('title',w)}
  if(n.dataset.texts){n.textContent=pick(JSON.parse(n.dataset.texts));n.dir='auto'}}
  const keep=n=>!mine(n)||n.closest('script,style,pre,code,textarea,[contenteditable],[translate=no],[data-texts]');
  if(root.createTreeWalker||root.ownerDocument?.createTreeWalker){const doc=root.createTreeWalker?root:root.ownerDocument,walk=doc.createTreeWalker(root.body??root,4);

@@ -236,3 +236,54 @@ def test_single_file_copy_keeps_emoji_when_svg_requested(tmp_path):
             "assert 'data-ui-chrome-icon' not in chromelib.chrome_html({'home': '/'}, svg_icons=True)\n")
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
+
+
+def test_favorite_labels_keep_the_place_name_when_language_changes(tmp_path):
+    """The same compact ☆ has a target, including quotes and copied labels."""
+    import json
+    import shutil
+    import subprocess
+    from pswlib import sources
+
+    labels = ["地図", '図 & "計算"']
+    markup = chromelib.chrome_html({"home": "/", "places": [
+        {"label": label, "href": "#" + str(i)} for i, label in enumerate(labels)]})
+    class Probe(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.attrs = []
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            if tag == "button" and a.get("class") == "ui-world-star":
+                self.attrs.append(a)
+    probe = Probe()
+    probe.feed(markup)
+    assert [a["aria-label"] for a in probe.attrs] == ["お気に入り：" + label for label in labels]
+    assert [a["data-label-target"] for a in probe.attrs] == labels
+    assert all(a["aria-pressed"] == "false" and a["data-t"] == "star" for a in probe.attrs)
+    module = sources.js_source("chrome.js")
+    assert module.startswith(chromelib.shell_js()) and module.count("export const sayIn=") == 1
+
+    # The shared locale renderer receives the same target on every language change.
+    if shutil.which("node") is None:
+        return
+    (tmp_path / "chrome.mjs").write_text(module, encoding="utf-8")
+    script = """
+import assert from 'node:assert/strict';
+import {sayIn, chromeWord} from './chrome.mjs';
+const labels = LABELS;
+const nodes=labels.map(label=>({dataset:{t:'star',labelTarget:label}, attrs:{'aria-pressed':'false'}, setAttribute(k,v){this.attrs[k]=v},hasAttribute(k){return k in this.attrs},matches(s){return s==='button'}}));
+const root={querySelectorAll:s=>s==='[data-t],[data-labels],[data-texts]'?nodes:[]};
+for(const lang of ['ja','en','fr','es','pt','ar','zh','ru','id','de','sw','ja']){
+ sayIn(root,lang);
+ for(let n=0;n<nodes.length;n++){
+  const expected=chromeWord(lang,'star')+(lang==='ja'?'：':': ')+labels[n];
+  assert.equal(nodes[n].attrs['aria-label'],expected);
+  assert.equal(nodes[n].attrs.title,expected);
+  assert.equal(nodes[n].attrs['aria-pressed'],'false');
+ }
+ assert.notEqual(nodes[0].attrs['aria-label'],nodes[1].attrs['aria-label']);
+}
+"""
+    (tmp_path / "test.mjs").write_text(script.replace("LABELS", json.dumps(labels, ensure_ascii=False)), encoding="utf-8")
+    subprocess.run(["node", "test.mjs"], cwd=tmp_path, check=True)

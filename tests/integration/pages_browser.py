@@ -7178,6 +7178,9 @@ class ChromeBrowserTests(unittest.TestCase):
                     page.click('.ui-chrome [data-menu="spots"] > summary')
                     row = page.locator('.ui-chrome .ui-world-spots li', has_text='えらぶ')
                     self.assertGreater(row.bounding_box()['height'], 0)                             # shown, beside the world's sheet
+                    self.assertEqual(row.locator('.ui-world-star').get_attribute('aria-label'), 'お気に入り：えらぶ')
+                    names = page.locator('.ui-chrome .ui-world-spots .ui-world-star').evaluate_all("ns => ns.map(n => n.getAttribute('aria-label'))")
+                    self.assertEqual(len(names), len(set(names)))
                     cam.hold(800)
                     row.locator('.ui-world-star').click()                                           # ☆ the section, under its view's name
                     self.assertEqual(page.evaluate('JSON.parse(localStorage.getItem("ui-chrome:tools-chrome")).fav'),
@@ -7194,6 +7197,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate(rows), [['📍🖼 Studio', '#studio']])
                     page.click('.ui-chrome [data-menu="favorites"] > summary')                      # ⭐ from another view: the view opens, then the section
                     cam.hold(700)
+                    self.assertEqual(page.locator('.ui-chrome .ui-world-favs .ui-world-star').get_attribute('aria-label'), 'お気に入り：🎞 GIF › えらぶ')
                     page.locator('.ui-chrome .ui-world-favs a', has_text='えらぶ').click()
                     page.wait_for_function("location.hash === '#gif-part-1' && document.title === '🎞 GIF'")
                     self.assertLess(page.evaluate("document.getElementById('gif-part-1').getBoundingClientRect().top"), 240)
@@ -7560,6 +7564,7 @@ class ChromeBrowserTests(unittest.TestCase):
                     self.assertEqual(page.get_attribute('.ui-chrome .ui-world-home', 'aria-label'), 'Home')   # 🌐 followed
                     page.click('.ui-chrome [data-menu="favorites"] > summary')
                     self.assertEqual(page.locator('.ui-chrome .ui-world-favs a').all_inner_texts(), ['🎞 GIF › つくる'])   # ⭐ followed
+                    self.assertEqual(page.locator('.ui-chrome .ui-world-favs .ui-world-star').get_attribute('aria-label'), 'Favorite: 🎞 GIF › つくる')
                     kept = page.evaluate('JSON.parse(localStorage.getItem("ui-chrome:tools-chrome"))')
                     self.assertEqual(kept, {'fav': [{'href': '/gif.html#tools-chrome-part-3', 'label': '🎞 GIF › つくる'}], 'lang': 'en'})
                     cam.hold(800)
