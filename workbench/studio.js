@@ -1,3 +1,294 @@
+globalThis.StudioCore = (() => {
+const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const pyStrip=s=>s.replace(new RegExp("^["+SPACE+"]+|["+SPACE+"]+$","g"),"");
+const MAX_IMAGE=32*1024*1024,IMAGE_TYPES=["image/png","image/jpeg","image/webp"];
+const strip=s=>pyStrip(s.startsWith("\ufeff")?s.slice(1):s);
+const B64=/^[A-Za-z0-9+/]*={0,2}$/,DATA=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?((?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*);base64,/i;
+const shelfMaxChars=n=>4*Math.floor((n+2)/3);
+function sniffImageMime(b){return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a?"image/png":b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff?"image/jpeg":
+ b.length>=12&&b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50?"image/webp":null}
+function decodeImageText(input,maxBytes=MAX_IMAGE){
+ const fail=category=>({ok:false,category});let text=strip(input);if(!text)return fail("empty");
+ let declared=null;const m=DATA.exec(text);
+ if(m){declared=(m[1]||"").toLowerCase()||null;if(declared==="image/jpg")declared="image/jpeg";text=text.slice(m[0].length)}
+ else if(text.slice(0,5).toLowerCase()==="data:")return fail("bad_data_uri");
+ if(declared!==null&&!IMAGE_TYPES.includes(declared))return fail("unsupported_type");
+ const encoded=text.replace(/[ \t\r\n\f\v]+/g,"");if(!encoded)return fail("empty");
+ if(encoded.length>shelfMaxChars(maxBytes))return fail("too_large");
+ if(encoded.length%4||!B64.test(encoded))return fail("bad_base64");
+ const pad=encoded.endsWith("==")?2:encoded.endsWith("=")?1:0,n=encoded.length/4*3-pad;
+ if(n<=0)return fail("empty");if(n>maxBytes)return fail("too_large");
+ const head=atob(encoded.slice(0,16)),mime=sniffImageMime(Uint8Array.from(head,c=>c.charCodeAt(0)));
+ if(mime===null)return fail("unsupported_format");if(declared!==null&&declared!==mime)return fail("mismatch");
+ return{ok:true,format:mime.slice(6),mime,bytes:n,data:encoded}}
+class ClipErr extends Error{constructor(code,category=null){super(code);this.code=code;this.category=category}}
+const clipError=(code,category=null)=>new ClipErr(code,category);
+const fromBase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function toBase64(bytes){let out="";for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(out)}
+function clipboardTextImage(text,maxBytes=MAX_IMAGE){const value=strip(text),explicit=/^data:image(?:\/|[;,]|$)/i.test(value),prefix=value.replace(/[ \t\r\n\f\v]+/g,"").slice(0,16);
+ const recognised=/^[A-Za-z0-9+/]{16}$/.test(prefix)&&sniffImageMime(fromBase64(prefix))!==null,r=decodeImageText(value,maxBytes);
+ if(r.ok)return r;if(explicit||recognised)throw clipError("clipboard-invalid-image",r.category);return null}
+async function clipboardPick(clip,importer,mode="import",maxBytes=MAX_IMAGE){
+ const hasText=!!clip&&typeof clip.readText==="function",hasRead=!!clip&&typeof clip.read==="function";
+ if(!(hasText||hasRead))return{ok:false,code:"clipboard-unsupported"};
+ const failures=[],REFUSED=["NotAllowedError","SecurityError","NotSupportedError"];let text="";
+ const take=async(data,mime,source)=>{try{return{ok:true,source,mime,size:data.length,imported:await importer(data,mime)}}catch(e){return{ok:false,code:"clipboard-invalid-image",category:"rejected"}}};
+ if(hasText){try{text=await clip.readText()}catch(e){failures.push([e.name,null])}
+  let payload;try{payload=clipboardTextImage(text,maxBytes)}catch(e){if(mode==="shelf")return{ok:true,source:"plain",text:strip(text),refused:e.category};return{ok:false,code:e.code,category:e.category}}
+  if(payload)return take(fromBase64(payload.data),payload.mime,"text")}
+ if(hasRead){let items=[];try{items=await clip.read()}catch(e){failures.push([e.name,null])}
+  for(const item of items)for(const kind of item.types.filter(t=>IMAGE_TYPES.includes(t))){let data;
+   try{const blob=await item.getType(kind);if(blob.size>maxBytes)throw clipError("clipboard-invalid-image","too_large");data=new Uint8Array(await blob.arrayBuffer())}
+   catch(e){failures.push(e instanceof ClipErr?[e.code,e.category]:REFUSED.includes(e.name)?[e.name,null]:["clipboard-invalid-image","unreadable"]);continue}
+   const done=await take(data,kind,"item");if(done.ok)return done;failures.push([done.code,done.category])}}
+ if(mode==="shelf"&&strip(text)&&!failures.some(f=>f[0]==="clipboard-invalid-image"))return{ok:true,source:"plain",text:strip(text),refused:null};
+ if(failures.some(f=>f[0]==="NotAllowedError"||f[0]==="SecurityError"))return{ok:false,code:"clipboard-denied"};
+ const bad=failures.find(f=>f[0]==="clipboard-invalid-image");if(bad)return{ok:false,code:"clipboard-invalid-image",category:bad[1]};
+ if(failures.length)return{ok:false,code:failures.every(f=>f[0]==="NotSupportedError")?"clipboard-unsupported":"clipboard-read-failed"};
+ return{ok:false,code:"clipboard-no-image"}}
+const SCHEMA="ironmate-image-studio/1",WORKSPACE_SCHEMA="ironmate-studio-workspace/1",WORKSPACE_MAX_BYTES=33554432,PALETTE=["#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725"],FONTS={"sans": "Meiryo, 'Noto Sans', sans-serif, 'Noto Color Emoji'", "mono": "ui-monospace, 'Noto Sans Mono', monospace", "sans-serif": "'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Sans', sans-serif", "serif": "'Noto Serif JP', 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif", "Times New Roman": "'Times New Roman', Times, 'Noto Serif CJK JP', 'Hiragino Mincho ProN', 'MS Mincho', serif"};
+const FILL="#18a7a1",STROKE="#183c42",BACKGROUND="#F8F7F2";
+const heatmapDefaultPalette=["#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725"];
+function heatmapColor(v,lo,hi,levels=0,palette=heatmapDefaultPalette){
+ if(!Array.isArray(palette)||palette.length<2||palette.length>256||
+    [...palette].some(stop=>typeof stop!=="string"||stop.length!==7||!/^#[0-9a-f]{6}$/i.test(stop)))throw new TypeError("配色には2〜256個の #RRGGBB が必要です");
+ if(v===null)return"none";
+ if(![v,lo,hi].every(Number.isFinite)||lo>hi||!Number.isInteger(levels)||(levels!==0&&(levels<2||levels>256)))throw new TypeError("色の範囲または段階数が不正です");
+ let t=hi===lo?0.5:Math.max(0,Math.min(1,(v-lo)/(hi-lo)));if(levels)t=Math.round(t*(levels-1))/(levels-1);
+ const p=t*(palette.length-1),i=Math.min(palette.length-2,Math.floor(p)),a=palette[i].match(/\w\w/g).map(x=>parseInt(x,16)),b=palette[i+1].match(/\w\w/g).map(x=>parseInt(x,16));
+ return"#"+a.map((x,j)=>Math.round(x+(b[j]-x)*(p-i)).toString(16).padStart(2,"0")).join("").toUpperCase()}
+function imageEffects(l){
+ const c=l.crop,b=l.blur,n=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi;
+ if(c!==undefined&&(c===null||typeof c!=="object"||Array.isArray(c)||!["x","y","w","h"].every(k=>n(c[k],0,1))||!(c.w>0)||!(c.h>0)||c.x+c.w>1+1e-9||c.y+c.h>1+1e-9))throw new TypeError("切り抜きの指定が不正です");
+ if(b!==undefined&&!n(b,0,64))throw new TypeError("ぼかしの指定が不正です");
+ return{crop:c===undefined||(c.x===0&&c.y===0&&c.w===1&&c.h===1)?null:c,blur:b===undefined?0:b}}
+function imageSVG(l,href,id){
+ const{crop,blur}=imageEffects(l),rendering=l.sampling==="smooth"?"auto":"pixelated";
+ let body=crop?`<svg width="${l.w}" height="${l.h}" viewBox="${crop.x} ${crop.y} ${crop.w} ${crop.h}" preserveAspectRatio="none"><image href="${href}" width="1" height="1" preserveAspectRatio="none" image-rendering="${rendering}"/></svg>`
+  :`<image href="${href}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${rendering}"/>`;
+ if(blur)body=`<defs><clipPath id="box-${id}"><rect width="${l.w}" height="${l.h}"/></clipPath><filter id="blur-${id}" filterUnits="userSpaceOnUse" x="${-3*blur}" y="${-3*blur}" width="${l.w+6*blur}" height="${l.h+6*blur}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter></defs><g clip-path="url(#box-${id})"><g filter="url(#blur-${id})">${body}</g></g>`;
+ return body}
+function imageCropRect(l,width,height){
+ const{crop}=imageEffects(l);if(!crop)return[0,0,width,height];
+ const x=Math.min(width-1,Math.floor(crop.x*width)),y=Math.min(height-1,Math.floor(crop.y*height));
+ return[x,y,Math.max(1,Math.min(width,Math.ceil((crop.x+crop.w)*width))-x),Math.max(1,Math.min(height,Math.ceil((crop.y+crop.h)*height))-y)]}
+function imageCropped(l,crop,cos=Math.cos,sin=Math.sin){
+ const whole={x:0,y:0,w:1,h:1},old=imageEffects(l).crop||whole,next={...l,crop:crop===null?whole:crop},clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ let now=imageEffects(next).crop;if(!now){delete next.crop;now=whole}
+ const fw=l.w/old.w,fh=l.h/old.h,w=clamp(fw*now.w,1,8192),h=clamp(fh*now.h,1,8192),a=l.rotation*Math.PI/180,c=cos(a),s=sin(a);
+ const dx=(now.x-old.x)*fw+(w-l.w)/2,dy=(now.y-old.y)*fh+(h-l.h)/2;
+ return{...next,x:clamp(l.x+l.w/2+c*dx-s*dy-w/2,-8192,8192),y:clamp(l.y+l.h/2+s*dx+c*dy-h/2,-8192,8192),w,h}}
+class StudioError extends Error{}
+const fail=message=>{throw new StudioError(message)};
+const clone=x=>JSON.parse(JSON.stringify(x));
+const escape=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
+const num=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi,color=c=>typeof c==="string"&&/^(#[0-9a-f]{6}|none)$/i.test(c);
+function heatColor(v,lo,hi,levels=0,palette){
+ try{return heatmapColor(v,lo,hi,levels,palette)}catch(error){fail(error.message)}}
+const safe=v=>Number.isFinite(v)&&!(Number.isInteger(v)&&!Number.isSafeInteger(v));
+function matrix(source){
+ let t;
+ if(Array.isArray(source))t={z:source};
+ else if(Array.isArray(source?.data)){const traces=source.data.filter(t=>t.type==="heatmap");if(traces.length!==1)fail("heatmapトレースは1つにしてください");t=traces[0]}
+ else t=source;
+ const z=t?.z,cols=z?.[0]?.length;
+ if(!Array.isArray(z)||!cols||z.length*cols>4096||z.some(r=>!Array.isArray(r)||r.length!==cols))fail("1〜4096セルの長方形の数値行列が必要です");
+ const values=z.flat().filter(v=>v!==null);
+ if(values.some(v=>!safe(v)))fail("有限の数値またはnullを指定してください（巨大な整数は非対応）");
+ const low=t.zmin??(values.length?Math.min(...values):0),high=t.zmax??(values.length?Math.max(...values):1);
+ if([low,high].some(v=>!safe(v)))fail("色の範囲には有限の安全な数値を指定してください");
+ heatColor(low,low,high);
+ const xlabels=t.x??Array.from({length:cols},(_,i)=>i),ylabels=t.y??Array.from({length:z.length},(_,i)=>i);
+ if(!Array.isArray(xlabels)||!Array.isArray(ylabels)||xlabels.length!==cols||ylabels.length!==z.length)fail("軸ラベルの数が一致しません");
+ return{z:clone(z),xlabels:clone(xlabels),ylabels:clone(ylabels),low,high,levels:0,labels:true}}
+const KINDS=["rect","ellipse","triangle","text","image","heatmap","arrow","clock"];
+function validate(scene){
+ if(scene?.schema!==SCHEMA||!Number.isInteger(scene.width)||!Number.isInteger(scene.height)||!num(scene.width,64,4096)||!num(scene.height,64,4096)||scene.width*scene.height>4194304||!color(scene.background)||!Array.isArray(scene.layers)||scene.layers.length>100)
+  fail("シーンの形式・サイズが不正です（最大100レイヤー、4MP）");
+ const ids=new Set();let imageBytes=0;
+ for(const l of scene.layers){
+  if(!l||typeof l.id!=="string"||l.id.length>100||ids.has(l.id)||!KINDS.includes(l.kind))fail("レイヤーのIDまたは種類が不正です");
+  ids.add(l.id);
+  for(const f of["x","y"])if(!num(l[f],-8192,8192))fail("位置が不正です");
+  for(const f of["w","h"])if(!num(l[f],1,8192))fail("サイズが不正です");
+  if(!num(l.rotation,-360,360)||!num(l.opacity,0,1))fail("角度または不透明度が不正です");
+  if(l.mono!==undefined&&typeof l.mono!=="boolean")fail("単色設定が不正です");
+  if(l.mono&&!color(l.fill))fail("単色の色が不正です");
+  if(l.kind==="text"){
+   if(l.wrap!==undefined&&typeof l.wrap!=="boolean")fail("折り返しの指定が不正です");
+   if(l.bold!==undefined&&typeof l.bold!=="boolean")fail("太字の指定が不正です");
+   if(l.italic!==undefined&&typeof l.italic!=="boolean")fail("斜体の指定が不正です");
+   if(l.font!==undefined&&!(typeof l.font==="string"&&Object.hasOwn(FONTS,l.font)))fail("フォント設定が不正です");
+   if(typeof l.text!=="string"||l.text.length>2000||!num(l.fontSize,4,512)||!color(l.fill))fail("テキストが不正です")}
+  else if(l.kind==="image"){
+   if(typeof l.src!=="string"||l.src.length>12000000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(l.src))fail("画像は埋め込みPNGが必要です");
+   imageBytes+=l.src.length;if(imageBytes>20000000)fail("シーンの画像合計は20MB以下にしてください");
+   if(!Number.isInteger(l.cell)||!num(l.cell,1,512)||!Number.isInteger(l.levels)||!num(l.levels,2,256))fail("モザイク設定が不正です");
+   if(l.sampling!==undefined&&!["pixelated","smooth"].includes(l.sampling))fail("補間方式が不正です");
+   try{imageEffects(l)}catch(error){fail(error.message)}}
+  else if(l.kind==="heatmap"){matrix({z:l.z,x:l.xlabels,y:l.ylabels,zmin:l.low,zmax:l.high});heatColor(l.low,l.low,l.high,l.levels,l.palette)}
+  else if(!color(l.fill)||!color(l.stroke)||!num(l.strokeWidth,0,64))fail("図形の色または線幅が不正です");
+  if(l.kind==="arrow"){arrowGeometry(l.w,l.h,l.headSize,l.headPlacement);if(l.headStyle!==undefined&&!["triangle","beginner"].includes(l.headStyle))fail("矢羽根の形が不正です")}
+  if(l.kind==="clock"&&(!Number.isInteger(l.hour)||!num(l.hour,0,23)||!Number.isInteger(l.minute)||!num(l.minute,0,59)))fail("時計の時刻が不正です")}
+ return clone(scene)}
+function mosaicRGBA(data,width,height,cell,levels=256){
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>4194304||data.length!==width*height*4||!Number.isInteger(cell)||cell<1||cell>512||!Number.isInteger(levels)||levels<2||levels>256)fail("モザイク入力が不正です");
+ const out=new Uint8ClampedArray(data.length);
+ for(let y=0;y<height;y+=cell)for(let x=0;x<width;x+=cell){
+  const endX=Math.min(width,x+cell),endY=Math.min(height,y+cell),sums=[0,0,0];let alpha=0,count=0;
+  for(let j=y;j<endY;j++)for(let i=x;i<endX;i++){const n=(j*width+i)*4,a=data[n+3];alpha+=a;count++;for(let c=0;c<3;c++)sums[c]+=data[n+c]*a}
+  const rgba=sums.map(s=>Math.round(Math.round(((alpha?Math.round(s/alpha):0)/255)*(levels-1))/(levels-1)*255));rgba.push(Math.round(alpha/count));
+  for(let j=y;j<endY;j++)for(let i=x;i<endX;i++)out.set(rgba,(j*width+i)*4)}
+ return out}
+function arrowGeometry(w,h,head=28,placement="tip"){
+ if(!num(w,1,8192)||!num(h,1,8192)||!num(head,1,512)||!["tip","middle"].includes(placement))fail("矢印の寸法が不正です");
+ const size=Math.min(head,w,h),cx=placement==="middle"?w/2:w-size/2;
+ return{line:[0,h/2,w,h/2],points:[[cx+size/2,h/2],[cx-size/2,h/2+size/2],[cx-size/2,h/2-size/2]]}}
+function outputSize(scene,scale=1){
+ if(!num(scale,0.25,8))fail("出力倍率は0.25〜8です");
+ const width=Math.round(scene.width*scale),height=Math.round(scene.height*scale);
+ if(width>8192||height>8192||width*height>16777216)fail("出力は各辺8192px・合計16MP以下にしてください");
+ return{width,height}}
+function pngPayload(bytes){
+ const a=Uint8Array.from(bytes),signature=[137,80,78,71,13,10,26,10];
+ if(a.length<8||a.length>32*1024*1024||signature.some((v,i)=>a[i]!==v))fail("32MiB以下のPNGが必要です");
+ let binary="";for(let i=0;i<a.length;i+=8192)binary+=String.fromCharCode(...a.subarray(i,i+8192));
+ const base64=btoa(binary);return{base64,dataUri:"data:image/png;base64,"+base64,mimeType:"image/png",bytes:a.length}}
+const textFont=l=>(l.font==="mono"&&l.wrap?"'MS Gothic', ":"")+FONTS[l.font??"sans"];
+// Text width: the installed font's own metrics once the page asks for them (useCanvasMetrics), otherwise the fixed estimate Python uses (0.65 em printable ASCII, 1 em the rest).
+let canvasContext=null;
+function useCanvasMetrics(on){canvasContext=on?document.createElement("canvas").getContext("2d"):null;return canvasContext!==null}
+function measureText(text,l){
+ if(canvasContext){canvasContext.font=`${l.italic?"italic ":""}${l.bold?700:400} ${l.fontSize}px ${textFont(l)}`;return canvasContext.measureText(text).width}
+ return Array.from(text).reduce((n,c)=>n+(/^[\x20-\x7e]$/.test(c)?0.65:1),0)*l.fontSize}
+FONTS.sans="Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif";
+useCanvasMetrics(typeof document!=="undefined");
+const segments=granularity=>{const cut=new Intl.Segmenter("ja",{granularity});return text=>Array.from(cut.segment(text),part=>part.segment)},words=segments("word"),graphemes=segments("grapheme");
+function textLayout(l,measure=text=>measureText(text,l)){
+ return l.text.replace(/\r\n?/g,"\n").split("\n").map(paragraph=>{
+  if(!l.wrap||!paragraph)return[paragraph];
+  const lines=[];let line="";const flush=()=>{lines.push(line.replace(/[ \t]+$/,""));line=""};
+  for(const token of words(paragraph)){
+   if(!line&&lines.length&&/^[ \t]+$/.test(token))continue;
+   if(measure(line+token)<=l.w){line+=token;continue}
+   if(line)flush();
+   if(lines.length&&/^[ \t]+$/.test(token))continue;
+   if(measure(token)<=l.w){line=token;continue}
+   for(const glyph of graphemes(token)){if(line&&measure(line+glyph)>l.w)flush();line+=glyph}}
+  if(line||!lines.length)lines.push(line);
+  return lines})}
+// fdlibm's sin and cos with plain arithmetic (Python: studio_sin, studio_cos), for |x| up to 8: the hands of a clock are drawn with these in every engine, so the SVG text is the same everywhere.
+const F64=new DataView(new ArrayBuffer(8)),SIN=[-1.66666666666666324348e-01,8.33333333332248946124e-03,-1.98412698298579493134e-04,2.75573137070700676789e-06,-2.50507602534068634195e-08,1.58969099521155010221e-10],
+ COS=[4.16666666666666019037e-02,-1.38888888888741095749e-03,2.48015872894767294178e-05,-2.75573143513906633035e-07,2.08757232129817482790e-09,-1.13596475577881948265e-11],
+ PIO2=[6.36619772367581382433e-01,1.57079632673412561417e+00,6.07710050650619224932e-11,6.07710050630396597660e-11,2.02226624879595063154e-21,2.02226624871116645580e-21,8.47842766036889956997e-32],
+ NPIO2_HW=[0x3FF921FB,0x400921FB,0x4012D97C,0x401921FB,0x401F6A7A,0x4022D97C,0x4025FDBB,0x402921FB];
+const high=x=>{F64.setFloat64(0,x);return F64.getUint32(0)};
+function ksin(x,y,iy){const z=x*x,v=z*x,s=SIN,r=s[1]+z*(s[2]+z*(s[3]+z*(s[4]+z*s[5])));return iy===0?x+v*(s[0]+z*r):x-((z*(0.5*y-v*r)-y)-v*s[0])}
+function kcos(x,y){
+ const ix=high(x)&0x7fffffff;if(ix<0x3e400000&&Math.trunc(x)===0)return 1;
+ const c=COS,z=x*x,r=z*(c[0]+z*(c[1]+z*(c[2]+z*(c[3]+z*(c[4]+z*c[5])))));
+ if(ix<0x3FD33333)return 1-(0.5*z-(z*r-x*y));
+ let qx;if(ix>0x3fe90000)qx=0.28125;else{F64.setUint32(0,ix-0x00200000);F64.setUint32(4,0);qx=F64.getFloat64(0)}
+ return(1-qx)-((0.5*z-qx)-(z*r-x*y))}
+function reduce(x){
+ const hx=high(x),ix=hx&0x7fffffff,[inv,p1,p1t,p2,p2t,p3,p3t]=PIO2;
+ if(ix<0x4002d97c){
+  if(hx<0x80000000){let z=x-p1;if(ix!==0x3ff921fb){const y0=z-p1t;return[1,y0,(z-y0)-p1t]}z-=p2;const y0=z-p2t;return[1,y0,(z-y0)-p2t]}
+  let z=x+p1;if(ix!==0x3ff921fb){const y0=z+p1t;return[-1,y0,(z-y0)+p1t]}z+=p2;const y0=z+p2t;return[-1,y0,(z-y0)+p2t]}
+ if(!(Math.abs(x)<=8))fail("角度が大きすぎます");
+ let t=Math.abs(x);const n=Math.trunc(t*inv+0.5),fn=n;let r=t-fn*p1,w=fn*p1t,y0=r-w;
+ if(!(n<32&&ix!==NPIO2_HW[n-1])){
+  const j=ix>>>20;let i=j-((high(y0)>>>20)&0x7ff);
+  if(i>16){t=r;w=fn*p2;r=t-w;w=fn*p2t-((t-r)-w);y0=r-w;i=j-((high(y0)>>>20)&0x7ff);if(i>49){t=r;w=fn*p3;r=t-w;w=fn*p3t-((t-r)-w);y0=r-w}}}
+ const y1=(r-y0)-w;
+ return hx>=0x80000000?[-n,-y0,-y1]:[n,y0,y1]}
+function sin(x){
+ if((high(x)&0x7fffffff)<=0x3fe921fb)return ksin(x,0,0);
+ const[n,y0,y1]=reduce(x),k=n&3;return k===0?ksin(y0,y1,1):k===1?kcos(y0,y1):k===2?-ksin(y0,y1,1):-kcos(y0,y1)}
+function cos(x){
+ if((high(x)&0x7fffffff)<=0x3fe921fb)return kcos(x,0);
+ const[n,y0,y1]=reduce(x),k=n&3;return k===0?kcos(y0,y1):k===1?-ksin(y0,y1,1):k===2?-kcos(y0,y1):ksin(y0,y1,1)}
+const hexId=id=>Array.from(id).map(c=>c.codePointAt(0).toString(16)).join("-");
+function layerSVG(l,imageSource=x=>x.src){
+ let body="";
+ if(["rect","ellipse","triangle"].includes(l.kind)){
+  const attrs=`fill="${l.fill}" stroke="${l.stroke}" stroke-width="${l.strokeWidth}"`;
+  if(l.kind==="rect")body=`<rect width="${l.w}" height="${l.h}" ${attrs}/>`;
+  if(l.kind==="ellipse")body=`<ellipse cx="${l.w/2}" cy="${l.h/2}" rx="${l.w/2}" ry="${l.h/2}" ${attrs}/>`;
+  if(l.kind==="triangle")body=`<polygon points="${l.w/2},0 ${l.w},${l.h} 0,${l.h}" ${attrs}/>`}
+ else if(l.kind==="text"){
+  body=`<text xml:space="preserve" fill="${l.fill}" font-family="${textFont(l)}" font-size="${l.fontSize}" font-weight="${l.bold?"700":"400"}"${l.italic?' font-style="italic"':""} dominant-baseline="text-before-edge">`+textLayout(l).flat().map((line,i)=>`<tspan x="0" y="${i*l.fontSize*1.3}">${escape(line)}</tspan>`).join("")+"</text>"}
+ else if(l.kind==="image")body=imageSVG(l,escape(imageSource(l)),hexId(l.id));
+ else if(l.kind==="arrow"){
+  const g=arrowGeometry(l.w,l.h,l.headSize,l.headPlacement);
+  body=`<line x1="${g.line[0]}" y1="${g.line[1]}" x2="${g.line[2]}" y2="${g.line[3]}" stroke="${l.stroke}" stroke-width="${l.strokeWidth}"/>`;
+  if(l.headStyle==="beginner"){
+   const size=Math.min(l.headSize??28,l.w,l.h),x=g.points[0][0]-size,y=l.h/2-size/2,id="head-"+hexId(l.id);
+   body+=`<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><mask id="${id}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="'Noto Color Emoji', 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif" font-size="90" transform="rotate(-90 50 50)">🔰</text></mask></defs><rect width="100" height="100" fill="#000000" mask="url(#${id})"/></svg>`}
+  else body+=`<polygon points="${g.points.map(p=>p.join(",")).join(" ")}" fill="${l.stroke}"/>`}
+ else if(l.kind==="clock"){
+  const cx=l.w/2,cy=l.h/2,r=Math.max(0.1,Math.min(l.w,l.h)/2-l.strokeWidth),ink=l.stroke;
+  const point=(a,k)=>[cx+sin(a)*r*k,cy-cos(a)*r*k];
+  const line=(p,q,width)=>`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${ink}" stroke-width="${width}"/>`;
+  body=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${l.fill}" stroke="${ink}" stroke-width="${l.strokeWidth}"/>`;
+  for(let i=0;i<12;i++)body+=line(point(i*Math.PI/6,0.85),point(i*Math.PI/6,0.96),l.strokeWidth);
+  body+=line([cx,cy],point(((l.hour%12)+l.minute/60)*Math.PI/6,0.52),l.strokeWidth*1.5)+line([cx,cy],point(l.minute*Math.PI/30,0.76),l.strokeWidth)}
+ else if(l.kind==="heatmap"){
+  const left=90,top=28,right=24,bottom=56,cw=Math.max(1,l.w-left-right)/l.z[0].length,ch=Math.max(1,l.h-top-bottom)/l.z.length;
+  // 🌡️ no xlabels or ylabels (absent or null): no label on that axis, and a cell's title names only the labels there are
+  const xlabels=l.xlabels??null,ylabels=l.ylabels??null;
+  for(let y=0;y<l.z.length;y++){
+   for(let x=0;x<l.z[y].length;x++){
+    const v=l.z[y][x],where=[...(ylabels?[String(ylabels[y])]:[]),...(xlabels?[String(xlabels[x])]:[])],title=`${where.length?where.join(" / ")+": ":""}${v===null?"欠測":v}`;
+    body+=`<rect x="${left+x*cw}" y="${top+y*ch}" width="${cw}" height="${ch}" fill="${heatColor(v,l.low,l.high,l.levels,l.palette)}"><title>${escape(title)}</title></rect>`;
+    if(l.labels&&cw>=35&&ch>=24&&v!==null)body+=`<text x="${left+(x+0.5)*cw}" y="${top+(y+0.5)*ch}" text-anchor="middle" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12" fill="#111827" stroke="#FFFFFF" stroke-width="2" paint-order="stroke">${escape(v)}</text>`}
+   if(ylabels)body+=`<text x="${left-10}" y="${top+(y+0.5)*ch}" text-anchor="end" dominant-baseline="central" font-family="Meiryo,sans-serif" font-size="12">${escape(ylabels[y])}</text>`}
+  for(let x=0;xlabels&&x<l.z[0].length;x++)body+=`<text x="${left+(x+0.5)*cw}" y="${l.h-bottom+20}" text-anchor="middle" font-family="Meiryo,sans-serif" font-size="12">${escape(xlabels[x])}</text>`;
+  body+=`<text x="${left}" y="${l.h-5}" font-family="Meiryo,sans-serif" font-size="12">${escape(l.low)} → ${escape(l.high)} ・ ${l.levels?l.levels+"段階":"連続色"} ・ 欠測は透明</text>`}
+ if(l.mono&&["text","image"].includes(l.kind)){
+  const id="ink-"+hexId(l.id);
+  body=`<defs><mask id="${id}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${l.w}" height="${l.h}">${body}</mask></defs><rect width="${l.w}" height="${l.h}" fill="${l.fill}" mask="url(#${id})"/>`}
+ return`<g data-layer="${escape(l.id)}" transform="translate(${l.x} ${l.y}) rotate(${l.rotation} ${l.w/2} ${l.h/2})" opacity="${l.opacity}">${body}</g>`}
+function svg(scene,imageSource,scale=1){
+ validate(scene);const size=outputSize(scene,scale);
+ return`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="${scene.width}" height="${scene.height}" fill="${scene.background}"/>${scene.layers.map(l=>layerSVG(l,imageSource)).join("")}</svg>`}
+// ✂️ An image's mosaic is made inside the crop's pixels (crop → mosaic → blur): its blocks start at the crop's corner, the rest stays as it is, unseen.
+function mosaicSource(img,cell,levels,crop){
+ const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+ const[x,y,w,h]=imageCropRect({crop:crop??undefined},canvas.width,canvas.height),data=ctx.getImageData(x,y,w,h);data.data.set(mosaicRGBA(data.data,w,h,cell,levels));ctx.putImageData(data,x,y);
+ return canvas.toDataURL("image/png")}
+async function scenePng(scene,imageSource,scale=1){
+ const size=outputSize(scene,scale),url=URL.createObjectURL(new Blob([svg(scene,imageSource,scale)],{type:"image/svg+xml"}));
+ try{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new StudioError("SVGの画像化に失敗しました"));img.src=url});
+  const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
+  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
+ finally{URL.revokeObjectURL(url)}}
+const WRONG="画像形式またはMIME宣言が実データと一致しません",SAYS={bad_data_uri:"data URIが不正です",unsupported_type:"対応していない画像MIMEです",unsupported_format:WRONG,mismatch:WRONG,unreadable:"画像を読み取れません",
+ "clipboard-unsupported":"このブラウザではクリップボードの読み取りに対応していません","clipboard-no-image":"クリップボードにPNG・JPEG・WebP画像または画像Base64テキストがありません"};
+const refusal=category=>SAYS[category]??"Base64形式または容量が不正です";
+// 📋 The text of a PNG / JPEG / WebP (a data URI or raw Base64), as {bytes, mime}
+function imageText(text){const r=decodeImageText(text.replace(/\s+/g,""));if(!r.ok)throw Error(refusal(r.category));return{bytes:fromBase64(r.data),mime:r.mime}}
+// 📥 clipboardPick with what went wrong in Japanese; take(bytes, mime) brings the picture in, and its own words are kept. The error carries the code.
+async function clipboardImage(take,clipboard){
+ let why;const got=await clipboardPick(clipboard,async(bytes,mime)=>{try{return await take(bytes,mime)}catch(error){why??=error.message;throw error}});
+ if(got.ok)return got.imported;
+ throw Object.assign(Error(got.category==="rejected"?why:got.category?"クリップボードの画像が不正です: "+refusal(got.category):SAYS[got.code]??got.code),{code:got.code})}
+// 🖼️ The one way a picture comes in (📥 a file, the camera, the clipboard, a drop, a rich Markdown scene): a PNG / JPEG / WebP of at most 32 MiB
+// whose bytes match its declared type, as a PNG shrunk to 4 MP and to `longest` px on its long side.
+async function picture(file,longest=Infinity){
+ if(!file.size||file.size>MAX_IMAGE)throw Error("画像は32MiB以下にしてください");
+ const type=sniffImageMime(new Uint8Array(await file.slice(0,12).arrayBuffer()));
+ if(!type||(file.type&&file.type.toLowerCase()!==type))throw Error(WRONG);
+ const url=URL.createObjectURL(file),img=new Image();
+ try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+ const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,longest/Math.max(w,h),Math.sqrt(4194304/(w*h))),canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.floor(w*k));canvas.height=Math.max(1,Math.floor(h*k)); // floor: rounding never takes it past 4 MP
+ canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+ return{src:canvas.toDataURL("image/png"),w:canvas.width,h:canvas.height}}
+return {SCHEMA,clone,validate,textLayout,arrowGeometry,imageEffects,imageCropped,mosaicSource,layerSVG,svg,scenePng,pngPayload,imageText,clipboardImage,picture};
+})();
+
 const WorkbenchPixelGrid = (() => {
 /* PSWB pixel-grid: a dot-art grid checked, resized, drawn as SVG and described for a PNG; Base64 length; PNG chunks. pysaiyanweboo.py (pixel_grid_*, base64_length) is the reference; this must agree. */
 const PIXEL_GRID_SCHEMA="ironmate-pixel-grid/1";
@@ -46,7 +337,7 @@ function pngChunk(type,body){
 return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};
 })();
 
-function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status }) {
+function bindPixelEditor({ root, catalog, gridTools: C, save, saveOriginal, readOriginal, copyOrSave, pngPayload, status }) {
   // Palette slots are object parts (pswlib.object_part_colors.grid_slot_*); #ink selects the part.
   const $ = id => root.querySelector("#" + id);
   let grid, previous = null, baselineColors = null, imported = false;
@@ -126,7 +417,6 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       renderedColors = grid.colors;
     }
     if ($("ink-color")) $("ink-color").value = inkColorInputValue(grid.colors[Number($("ink").value)]);
-    $("base64-output").value = "";
     for (const id of ["region-x1", "region-x2"]) $(id).max = grid.width;
     for (const id of ["region-y1", "region-y2"]) $(id).max = grid.height;
   }
@@ -285,9 +575,7 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
       status("ひとつ前の状態に戻しました。");
     }
   });
-  action("grid-json", () =>
-    save("ironmate-grid.json", JSON.stringify(grid, null, 2), "application/json"),
-  );
+  action("grid-toon", async () => status(`${await saveOriginal("ironmate-grid", C.canonical(grid))}で保存しました。`));
   action("grid-svg", () =>
     save("ironmate-grid.svg", C.svg(grid, Number($("scale").value)), "image/svg+xml"),
   );
@@ -297,9 +585,9 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
   action("grid-base64", async () => {
     const blob = await png(),
       bytes = new Uint8Array(await blob.arrayBuffer());
-    $("base64-output").value = pngPayload(bytes).dataUri;
+    const copied = await copyOrSave(pngPayload(bytes).dataUri, "ironmate-grid.base64.txt");
     status(
-      `PNG ${blob.size.toLocaleString()} bytes / data URI ${C.base64Length(blob.size, true).toLocaleString()}文字。選択してコピーできます。`,
+      `PNG ${blob.size.toLocaleString()} bytes / data URI ${C.base64Length(blob.size, true).toLocaleString()}文字を${copied ? "コピー" : ".txt で保存"}しました。`,
     );
   });
   $("grid").addEventListener("click", (e) => {
@@ -338,11 +626,11 @@ function bindPixelEditor({ root, catalog, gridTools: C, save, pngPayload, status
     const request = {};
     pendingImport = request;
     try {
-      if (file.size > 4 * 1024 * 1024) throw Error("JSONは4MiB以下です。");
-      const contents = await file.text();
+      if (file.size > 4 * 1024 * 1024) throw Error("グリッドは4MiB以下です。");
+      const contents = await readOriginal(await file.text());
       if (pendingImport !== request) return;
-      update(JSON.parse(contents), { baseline: true, fromImport: true });
-      status("グリッドJSONを読み込みました。");
+      update(contents, { baseline: true, fromImport: true });
+      status("グリッドを読み込みました。");
     } catch (err) {
       if (pendingImport === request) status(err.message, true);
     } finally {
@@ -370,6 +658,30 @@ function toonViaHost(op, input, target = document) {
     if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
       reject(Error("no TOON host"));
   });
+}
+// 📜 A work's original: saved as TOON, or as the same JSON where no host writes TOON; opened from either. One way for the deck and the dot art.
+async function saveOriginal(name, value) {
+  try {
+    save(name + ".toon", await toonViaHost("dump", value), "text/plain;charset=utf-8");
+    return "TOON";
+  } catch {
+    save(name + ".json", JSON.stringify(value), "application/json");
+    return "JSON";
+  }
+}
+async function readOriginal(text) {
+  return /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
+    : toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
+}
+// 📋 Copied as text, or saved as .txt where the device refuses the clipboard. true: it is on the clipboard.
+async function copyOrSave(text, name) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    save(name, text, "text/plain");
+    return false;
+  }
 }
 function save(name, data, type) {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })),
@@ -400,7 +712,7 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     if (!editor.open) return;
     editor.removeEventListener("toggle", start);
     const workbench = bindPixelEditor({
-      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
+      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save, saveOriginal, readOriginal, copyOrSave,
       pngPayload: StudioCore.pngPayload, status,
     });
     window.IronmateWorkbench = workbench;
@@ -523,31 +835,6 @@ globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };
 })();
 /* ⬆️ pysaiyanweboo */
 
-const WorkbenchImageEffects = (() => {
-function imageEffects(l){
- const c=l.crop,b=l.blur,n=(v,lo,hi)=>typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi;
- if(c!==undefined&&(c===null||typeof c!=="object"||Array.isArray(c)||!["x","y","w","h"].every(k=>n(c[k],0,1))||!(c.w>0)||!(c.h>0)||c.x+c.w>1+1e-9||c.y+c.h>1+1e-9))throw new TypeError("切り抜きの指定が不正です");
- if(b!==undefined&&!n(b,0,64))throw new TypeError("ぼかしの指定が不正です");
- return{crop:c===undefined||(c.x===0&&c.y===0&&c.w===1&&c.h===1)?null:c,blur:b===undefined?0:b}}
-function imageSVG(l,href,id){
- const{crop,blur}=imageEffects(l),rendering=l.sampling==="smooth"?"auto":"pixelated";
- let body=crop?`<svg width="${l.w}" height="${l.h}" viewBox="${crop.x} ${crop.y} ${crop.w} ${crop.h}" preserveAspectRatio="none"><image href="${href}" width="1" height="1" preserveAspectRatio="none" image-rendering="${rendering}"/></svg>`
-  :`<image href="${href}" width="${l.w}" height="${l.h}" preserveAspectRatio="none" image-rendering="${rendering}"/>`;
- if(blur)body=`<defs><clipPath id="box-${id}"><rect width="${l.w}" height="${l.h}"/></clipPath><filter id="blur-${id}" filterUnits="userSpaceOnUse" x="${-3*blur}" y="${-3*blur}" width="${l.w+6*blur}" height="${l.h+6*blur}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter></defs><g clip-path="url(#box-${id})"><g filter="url(#blur-${id})">${body}</g></g>`;
- return body}
-function imageCropRect(l,width,height){
- const{crop}=imageEffects(l);if(!crop)return[0,0,width,height];
- const x=Math.min(width-1,Math.floor(crop.x*width)),y=Math.min(height-1,Math.floor(crop.y*height));
- return[x,y,Math.max(1,Math.min(width,Math.ceil((crop.x+crop.w)*width))-x),Math.max(1,Math.min(height,Math.ceil((crop.y+crop.h)*height))-y)]}
-function imageCropped(l,crop,cos=Math.cos,sin=Math.sin){
- const whole={x:0,y:0,w:1,h:1},old=imageEffects(l).crop||whole,next={...l,crop:crop===null?whole:crop},clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
- let now=imageEffects(next).crop;if(!now){delete next.crop;now=whole}
- const fw=l.w/old.w,fh=l.h/old.h,w=clamp(fw*now.w,1,8192),h=clamp(fh*now.h,1,8192),a=l.rotation*Math.PI/180,c=cos(a),s=sin(a);
- const dx=(now.x-old.x)*fw+(w-l.w)/2,dy=(now.y-old.y)*fh+(h-l.h)/2;
- return{...next,x:clamp(l.x+l.w/2+c*dx-s*dy-w/2,-8192,8192),y:clamp(l.y+l.h/2+s*dx+c*dy-h/2,-8192,8192),w,h}}
-return {imageCropped};
-})();
-
 /* Slides UI (data-page~="slides"): browser only. The slide stays pinned on top (PySaiyanWeBoo's 🖼️ stage), every control is
    an emoji (its words are in aria-label/title), PySaiyanWeBoo's pager (⬅️ 1/N ➡️) turns pages, and the deck is the same
    JSON / PPTX as Slide Studio. */
@@ -555,7 +842,6 @@ if (typeof document !== "undefined" && document.body && (document.body.dataset.p
 "use strict";
 const C = window.StudioCore,
   D = window.IronmateSlides,
-  E = WorkbenchImageEffects, // ✂️ 🌫️ PySaiyanWeBoo's image-effects.js (pswlib.studio's twin)
   $ = (id) => document.getElementById(id),
   stage = $("slides-stage"),
   edit = $("slides-edit"),
@@ -638,7 +924,7 @@ function fit(l, least = 0) {
   if (l.kind === "text") l.h = Math.max(least, Math.ceil(C.textLayout(l).flat().length * l.fontSize * 1.3));
 }
 // ✂️ 🌫️ 切り抜き → モザイク → ぼかし。The deck keeps the original and the numbers (crop: 元の画像に対する割合, blur: スライド上の px); the core
-// (Ironmate's StudioCore) checks and draws them itself (validate, layerSVG, layerPng), so every layer goes to it as it is.
+// (StudioCore) checks and draws them itself (validate, layerSVG, layerPng), so every layer goes to it as it is.
 const effects = (l) => (l.kind === "image" ? C.imageEffects(l) : { crop: null, blur: 0 });
 const mosaics = new Map(),
   mosaicKey = (l) => l.src + ":" + l.cell + ":" + l.levels + ":" + JSON.stringify(effects(l).crop), // モザイクは切り抜いた範囲の中だけで数える
@@ -802,7 +1088,7 @@ const WHOLE = { x: 0, y: 0, w: 1, h: 1 },
   shown = (l, key) => (cropField(key) ? Math.round((effects(l).crop ?? WHOLE)[cropField(key)] * 1e4) / 100 : key === "blur" ? effects(l).blur : l[key]);
 function recrop(l, crop) {
   // 絵は動かず同じ大きさのまま、箱が切り抜いた形・場所に合う（比率を保つ）
-  const next = E.imageCropped(l, crop);
+  const next = C.imageCropped(l, crop);
   if (!("crop" in next)) delete l.crop;
   Object.assign(l, next);
 }
@@ -1115,7 +1401,8 @@ async function importClipboard(clipboard = navigator.clipboard) {
   let text;
   try { text = await clipboard?.readText?.(); } catch { /* keep existing image clipboard fallback */ }
   if (typeof text === "string" && markdownData.test(text.trim())) { openMarkdown(readMarkdownData(text)); return; }
-  const input = typeof text === "string" ? { readText: async () => text, read: clipboard.read?.bind(clipboard) } : clipboard;
+  // A PNG cut off right after its first bytes is a broken picture, not a note: named as one, it is refused before an older picture comes in.
+  const input = typeof text === "string" ? { readText: async () => text.replace(/^[\s\uFEFF]*(?=iVBORw0KGg)/, "data:image/png;base64,"), read: clipboard.read?.bind(clipboard) } : clipboard;
   try {
     return await C.clipboardImage((bytes, mime) => files.image(new Blob([bytes], { type: mime })), input);
   } catch (error) {
@@ -1128,6 +1415,11 @@ async function importClipboard(clipboard = navigator.clipboard) {
     box.focus();
   }
 }
+const turn = (action) => change(() => { // 📄 Ironmate's page operations (at most 20 pages; the last one stays)
+  const pages = deck.slides.length;
+  ({ deck, active } = D.edit(deck, action, active));
+  if (action !== "duplicate" && deck.slides.length !== pages) selected = null;
+});
 const acts = {
   text() {
     const size = textSize * textFactor,
@@ -1192,23 +1484,9 @@ const acts = {
   smaller: () => scaleText(level - 1),
   reset: () => scaleText(plain),
   bigger: () => scaleText(level + 1),
-  "slide-add": () => change(() => {
-    if (deck.slides.length >= 20) throw Error("⚠️ 20");
-    deck.slides.splice(active + 1, 0, blank(slide().width, slide().height));
-    active += 1;
-    selected = null;
-  }),
-  "slide-copy": () => change(() => {
-    if (deck.slides.length >= 20) throw Error("⚠️ 20");
-    deck.slides.splice(active + 1, 0, C.clone(slide()));
-    active += 1;
-  }),
-  "slide-delete": () => change(() => {
-    if (deck.slides.length < 2) return;
-    deck.slides.splice(active, 1);
-    active = Math.min(active, deck.slides.length - 1);
-    selected = null;
-  }),
+  "slide-add": () => turn("add"),
+  "slide-copy": () => turn("duplicate"),
+  "slide-delete": () => turn("delete"),
   new: () => change(() => {
     deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
     active = 0;
@@ -1238,13 +1516,7 @@ const acts = {
   },
   async toon() {
     // 📜 全スライドの原本を TOON で（Ironmate の dump_toon を、ui-toon で答えるホストが動かす）。ホストがなければ同じ中身を JSON で
-    const text = D.deckText(deck);
-    try {
-      save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text)), "text/plain;charset=utf-8");
-    } catch {
-      save("ironmate-slides.json", text, "application/json");
-      note("📤 ✅ JSON");
-    }
+    if (await saveOriginal("ironmate-slides", JSON.parse(D.deckText(deck))) === "JSON") note("📤 ✅ JSON");
   },
   async svg() {
     const s = slide();
@@ -1256,13 +1528,7 @@ const acts = {
   async base64() {
     // 📋 このページの PNG を data URI で（Flutter など、📥 クリップボードにも）。コピーできない端末では .txt に保存
     const { dataUri } = C.pngPayload(new Uint8Array(await (await pagePng()).arrayBuffer()));
-    try {
-      await navigator.clipboard.writeText(dataUri);
-      note("📤 ✅ 📋");
-    } catch {
-      save(`ironmate-slide-${active + 1}.base64.txt`, dataUri, "text/plain");
-      note("📤 ✅ 💾");
-    }
+    note(await copyOrSave(dataUri, `ironmate-slide-${active + 1}.base64.txt`) ? "📤 ✅ 📋" : "📤 ✅ 💾");
   },
   async pptx() {
     note("📤 …");
@@ -1300,9 +1566,7 @@ const files = {
   async open(file) {
     // 📥 TOON・JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
     if (file.size > 32 * 1024 * 1024) throw Error("全スライドは32MiB以下です。");
-    const text = await file.text();
-    const data = /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
-      : await toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
+    const data = await readOriginal(await file.text());
     replaceDeck(data?.schema === C.SCHEMA ? { schema: D.SCHEMA, title: "Ironmate", slides: [data] } : data);
   },
 };

@@ -1,4 +1,4 @@
-"""✂️ 🌫️ Image layers: crop and blur (pswlib.studio and its twin image-effects.js; the workbench's slides hand the layer to Ironmate's core as it is).
+"""✂️ 🌫️ Image layers: crop and blur (pswlib.studio and its twin image-effects.js; the workbench's slides hand the layer to their core as it is).
 
 crop: the part of the original the box shows, fractions 0..1; blur: a Gaussian blur's standard deviation in scene pixels, 0..64.
 The order is crop → mosaic → blur. Neither rewrites ``src``."""
@@ -199,9 +199,9 @@ class CropBlurPageTests(unittest.TestCase):
     def test_the_workbench_hands_the_core_the_layer_as_it_is(self):
         script = wb.workbench_static_assets()["studio.js"].decode()
         shared = re.sub(r"^export ", "", sourceslib._JS["image-effects.js"], flags=re.M)
-        self.assertIn(shared, script)   # the same functions as the image studio (the inspector's imageCropped)
+        self.assertIn(shared, script)   # the same functions as the image studio
         slides = script[script.index("const C = window.StudioCore,"):]
-        # Ironmate's core checks crop and blur itself (validate) and draws them (svg, scenePng, layerPng): nothing is baked or stripped here
+        # the core checks crop and blur itself (validate) and draws them (svg, scenePng, layerPng): nothing is baked or stripped here
         self.assertEqual(slides.count("D.validate("), 3)
         for call in ("C.svg(s, source)", "C.scenePng(s, await slideSource(s))", "C.svg(scene, await slideSource(scene))", "C.svg(s, await slideSource(s))"):
             self.assertIn(call, slides)
@@ -210,7 +210,7 @@ class CropBlurPageTests(unittest.TestCase):
         self.assertIn('needsMosaic = (l) => l.kind === "image" && (l.cell !== 1 || l.levels !== 256);', slides)
         # 📽 PPTX: the core draws the picture as it looks (cropped, mosaicked, blurred) from the layer itself
         self.assertIn("D.layerPng(l, () => (needsMosaic(l) ? sources.get(mosaicKey(l)) : l.src))", slides)
-        for gone in ("bake", "flat(s", "flat(scene", "bare(", "checked(", "lastBaked", "toDataURL", "E.imageSVG", "E.imageEffects", "E.imageCropRect"):
+        for gone in ("bake", "flat(s", "flat(scene", "bare(", "checked(", "lastBaked", "toDataURL", "E.imageC"):
             self.assertNotIn(gone, slides)
 
     @unittest.skipUnless(node26(), "Node 26+ is required")

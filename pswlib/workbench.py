@@ -194,10 +194,10 @@ _WORKBENCH_PIXEL_PANEL_HTML = r"""        <details id="pixel-editor">
               形・サイズ・加工・配色を選んで生成します。
             </p>
             <label class="file"
-              >グリッドJSONを開く<input
+              >グリッドTOONを開く<input
                 id="grid-file"
                 type="file"
-                accept=".json,application/json"
+                accept=".toon,.json,application/json"
             /></label>
             <div class="pair">
               <label
@@ -271,20 +271,13 @@ _WORKBENCH_PIXEL_PANEL_HTML = r"""        <details id="pixel-editor">
             ></canvas>
             <p id="grid-info"></p>
             <div class="exports">
-              <button type="button" id="grid-json">JSON保存</button
+              <button type="button" id="grid-toon">TOON保存</button
               ><button type="button" id="grid-svg">SVG</button
               ><button type="button" id="grid-png">PNG</button
               ><button type="button" id="grid-base64">Base64</button>
             </div>
-            <label
-              >PNG data URI<textarea
-                id="base64-output"
-                rows="3"
-                readonly
-              ></textarea>
-            </label>
             <p class="hint">
-              JSONは色番号を、PNGは色表と寸法を保持します。
+              TOONは色番号を、PNGは色表と寸法を保持します。
             </p>
           </div>
         </div>
@@ -414,10 +407,50 @@ def workbench_css():
 
 
 def _workbench_classic(name):
-    script = re.sub(r"^export (?=(?:async )?function |const )", "", js_source(name), flags=re.M)
+    script = re.sub(r"^export (?=(?:async )?function |const |class )", "", js_source(name), flags=re.M)
     if re.search(r"^\s*(?:import|export)\b", script, re.M):
         raise ValueError(f"{name} requires module loading")
     return script
+
+
+def _workbench_core():
+    """🖌️ ``StudioCore``, the scene the slides (and Ironmate's deck on the same page) check, draw and measure: imagestudio.js without its editor.
+    Three things stay the page's own: Japanese lines break where the browser's dictionary (``Intl.Segmenter``) says, an emoji font comes
+    before the generic one, and a refused picture is told in Japanese."""
+    script = _workbench_classic("imagestudio.js")
+
+    def part(start, end):
+        return script[script.index(start):script.index(end)]
+
+    return ("globalThis.StudioCore = (() => {\n" + part("const SPACE=", "const CLIPBOARD_MESSAGES=") + part("const SCHEMA=", "const WSPACE=")
+            + part("const heatmapDefaultPalette=", "const inRanges=") + r"""FONTS.sans="Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif";
+useCanvasMetrics(typeof document!=="undefined");
+const segments=granularity=>{const cut=new Intl.Segmenter("ja",{granularity});return text=>Array.from(cut.segment(text),part=>part.segment)},words=segments("word"),graphemes=segments("grapheme");
+""" + part("function textLayout(", "class History{") + r"""const WRONG="画像形式またはMIME宣言が実データと一致しません",SAYS={bad_data_uri:"data URIが不正です",unsupported_type:"対応していない画像MIMEです",unsupported_format:WRONG,mismatch:WRONG,unreadable:"画像を読み取れません",
+ "clipboard-unsupported":"このブラウザではクリップボードの読み取りに対応していません","clipboard-no-image":"クリップボードにPNG・JPEG・WebP画像または画像Base64テキストがありません"};
+const refusal=category=>SAYS[category]??"Base64形式または容量が不正です";
+// 📋 The text of a PNG / JPEG / WebP (a data URI or raw Base64), as {bytes, mime}
+function imageText(text){const r=decodeImageText(text.replace(/\s+/g,""));if(!r.ok)throw Error(refusal(r.category));return{bytes:fromBase64(r.data),mime:r.mime}}
+// 📥 clipboardPick with what went wrong in Japanese; take(bytes, mime) brings the picture in, and its own words are kept. The error carries the code.
+async function clipboardImage(take,clipboard){
+ let why;const got=await clipboardPick(clipboard,async(bytes,mime)=>{try{return await take(bytes,mime)}catch(error){why??=error.message;throw error}});
+ if(got.ok)return got.imported;
+ throw Object.assign(Error(got.category==="rejected"?why:got.category?"クリップボードの画像が不正です: "+refusal(got.category):SAYS[got.code]??got.code),{code:got.code})}
+// 🖼️ The one way a picture comes in (📥 a file, the camera, the clipboard, a drop, a rich Markdown scene): a PNG / JPEG / WebP of at most 32 MiB
+// whose bytes match its declared type, as a PNG shrunk to 4 MP and to `longest` px on its long side.
+async function picture(file,longest=Infinity){
+ if(!file.size||file.size>MAX_IMAGE)throw Error("画像は32MiB以下にしてください");
+ const type=sniffImageMime(new Uint8Array(await file.slice(0,12).arrayBuffer()));
+ if(!type||(file.type&&file.type.toLowerCase()!==type))throw Error(WRONG);
+ const url=URL.createObjectURL(file),img=new Image();
+ try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+ const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,longest/Math.max(w,h),Math.sqrt(4194304/(w*h))),canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.floor(w*k));canvas.height=Math.max(1,Math.floor(h*k)); // floor: rounding never takes it past 4 MP
+ canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+ return{src:canvas.toDataURL("image/png"),w:canvas.width,h:canvas.height}}
+return {SCHEMA,clone,validate,textLayout,arrowGeometry,imageEffects,imageCropped,mosaicSource,layerSVG,svg,scenePng,pngPayload,imageText,clipboardImage,picture};
+})();
+""")
 
 
 _WORKBENCH_DESIGN = {
@@ -522,8 +555,6 @@ def workbench_static_assets(*, design_presets=None):
                + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar" + extra + " };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
                   + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
-    image_effects = ("const WorkbenchImageEffects = (() => {\n" + _workbench_classic("image-effects.js")
-                     + "return {imageCropped};\n})();\n")
     appearance_boot = (
         element_appearance_client_js()
         + studio_layer_appearance_hooks_js(scope="slides-layer")
@@ -544,7 +575,7 @@ def workbench_static_assets(*, design_presets=None):
                 '\n:where([data-ui-design-scope="workbench"]) [data-ui-design-local]{display:inline-flex;flex-wrap:wrap;gap:8px;max-width:100%}'
                 '\n:where([data-ui-design-scope="workbench"]) #workbench-design{min-width:0;max-width:100%}\n')
         css += _workbench_card_css(design)
-    script = "\n".join((pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, image_effects, slides_js))
+    script = "\n".join((_workbench_core(), pixel_grid, _workbench_classic("pixel-editor.js"), _WORKBENCH_TOOLS_JS, runtime, slides_js))
     return {"studio.js": script.encode(), "style.css": css.encode()}
 
 
@@ -563,6 +594,30 @@ function toonViaHost(op, input, target = document) {
     if (target.dispatchEvent(new CustomEvent("ui-toon", { cancelable: true, detail: { op, input, resolve, reject } })))
       reject(Error("no TOON host"));
   });
+}
+// 📜 A work's original: saved as TOON, or as the same JSON where no host writes TOON; opened from either. One way for the deck and the dot art.
+async function saveOriginal(name, value) {
+  try {
+    save(name + ".toon", await toonViaHost("dump", value), "text/plain;charset=utf-8");
+    return "TOON";
+  } catch {
+    save(name + ".json", JSON.stringify(value), "application/json");
+    return "JSON";
+  }
+}
+async function readOriginal(text) {
+  return /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
+    : toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
+}
+// 📋 Copied as text, or saved as .txt where the device refuses the clipboard. true: it is on the clipboard.
+async function copyOrSave(text, name) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    save(name, text, "text/plain");
+    return false;
+  }
 }
 function save(name, data, type) {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })),
@@ -593,7 +648,7 @@ if (typeof document !== "undefined" && document.getElementById("pixel-editor")) 
     if (!editor.open) return;
     editor.removeEventListener("toggle", start);
     const workbench = bindPixelEditor({
-      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save,
+      root: $("pixels"), catalog: buildIronmateCatalog(), gridTools: C, save, saveOriginal, readOriginal, copyOrSave,
       pngPayload: StudioCore.pngPayload, status,
     });
     window.IronmateWorkbench = workbench;
@@ -624,7 +679,6 @@ if (typeof document !== "undefined" && document.body && (document.body.dataset.p
 "use strict";
 const C = window.StudioCore,
   D = window.IronmateSlides,
-  E = WorkbenchImageEffects, // ✂️ 🌫️ PySaiyanWeBoo's image-effects.js (pswlib.studio's twin)
   $ = (id) => document.getElementById(id),
   stage = $("slides-stage"),
   edit = $("slides-edit"),
@@ -707,7 +761,7 @@ function fit(l, least = 0) {
   if (l.kind === "text") l.h = Math.max(least, Math.ceil(C.textLayout(l).flat().length * l.fontSize * 1.3));
 }
 // ✂️ 🌫️ 切り抜き → モザイク → ぼかし。The deck keeps the original and the numbers (crop: 元の画像に対する割合, blur: スライド上の px); the core
-// (Ironmate's StudioCore) checks and draws them itself (validate, layerSVG, layerPng), so every layer goes to it as it is.
+// (StudioCore) checks and draws them itself (validate, layerSVG, layerPng), so every layer goes to it as it is.
 const effects = (l) => (l.kind === "image" ? C.imageEffects(l) : { crop: null, blur: 0 });
 const mosaics = new Map(),
   mosaicKey = (l) => l.src + ":" + l.cell + ":" + l.levels + ":" + JSON.stringify(effects(l).crop), // モザイクは切り抜いた範囲の中だけで数える
@@ -871,7 +925,7 @@ const WHOLE = { x: 0, y: 0, w: 1, h: 1 },
   shown = (l, key) => (cropField(key) ? Math.round((effects(l).crop ?? WHOLE)[cropField(key)] * 1e4) / 100 : key === "blur" ? effects(l).blur : l[key]);
 function recrop(l, crop) {
   // 絵は動かず同じ大きさのまま、箱が切り抜いた形・場所に合う（比率を保つ）
-  const next = E.imageCropped(l, crop);
+  const next = C.imageCropped(l, crop);
   if (!("crop" in next)) delete l.crop;
   Object.assign(l, next);
 }
@@ -1184,7 +1238,8 @@ async function importClipboard(clipboard = navigator.clipboard) {
   let text;
   try { text = await clipboard?.readText?.(); } catch { /* keep existing image clipboard fallback */ }
   if (typeof text === "string" && markdownData.test(text.trim())) { openMarkdown(readMarkdownData(text)); return; }
-  const input = typeof text === "string" ? { readText: async () => text, read: clipboard.read?.bind(clipboard) } : clipboard;
+  // A PNG cut off right after its first bytes is a broken picture, not a note: named as one, it is refused before an older picture comes in.
+  const input = typeof text === "string" ? { readText: async () => text.replace(/^[\s\uFEFF]*(?=iVBORw0KGg)/, "data:image/png;base64,"), read: clipboard.read?.bind(clipboard) } : clipboard;
   try {
     return await C.clipboardImage((bytes, mime) => files.image(new Blob([bytes], { type: mime })), input);
   } catch (error) {
@@ -1197,6 +1252,11 @@ async function importClipboard(clipboard = navigator.clipboard) {
     box.focus();
   }
 }
+const turn = (action) => change(() => { // 📄 Ironmate's page operations (at most 20 pages; the last one stays)
+  const pages = deck.slides.length;
+  ({ deck, active } = D.edit(deck, action, active));
+  if (action !== "duplicate" && deck.slides.length !== pages) selected = null;
+});
 const acts = {
   text() {
     const size = textSize * textFactor,
@@ -1261,23 +1321,9 @@ const acts = {
   smaller: () => scaleText(level - 1),
   reset: () => scaleText(plain),
   bigger: () => scaleText(level + 1),
-  "slide-add": () => change(() => {
-    if (deck.slides.length >= 20) throw Error("⚠️ 20");
-    deck.slides.splice(active + 1, 0, blank(slide().width, slide().height));
-    active += 1;
-    selected = null;
-  }),
-  "slide-copy": () => change(() => {
-    if (deck.slides.length >= 20) throw Error("⚠️ 20");
-    deck.slides.splice(active + 1, 0, C.clone(slide()));
-    active += 1;
-  }),
-  "slide-delete": () => change(() => {
-    if (deck.slides.length < 2) return;
-    deck.slides.splice(active, 1);
-    active = Math.min(active, deck.slides.length - 1);
-    selected = null;
-  }),
+  "slide-add": () => turn("add"),
+  "slide-copy": () => turn("duplicate"),
+  "slide-delete": () => turn("delete"),
   new: () => change(() => {
     deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
     active = 0;
@@ -1307,13 +1353,7 @@ const acts = {
   },
   async toon() {
     // 📜 全スライドの原本を TOON で（Ironmate の dump_toon を、ui-toon で答えるホストが動かす）。ホストがなければ同じ中身を JSON で
-    const text = D.deckText(deck);
-    try {
-      save("ironmate-slides.toon", await toonViaHost("dump", JSON.parse(text)), "text/plain;charset=utf-8");
-    } catch {
-      save("ironmate-slides.json", text, "application/json");
-      note("📤 ✅ JSON");
-    }
+    if (await saveOriginal("ironmate-slides", JSON.parse(D.deckText(deck))) === "JSON") note("📤 ✅ JSON");
   },
   async svg() {
     const s = slide();
@@ -1325,13 +1365,7 @@ const acts = {
   async base64() {
     // 📋 このページの PNG を data URI で（Flutter など、📥 クリップボードにも）。コピーできない端末では .txt に保存
     const { dataUri } = C.pngPayload(new Uint8Array(await (await pagePng()).arrayBuffer()));
-    try {
-      await navigator.clipboard.writeText(dataUri);
-      note("📤 ✅ 📋");
-    } catch {
-      save(`ironmate-slide-${active + 1}.base64.txt`, dataUri, "text/plain");
-      note("📤 ✅ 💾");
-    }
+    note(await copyOrSave(dataUri, `ironmate-slide-${active + 1}.base64.txt`) ? "📤 ✅ 📋" : "📤 ✅ 💾");
   },
   async pptx() {
     note("📤 …");
@@ -1369,9 +1403,7 @@ const files = {
   async open(file) {
     // 📥 TOON・JSON: 全スライド、またはシーン 1 枚（画像工房・DRAgoWing のヒートマップ）を 1 ページの資料として。↩️ で前の資料へ
     if (file.size > 32 * 1024 * 1024) throw Error("全スライドは32MiB以下です。");
-    const text = await file.text();
-    const data = /^[{[]/.test(text.trimStart()) ? JSON.parse(text)
-      : await toonViaHost("parse", text).catch(() => { throw Error("TOON を読めませんでした（JSON なら開けます）。"); });
+    const data = await readOriginal(await file.text());
     replaceDeck(data?.schema === C.SCHEMA ? { schema: D.SCHEMA, title: "Ironmate", slides: [data] } : data);
   },
 };
