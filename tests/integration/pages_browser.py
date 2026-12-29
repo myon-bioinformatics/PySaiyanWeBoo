@@ -414,6 +414,56 @@ class UiHelpersBrowserTests(unittest.TestCase):
         '</script>'
     )
 
+    def test_handwriting_candidate_replaces_only_confirmed_range(self):
+        """The UI is provider-neutral; a controlled recognizer isolates editing behavior."""
+        with sync_playwright() as playwright, gif_recorder.launch_chromium(
+                playwright, extra=("--disable-gpu", "--disable-dev-shm-usage")) as browser:
+            for width in (320, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 700})
+                page.set_content(
+                    '<input id="source" value="12.5 J"><section id="hand">'
+                    '<div data-hand-target></div><span data-hand-selection></span>'
+                    '<canvas data-hand-pad width="240" height="128" style="touch-action:none"></canvas>'
+                    '<button data-hand-all>all</button><button data-hand-clear>clear</button>'
+                    '<button data-hand-read>read</button><input data-hand-draft>'
+                    '<button data-hand-confirm disabled>confirm</button><p data-hand-status></p></section>')
+                page.add_script_tag(type="module", content=sourceslib.js_source("handwriting.js") + r"""
+bindHandwriting(document.querySelector('#hand'),document.querySelector('#source'),
+    async ({ink}) => ({text: ink.some(Boolean) ? '9' : ''}), {validate:s=>/^\d+$/.test(s)});
+window.handReady=true;
+""")
+                page.wait_for_function("window.handReady")
+                field = page.locator("#source")
+                target = page.locator('[data-hand-target] button[data-start="1"]')
+                target.click()
+                pad = page.locator("[data-hand-pad]")
+                box = pad.bounding_box()
+                page.mouse.move(box["x"] + 20, box["y"] + 15)
+                page.mouse.down()
+                page.mouse.move(box["x"] + 40, box["y"] + 65, steps=10)
+                page.mouse.up()
+                page.locator("[data-hand-read]").click()
+                draft, confirm = page.locator("[data-hand-draft]"), page.locator("[data-hand-confirm]")
+                expect(draft).to_have_value("9")
+                expect(field).to_have_value("12.5 J")
+                draft.fill("9,2")
+                confirm.click()
+                expect(field).to_have_value("12.5 J")
+                draft.fill("9")
+                confirm.click()
+                expect(field).to_have_value("19.5 J")
+                target.click()
+                page.mouse.move(box["x"] + 20, box["y"] + 15)
+                page.mouse.down()
+                page.mouse.move(box["x"] + 40, box["y"] + 65, steps=10)
+                page.mouse.up()
+                page.locator("[data-hand-read]").click()
+                expect(draft).to_have_value("9")
+                field.fill("20 J")
+                expect(confirm).to_be_disabled()
+                expect(field).to_have_value("20 J")
+                page.close()
+
     def test_media_position_selects_every_lane_and_clears_without_a_clock(self):
         tracks = [studylib.media_frame_track([200, 300, 500]),
                   studylib.media_audio_track([{"note": "C4", "start_us": 200000, "duration_us": 300000}]),

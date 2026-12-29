@@ -1,0 +1,82 @@
+// Capture strokes through native Canvas and replace an explicitly
+// selected range only after the caller's recognizer returns and the user confirms.
+// No model or automatic calculation belongs to this input component.
+export function bindHandwriting(root,input,recognize,{validate=()=>true}={}) {
+  const q=s=>root.querySelector(s), pad=q("[data-hand-pad]"), ctx=pad.getContext("2d",{willReadFrequently:true});
+  const target=q("[data-hand-target]"), selection=q("[data-hand-selection]"), draft=q("[data-hand-draft]");
+  const status=q("[data-hand-status]"), read=q("[data-hand-read]"), confirm=q("[data-hand-confirm]");
+  let range, epoch=0, recognized=-1, pointer, ink=false;
+  const snapshot=()=>({text:input.value,start:input.selectionStart,end:input.selectionEnd});
+  const setRange=(start,end)=>{
+    if(range&&(start!==range.start||end!==range.end)){changed();draft.value="";}
+    input.setSelectionRange(start,end);
+    range=snapshot();
+    selection.textContent=start===end?"挿入位置: "+start:"置換: "+range.text.slice(start,end);
+    for(const b of target.children)b.setAttribute("aria-pressed",String(Number(b.dataset.start)>=start&&Number(b.dataset.end)<=end));
+  };
+  const render=()=>{
+    target.replaceChildren();
+    let start=0;
+    for(const ch of [...input.value].slice(0,128)){
+      const a=start,b=a+ch.length;start=b;
+      const el=document.createElement("button");
+      el.type="button";el.className="ui-button";el.textContent=ch===" "?"␣":ch;
+      el.dataset.start=String(a);el.dataset.end=String(b);
+      el.setAttribute("aria-label","置換する文字 "+ch+" "+a);
+      el.setAttribute("aria-pressed","false");
+      el.addEventListener("click",()=>setRange(a,b));
+      target.append(el);
+    }
+    setRange(input.selectionStart,input.selectionEnd);
+  };
+  const changed=()=>{++epoch;recognized=-1;confirm.disabled=true;status.textContent="";};
+  const clear=()=>{changed();ctx.clearRect(0,0,pad.width,pad.height);ink=false;draft.value="";};
+  const point=e=>{const b=pad.getBoundingClientRect();return[(e.clientX-b.left)*pad.width/b.width,(e.clientY-b.top)*pad.height/b.height]};
+  function put(a,b){ctx.strokeStyle="#111";ctx.lineWidth=6;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();}
+  pad.addEventListener("pointerdown", e=>{
+    if(pointer!==undefined||e.button!==0)return;
+    e.preventDefault();if(!range||range.text!==input.value)range=snapshot();changed();draft.value="";
+    pointer=e.pointerId;pad.setPointerCapture(pointer);
+    const a=point(e);put(a,[a[0]+0.1,a[1]]);ink=true;previous=a;
+  });
+  let previous;
+  pad.addEventListener("pointermove",e=>{
+    if(e.pointerId!==pointer)return;
+    const samples=e.getCoalescedEvents?.();
+    for(const event of samples?.length?samples:[e]){
+      const next=point(event);put(previous,next);previous=next;
+    }
+  });
+  const release=e=>{if(e.pointerId===pointer){pointer=undefined;previous=undefined}};
+  pad.addEventListener("pointerup",release);pad.addEventListener("pointercancel",release);pad.addEventListener("lostpointercapture",release);
+  q("[data-hand-all]").addEventListener("click",()=>setRange(0,input.value.length));
+  q("[data-hand-clear]").addEventListener("click",clear);
+  input.addEventListener("input",()=>{changed();render()});
+  input.addEventListener("select",()=>{if(document.activeElement===input){const next=snapshot();if(range&&(next.start!==range.start||next.end!==range.end)){changed();draft.value="";}range=next;selection.textContent=range.start===range.end?"挿入位置: "+range.start:"置換: "+range.text.slice(range.start,range.end);}});
+  read.addEventListener("click",async()=>{
+    if(!ink){status.textContent="手書きしてください";return}
+    const mine=++epoch;recognized=-1;confirm.disabled=true;
+    const data=ctx.getImageData(0,0,pad.width,pad.height).data;
+    const w=pad.width,h=pad.height,mask=new Uint8Array(w*h);
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let i=0;i<mask.length;i++)if(data[4*i+3]>127){mask[i]=1;const x=i%w,y=Math.floor(i/w);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+    if(x1<x0){status.textContent="手書きしてください";return}
+    read.disabled=true;status.textContent="認識中…";
+    try{
+      const result=await recognize({ink:mask,w,h,box:{x:x0,y:y0,width:x1-x0+1,height:y1-y0+1}});
+      if(mine!==epoch)return;
+      draft.value=result.text||"";recognized=mine;
+      confirm.disabled=!draft.value;
+      status.textContent=draft.value?"認識候補。内容を確認してから確定":"認識できません。書き直してください";
+    }catch(error){if(mine===epoch)status.textContent="認識できませんでした";}
+    finally{read.disabled=false;}
+  });
+  confirm.addEventListener("click",()=>{
+    if(recognized!==epoch||!range||range.text!==input.value){status.textContent="式が変わりました。対象を選び直してください";return}
+    if(!validate(draft.value)){status.textContent="認識した文字を確かめてください";return}
+    input.setRangeText(draft.value,range.start,range.end,"end");
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    clear();render();status.textContent="選択範囲だけ置換しました";
+  });
+  render();
+}
