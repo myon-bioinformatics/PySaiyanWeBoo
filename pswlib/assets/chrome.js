@@ -241,9 +241,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const siteSpell=el.querySelector('[data-menu="settings"] [data-spell-config]'),
   spellConfig=spell=>{const c=JSON.parse(spell.dataset.spellConfig);return{...c,groups:Array.isArray(c.keys)?[['',c.keys]]:Object.entries(c.keys)}},
   spellHas=(keys,key)=>keys.some(k=>k.endsWith('*')?key.startsWith(k.slice(0,-1)):k===key),
-  spellHeld=spell=>{const{groups}=spellConfig(spell),out=new Set([...spell.querySelectorAll('[data-spell-group]')].filter(c=>!c.checked).map(c=>c.value));
-   return groups.filter(([name])=>!out.has(name)).map(([name,keys])=>[name,Object.fromEntries(
-    keys.flatMap(k=>k.endsWith('*')?keeper(k)[2]().filter(key=>spellHas([k],key)).sort():[k]).map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))]).filter(([,values])=>Object.keys(values).length)},
+  spellSelected=spell=>{const{groups}=spellConfig(spell),out=new Set([...spell.querySelectorAll('[data-spell-group]')].filter(c=>!c.checked).map(c=>c.value));return groups.filter(([name])=>!out.has(name))},
+  spellHeld=spell=>spellSelected(spell).map(([name,keys])=>[name,Object.fromEntries(
+    keys.flatMap(k=>k.endsWith('*')?keeper(k)[2]().filter(key=>spellHas([k],key)).sort():[k]).map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))]).filter(([,values])=>Object.keys(values).length),
   spellState=(spell,held=spellHeld(spell))=>({'📜':Object.assign({},...held.map(([,values])=>values)),scope:spellConfig(spell).scope}),
   // 🔳 The site's code module (drawQR, readQR, zlibSync, unzlibSync, and its deflate dictionary when it exports one), loaded at the first press that needs it: the one
   // thing this module ever loads, only for a site that names it. A failed load is tried again.
@@ -287,6 +287,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    tell=text=>{if(active())spellSay(spell,text)};
   spellBusy=true;tell('');
   try{
+   // Only an explicit export asks registered active editors to commit their pending draft.
+   if(['write','file','qr'].includes(act)&&!document.dispatchEvent(new CustomEvent('pswb-before-backup',{cancelable:true,detail:{scope:config.scope,keys:spellSelected(spell).flatMap(([,keys])=>keys)}})))throw new Error('pending draft could not be saved');
    if(act==='write'){const kit=await spellKit(config).catch(()=>null),state=spellState(spell),text=await saveText(state,kinds.value==="kana"?"kana":Number(kinds.value),kit);
     if(active()){box.value=text;tell('📜 '+Object.keys(state['📜']).length)}}
    else if(act==='file'){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(spellFile(spell),null,1)],{type:'application/json'}));

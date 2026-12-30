@@ -7560,6 +7560,21 @@ console.log(JSON.stringify({out,refused,cut}))"""
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
             self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
 
+    def test_explicit_backup_notifies_only_selected_registered_keys(self):
+        script = r"""import fs from "node:fs";import assert from "node:assert/strict";
+const text=fs.readFileSync(REPO+"/pswlib/assets/chrome.js","utf8");
+const selected=text.slice(text.indexOf("  spellSelected="),text.indexOf("  spellHeld="));
+const dispatch=text.slice(text.indexOf("   if(['write','file','qr']"),text.indexOf("   if(act==='write')"));
+const cfg={scope:"site",groups:[["song",["song"]],["private",["secret"]]]};
+const spell={querySelectorAll:()=>[{checked:true,value:"song"},{checked:false,value:"private"}]};
+const log=[],document={dispatchEvent:e=>{log.push(e.detail);return !e.defaultPrevented}};
+const run=new Function("spell","spellConfig","document","act","config","CustomEvent","const "+selected+" end=0;"+dispatch);
+for(const act of ["write","file","qr","camera","cast"])run(spell,()=>cfg,document,act,cfg,CustomEvent);
+assert.deepEqual(log,Array(3).fill({scope:"site",keys:["song"]}));
+assert.throws(()=>run(spell,()=>cfg,{dispatchEvent:()=>false},"qr",cfg,CustomEvent),/pending draft/);
+console.log(JSON.stringify(log.length));"""
+        self.assertEqual(json.loads(node_js(script).stdout), 3)
+
     def test_spell_chooses_smallest_lossless_encoding_and_one_authored_codec(self):
         import zlib
         words = b"scope site draft hero recipe labels"
