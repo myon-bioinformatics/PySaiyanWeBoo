@@ -3873,6 +3873,21 @@ class DialogBrowserTests(unittest.TestCase):
                 browser.close()
 
 
+# 🔳 Stands in for MAKIMONO's qr module (writeQR, readQR; the real one is tested there and on the portfolio): the text as a
+# framed grid of black and white cells, so that a picture of it, at any size, is what the page must read back. Its 1,150 bytes are "one code".
+SPELL_CODE_JS = r"""
+const N=96;
+export function writeQR(parts){const bytes=new TextEncoder().encode(parts.map(([text])=>text).join(''));if(bytes.length>1150)return null;
+ const all=[bytes.length>>8,bytes.length&255,...bytes];let d='';
+ for(let i=0;i<all.length*8;i++)if(all[i>>3]>>(7-i%8)&1)d+=`M${i%N+5} ${(i/N|0)+5}h1v1h-1z`;
+ return{version:1,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 106" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h106v106H0z"/><path fill="#000" fill-rule="evenodd" d="M4 4h98v98H4zM5 5v96h96V5z"/><path fill="#000" d="${d}"/></svg>`}}
+export function readQR({data,width,height}){const dark=(x,y)=>data[(y*width+x)*4]<128;let x0=width,y0=height,x1=-1,y1=-1;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(dark(x,y)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+ const cell=(x1-x0+1)/98;if(cell<1.5)return null;const bit=i=>dark(Math.floor(x0+(i%N+1.5)*cell),Math.floor(y0+((i/N|0)+1.5)*cell))?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);
+ return new TextDecoder().decode(Uint8Array.from({length:byte(0)*256+byte(1)},(_,i)=>byte(i+2)))}
+"""
+
+
 class PartsBrowserTests(unittest.TestCase):
     """🧱 The page parts that run on HTML and CSS alone, all on one page and worked by hand in this engine (PSWB_BROWSER): taps on a phone, then clicks and
     keys on a PC. In WebKit the phone is Playwright's iPhone 13 profile (Firefox has no mobile emulation, so there it is a touch screen of that width).
@@ -7720,7 +7735,7 @@ class ChromeBrowserTests(unittest.TestCase):
 
                     name, markdown = save('markdown')
                     self.assertEqual(name, 'P save.md')                                                  # a file name any system takes
-                    head, shown, spell = re.fullmatch(r'# P / "save"\?\n\n> (\S+) · \S+\n\n(.*)\n\n---\n\n📜 復活の呪文\n\n```\n(.*)\n```\n', markdown, re.S).groups()
+                    head, shown = re.fullmatch(r'# P / "save"\?\n\n> (\S+) · \S+\n\n(.*)\n', markdown, re.S).groups()
                     self.assertEqual(head, origin + '/top.html')
                     self.assertEqual(shown, '\n\n'.join((
                         '# 巻物 & *Scroll*',
@@ -7736,11 +7751,11 @@ class ChromeBrowserTests(unittest.TestCase):
                         'inside',
                         'typed <here>')))
                     self.assertNotIn('secret', markdown)
-                    self.assertEqual(partslib.save_state(spell, 64), {'📜': kept, 'scope': scope})           # Python reads the spell in the file
+                    self.assertNotIn('📜', markdown)                                                    # what the page shows, not what the browser keeps
                     name, text = save('json')
                     saved = json.loads(text)
                     self.assertEqual((name, saved['schema'], saved['title'], saved['url'], saved['markdown']), ('P save.json', 'pswb-page-save/1', 'P / "save"?', origin + '/top.html', shown))
-                    self.assertEqual((saved['state'], partslib.save_state(saved['spell'], 64)), ({'scope': scope, '📜': kept}, {'📜': kept, 'scope': scope}))
+                    self.assertEqual((saved['state'], 'spell' in saved), ({'scope': scope, '📜': kept}, False))
                     name, html = save('html')
                     self.assertTrue(name == 'P save.html' and html.startswith('<!doctype html>\n<html') and f'<head><base href="{origin}/top.html">' in html)
                     self.assertTrue('<h1>巻物 &amp; <em>Scroll</em></h1>' in html and 'data-menu="save" open' not in html)
@@ -8166,6 +8181,144 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.wait_for_function("document.querySelector('.ui-chrome [data-spell-said]').textContent.startsWith('⚠️')")
                     self.assertIsNone(page.evaluate('document.body.dataset.took ?? null'))
                     self.assertEqual(page.evaluate(stored), {**kept, foreign: 'foreign draft'})                                        # nothing else was touched
+                    self.assertEqual(errors, [])
+                finally:
+                    browser.close()
+
+    def test_a_site_spell_travels_as_one_code_by_photo_camera_and_address(self):
+        """🔳 The code of one browser, read as a picture in an empty one: 🖼️ a photo, 📷 the camera (stopped once read) and the address a
+        camera app opens. Reading changes nothing before 🔮; a damaged code, another site's and a picture with none are refused; what one
+        code cannot hold is named, and 💾's file takes it. ``PSWB_GIFS`` keeps header-spell-code.gif."""
+        rng = random.Random()
+        built = pagelib.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>', title='P', css=sourceslib.bundled_css())
+        spell = {'scope': 'code-test', 'module': './code.js', 'private': ['📋 コピー履歴'], 'without': ['🎙️ 録音'],
+                 'keys': {'🎨 設定': ['pswb-theme'], '📝 下書き': ['draft:*'], '🎞️ スライド': ['deck'], '📋 コピー履歴': ['clip']}}
+        def host(spec):
+            return pagelib.add_part(built, componentslib.component_parts('chrome', {'spell': spec}), at='top', scope='.ui-chrome')
+        draft = ''.join(rng.choice('あいうえおABC0123 "') for _ in range(rng.randint(8, 64)))
+        kept = {'pswb-theme': 'green', 'draft:one': draft, 'draft:two': '{"a":[1,2]}'}
+        files = {'top.html': host(spell), 'other.html': host({**spell, 'scope': 'another-site'}),
+                 'code.js': SPELL_CODE_JS}
+        stored = "() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]))"
+        root = '.ui-chrome [data-menu="settings"] '
+        with serve_pages(files) as origin:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    def visit(path='/top.html', state=None, **options):
+                        context = browser.new_context(viewport={'width': 390, 'height': 844}, **options)
+                        page = context.new_page()
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.goto(origin + '/top.html')
+                        page.evaluate("state => {for (const [key, value] of Object.entries(state)) localStorage.setItem(key, value)}", state or {})
+                        page.goto('about:blank')
+                        page.goto(origin + path)
+                        page.wait_for_selector('.ui-chrome[data-js]')
+                        return page
+
+                    def unfold(page):
+                        page.click(root + '> summary')
+                        page.click(root + '.ui-chrome-spell > summary')
+
+                    errors = []
+                    source = visit(state={**kept, 'clip': '["secret"]', 'foreign': 'other project'})
+                    unfold(source)
+                    cam = gif_recorder.GifCamera(source)
+                    cam.hold(400)
+                    said, dialog = source.locator(root + '[data-spell-said]'), source.locator(root + '[data-spell-dialog]')
+                    source.click(root + '[data-spell="qr"]')
+                    expect(dialog).to_be_visible()
+                    expect(dialog.locator('[data-spell-note]')).to_have_text('🎨 設定 · 📝 下書き\n⚠️ 保存した中身が入っています')
+                    box = dialog.bounding_box()
+                    self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= 390 and box['y'] >= 0 and box['y'] + box['height'] <= 844, box)
+                    cam.hold(800)
+                    code = dialog.locator('svg').screenshot()
+                    source.keyboard.press('Escape')
+                    expect(dialog).to_be_hidden()
+                    expect(source.locator(root + '[data-spell="qr"]')).to_be_visible()                      # ⚙️ stays open behind it
+
+                    target = visit(state={'pswb-theme': 'red', 'mine': 'stays'})
+                    before = target.evaluate(stored)
+                    unfold(target)
+                    said, box = target.locator(root + '[data-spell-said]'), target.locator(root + '[data-spell-text]')
+                    def photo(data, name='code.png', kind='image/png'):
+                        target.locator(root + '[data-spell-file]').set_input_files({'name': name, 'mimeType': kind, 'buffer': data})
+                    blank = target.locator(root + '.ui-chrome-spell > summary').screenshot()
+                    photo(blank)                                                                          # a picture with no code
+                    expect(said).to_have_text('🖼️ ⚠️ QRコードが見つかりません')
+                    photo(b'not a picture')
+                    expect(said).to_contain_text('⚠️')
+                    photo(code)
+                    expect(said).to_have_text('🔎 🎨 設定 · 📝 下書き · 3 → 🔮 押すと今の内容と入れ替わります')
+                    self.assertEqual(target.evaluate(stored), before)                                    # read, not restored
+                    digits = box.input_value()
+                    self.assertRegex(digits, r'^[0-9]+$')
+                    self.assertEqual(partslib.save_state(digits, 10), {'📜': kept, 'scope': 'code-test'})  # no 📋: it was not ticked
+                    with target.expect_navigation():
+                        target.click(root + '[data-spell="cast"]')
+                    self.assertEqual(target.evaluate(stored), {**kept, 'mine': 'stays'})
+
+                    at = rng.randrange(len(digits))
+                    broken = digits[:at] + str((int(digits[at]) + rng.randint(1, 9)) % 10) + digits[at + 1:]
+                    foreign = partslib.save_text({'📜': kept, 'scope': 'another-site'}, 10)
+                    for line in (broken, digits[:-3], foreign, 'https://example.com/'):                  # 🔳 of damaged, cut, other sites' codes
+                        page = visit('/top.html#spell=' + line, {'pswb-theme': 'red'})
+                        expect(page.locator(root + '[data-spell-said]')).to_have_text('⚠️ じゅもんが ちがいます')
+                        self.assertEqual((page.evaluate(stored), page.url), ({'pswb-theme': 'red'}, origin + '/top.html'))
+                        page.context.close()
+
+                    landed = visit('/top.html#spell=' + digits)                                          # 📱 what a camera app opens
+                    expect(landed.locator(root + '[data-spell-said]')).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3')
+                    self.assertEqual((landed.url, landed.evaluate(stored)), (origin + '/top.html', {}))
+                    with landed.expect_navigation():
+                        landed.click(root + '[data-spell="cast"]')
+                    self.assertEqual(landed.evaluate(stored), kept)
+
+                    # 📷 a camera that sees the code; its track ends as soon as the code is read, and when ✖️ shuts it.
+                    lens = """picture => {const canvas = document.createElement('canvas'), image = new Image();canvas.width = canvas.height = 720;
+                      const ctx = canvas.getContext('2d');image.onload = () => {window.lens = setInterval(() => {ctx.fillStyle = '#ccc';ctx.fillRect(0, 0, 720, 720);
+                        if (window.show !== false) ctx.drawImage(image, 24, 24, 672, 672)}, 50)};image.src = 'data:image/png;base64,' + picture;
+                      Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {getUserMedia: async asked => {window.asked = asked;return window.stream = canvas.captureStream(20)}}})}"""
+                    seer = visit()
+                    seer.evaluate(lens, base64.b64encode(code).decode())
+                    unfold(seer)
+                    self.assertIsNone(seer.evaluate('window.asked ?? null'))                              # only a press starts it
+                    seer.click(root + '[data-spell="camera"]')
+                    expect(seer.locator(root + '[data-spell-said]')).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3', timeout=15000)
+                    expect(seer.locator(root + '[data-spell-dialog]')).to_be_hidden()
+                    self.assertEqual(seer.evaluate("[asked.video.facingMode.ideal, asked.audio, ...stream.getTracks().map(t => t.readyState)]"), ['environment', False, 'ended'])
+                    seer.evaluate("window.show = false")
+                    seer.click(root + '[data-spell="camera"]')
+                    expect(seer.locator(root + '[data-spell-dialog] video')).to_be_visible()
+                    seer.click(root + '[data-spell-dialog] button')
+                    seer.wait_for_function("stream.getTracks().every(t => t.readyState === 'ended')")
+                    seer.evaluate("Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {getUserMedia: async () => {throw new DOMException('no', 'NotAllowedError')}}})")
+                    seer.click(root + '[data-spell="camera"]')
+                    expect(seer.locator(root + '[data-spell-said]')).to_have_text('📷 ⚠️ カメラを使えません。🖼️ で写真から読めます')
+
+                    # 🚫 more than one code holds: the rest is named, and 💾 → 🖼️ carries all of it
+                    deck = ''.join(chr(rng.randrange(0x4e00, 0x9fff)) for _ in range(rng.randint(900, 1400)))
+                    source.evaluate("deck => localStorage.setItem('deck', deck)", deck)
+                    source.click(root + '[data-spell="qr"]')
+                    expect(source.locator(root + '[data-spell-note]')).to_contain_text('🚫 1枚に入りません 🎞️ スライド → 💾')
+                    cam.hold(800)
+                    source.keyboard.press('Escape')
+                    with source.expect_download() as download:
+                        source.click(root + '[data-spell="file"]')
+                    whole = Path(download.value.path()).read_bytes()
+                    self.assertEqual(json.loads(whole)['state'], {'📜': {**kept, 'deck': deck}, 'scope': 'code-test'})
+                    source.locator(root + '[data-spell-group]').evaluate_all("boxes => boxes.forEach(b => {b.checked = b.value.includes('スライド')})")
+                    source.click(root + '[data-spell="qr"]')
+                    expect(source.locator(root + '[data-spell-said]')).to_have_text('🚫 1枚に入りません 🎞️ スライド → 💾')
+                    expect(source.locator(root + '[data-spell-dialog]')).to_be_hidden()                   # none of it fits: no empty code
+                    unfold(target)
+                    photo(whole, 'code-test.json', 'application/json')
+                    expect(said).to_contain_text('🎞️ スライド')
+                    with target.expect_navigation():
+                        target.click(root + '[data-spell="cast"]')
+                    self.assertEqual(target.evaluate(stored), {**kept, 'deck': deck, 'mine': 'stays'})
+                    if os.environ.get('PSWB_GIFS'):
+                        gif_recorder.gif_targets_from(os.environ['PSWB_GIFS'], ['header-spell-code'])['header-spell-code'].write_bytes(gif_recorder.encode_gif(cam.shots))
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()

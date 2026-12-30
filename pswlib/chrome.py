@@ -539,15 +539,35 @@ def _chrome_page_formats(value: Any) -> list[str]:
 
 
 @_from_entry
+def _chrome_spell_groups(spell: dict[str, Any]) -> dict[str, Sequence[str]]:
+    """Label → storage keys. A plain list of keys is one group with no label."""
+    return spell["keys"] if isinstance(spell["keys"], dict) else {"": spell["keys"]}
+
+
+@_from_entry
 def _chrome_spell_spec(spell: Any) -> dict[str, Any] | None:
-    if spell is not None:
-        if (not isinstance(spell, dict) or set(spell) != {"scope", "keys"}
-                or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])
-                or not isinstance(spell["keys"], (list, tuple)) or not 1 <= len(spell["keys"]) <= 256
-                or any(not isinstance(key, str) or not key or len(key) > 256 for key in spell["keys"])
-                or len(set(spell["keys"])) != len(spell["keys"])):
-            raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
-    return spell
+    """``{"scope", "keys"}`` and, for a site, ``private`` and ``without`` (labels) and ``module`` (an address)."""
+    if spell is None:
+        return None
+    if (not isinstance(spell, dict) or not {"scope", "keys"} <= set(spell) <= {"scope", "keys", "private", "without", "module"}
+            or not isinstance(spell["scope"], str) or not _CHROME_TOKEN.fullmatch(spell["scope"])):
+        raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    groups = _chrome_spell_groups(spell)
+    if any(not isinstance(part, (list, tuple)) for part in groups.values()):
+        raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    keys = [key for part in groups.values() for key in part]
+    if (not 1 <= len(keys) <= 256 or not all(groups.values())
+            or any(not isinstance(key, str) or not key.rstrip("*") or "*" in key[:-1] or len(key) > 256 for key in keys)
+            or len(set(keys)) != len(keys)):
+        raise ValueError("spell requires a scope token and 1..256 distinct storage keys")
+    if isinstance(spell["keys"], dict):
+        for label in groups:
+            _chrome_text(label, "spell group", 40)
+    private, without = spell.get("private", ()), spell.get("without", ())
+    if (not isinstance(private, (list, tuple)) or not isinstance(without, (list, tuple)) or not set(private) <= set(groups) - {""}
+            or any(not isinstance(label, str) or not label or len(label) > 40 for label in without)):
+        raise ValueError("spell private names some of its groups, without lists labels")
+    return {**spell, "module": _chrome_href(spell["module"])} if "module" in spell else spell
 
 
 @_from_entry
@@ -556,8 +576,9 @@ def _chrome_spell_scopes(site: Any, artifacts: Sequence[Any]) -> None:
     owners: dict[str, set[str]] = {}
     claimed: dict[str, str] = {}
     if site:
-        owners[site["scope"]] = set(site["keys"])
-        claimed.update((key, site["scope"]) for key in site["keys"])
+        site_keys = {key for part in _chrome_spell_groups(site).values() for key in part}
+        owners[site["scope"]] = site_keys
+        claimed.update((key, site["scope"]) for key in site_keys)
     for artifact in artifacts:
         if artifact is None:
             continue
@@ -633,7 +654,13 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``page_formats`` selects generic page snapshots (markdown, html, json); [] means only declared artifact formats.
                 A view may override this list. The site's settings spell is independent; page-derived rows in artifact mode
                 do not include it. A ``{label, key, native: True}`` row dispatches directly with title/saved, no DOM serialization.
-    ``spell``   opt-in site settings recovery in ⚙️; only its registered keys are restored.
+    ``spell``   opt-in recovery of what the site keeps in this browser, in ⚙️; only its registered keys are read or restored.
+                ``{"scope", "keys"}``: keys is a list, or groups of them (``{"🎨 設定": [...], "📋 コピー履歴": [...]}``: a ☑️ each); a key
+                ending in ``*`` is every key that starts so. ``private`` lists the groups that start unticked, ``without`` names what never
+                travels (too large: said, greyed out). ``module`` is the address of MAKIMONO's ``qr`` (``qr.mjs``): with it 🔳 shows the
+                spell as one QR code, 📷 reads one with the camera, 🖼️ from a photo, and 💾 keeps the groups as a file. It loads at the
+                first press. When it also exports ``dictionary`` (a string of what such saves often hold), spells are deflated with it as
+                the preset dictionary, about half the length; never change that string, or the spells written with it are lost
     ``artifact_spell``   the same {scope, keys} contract, offered in 💾 and 📂 of this page or view, never mixed into other formats.
                 Different scopes must have disjoint keys; the same artifact scope and key set may be shared intentionally.
     ``replaces`` ``"#id,#id"``: the page's own controls these rows stand in for, hidden once the script runs (without it they stay)
@@ -817,9 +844,23 @@ def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool 
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
              f'<button type="button" data-spell="write" {_chrome_said("spell-write")}>📜</button>') if mode != "cast" else ""
     cast = f'<button type="button" data-spell="cast" {_chrome_said("spell-cast")}>🔮</button>' if mode != "write" else ""
-    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"{attrs}><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>'
-            f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" {_chrome_said("spell")}></textarea>'
-            f'<p>{write}{cast}<output data-spell-said aria-live="polite"></output></p></details>')
+    rows = ""
+    if isinstance(spell["keys"], dict):
+        rows = '<div class="ui-chrome-spell-groups">' + "".join(
+            f'<label><input type="checkbox" data-spell-group value="{escape(label, quote=True)}"{"" if label in spell.get("private", ()) else " checked"}>{escape(label)}</label>'
+            for label in spell["keys"]) + "".join(
+            f'<label {_chrome_said("spell-without")}><input type="checkbox" disabled>{escape(label)}</label>' for label in spell.get("without", ())) + "</div>"
+    codes = dialog = ""
+    if "module" in spell:
+        codes = (f'<p><button type="button" data-spell="qr" {_chrome_said("spell-qr")}>🔳</button>'
+                 f'<button type="button" data-spell="camera" {_chrome_said("spell-camera")}>📷</button>'
+                 f'<label class="ui-chrome-load ui-chrome-spell-file" {_chrome_said("spell-file")}>🖼️<input type="file" accept="image/*,.json,application/json" data-spell-file {_chrome_said("spell-file")}></label>'
+                 f'<button type="button" data-spell="file" {_chrome_said("spell-keep")}>💾</button></p>')
+        dialog = (f'<dialog class="ui-chrome-spell-dialog" data-spell-dialog {_chrome_said("spell")}><div data-spell-view></div><p data-spell-note aria-live="polite"></p>'
+                  f'<form method="dialog"><button {_chrome_said("close")}>✖️</button></form></dialog>')
+    return (f'<details class="ui-chrome-spell" data-spell-config="{config}"{attrs}><summary>📜 {_CHROME_WORDS["spell"][0]}</summary>{rows}{codes}'
+            f'<textarea class="ui-input" rows="4" data-spell-text spellcheck="false" autocomplete="off" data-chrome-private {_chrome_said("spell")}></textarea>'
+            f'<p>{write}{cast}</p><output data-spell-said aria-live="polite"></output>{dialog}</details>')
 
 
 @_from_entry

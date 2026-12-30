@@ -10,7 +10,8 @@ export async function copyText(value){const text=String(value);try{await navigat
 export function keeper(key){
  const box=()=>{try{return globalThis.localStorage??null}catch{return null}};
  return[()=>{try{return box()?.getItem(key)??null}catch{return null}},
-  text=>{try{const b=box();if(!b)return false;if(text==null)b.removeItem(key);else b.setItem(key,String(text));return true}catch{return false}}]}
+  text=>{try{const b=box();if(!b)return false;if(text==null)b.removeItem(key);else b.setItem(key,String(text));return true}catch{return false}},
+  ()=>{try{return Object.keys(box()??{})}catch{return[]}}]}
 /** 🔗 Whether a part binds el for the first time on this page: once("sheet", dialog). One registry per page, so every copy of a module
  (a view's inline one and the file) binds an element once. */
 export function once(kind,el){

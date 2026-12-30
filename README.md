@@ -773,7 +773,7 @@ them to a page built some other way; a page that has them keeps them, and withou
 💾 is on every page: this page as a file, made in the page and sent nowhere. 📝 Markdown is what the view shows
 (`pageMarkdown`: headings, lists, GFM tables, code fences, links, math and figures by their text or label; hidden parts and the
 chrome are left out), 🌐 HTML is the page itself with a `<base>`, and 🧾 JSON (`pswb-page-save/1`) holds the Markdown and, on a site
-with a `spell`, the registered keys. With a spell the Markdown and the JSON also carry the spell, and 📂 (the menu beside 💾) takes a saved JSON back
+with a `spell`, the registered keys (of the groups ticked in ⚙️'s 📜). 📂 (the menu beside 💾) takes a saved JSON back
 under the same rules as 🔮 (same scope, registered keys only, all or nothing, then a reload). A page adds formats of its own with
 `save` rows (`{"label": "🎼 MIDI", "key": "midi"}`; it answers `ui-chrome-action`), a screen's view with its own `save`, and a 💾
 that a page listed among `tools` joins the same menu. A row keyed `markdown`, `html` or `json` stands in for the chrome's.
@@ -846,7 +846,17 @@ Choose a scope unique to the site, and register only the exact keys it intends t
 theme are included only when explicitly registered; other Pages projects on the same origin may have their own data. 📜 exports
 registered values as a spell in the selected alphabet (`save_state(text, kinds)` reads `{"📜": {key: value}, "scope": "project-id"}`).
 🔮 rejects a different scope or any unregistered key before changing storage, rolls back any successful writes on failure, and
-reloads only on success. A spell that is not one of these is refused (⚠️): nothing is passed on to the page. 🌐 changes every word these parts put on the page —
+reloads only on success. A spell that is not one of these is refused (⚠️): nothing is passed on to the page.
+
+`keys` can also be groups, `{"🎨 設定": ["pswb-theme"], "📝 下書き": ["pswb-drafts:my-site*"], "📋 コピー履歴": ["pswb-clip"]}`: each is a ☑️ (those in
+`private` start unticked), a key ending in `*` is every key that starts so, and `without: ["🎙️ 録音"]` names what never travels. With
+`module`, the address of MAKIMONO's `qr` (`qr.mjs`: `writeQR`, `readQR`, `zlibSync`, `unzlibSync`), 🔳 shows the ticked groups as **one**
+QR code: the page's address, `#spell=` and the spell in digits, so a phone's camera app opens the site on it (a browser never sends what
+follows `#`). 📷 reads a code with the camera (asked for at the press, stopped once read), 🖼️ from a photo or from 💾's file; every picture stays
+in the page. Whatever was read waits in the box and changes nothing before 🔮. Groups are added in their order while one code holds
+them (up to about 2.9 KB deflated); the rest is named beside 🚫, and 💾 takes everything. When the module also exports `dictionary`, a
+string of what such saves often hold, spells are deflated with it and come out at about half; keep that string as it is for good, since a
+spell written with another one cannot be read. 🌐 changes every word these parts put on the page —
 the chrome's tooltips, the board's "in N min", 🫧, the foot's 🚪 and 📦, the way back's ポートフォリオ and GitHub リポジトリ (catalogue
 words, found by their words) and the stand-in line of a page that says nothing of itself — and every word this module writes into the page's
 own body, found by its words (a format such as `⌨️ x.py · 全 3 コマンド` by its shape): a runbook's labels, states, 🤖 and copy messages,
@@ -1278,11 +1288,12 @@ Both texts start with a 16-bit check (CRC-16/CCITT-FALSE), so a spell with one w
 the layout, so a later layout can still read an old spell.
 
 **📜 Four character sets.** `spell_text(data, kinds)` / `spell_bytes(text, kinds)` (`spellText` / `spellBytes`) draw from
-four explicitly selected sets. The header defaults to hiragana (64); the larger alphabets are opt-in.
+four explicitly selected sets, and `10` writes digits for a QR code. The header defaults to hiragana (64); the larger alphabets are opt-in.
 
 | `kinds` | characters | a character carries | 12 bytes, in characters | an 11.7 KB JSON, in characters | for |
 |---|---|---|---|---|---|
 | — (the line) | A–Z a–z 0–9 - _ | 6 bits, 1 byte | — | 15,570 | files, URLs (the fewest bytes for short states) |
+| 10 | 0–9 | 7 bytes in 17 digits | 34 | — | a QR code (its digit mode), an address |
 | 64 | hiragana | 6 bits, 3 bytes | 19 | 4,616 | writing down and typing back |
 | `"kana"` | hiragana + katakana (128 distinct characters) | 7 bits | 17 | — | no Latin letters |
 | 128 | hiragana + katakana + A–Z | 7 bits | 17 | 3,957 | a little shorter to read |
@@ -1297,7 +1308,7 @@ text = pswlib.parts.save_text({"schema": "world-save/1", "bag": ["🍠"] * 40}, 
 pswlib.parts.save_state(text, 4096)                                                   # … as it was
 ```
 
-`save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: a format/compression byte followed by the JSON, deflated if shorter (0/1 for the numeric modes, 2/3 for `"kana"`). This distinguishes the two 128-character alphabets during automatic restoration, and is
+`save_text(state, kinds)` / `save_state(text, kinds)` write the state as such a spell: a format/compression byte followed by the JSON, deflated if shorter (0/1 for the numeric modes, 2/3 for `"kana"`; 5/7 when it was deflated with a preset `dictionary`). This distinguishes the two 128-character alphabets during automatic restoration, and is
 what makes a long JSON short (the line itself is not deflated, and stays as it was). In records.js `saveText(state, kinds)` and
 `saveState(text, kinds)` are then Promises (browsers deflate asynchronously); without `kinds` they return at once, as before. The 128
 add を ん, the katakana no hiragana looks like (no ウ カ キ セ ヘ モ ヤ リ ヲ ン) and A–Z. The `"kana"` alphabet uses the first 102 symbols of the 128 alphabet, followed by 26 voiced or semi-voiced katakana in place of A–Z.

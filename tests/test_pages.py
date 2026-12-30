@@ -4648,6 +4648,22 @@ def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema(
     assert "aliases" not in sourceslib.js_source("chrome.js")
 
 
+def test_a_site_spell_groups_its_keys_and_offers_a_qr_code_only_with_its_module():
+    """🔳 A group is a ☑️ (📋 private ones start unticked, what never travels is greyed out); 🔳 📷 🖼️ 💾 need MAKIMONO's module."""
+    spell = {"scope": "site", "keys": {"🎨 設定": ["theme"], "📝 下書き": ["draft:*"], "📋 コピー履歴": ["clip"]},
+             "private": ["📋 コピー履歴"], "without": ["🎙️ 録音"]}
+    html = chromelib.chrome_html({"spell": spell})
+    assert 'data-spell-group value="🎨 設定" checked>' in html and 'data-spell-group value="📋 コピー履歴">' in html
+    assert '<input type="checkbox" disabled>🎙️ 録音' in html and "data-spell-dialog" not in html
+    html = chromelib.chrome_html({"spell": {**spell, "module": "./vendor/qr.mjs"}})
+    assert all(f'data-spell="{name}"' in html for name in ("qr", "camera", "file", "write", "cast")) and "data-spell-file" in html and "capture" not in html
+    plain = {"scope": "site", "keys": ["a"]}
+    for bad in ({**plain, "keys": {}}, {**plain, "keys": {"🎨": []}}, {**plain, "keys": {"🎨": ["a"], "📝": ["a"]}}, {**plain, "keys": ["*"]}, {**plain, "keys": ["a*b"]},
+                {**plain, "private": ["🎨"]}, {**plain, "without": [""]}, {**plain, "module": "javascript:0"}, {**plain, "dictionary": "./d"}):
+        with pytest.raises(ValueError):
+            chromelib.chrome_validate({"spell": bad})
+
+
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
     """🧰 chrome_rows_script / chrome_rows_of: what a page asks a host's header for (Ironmate's studios: 📋 the shelf, 💻 ⇄ 📱);
     chrome_hosting joins the page's own rows in and gives each view of a screen its rows, drawn as templates the script swaps in."""
@@ -5118,11 +5134,12 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
     assert ":where(.ui-chrome).ui-world-head{" in css                         # the root is .ui-chrome.ui-world-head: no space there
     for map_only in (".ui-floor", ".ui-spot", ".ui-player", ".ui-sheet{", ".ui-world-view", ".ui-world-dpad", ".ui-prop"):
         assert map_only not in css, map_only
-    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie", "import("):
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "cookie"):
         assert word not in js, word
+    assert js.count("import(") == 1 and "import(new URL(module,document.baseURI).href)" in js      # 🔳 the qr module a site names in its spell, at a press
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang", "switches"] and "'ui-chrome:'+el.id" in js      # ⭐, 🌐 and 🔘 the switches,
-    # 💾 keeper: itself, the shell, 🎨, 📜 restore and write, then 💾's state (the same registered keys) and 📂 its way back
-    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
+    # 💾 keeper: itself, the shell, 🎨, then 📜: which keys of a prefix there are, their values, and the one way back (💾 and 📂 use the same)
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = pagelib.add_part(pagelib.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=sourceslib.bundled_css()),
                        componentslib.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
@@ -7394,7 +7411,7 @@ console.log(JSON.stringify({out,refused:refused(wrong),cut,fit,flag:[...bitsPack
         self.assertTrue(all("\u4e00" <= c <= "\u9fff" for c in kanji))
         self.assertEqual((kanji[:8], kanji[-1]), ("亜唖娃阿哀愛挨姶", "昊"))  # JIS X 0208 order: level 1, then level 2
         self.assertTrue(all(len(c.encode("utf-16-le")) == 2 and unicodedata.normalize("NFKC", c) == c for c in full))   # one unit each, and pasting keeps them
-        with self.assertRaisesRegex(ValueError, "kinds is 64, kana, 128 or 4096"):
+        with self.assertRaisesRegex(ValueError, "kinds is 10, 64, kana, 128 or 4096"):
             partslib.spell_text(b"", 256)
         layout = [("version", 4), ("level", 7), ("gold", 16), ("hp", 10), ("mp", 10), ("items", 24), ("flags", 25)]
         state = {"version": 1, "level": 12, "gold": 3456, "hp": 87, "mp": 30, "items": 45, "flags": 126991}
@@ -7453,7 +7470,7 @@ for(const c of cases)out.push({spell:spellText(c.bytes,c.kinds),bytes:[...spellB
 const refused=wrong.filter(t=>{try{spellBytes(t,128);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
 let cut=0;for(const [t,kinds] of [[cases[2].save.slice(0,-1),4096],[cases[2].save,128],[spellText([2,123,125],128),128],[spellText([1,9,9,9],128),128],[spellText([],4096),4096]])
  try{await saveState(t,kinds)}catch(e){cut+=/cut or changed/.test(e.message)}
-let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 64, kana, 128 or 4096/.test(e.message)}
+let fit=0;for(const f of [()=>spellText([],256),()=>spellBytes("あ",32)])try{f()}catch(e){fit+=/kinds is 10, 64, kana, 128 or 4096/.test(e.message)}
 const line=saveText({a:1});
 console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line)],promise:saveText({a:1},64) instanceof Promise}))"""
         got = json.loads(node_js(script, json.dumps(cases, ensure_ascii=False), json.dumps(wrong, ensure_ascii=False)).stdout)
@@ -7461,6 +7478,44 @@ console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line
         for case, js in zip(cases, got["out"]):
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))    # the same spell; JavaScript reads Python's
             self.assertEqual(partslib.save_state(js["save"], case["kinds"]), case["state"])                                  # and Python JavaScript's
+
+    def test_a_spell_in_digits_and_a_preset_dictionary_agree_in_both_languages(self):
+        """🔳 kinds 10 is what a QR code holds: digits alone, 7 bytes in 17, refused with any one digit wrong or missing. A preset dictionary
+        (MAKIMONO's qr brings zlibSync; Node's zlib stands in here) makes a short state shorter, and is needed again to read it."""
+        rng = random.Random()
+        words = json.dumps({"scope": "site", "📜": {"hero": {"level": 1, "gold": 0, "bag": ["やくそう"]}}}, ensure_ascii=False)
+        cases = []
+        for size in [*range(16), rng.randint(500, 2900)]:
+            data = rng.randbytes(size)
+            line = partslib.spell_text(data, 10)
+            self.assertRegex(line, r"^[0-9]+$")
+            self.assertEqual(partslib.spell_bytes(line, 10), data)
+            state = {"scope": "site", "📜": {"hero": {"level": size, "gold": rng.randrange(10**6), "bag": ["やくそう"] * rng.randint(0, 9)}}}
+            save = partslib.save_text(state, 10, dictionary=words.encode())
+            self.assertEqual(partslib.save_state(save, 10, dictionary=words.encode()), state)
+            self.assertLess(len(save), len(partslib.save_text(state, 10)))
+            cases.append({"bytes": list(data), "spell": line, "state": state, "save": save})
+        line = partslib.spell_text(rng.randbytes(20), 10)
+        wrong = [line[:i] + digit + line[i + 1:] for i in range(len(line)) for digit in "0123456789" if digit != line[i]]
+        wrong += [line[:-1], line + "0", "", "x" + line, "9" * 17]
+        for text in wrong:
+            with self.assertRaisesRegex(ValueError, "^じゅもんが ちがいます$"):
+                partslib.spell_bytes(text, 10)
+        for other in (b"", b"another dictionary"):
+            with self.assertRaisesRegex(ValueError, "cut or changed"):
+                partslib.save_state(cases[-1]["save"], 10, dictionary=other)
+        script = r"""import {deflateSync,inflateSync} from "node:zlib";import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
+const {cases,wrong,words}=JSON.parse(process.argv[2]),dictionary=new TextEncoder().encode(words),out=[];
+const zip={dictionary,zlibSync:(b,o)=>new Uint8Array(deflateSync(b,o)),unzlibSync:(b,o)=>new Uint8Array(inflateSync(b,o))};
+for(const c of cases)out.push({spell:spellText(c.bytes,10),bytes:[...spellBytes(c.spell,10)],state:await saveState(c.save,10,zip),save:await saveText(c.state,10,zip)});
+const refused=wrong.filter(t=>{try{spellBytes(t,10);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
+let cut=0;for(const other of [undefined,{...zip,dictionary:new Uint8Array(9)}])try{await saveState(cases[0].save,10,other)}catch(e){cut+=/cut or changed/.test(e.message)}
+console.log(JSON.stringify({out,refused,cut}))"""
+        got = json.loads(node_js(script, json.dumps({"cases": cases, "wrong": wrong, "words": words}, ensure_ascii=False)).stdout)
+        self.assertEqual((got["refused"], got["cut"]), (len(wrong), 2))
+        for case, js in zip(cases, got["out"]):
+            self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
+            self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
 
     def test_portable_save_refuses_numeric_rounding(self):
         import base64
