@@ -532,16 +532,19 @@ def round_face_toon(*, expression: str | None = None, eyes: str | None = None, m
     block: dict[str, Any] = {"type": "face"}
     for key, value in (("expression", expression), ("eyes", eyes), ("mouth", mouth), ("cheeks", cheeks),
                        ("shape", shape if shape != "round" else None), ("style", style if style != "flat" else None),
-                       ("badge", badge or None), ("label", label or None)):
+                       ("badge", badge or None)):
         if value:
             block[key] = value
+    # Match the editor's record order and the ui-toon host's default codec.
+    if size is not None:
+        block["size"] = size
+    if label:
+        block["label"] = label
     if wear:
         block["wear"] = list(wear)
     if colors:
-        block["colors"] = dict(colors)
-    if size is not None:
-        block["size"] = size
-    return dump_toon({"blocks": [block]}, list_over=0)
+        block["colors"] = dict(sorted(colors.items()))
+    return dump_toon({"blocks": [block]})
 
 
 def parse_round_face_toon(text: str) -> dict[str, Any]:
@@ -684,7 +687,8 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
         block[key] = key === 'size' ? Number(face[key]) : face[key];
     }
     if (face.wear.length) block.wear = face.wear;
-    if (Object.keys(face.colors).length) block.colors = face.colors;
+    if (Object.keys(face.colors).length)
+      block.colors = Object.fromEntries(Object.keys(face.colors).sort().map(part => [part, face.colors[part]]));
     return {blocks: [block]};
   }
   function editorFace(data) {
