@@ -4664,6 +4664,49 @@ def test_a_site_spell_groups_its_keys_and_offers_a_qr_code_only_with_its_module(
             chromelib.chrome_validate({"spell": bad})
 
 
+def test_saved_json_is_read_whole_before_looking_for_a_spell_address():
+    """📂 💾's JSON restores whatever text it holds, `#spell=` included; a QR code's address and a plain spell still read."""
+    script = r"""import fs from 'node:fs';import assert from 'node:assert/strict';
+import {saveText,saveState} from './js/records.js';
+const source=fs.readFileSync(REPO+'/pswlib/assets/chrome.js','utf8');
+const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));
+const code=part('  spellHas=','  spellHeld=')+part('  spellRead=async','  spellPut=')+part('  spellOffer=async','  spellShow=');
+const box={value:''},spell={dataset:{spellConfig:JSON.stringify({scope:'site',keys:{'📝 下書き':['draft:*']}})},querySelector:()=>box};
+const config=spell=>JSON.parse(spell.dataset.spellConfig);
+const {spellRead,spellOffer}=new Function('spellConfig','spellKit','saveState','spellName','spellSay','chromeWord','lang',
+ 'const '+code+' z=0;return {spellRead,spellOffer};')(
+ s=>{const c=config(s);return {...c,groups:Object.entries(c.keys)}},async()=>null,saveState,n=>n,()=>{},(_,k)=>k,'ja');
+const saved=(state,extra={})=>JSON.stringify({schema:'pswb-page-save/1',title:'page',...extra,state});
+const make=value=>({scope:'site','📜':{'draft:a':value}});
+for(const [value,extra] of [['plain',{}],['Use #spell= to transfer',{}],['plain',{url:'https://example.com/#spell=123'}],['plain',{title:'#spell=12'}]]){
+ const state=make(value),text=' \n'+saved(state,extra)+'\n';
+ assert.deepEqual(await spellRead(spell,text),[['draft:a',value]]);
+ assert.equal(await spellOffer(spell,text),true);
+ assert.equal(box.value,text.trim());
+ assert.deepEqual(await spellRead(spell,box.value),[['draft:a',value]]);
+}
+const state=make('Use #spell=123');
+const digits=await saveText(state,10),kana=await saveText(state,'kana');
+for(const [text,expected] of [['https://example.com/#spell='+digits,digits],['#spell='+digits,digits],[' '+kana+' ',kana]]){
+ assert.deepEqual(await spellRead(spell,text),[['draft:a',state['📜']['draft:a']]]);
+ assert.equal(await spellOffer(spell,text),true);
+ assert.equal(box.value,expected);
+}
+for(const bad of [
+ saved(make('#'+'spell=123'),{schema:'other'}),
+ saved({scope:'other','📜':{'draft:a':'#spell=123'}}),
+ saved({scope:'site','📜':{secret:'#spell=123'}}),
+ '{"schema":"pswb-page-save/1", #spell='+digits,
+ '#spell=12x']){
+ box.value='unchanged';
+ await assert.rejects(spellRead(spell,bad));
+ assert.equal(await spellOffer(spell,bad),false);
+ assert.equal(box.value,'unchanged');
+}
+console.log('ok')"""
+    assert node_js(script).stdout.strip() == "ok"
+
+
 def test_a_page_declares_its_rows_once_and_every_host_places_them():
     """🧰 chrome_rows_script / chrome_rows_of: what a page asks a host's header for (Ironmate's studios: 📋 the shelf, 💻 ⇄ 📱);
     chrome_hosting joins the page's own rows in and gives each view of a screen its rows, drawn as templates the script swaps in."""
