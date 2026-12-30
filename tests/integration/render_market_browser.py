@@ -1194,7 +1194,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         # Checkbox order and normalized color inputs must not rewrite an
                         # accepted TOON record when only the label is edited.
                         defaults = {part["id"]: part["default"] for part in round_face_parts()}
-                        ordered = {"type": "face", "wear": ["hat-left", "glasses"],
+                        # Use actual editor checkbox IDs in reverse DOM order.
+                        # The Python drawing also accepts placement suffixes, but this
+                        # editor currently cannot represent them.
+                        ordered = {"type": "face", "wear": ["hat", "glasses"],
                                    "colors": {"head": defaults["head"], "eyes": "#ABCDEF"}}
                         toon.fill(dump_toon({"blocks": [ordered]}))
                         expect(label).to_have_value("")
@@ -1205,6 +1208,17 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertEqual(parse_toon(toon.input_value())["blocks"][0],
                                          {**ordered, "label": "順序と色"})
                         self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
+                        # A valid Python drawing with an unrepresentable placement must
+                        # be refused, not silently mapped to the editor's right-side hat.
+                        toon.fill(dump_toon({"blocks": [{**ordered, "wear": ["hat-left", "glasses"]}]}))
+                        expect(notice).to_contain_text("TOONを読めません: wear")
+                        expect(copy).to_be_disabled()
+                        expect(label).to_have_value("順序と色")
+                        expect(page.locator('[data-face-wear="hat"]')).to_be_checked()
+                        self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
+                        toon.fill(dump_toon({"blocks": [{**ordered, "label": "順序と色"}]}))
+                        expect(copy).to_be_enabled()
+                        expect(notice).to_have_text("")
                         self.assertFalse(errors, errors)
                     finally:
                         page.close()
