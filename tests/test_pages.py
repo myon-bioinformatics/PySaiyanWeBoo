@@ -4649,13 +4649,13 @@ def test_a_spell_restores_only_registered_keys_and_a_page_reads_only_its_schema(
 
 
 def test_a_site_spell_groups_its_keys_and_offers_a_qr_code_only_with_its_module():
-    """🔳 A group is a ☑️ (📋 private ones start unticked, what never travels is greyed out); 🔳 📷 🖼️ 💾 need MAKIMONO's module."""
+    """🔳 A group is a ☑️ (📋 private ones start unticked, what never travels is greyed out); 🔳 📷 🖼️ 💾 need the site's module."""
     spell = {"scope": "site", "keys": {"🎨 設定": ["theme"], "📝 下書き": ["draft:*"], "📋 コピー履歴": ["clip"]},
              "private": ["📋 コピー履歴"], "without": ["🎙️ 録音"]}
     html = chromelib.chrome_html({"spell": spell})
     assert 'data-spell-group value="🎨 設定" checked>' in html and 'data-spell-group value="📋 コピー履歴">' in html
     assert '<input type="checkbox" disabled>🎙️ 録音' in html and "data-spell-dialog" not in html
-    html = chromelib.chrome_html({"spell": {**spell, "module": "./vendor/qr.mjs"}})
+    html = chromelib.chrome_html({"spell": {**spell, "module": "./tools/spell.mjs"}})
     assert all(f'data-spell="{name}"' in html for name in ("qr", "camera", "file", "write", "cast")) and "data-spell-file" in html and "capture" not in html
     plain = {"scope": "site", "keys": ["a"]}
     for bad in ({**plain, "keys": {}}, {**plain, "keys": {"🎨": []}}, {**plain, "keys": {"🎨": ["a"], "📝": ["a"]}}, {**plain, "keys": ["*"]}, {**plain, "keys": ["a*b"]},

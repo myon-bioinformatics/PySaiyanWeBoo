@@ -287,7 +287,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    return groups.filter(([name])=>!out.has(name)).map(([name,keys])=>[name,Object.fromEntries(
     keys.flatMap(k=>k.endsWith('*')?keeper(k)[2]().filter(key=>spellHas([k],key)).sort():[k]).map(k=>[k,keeper(k)[0]()]).filter(([,v])=>v!==null))]).filter(([,values])=>Object.keys(values).length)},
   spellState=(spell,held=spellHeld(spell))=>({'📜':Object.assign({},...held.map(([,values])=>values)),scope:spellConfig(spell).scope}),
-  // 🔳 MAKIMONO's qr module (with the site's deflate dictionary, when it exports one), loaded at the first press that needs it: the one
+  // 🔳 The site's code module (drawQR, readQR, zlibSync, unzlibSync, and its deflate dictionary when it exports one), loaded at the first press that needs it: the one
   // thing this module ever loads, only for a site that names it. A failed load is tried again.
   spellKit=async({module})=>{if(!module)return null;
    return spellKitLoad??=import(new URL(module,document.baseURI).href).then(kit=>({...kit,dictionary:kit.dictionary&&new TextEncoder().encode(kit.dictionary)})).catch(error=>{spellKitLoad=null;throw error})},
@@ -335,11 +335,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     a.href=url;a.download=config.scope+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);tell('💾 '+a.download)}
    else if(act==='qr'){   // 🔳 this page's address with the spell after its #: a camera app opens the site there, and what follows # is never sent
     const kit=await spellKit(config),held=spellHeld(spell),here=location.href.split(/[?#]/)[0].replace(/index\.html$/,'')+'#spell=',
-     draw=async groups=>kit.writeQR([[here,'Byte'],[await saveText(spellState(spell,groups),10,kit),'Numeric']]);
+     draw=async groups=>kit.drawQR([[here,'Byte'],[await saveText(spellState(spell,groups),10,kit),'Numeric']]);
     let fit=held,qr=await draw(held);const over=[];
     if(!qr){fit=[];for(const group of held){const next=await draw([...fit,group]);if(next){fit.push(group);qr=next}else over.push(spellName(group[0]))}}   // one code: what does not fit is said, never dropped in silence
     const left=over.length?'🚫 '+chromeWord(lang,'spell-over')+' '+over.filter(Boolean).join(' · ')+' → 💾':'';tell(left||'🔳 '+Object.keys(spellState(spell,fit)['📜']).length);
-    if(fit.length){const view=document.createElement('div');view.innerHTML=qr.svg;view.className='ui-chrome-spell-code';
+    if(fit.length){const view=document.createElement('div');view.innerHTML=qr;view.className='ui-chrome-spell-code';
      view.setAttribute('role','img');view.setAttribute('aria-label',chromeWord(lang,'spell-qr'));
      spellShow(spell,view,[fit.map(([name])=>spellName(name)).filter(Boolean).join(' · '),'⚠️ '+chromeWord(lang,'spell-inside'),left].filter(Boolean).join('\n'))}}
    else if(act==='camera'){const video=document.createElement('video');video.muted=true;video.playsInline=true;let stream=null;
