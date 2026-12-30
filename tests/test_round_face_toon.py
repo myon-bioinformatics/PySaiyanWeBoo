@@ -1,13 +1,14 @@
 """🙂 丸顔編集工房: the TOON round-trip and the editor surface."""
 import pytest
 
-from pswlib.round_face import parse_round_face_toon, round_face_editor_html, round_face_toon
+from pswlib.round_face import ROUND_FACE_EDITOR_JS, parse_round_face_toon, round_face_editor_html, round_face_toon
+from ironlib.json_structure import parse_toon
 
 
 def test_toon_round_trip_keeps_the_face():
     text = round_face_toon(expression="wink", wear=["glasses", "hat-left"], colors={"head": "#93c5fd"},
                            size=128, label="案内役", shape="blob", style="solid")
-    assert text.startswith("blocks[1]:\n  - type: face\n")
+    assert parse_toon(text)["blocks"][0]["type"] == "face"
     assert parse_round_face_toon(text) == {"wear": ("glasses", "hat-left"), "colors": {"head": "#93c5fd"},
                                            "expression": "wink", "shape": "blob", "style": "solid",
                                            "size": 128, "label": "案内役"}
@@ -26,3 +27,31 @@ def test_editor_keeps_controls_and_toon_together():
     for marker in ("data-face-preview", "data-face-toon", "data-face-copy", "data-face-wear=\"glasses\"",
                    "data-face-color=\"head\"", "blocks[1]:"):
         assert marker in html
+
+
+@pytest.mark.parametrize("label", ("true", "0123", "null", '引用 "A", B: C', "案内役"))
+def test_canonical_codec_preserves_label(label):
+    text = round_face_toon(label=label)
+    assert parse_toon(text)["blocks"][0]["label"] == label
+    assert parse_round_face_toon(text)["label"] == label
+
+
+@pytest.mark.parametrize("text", (
+    "blocks[1]:\n  - type: face\n    wear[2]: glasses\n",
+    "blocks[1]:\n  - type: face\n    label: a\n    label: b\n",
+    "blocks[1]:\n  - type: face\n    colors:\n      head: \"#123456\"\n      head: \"#654321\"\n",
+    "type: face\n",
+    "blocks[1]:\n  - type: face\n    size: true\n",
+    "blocks[1]:\n  - type: face\n    label: true\n",
+))
+def test_canonical_codec_and_face_schema_reject_bad_input(text):
+    with pytest.raises(ValueError):
+        parse_round_face_toon(text)
+
+
+def test_browser_uses_existing_toon_host_not_local_codec():
+    assert "CustomEvent('ui-toon'" in ROUND_FACE_EDITOR_JS
+    assert "await ask('parse', toon.value)" in ROUND_FACE_EDITOR_JS
+    assert "await ask('dump', data)" in ROUND_FACE_EDITOR_JS
+    assert "own !== revision" in ROUND_FACE_EDITOR_JS
+    assert "function write(face)" not in ROUND_FACE_EDITOR_JS
