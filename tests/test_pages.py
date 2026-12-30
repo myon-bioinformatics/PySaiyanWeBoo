@@ -7560,6 +7560,71 @@ console.log(JSON.stringify({out,refused,cut}))"""
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
             self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
 
+    def test_explicit_backup_flushes_bound_nondefault_fields_only(self):
+        script = r"""import assert from "node:assert/strict";
+const memory=new Map(),listeners={};
+globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+const field=(name,initial)=>({dataset:{uiDraft:name},type:"text",value:initial,addEventListener(){},closest:()=>null});
+const a=field("a","default"),b=field("b","default"),c=field("c","default"),unbound=field("hidden","not bound");
+const doc={querySelectorAll:()=>[a,b,c],addEventListener:(k,f)=>{listeners[k]=f}};
+const root={ownerDocument:doc,querySelectorAll:()=>[a,b,c]};
+const records=await import("./js/records.js");
+records.bindDrafts(root,{scope:"site"});
+a.value="programmatically edited";b.value="private";doc.querySelectorAll=()=>[a,b,c,unbound];
+listeners["pswb-before-backup"]({detail:{keys:["site:a","site:c","site:hidden"]},preventDefault:()=>{throw Error("unexpected failure")}});
+assert.deepEqual([...memory],[["site:a","programmatically edited"]]);
+listeners["pswb-before-backup"]({detail:{keys:["site:*"]},preventDefault:()=>{throw Error("unexpected failure")}});
+assert.deepEqual([...memory],[["site:a","programmatically edited"],["site:b","private"]]);
+console.log(JSON.stringify(memory.size));"""
+        self.assertEqual(json.loads(node_js(script).stdout), 2)
+
+    def test_explicit_backup_notifies_only_selected_registered_keys(self):
+        script = r"""import fs from "node:fs";import assert from "node:assert/strict";
+const text=fs.readFileSync(REPO+"/pswlib/assets/chrome.js","utf8");
+const selected=text.slice(text.indexOf("  spellSelected="),text.indexOf("  spellHeld="));
+const dispatch=text.slice(text.indexOf("   if(['write','file','qr']"),text.indexOf("   if(act==='write')"));
+const cfg={scope:"site",groups:[["song",["song"]],["private",["secret"]]]};
+const spell={querySelectorAll:()=>[{checked:true,value:"song"},{checked:false,value:"private"}]};
+const log=[],document={dispatchEvent:e=>{log.push(e.detail);return !e.defaultPrevented}};
+const run=new Function("spell","spellConfig","document","act","config","CustomEvent","const "+selected+" end=0;"+dispatch);
+for(const act of ["write","file","qr","camera","cast"])run(spell,()=>cfg,document,act,cfg,CustomEvent);
+assert.deepEqual(log,Array(3).fill({scope:"site",keys:["song"]}));
+assert.throws(()=>run(spell,()=>cfg,{dispatchEvent:()=>false},"qr",cfg,CustomEvent),/pending draft/);
+console.log(JSON.stringify(log.length));"""
+        self.assertEqual(json.loads(node_js(script).stdout), 3)
+
+    def test_spell_chooses_smallest_lossless_encoding_and_one_authored_codec(self):
+        import zlib
+        words = b"scope site draft hero recipe labels"
+        cases = [{"scope": "site", "📜": {"hero": "a"}}, {"text": "Z" * 2000},
+                 {"scope": "site", "📜": {"draft": "scope site draft hero recipe labels" * 30}}, {"x": "1"}]
+        expected = []
+        for state in cases:
+            raw = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
+            packer = zlib.compressobj(9, zdict=words)
+            forms = [(0, raw), (1, zlib.compress(raw, 9)), (5, packer.compress(raw) + packer.flush())]
+            form, body = min(forms, key=lambda row: len(row[1]))
+            save = partslib.save_text(state, 10, dictionary=words)
+            self.assertEqual(partslib.spell_bytes(save, 10), bytes([form]) + body)
+            self.assertEqual(partslib.save_state(save, 10, dictionary=words), state)
+            expected.append({"state": state, "form": form, "length": len(body) + 1, "save": save})
+        self.assertEqual({row["form"] for row in expected}, {0, 1, 5})
+        script = r"""import {deflateSync,inflateSync} from "node:zlib";
+import {saveText,saveState,spellBytes} from "./js/records.js";
+const {cases,words}=JSON.parse(process.argv[2]),dictionary=new TextEncoder().encode(words);
+const zip={dictionary,zlibSync:(b,o)=>new Uint8Array(deflateSync(b,o)),unzlibSync:(b,o)=>new Uint8Array(inflateSync(b,o))};
+const out=[];for(const c of cases){const save=await saveText(c.state,10,zip),bytes=spellBytes(save,10);
+out.push({form:bytes[0],length:bytes.length,state:await saveState(c.save,10,zip),save})}
+console.log(JSON.stringify(out));"""
+        got = json.loads(node_js(script, json.dumps({"cases": expected, "words": words.decode()}, ensure_ascii=False)).stdout)
+        for want, actual in zip(expected, got, strict=True):
+            self.assertEqual((actual["form"], actual["length"], actual["state"]), (want["form"], want["length"], want["state"]))
+            self.assertEqual(partslib.save_state(actual["save"], 10, dictionary=words), want["state"])
+        raw_chrome = Path(sourceslib.__file__).with_name("assets").joinpath("chrome.js").read_text(encoding="utf-8")
+        self.assertNotIn("function saveText(", raw_chrome)
+        self.assertEqual(raw_chrome.count("__PSWB_SPELL_CODEC__"), 1)
+        self.assertEqual(sourceslib.js_source("chrome.js").count("function saveText("), 1)
+
     def test_portable_save_refuses_numeric_rounding(self):
         import base64
         import binascii

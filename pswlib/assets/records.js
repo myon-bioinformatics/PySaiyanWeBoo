@@ -18,8 +18,14 @@ export function bindStatus(root=document){const fields=fresh("status",root.query
 function draftFields(root){return [...root.querySelectorAll("[data-ui-draft]")].filter(field=>{
  const local=field.closest?.("[data-ui-design-local]");return !local||local===root
 })}
+// The once-bound field carries its own non-enumerable metadata; inline/file module copies share that node.
+function flushBoundDrafts(root,keys){let complete=true;for(const field of root.querySelectorAll("[data-ui-draft]")){const entry=field.pswbBackupDraft;if(!entry||!keys.some(key=>key.endsWith("*")?entry.key.startsWith(key.slice(0,-1)):entry.key===key))continue;
+ const[read,write]=keeper(entry.key),current=value(field),old=read();
+ if(current!==old&&(old!==null||current!==entry.initial))complete=write(current)&&complete}return complete}
 /** Fields with data-ui-draft="key" restore from and save to this browser (keeper) under scope:key. Returns the bound fields. */
-export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",draftFields(root)).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const[read,write]=keeper(scope+":"+field.dataset.uiDraft),saved=read();if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}return fields}
+export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",draftFields(root)).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft,[read,write]=keeper(key),saved=read();Object.defineProperty(field,"pswbBackupDraft",{value:{key,initial:value(field)}});if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}
+ const doc=root.ownerDocument??(typeof document!=="undefined"?document:null);if(doc&&once("flush-drafts",doc))doc.addEventListener("pswb-before-backup",event=>{if(!flushBoundDrafts(doc,event.detail?.keys??[]))event.preventDefault()});
+ return fields}
 /** A whole authored design (validated by validate_design_presets) over existing regions. Only explicitly movable, media-free
  * regions may be reattached; live siblings never move. The existing draft field is the one preference; no other app data is saved.
  * A root may have several [data-ui-design-workspace] containers with the same direct region children. Returns dispose(), or null
@@ -121,11 +127,14 @@ function portableNumber(_,value){
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
 /** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (10, 64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. zip ({zlibSync, unzlibSync, dictionary}: MAKIMONO's qr) deflates with a preset dictionary, which saveState then needs too. */
 export function saveText(state,kinds,zip){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
- if(kinds)return (async()=>{const raw=bytes(),small=zip?.dictionary?zip.zlibSync(raw,{level:9,dictionary:zip.dictionary}):await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+(body!==small?0:zip?.dictionary?5:1);out.set(body,1);return spellText(out,kinds)})();
+ if(kinds)return (async()=>{const raw=bytes(),plain=zip?.zlibSync?zip.zlibSync(raw,{level:9}):await through(raw,new CompressionStream("deflate"));let body=raw,form=0;
+  if(plain.length<body.length){body=plain;form=1}
+  if(zip?.dictionary){const preset=zip.zlibSync(raw,{level:9,dictionary:zip.dictionary});if(preset.length<body.length){body=preset;form=5}}
+  const out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+form;out.set(body,1);return spellText(out,kinds)})();
  let text="";for(const b of checked(bytes()))text+=String.fromCharCode(b);return btoa(text).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 /** The value saveText (or save_text) wrote, with the same kinds (a Promise then); an Error when the text was cut or changed. Spaces and line breaks in it are ignored. */
 export function saveState(text,kinds,zip){const wrong="the save text is cut or changed",parse=raw=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw),portableNumber);
- if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),form=bytes[0]-(kinds==="kana"?2:0),body=bytes.subarray(1);if(![0,1,5].includes(form)||(form===5&&!zip?.dictionary))throw 0;return parse(form===5?zip.unzlibSync(body,{dictionary:zip.dictionary}):form?await through(body,new DecompressionStream("deflate")):body)}catch{throw new Error(wrong)}})();
+ if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),form=bytes[0]-(kinds==="kana"?2:0),body=bytes.subarray(1);if(![0,1,5].includes(form)||(form===5&&!zip?.dictionary))throw 0;return parse(form===5?zip.unzlibSync(body,{dictionary:zip.dictionary}):form?(zip?.unzlibSync?zip.unzlibSync(body):await through(body,new DecompressionStream("deflate"))):body)}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
 const DIGITS=[0,3,5,8,10,13,15,17];
 /** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5; 10 is digits alone on one line, 7 bytes in 17, for a QR code. 12 bytes are 19, 17, 17 or 10 characters. */

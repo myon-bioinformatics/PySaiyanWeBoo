@@ -471,7 +471,10 @@ _CSS["door.css"] = asset_text("door.css")
 # (the portfolio's worlds, in a layer) must not be outranked by these plain copies.
 _CSS["chrome.css"] = asset_text("chrome.css")
 
-_JS["chrome.js"] = asset_text("chrome.js")   # 📦 #710: chromelib.shell_js() + ⚙️ parts + bindChrome, as built before
+# The chrome and records use exactly one authored codec; the standalone chrome receives it at build time.
+_spell_codec = _JS["records.js"]
+_spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index("function layoutBits")].replace("export function ", "function ")
+_JS["chrome.js"] = asset_text("chrome.js").replace("/* __PSWB_SPELL_CODEC__ */\n", _spell_codec, 1)
 
 _JS["coordinates.js"] = asset_text("coordinates.js")
 
