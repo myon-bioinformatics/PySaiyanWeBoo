@@ -23,6 +23,34 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 
 class ToonBoundaryTests(unittest.TestCase):
+    def test_locked_text_art_uses_provider_data_and_fixed_box_rows(self):
+        from html import unescape
+        import re
+        from pswlib import ascii_artist as held
+        tree = {"本": {"題": "<星>", "貸出中": False, "日": None}, "棚": [1, "01", 0.25]}
+        html_renderer = market.fence_renderers(ascii_artist=held)["ascii-figure"]
+        terminal = market.terminal_fence_renderers(ascii_artist=held, color=False, width=80)["ascii-figure"]
+        for art in (dict(art="json-tree", data=tree), dict(art="box", text="日本語\nＡBC", box_title="箱")):
+            with self.subTest(art=art["art"]):
+                figure = held.make_figure("text-art", **art)
+                native = json.dumps(figure, ensure_ascii=False)
+                page = html_renderer(native)
+                words = terminal(native)
+                self.assertEqual(page, held.figure_html(figure))
+                self.assertEqual(words, held.figure_text(figure))
+                pre = re.search(r"<pre[^>]*>(.*?)</pre>", page, re.S)[1]
+                self.assertEqual(unescape(re.sub(r"<[^>]+>", "", pre)), words)
+                if art["art"] == "box":
+                    self.assertIn("line-height:1;", page)
+                    self.assertIn("height:1em;vertical-align:top", pre)
+                    self.assertEqual(len({held.display_width(line) for line in words.splitlines()}), 1)
+                else:
+                    self.assertEqual(words, held.json_tree(json.dumps(tree, ensure_ascii=False)))
+                    self.assertIn("&lt;星&gt;", page)
+        for invalid in ({"source": '{"a":1}'}, {"data": 1, "source": "1"}):
+            with self.assertRaises(ValueError):
+                held.make_figure("text-art", art="json-tree", **invalid)
+
     def test_host_delegates_to_markdown_and_supplies_only_selected_callbacks(self):
         self.assertNotIn("toon", market.fence_renderers())
         codec = SimpleNamespace(loads=Mock())
@@ -500,6 +528,35 @@ for module, path in ((toon, staged / "toon-format/toon-python/src/toon_format/__
 
 @unittest.skipUnless(SOURCES, "explicit RenderMarket source fixture not staged")
 class ToonProviderIntegrationTests(unittest.TestCase):
+    def test_locked_text_art_named_toon_reaches_same_provider_as_native(self):
+        # This is the installed PSWB provider, not the older staged
+        # upstream fixture. Markdown decodes the named TOON tree.
+        code = _IMPORTS + r'''
+from pswlib import ascii_artist as held
+assert Path(held.__file__).resolve() == root / "pswlib/ascii_artist.py"
+options = dict(markdown=md, toon=toon, ascii_artist=held)
+data = {"本": {"題": "<星>", "貸出中": False, "日": None}, "棚": [1, "01", 0.25]}
+html_renderer = market.fence_renderers(**options)
+terminal = market.terminal_fence_renderers(color=False, width=80, **options)
+for art in (dict(art="json-tree", data=data), dict(art="box", text="日本語\nＡBC", box_title="箱")):
+    figure = held.make_figure("text-art", **art)
+    named = toon.dumps({"text-art": art})
+    native = json.dumps(figure, ensure_ascii=False)
+    assert html_renderer["toon"](named) == html_renderer["ascii-figure"](native) == held.figure_html(figure)
+    assert terminal["toon"](named) == terminal["ascii-figure"](native) == held.figure_text(figure)
+for invalid in ({"source": '{"a":1}'}, {"data": 1, "source": "1"}):
+    try:
+        html_renderer["toon"](toon.dumps({"text-art": {"art": "json-tree", **invalid}}))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("obsolete encoded JSON source accepted")
+'''
+        compile(code, "<locked-text-art-toon>", "exec")
+        result = cli_args.run_cli("-c", code, str(ROOT), str(Path(SOURCES).resolve()),
+                                  python_options=("-I", "-S"), cwd=ROOT, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_tabular_expansion_stops_before_renderer(self):
         code = _IMPORTS + r'''
 from types import SimpleNamespace
