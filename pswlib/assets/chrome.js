@@ -293,7 +293,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    return spellKitLoad??=import(new URL(module,document.baseURI).href).then(kit=>({...kit,dictionary:kit.dictionary&&new TextEncoder().encode(kit.dictionary)})).catch(error=>{spellKitLoad=null;throw error})},
   spellFile=spell=>({schema:'pswb-page-save/1',title:document.title,url:location.href,saved:new Date().toISOString(),state:spellState(spell)}),
   // The entries of a spell in any alphabet, of the address a QR code holds (…#spell=digits) or of 💾's JSON; an Error when it is not this site's.
-  spellRead=async(spell,text)=>{const config=spellConfig(spell),at=text.indexOf('#spell='),line=at<0?text.trim():text.slice(at+7);let got=null;
+  spellRead=async(spell,text)=>{const config=spellConfig(spell),at=text.trimStart().startsWith('{')?-1:text.indexOf('#spell='),line=at<0?text.trim():text.slice(at+7);let got=null;
    if(line.startsWith('{')){const saved=JSON.parse(line);got=saved?.schema==='pswb-page-save/1'?saved.state:null}
    else{const kit=await spellKit(config).catch(()=>null);
     for(const n of/^[0-9\s]+$/.test(line)?[10]:/[\u4e00-\u9fff]/.test(line)?[4096]:[64,"kana",128,4096]){try{got=await saveState(line,n,kit);break}catch{}}}
@@ -315,7 +315,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   spellName=name=>sayWord(lang,name)??name,
   // What a QR code, a photo, a file or an address brought: into the box, said, and nothing changes until 🔮.
   spellOffer=async(spell,text)=>{const entries=await spellRead(spell,text).catch(()=>null);if(!entries)return false;
-   const at=text.indexOf('#spell='),names=spellConfig(spell).groups.filter(([name,keys])=>name&&entries.some(([key])=>spellHas(keys,key))).map(([name])=>spellName(name));
+   const at=text.trimStart().startsWith('{')?-1:text.indexOf('#spell='),names=spellConfig(spell).groups.filter(([name,keys])=>name&&entries.some(([key])=>spellHas(keys,key))).map(([name])=>spellName(name));
    spell.querySelector('[data-spell-text]').value=at<0?text.trim():text.slice(at+7);
    spellSay(spell,'🔎 '+[...names,String(entries.length)].join(' · ')+' → 🔮 '+chromeWord(lang,'spell-ready'));return true},
   spellShow=(spell,node,note='')=>{const box=spell.querySelector('[data-spell-dialog]');
