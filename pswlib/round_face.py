@@ -625,13 +625,24 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
   const toon = editor.querySelector('[data-face-toon]');
   const error = editor.querySelector('[data-face-error]');
   const field = key => editor.querySelector(`[data-face-edit="${key}"]`);
+  // The controls do not encode the order of wear or explicitly supplied default colors.
+  // Retain those parts of the last accepted record when an unrelated control changes.
+  let acceptedWear = [], acceptedColors = {};
   function spec() {
     const colors = {};
-    for (const input of editor.querySelectorAll('[data-face-color]'))
-      if (input.value !== tables.parts[input.dataset.faceColor]) colors[input.dataset.faceColor] = input.value;
+    for (const input of editor.querySelectorAll('[data-face-color]')) {
+      const part = input.dataset.faceColor, previous = acceptedColors[part];
+      if (previous !== undefined && previous.toLowerCase() === input.value.toLowerCase())
+        colors[part] = previous;
+      else if (input.value.toLowerCase() !== tables.parts[part].toLowerCase())
+        colors[part] = input.value;
+    }
+    const checked = [...editor.querySelectorAll('[data-face-wear]:checked')].map(box => box.dataset.faceWear);
+    const wear = [...acceptedWear.filter(name => checked.includes(name)),
+                  ...checked.filter(name => !acceptedWear.includes(name))];
     return {expression: field('expression').value, eyes: field('eyes').value, mouth: field('mouth').value,
             cheeks: field('cheeks').value, shape: field('shape').value, style: field('style').value,
-            wear: [...editor.querySelectorAll('[data-face-wear]:checked')].map(box => box.dataset.faceWear),
+            wear,
             colors, size: field('size').value, label: field('label').value.trim()};
   }
   function draw(face) {
@@ -707,7 +718,9 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       editorFace(data);
       const text = await ask('dump', data);
       if (own !== revision) return;
-      draw(face); toon.value = text; error.textContent = ''; copy.disabled = false;
+      draw(face); toon.value = text;
+      acceptedWear = face.wear; acceptedColors = face.colors;
+      error.textContent = ''; copy.disabled = false;
     } catch (bad) { if (own === revision) error.textContent = 'TOONを生成できません: ' + bad.message; }
   }
   editor.addEventListener('input', event => { if (event.target !== toon) sync(); });
@@ -722,6 +735,7 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       for (const box of editor.querySelectorAll('[data-face-wear]')) box.checked = face.wear.includes(box.dataset.faceWear);
       for (const input of editor.querySelectorAll('[data-face-color]'))
         input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
+      acceptedWear = face.wear; acceptedColors = face.colors;
       error.textContent = ''; copy.disabled = false;
     } catch (bad) { if (own === revision) error.textContent = 'TOONを読めません: ' + bad.message; }
   });
