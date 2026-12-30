@@ -469,10 +469,13 @@ def save_text(state: Any, kinds: int | str | None = None, *, dictionary: bytes =
     raw = json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     _load_portable_save(raw)
     if kinds:
-        packer = zlib.compressobj(9, zdict=dictionary) if dictionary else zlib.compressobj(9)
-        small = packer.compress(raw) + packer.flush()
+        candidates = [(0, raw), (1, zlib.compress(raw, 9))]
+        if dictionary:
+            packer = zlib.compressobj(9, zdict=dictionary)
+            candidates.append((5, packer.compress(raw) + packer.flush()))
+        form, body = min(candidates, key=lambda item: len(item[1]))
         tag = 2 if kinds == "kana" else 0
-        return spell_text(bytes((tag + (5 if dictionary else 1),)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
+        return spell_text(bytes((tag + form,)) + body, kinds)
     return base64.urlsafe_b64encode(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big") + raw).decode("ascii").rstrip("=")
 
 def save_state(text: str, kinds: int | str | None = None, *, dictionary: bytes = b"") -> Any:

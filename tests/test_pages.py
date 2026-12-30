@@ -7560,6 +7560,38 @@ console.log(JSON.stringify({out,refused,cut}))"""
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
             self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
 
+    def test_spell_chooses_smallest_lossless_encoding_and_one_authored_codec(self):
+        import zlib
+        words = b"scope site draft hero recipe labels"
+        cases = [{"scope": "site", "📜": {"hero": "a"}}, {"text": "Z" * 2000},
+                 {"scope": "site", "📜": {"draft": "scope site draft hero recipe labels" * 30}}, {"x": "1"}]
+        expected = []
+        for state in cases:
+            raw = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
+            packer = zlib.compressobj(9, zdict=words)
+            forms = [(0, raw), (1, zlib.compress(raw, 9)), (5, packer.compress(raw) + packer.flush())]
+            form, body = min(forms, key=lambda row: len(row[1]))
+            save = partslib.save_text(state, 10, dictionary=words)
+            self.assertEqual(partslib.spell_bytes(save, 10), bytes([form]) + body)
+            self.assertEqual(partslib.save_state(save, 10, dictionary=words), state)
+            expected.append({"state": state, "form": form, "length": len(body) + 1, "save": save})
+        self.assertEqual({row["form"] for row in expected}, {0, 1, 5})
+        script = r"""import {deflateSync,inflateSync} from "node:zlib";
+import {saveText,saveState,spellBytes} from "./js/records.js";
+const {cases,words}=JSON.parse(process.argv[2]),dictionary=new TextEncoder().encode(words);
+const zip={dictionary,zlibSync:(b,o)=>new Uint8Array(deflateSync(b,o)),unzlibSync:(b,o)=>new Uint8Array(inflateSync(b,o))};
+const out=[];for(const c of cases){const save=await saveText(c.state,10,zip),bytes=spellBytes(save,10);
+out.push({form:bytes[0],length:bytes.length,state:await saveState(c.save,10,zip),save})}
+console.log(JSON.stringify(out));"""
+        got = json.loads(node_js(script, json.dumps({"cases": expected, "words": words.decode()}, ensure_ascii=False)).stdout)
+        for want, actual in zip(expected, got, strict=True):
+            self.assertEqual((actual["form"], actual["length"], actual["state"]), (want["form"], want["length"], want["state"]))
+            self.assertEqual(partslib.save_state(actual["save"], 10, dictionary=words), want["state"])
+        raw_chrome = Path(sourceslib.__file__).with_name("assets").joinpath("chrome.js").read_text(encoding="utf-8")
+        self.assertNotIn("function saveText(", raw_chrome)
+        self.assertEqual(raw_chrome.count("__PSWB_SPELL_CODEC__"), 1)
+        self.assertEqual(sourceslib.js_source("chrome.js").count("function saveText("), 1)
+
     def test_portable_save_refuses_numeric_rounding(self):
         import base64
         import binascii

@@ -121,11 +121,14 @@ function portableNumber(_,value){
 async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
 /** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (10, 64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. zip ({zlibSync, unzlibSync, dictionary}: MAKIMONO's qr) deflates with a preset dictionary, which saveState then needs too. */
 export function saveText(state,kinds,zip){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
- if(kinds)return (async()=>{const raw=bytes(),small=zip?.dictionary?zip.zlibSync(raw,{level:9,dictionary:zip.dictionary}):await through(raw,new CompressionStream("deflate")),body=small.length<raw.length?small:raw,out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+(body!==small?0:zip?.dictionary?5:1);out.set(body,1);return spellText(out,kinds)})();
+ if(kinds)return (async()=>{const raw=bytes(),plain=zip?.zlibSync?zip.zlibSync(raw,{level:9}):await through(raw,new CompressionStream("deflate"));let body=raw,form=0;
+  if(plain.length<body.length){body=plain;form=1}
+  if(zip?.dictionary){const preset=zip.zlibSync(raw,{level:9,dictionary:zip.dictionary});if(preset.length<body.length){body=preset;form=5}}
+  const out=new Uint8Array(body.length+1);out[0]=(kinds==="kana"?2:0)+form;out.set(body,1);return spellText(out,kinds)})();
  let text="";for(const b of checked(bytes()))text+=String.fromCharCode(b);return btoa(text).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 /** The value saveText (or save_text) wrote, with the same kinds (a Promise then); an Error when the text was cut or changed. Spaces and line breaks in it are ignored. */
 export function saveState(text,kinds,zip){const wrong="the save text is cut or changed",parse=raw=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw),portableNumber);
- if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),form=bytes[0]-(kinds==="kana"?2:0),body=bytes.subarray(1);if(![0,1,5].includes(form)||(form===5&&!zip?.dictionary))throw 0;return parse(form===5?zip.unzlibSync(body,{dictionary:zip.dictionary}):form?await through(body,new DecompressionStream("deflate")):body)}catch{throw new Error(wrong)}})();
+ if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),form=bytes[0]-(kinds==="kana"?2:0),body=bytes.subarray(1);if(![0,1,5].includes(form)||(form===5&&!zip?.dictionary))throw 0;return parse(form===5?zip.unzlibSync(body,{dictionary:zip.dictionary}):form?(zip?.unzlibSync?zip.unzlibSync(body):await through(body,new DecompressionStream("deflate"))):body)}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
 const DIGITS=[0,3,5,8,10,13,15,17];
 /** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5; 10 is digits alone on one line, 7 bytes in 17, for a QR code. 12 bytes are 19, 17, 17 or 10 characters. */
