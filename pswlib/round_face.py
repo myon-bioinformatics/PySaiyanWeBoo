@@ -513,3 +513,202 @@ for (const face of (typeof document === 'undefined' ? [] : document.querySelecto
   });
 }
 """
+
+
+def round_face_toon(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None,
+                    cheeks: str | None = None, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None,
+                    size: int | None = None, label: str = "", style: str = "flat", shape: str = "round",
+                    badge: str = "") -> str:
+    """🙂 The round face as one TOON ``face`` block (the Portfolio's ``blocks[1]:`` form), defaults omitted.
+
+    The editing counterpart of ``round_face_html``: the same vocabulary (expression, eyes, mouth, cheeks, wear,
+    colors, size, label, style, shape, badge), validated by drawing it, written as the TOON a page author pastes
+    into a document. ``parse_round_face_toon`` reads exactly this form back, so an editor can round-trip a face
+    between controls and TOON text without a second vocabulary."""
+    round_face_html(wear=wear, colors=colors, size=96 if size is None else size, label=label, expression=expression,
+                    eyes=eyes, mouth=mouth, cheeks=cheeks, style=style, shape=shape, badge=badge)
+    lines = ["blocks[1]:", "  - type: face"]
+    for key, value in (("expression", expression), ("eyes", eyes), ("mouth", mouth), ("cheeks", cheeks),
+                       ("shape", shape if shape != "round" else None), ("style", style if style != "flat" else None),
+                       ("badge", badge or None)):
+        if value:
+            lines.append(f"    {key}: {value}")
+    if wear:
+        lines.append(f"    wear[{len(wear)}]: {','.join(wear)}")
+    if colors:
+        lines.append("    colors:")
+        lines += [f'      {part}: "{colors[part]}"' for part in sorted(colors)]
+    if size is not None:
+        lines.append(f"    size: {size}")
+    if label:
+        lines.append(f"    label: {label}")
+    return "\n".join(lines) + "\n"
+
+
+def parse_round_face_toon(text: str) -> dict[str, Any]:
+    """🙂 Read one TOON ``face`` block (``round_face_toon``'s form) back into its spec dict.
+
+    Only that block form is read: ``blocks[1]:`` holding one ``- type: face`` with the face keys, ``wear[n]:`` a
+    comma list and ``colors:`` a nested map. Anything else, an unknown key or a value the face cannot draw is
+    refused, so edited TOON fails loudly instead of silently dropping a part of the face."""
+    if not isinstance(text, str):
+        raise ValueError("round face TOON is text")
+    rows = [row.rstrip() for row in text.strip().splitlines() if row.strip()]
+    if len(rows) < 2 or rows[0] != "blocks[1]:" or rows[1] != "  - type: face":
+        raise ValueError("round face TOON is one blocks[1] face block")
+    spec: dict[str, Any] = {"wear": (), "colors": {}}
+    plain = {"expression", "eyes", "mouth", "cheeks", "shape", "style", "badge", "label"}
+    at = 2
+    while at < len(rows):
+        row = rows[at]
+        wear = re.fullmatch(r"    wear\[(\d+)\]: (.+)", row)
+        if wear:
+            names = tuple(name.strip() for name in wear.group(2).split(","))
+            if int(wear.group(1)) != len(names) or not all(names):
+                raise ValueError(f"round face wear count does not match its list: {row!r}")
+            spec["wear"] = names
+        elif row == "    colors:":
+            at += 1
+            while at < len(rows) and rows[at].startswith("      "):
+                part = re.fullmatch(r'      ([a-z]+): "(#[0-9a-fA-F]{6})"', rows[at])
+                if not part:
+                    raise ValueError(f"round face colors are part: \"#RRGGBB\": {rows[at]!r}")
+                spec["colors"][part.group(1)] = part.group(2)
+                at += 1
+            at -= 1
+        elif row.startswith("    size: "):
+            if not row.removeprefix("    size: ").isdigit():
+                raise ValueError(f"round face size is a whole number: {row!r}")
+            spec["size"] = int(row.removeprefix("    size: "))
+        elif ": " in row and row.startswith("    ") and row[4:].split(": ", 1)[0] in plain:
+            key, value = row[4:].split(": ", 1)
+            spec[key] = value
+        else:
+            raise ValueError(f"round face TOON has no such line: {row!r}")
+        at += 1
+    round_face_toon(**{**spec, "colors": spec["colors"] or None})   # the drawing validates every value
+    return spec
+
+
+def round_face_editor_html(*, label: str = "丸顔編集") -> str:
+    """🙂 丸顔編集工房: edit the round face with controls and its TOON, kept in step both ways.
+
+    A dedicated studio surface, not the common header: the header's ⚙️ keeps the quick part colors and style for
+    every page, while this editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
+    needs room for a preview and the TOON text. The TOON is the source of truth a page author copies into a
+    document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
+    preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses."""
+    looks, worn = round_face_looks(), _round_face_wear_by_id()
+    tables = {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
+              "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
+              "wear": {item: {key: worn[item].get(key, "") for key in ("shapes", "right", "eyes", "default")}
+                       for item in worn},
+              "parts": {part["id"]: part["default"] for part in round_face_parts()}}
+
+    def select(key: str, names: Sequence[str], chosen: str = "") -> str:
+        options = "".join(f'<option value="{escape(name, quote=True)}"{" selected" if name == chosen else ""}>'
+                          f"{escape(name)}</option>" for name in names)
+        return f'<label>{key} <select data-face-edit="{key}">{options}</select></label>'
+
+    controls = "".join([select("expression", ["", *round_face_expressions()]), select("eyes", ["", *looks["eyes"]]),
+                        select("mouth", ["", *looks["mouth"]]), select("cheeks", ["", *looks["cheeks"]]),
+                        select("shape", list(round_face_heads()), "round"), select("style", ["flat", "solid", "kaomoji"], "flat")])
+    wear_boxes = "".join(f'<label><input type="checkbox" data-face-wear="{item}"> {worn[item]["label"]} {item}</label>'
+                         for item in worn)
+    color_inputs = "".join(f'<label>{part["id"]} <input type="color" data-face-color="{part["id"]}" '
+                           f'value="{part["default"]}"></label>' for part in round_face_parts())
+    return (f'<section class="ui-face-editor" aria-label="{escape(label, quote=True)}" data-tables="{_attr_json(tables)}">'
+            f"<h2>🙂 {escape(label)}</h2>"
+            f'<div data-face-preview role="img" aria-label="{escape(label, quote=True)}">'
+            f'<svg viewBox="0 0 260 260" width="200" height="200">{round_face_shapes()}</svg></div>'
+            f"<div>{controls}</div><fieldset><legend>wear</legend>{wear_boxes}</fieldset>"
+            f"<div>{color_inputs}"
+            '<label>size <input type="number" data-face-edit="size" min="32" max="256" placeholder="96"></label>'
+            '<label>label <input type="text" data-face-edit="label" maxlength="100"></label></div>'
+            f'<label>TOON <textarea data-face-toon rows="10" cols="48">{escape(round_face_toon())}</textarea></label>'
+            '<button type="button" data-face-copy>TOONをコピー</button>'
+            '<p data-face-error aria-live="polite"></p>'
+            f"<script>{ROUND_FACE_EDITOR_JS}</script></section>")
+
+
+ROUND_FACE_EDITOR_JS = """
+for (const editor of document.querySelectorAll('.ui-face-editor')) {
+  if (editor.hasAttribute('data-face-bound')) continue;
+  editor.setAttribute('data-face-bound', '');
+  const tables = JSON.parse(editor.dataset.tables);
+  const preview = editor.querySelector('[data-face-preview] svg');
+  const toon = editor.querySelector('[data-face-toon]');
+  const error = editor.querySelector('[data-face-error]');
+  const field = key => editor.querySelector(`[data-face-edit="${key}"]`);
+  function spec() {
+    const colors = {};
+    for (const input of editor.querySelectorAll('[data-face-color]'))
+      if (input.value !== tables.parts[input.dataset.faceColor]) colors[input.dataset.faceColor] = input.value;
+    return {expression: field('expression').value, eyes: field('eyes').value, mouth: field('mouth').value,
+            cheeks: field('cheeks').value, shape: field('shape').value, style: field('style').value,
+            wear: [...editor.querySelectorAll('[data-face-wear]:checked')].map(box => box.dataset.faceWear),
+            colors, size: field('size').value, label: field('label').value.trim()};
+  }
+  function draw(face) {
+    const look = tables.expressions[face.expression || 'smile'];
+    const eyeLook = face.eyes || look[0], mouthLook = face.mouth || look[1];
+    const color = {...tables.parts, ...face.colors};
+    for (const item of face.wear) color[item] = color[item] || tables.wear[item].default;
+    const eye = (name, x) => name === 'open'
+      ? `<circle cx="${x}" cy="112" r="16" fill="${color.eyes}" stroke="#1f2937" stroke-width="3"/><circle cx="${x}" cy="112" r="7" fill="#111827"/>`
+      : tables.looks.eyes[name].replace(/\\{x([+-]\\d+)?\\}/g, (_, offset) => x + Number(offset || 0)).replaceAll('{e}', color.eyes);
+    const eyes = eyeLook === 'open' ? eye('open', 98) + eye('open', 162)
+      : eyeLook === 'wink' ? eye('open', 98) + eye('happy', 162) : eye(eyeLook, 98) + eye(eyeLook, 162);
+    const mouth = mouthLook === 'smile'
+      ? `<path d="M 98 164 Q 130 184 162 164" fill="none" stroke="${color.mouth}" stroke-width="4" stroke-linecap="round"/>`
+      : mouthLook === 'none' ? '' : tables.looks.mouth[mouthLook].replaceAll('{m}', color.mouth);
+    const cheeks = face.cheeks === 'none' ? ''
+      : [84, 176].map(x => `<circle cx="${x}" cy="148" r="12" fill="${color.cheeks}" opacity="0.25"/>`).join('');
+    const head = face.shape === 'round'
+      ? `<circle cx="130" cy="130" r="88" fill="${color.head}" stroke="#1f2937" stroke-width="4"/>`
+      : `<path d="${tables.heads[face.shape]}" stroke-linejoin="round" fill="${color.head}" stroke="#1f2937" stroke-width="4"/>`;
+    const worn = face.wear.map(item => {
+      const place = tables.wear[item].right ? ` transform="${tables.wear[item].right}"` : '';
+      return `<g${place}>${tables.wear[item].shapes.replaceAll('{c}', color[item])}</g>`;
+    }).join('');
+    preview.innerHTML = head + cheeks + eyes + mouth + worn;
+  }
+  function write(face) {
+    const lines = ['blocks[1]:', '  - type: face'];
+    for (const key of ['expression', 'eyes', 'mouth', 'cheeks'])
+      if (face[key]) lines.push(`    ${key}: ${face[key]}`);
+    if (face.shape !== 'round') lines.push(`    shape: ${face.shape}`);
+    if (face.style !== 'flat') lines.push(`    style: ${face.style}`);
+    if (face.wear.length) lines.push(`    wear[${face.wear.length}]: ${face.wear.join(',')}`);
+    const parts = Object.keys(face.colors).sort();
+    if (parts.length) { lines.push('    colors:'); for (const part of parts) lines.push(`      ${part}: "${face.colors[part]}"`); }
+    if (face.size) lines.push(`    size: ${face.size}`);
+    if (face.label) lines.push(`    label: ${face.label}`);
+    return lines.join('\\n') + '\\n';
+  }
+  function sync() { const face = spec(); toon.value = write(face); draw(face); error.textContent = ''; }
+  editor.addEventListener('input', event => { if (event.target !== toon) sync(); });
+  toon.addEventListener('input', () => {
+    try {
+      const face = {expression: '', eyes: '', mouth: '', cheeks: '', shape: 'round', style: 'flat', wear: [], colors: {}, size: '', label: ''};
+      let colors = false;
+      for (const row of toon.value.split('\\n')) {
+        const wear = row.match(/^    wear\\[\\d+\\]: (.+)$/);
+        const color = row.match(/^      ([a-z]+): "(#[0-9a-fA-F]{6})"$/);
+        const plain = row.match(/^    (expression|eyes|mouth|cheeks|shape|style|size|label): (.+)$/);
+        if (wear) { face.wear = wear[1].split(',').map(name => name.trim()); colors = false; }
+        else if (row === '    colors:') colors = true;
+        else if (colors && color) face.colors[color[1]] = color[2];
+        else if (plain) { face[plain[1]] = plain[2]; colors = false; }
+        else if (row.trim() && row !== 'blocks[1]:' && row !== '  - type: face') throw new Error(row);
+      }
+      for (const key of ['expression', 'eyes', 'mouth', 'cheeks', 'shape', 'style', 'size', 'label']) field(key).value = face[key];
+      for (const box of editor.querySelectorAll('[data-face-wear]')) box.checked = face.wear.includes(box.dataset.faceWear);
+      for (const input of editor.querySelectorAll('[data-face-color]'))
+        input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
+      draw(spec()); error.textContent = '';
+    } catch (bad) { error.textContent = `TOONを読めません: ${bad.message}`; }
+  });
+  editor.querySelector('[data-face-copy]').addEventListener('click', () => navigator.clipboard?.writeText(toon.value));
+}
+"""
