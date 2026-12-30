@@ -519,7 +519,7 @@ def round_face_toon(*, expression: str | None = None, eyes: str | None = None, m
                     cheeks: str | None = None, wear: Sequence[str] = (), colors: Mapping[str, str] | None = None,
                     size: int | None = None, label: str = "", style: str = "flat", shape: str = "round",
                     badge: str = "") -> str:
-    """🙂 The round face as one TOON ``face`` block (the Portfolio's ``blocks[1]:`` form), defaults omitted.
+    """🙂 The round face as one TOON ``face`` block in the canonical codec's form, defaults omitted.
 
     The editing counterpart of ``round_face_html``: the same vocabulary (expression, eyes, mouth, cheeks, wear,
     colors, size, label, style, shape, badge), validated by drawing it, written as the TOON a page author pastes
