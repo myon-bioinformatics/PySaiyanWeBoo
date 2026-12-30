@@ -657,7 +657,8 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``spell``   opt-in recovery of what the site keeps in this browser, in ⚙️; only its registered keys are read or restored.
                 ``{"scope", "keys"}``: keys is a list, or groups of them (``{"🎨 設定": [...], "📋 コピー履歴": [...]}``: a ☑️ each); a key
                 ending in ``*`` is every key that starts so. ``private`` lists the groups that start unticked, ``without`` names what never
-                travels (too large: said, greyed out). ``module`` is the address of MAKIMONO's ``qr`` (``qr.mjs``): with it 🔳 shows the
+                travels (too large: said, greyed out). ``module`` is the address of a module the site joins (``drawQR``: MAKIMONO's
+                ``qrMatrix`` drawn by DRAgoWing's ``QR_SVG_JS``; ``readQR``, ``zlibSync``, ``unzlibSync``): with it 🔳 shows the
                 spell as one QR code, 📷 reads one with the camera, 🖼️ from a photo, and 💾 keeps the groups as a file. It loads at the
                 first press. When it also exports ``dictionary`` (a string of what such saves often hold), spells are deflated with it as
                 the preset dictionary, about half the length; never change that string, or the spells written with it are lost

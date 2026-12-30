@@ -3873,14 +3873,14 @@ class DialogBrowserTests(unittest.TestCase):
                 browser.close()
 
 
-# 🔳 Stands in for MAKIMONO's qr module (writeQR, readQR; the real one is tested there and on the portfolio): the text as a
+# 🔳 Stands in for a site's code module (drawQR, readQR; the real ones are tested at their owners' and on the portfolio): the text as a
 # framed grid of black and white cells, so that a picture of it, at any size, is what the page must read back. Its 1,150 bytes are "one code".
 SPELL_CODE_JS = r"""
 const N=96;
-export function writeQR(parts){const bytes=new TextEncoder().encode(parts.map(([text])=>text).join(''));if(bytes.length>1150)return null;
+export function drawQR(parts){const bytes=new TextEncoder().encode(parts.map(([text])=>text).join(''));if(bytes.length>1150)return null;
  const all=[bytes.length>>8,bytes.length&255,...bytes];let d='';
  for(let i=0;i<all.length*8;i++)if(all[i>>3]>>(7-i%8)&1)d+=`M${i%N+5} ${(i/N|0)+5}h1v1h-1z`;
- return{version:1,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 106" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h106v106H0z"/><path fill="#000" fill-rule="evenodd" d="M4 4h98v98H4zM5 5v96h96V5z"/><path fill="#000" d="${d}"/></svg>`}}
+ return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 106" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h106v106H0z"/><path fill="#000" fill-rule="evenodd" d="M4 4h98v98H4zM5 5v96h96V5z"/><path fill="#000" d="${d}"/></svg>`}
 export function readQR({data,width,height}){const dark=(x,y)=>data[(y*width+x)*4]<128;let x0=width,y0=height,x1=-1,y1=-1;
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(dark(x,y)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
  const cell=(x1-x0+1)/98;if(cell<1.5)return null;const bit=i=>dark(Math.floor(x0+(i%N+1.5)*cell),Math.floor(y0+((i/N|0)+1.5)*cell))?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);

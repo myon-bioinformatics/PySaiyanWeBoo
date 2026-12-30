@@ -850,7 +850,8 @@ reloads only on success. A spell that is not one of these is refused (⚠️): n
 
 `keys` can also be groups, `{"🎨 設定": ["pswb-theme"], "📝 下書き": ["pswb-drafts:my-site*"], "📋 コピー履歴": ["pswb-clip"]}`: each is a ☑️ (those in
 `private` start unticked), a key ending in `*` is every key that starts so, and `without: ["🎙️ 録音"]` names what never travels. With
-`module`, the address of MAKIMONO's `qr` (`qr.mjs`: `writeQR`, `readQR`, `zlibSync`, `unzlibSync`), 🔳 shows the ticked groups as **one**
+`module`, the address of a module the site joins (`drawQR([[text, mode], …])` → SVG or null, `readQR`, `zlibSync`, `unzlibSync`: MAKIMONO's `qr`,
+drawn by DRAgoWing's `QR_SVG_JS`), 🔳 shows the ticked groups as **one**
 QR code: the page's address, `#spell=` and the spell in digits, so a phone's camera app opens the site on it (a browser never sends what
 follows `#`). 📷 reads a code with the camera (asked for at the press, stopped once read), 🖼️ from a photo or from 💾's file; every picture stays
 in the page. Whatever was read waits in the box and changes nothing before 🔮. Groups are added in their order while one code holds
