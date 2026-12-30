@@ -527,66 +527,50 @@ def round_face_toon(*, expression: str | None = None, eyes: str | None = None, m
     between controls and TOON text without a second vocabulary."""
     round_face_html(wear=wear, colors=colors, size=96 if size is None else size, label=label, expression=expression,
                     eyes=eyes, mouth=mouth, cheeks=cheeks, style=style, shape=shape, badge=badge)
-    lines = ["blocks[1]:", "  - type: face"]
+    from ironlib.json_structure import dump_toon
+
+    block: dict[str, Any] = {"type": "face"}
     for key, value in (("expression", expression), ("eyes", eyes), ("mouth", mouth), ("cheeks", cheeks),
                        ("shape", shape if shape != "round" else None), ("style", style if style != "flat" else None),
-                       ("badge", badge or None)):
+                       ("badge", badge or None), ("label", label or None)):
         if value:
-            lines.append(f"    {key}: {value}")
+            block[key] = value
     if wear:
-        lines.append(f"    wear[{len(wear)}]: {','.join(wear)}")
+        block["wear"] = list(wear)
     if colors:
-        lines.append("    colors:")
-        lines += [f'      {part}: "{colors[part]}"' for part in sorted(colors)]
+        block["colors"] = dict(colors)
     if size is not None:
-        lines.append(f"    size: {size}")
-    if label:
-        lines.append(f"    label: {label}")
-    return "\n".join(lines) + "\n"
+        block["size"] = size
+    return dump_toon({"blocks": [block]}, list_over=0)
 
 
 def parse_round_face_toon(text: str) -> dict[str, Any]:
-    """🙂 Read one TOON ``face`` block (``round_face_toon``'s form) back into its spec dict.
+    """Read one face through Ironmate's strict TOON reader; validate only the face schema here."""
+    from ironlib.json_structure import parse_toon
 
-    Only that block form is read: ``blocks[1]:`` holding one ``- type: face`` with the face keys, ``wear[n]:`` a
-    comma list and ``colors:`` a nested map. Anything else, an unknown key or a value the face cannot draw is
-    refused, so edited TOON fails loudly instead of silently dropping a part of the face."""
     if not isinstance(text, str):
         raise ValueError("round face TOON is text")
-    rows = [row.rstrip() for row in text.strip().splitlines() if row.strip()]
-    if len(rows) < 2 or rows[0] != "blocks[1]:" or rows[1] != "  - type: face":
-        raise ValueError("round face TOON is one blocks[1] face block")
-    spec: dict[str, Any] = {"wear": (), "colors": {}}
+    data = parse_toon(text)
+    if not isinstance(data, dict) or set(data) != {"blocks"}:
+        raise ValueError("round face TOON is one face block")
+    blocks = data["blocks"]
+    if not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict):
+        raise ValueError("round face TOON is one face block")
+    spec = dict(blocks[0])
+    if spec.pop("type", None) != "face":
+        raise ValueError("round face TOON is one face block")
     plain = {"expression", "eyes", "mouth", "cheeks", "shape", "style", "badge", "label"}
-    at = 2
-    while at < len(rows):
-        row = rows[at]
-        wear = re.fullmatch(r"    wear\[(\d+)\]: (.+)", row)
-        if wear:
-            names = tuple(name.strip() for name in wear.group(2).split(","))
-            if int(wear.group(1)) != len(names) or not all(names):
-                raise ValueError(f"round face wear count does not match its list: {row!r}")
-            spec["wear"] = names
-        elif row == "    colors:":
-            at += 1
-            while at < len(rows) and rows[at].startswith("      "):
-                part = re.fullmatch(r'      ([a-z]+): "(#[0-9a-fA-F]{6})"', rows[at])
-                if not part:
-                    raise ValueError(f"round face colors are part: \"#RRGGBB\": {rows[at]!r}")
-                spec["colors"][part.group(1)] = part.group(2)
-                at += 1
-            at -= 1
-        elif row.startswith("    size: "):
-            if not row.removeprefix("    size: ").isdigit():
-                raise ValueError(f"round face size is a whole number: {row!r}")
-            spec["size"] = int(row.removeprefix("    size: "))
-        elif ": " in row and row.startswith("    ") and row[4:].split(": ", 1)[0] in plain:
-            key, value = row[4:].split(": ", 1)
-            spec[key] = value
-        else:
-            raise ValueError(f"round face TOON has no such line: {row!r}")
-        at += 1
-    round_face_toon(**{**spec, "colors": spec["colors"] or None})   # the drawing validates every value
+    if set(spec) - (plain | {"wear", "colors", "size"}):
+        raise ValueError("unknown round face field")
+    if any(not isinstance(spec[key], str) for key in plain & spec.keys()):
+        raise ValueError("round face text fields must be strings")
+    wear, colors = spec.get("wear", []), spec.get("colors", {})
+    if not isinstance(wear, list) or not all(isinstance(name, str) for name in wear):
+        raise ValueError("round face wear must be a list of names")
+    if not isinstance(colors, dict) or not all(isinstance(value, str) for value in colors.values()):
+        raise ValueError("round face colors must be a map of strings")
+    spec["wear"], spec["colors"] = tuple(wear), colors
+    round_face_html(**spec)
     return spec
 
 
@@ -597,7 +581,8 @@ def round_face_editor_html(*, label: str = "丸顔編集") -> str:
     every page, while this editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
     needs room for a preview and the TOON text. The TOON is the source of truth a page author copies into a
     document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
-    preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses."""
+    preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses.
+    TOON editing requires the existing ui-toon host; unavailable conversion reports an error."""
     looks, worn = round_face_looks(), _round_face_wear_by_id()
     tables = {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
               "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
@@ -673,41 +658,72 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
     }).join('');
     preview.innerHTML = head + cheeks + eyes + mouth + worn;
   }
-  function write(face) {
-    const lines = ['blocks[1]:', '  - type: face'];
-    for (const key of ['expression', 'eyes', 'mouth', 'cheeks'])
-      if (face[key]) lines.push(`    ${key}: ${face[key]}`);
-    if (face.shape !== 'round') lines.push(`    shape: ${face.shape}`);
-    if (face.style !== 'flat') lines.push(`    style: ${face.style}`);
-    if (face.wear.length) lines.push(`    wear[${face.wear.length}]: ${face.wear.join(',')}`);
-    const parts = Object.keys(face.colors).sort();
-    if (parts.length) { lines.push('    colors:'); for (const part of parts) lines.push(`      ${part}: "${face.colors[part]}"`); }
-    if (face.size) lines.push(`    size: ${face.size}`);
-    if (face.label) lines.push(`    label: ${face.label}`);
-    return lines.join('\\n') + '\\n';
+  // The existing ui-toon host runs Ironmate's pinned codec. No local format parser.
+  const ask = (op, input) => new Promise((resolve, reject) => {
+    if (document.dispatchEvent(new CustomEvent('ui-toon', {cancelable: true, detail: {op, input, resolve, reject}})))
+      reject(Error('TOON host unavailable'));
+  });
+  const keys = ['expression', 'eyes', 'mouth', 'cheeks', 'shape', 'style', 'size', 'label'];
+  const copy = editor.querySelector('[data-face-copy]');
+  let revision = 0;
+  function record(face) {
+    const block = {type: 'face'};
+    for (const key of keys) {
+      if (face[key] && !(key === 'shape' && face[key] === 'round') && !(key === 'style' && face[key] === 'flat'))
+        block[key] = key === 'size' ? Number(face[key]) : face[key];
+    }
+    if (face.wear.length) block.wear = face.wear;
+    if (Object.keys(face.colors).length) block.colors = face.colors;
+    return {blocks: [block]};
   }
-  function sync() { const face = spec(); toon.value = write(face); draw(face); error.textContent = ''; }
-  editor.addEventListener('input', event => { if (event.target !== toon) sync(); });
-  toon.addEventListener('input', () => {
+  function editorFace(data) {
+    if (!data || Object.keys(data).length !== 1 || !Array.isArray(data.blocks) || data.blocks.length !== 1)
+      throw Error('one face block required');
+    const block = data.blocks[0];
+    if (!block || block.type !== 'face' || Object.keys(block).some(key => !['type', ...keys, 'wear', 'colors'].includes(key)))
+      throw Error('unsupported face field');
+    const face = {expression: '', eyes: '', mouth: '', cheeks: '', shape: 'round', style: 'flat',
+                  wear: [], colors: {}, size: '', label: '', ...block};
+    for (const key of keys) {
+      if (key === 'size') {
+        if ('size' in block && (!Number.isInteger(face.size) || face.size < 32 || face.size > 256))
+          throw Error('size');
+      } else if (typeof face[key] !== 'string' || (key === 'label'
+          ? face.label.length > 100 || /[\\r\\n]/.test(face.label) || face.label !== face.label.trim()
+          : ![...field(key).options].some(option => option.value === face[key]))) throw Error(key);
+    }
+    if (!Array.isArray(face.wear) || face.wear.some(name => typeof name !== 'string' || !Object.hasOwn(tables.wear, name))
+        || new Set(face.wear).size !== face.wear.length) throw Error('wear');
+    if (!face.colors || typeof face.colors !== 'object' || Array.isArray(face.colors)
+        || Object.entries(face.colors).some(([part, value]) => !Object.hasOwn(tables.parts, part)
+            || typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value))) throw Error('colors');
+    return face;
+  }
+  async function sync() {
+    const own = ++revision;
+    copy.disabled = true;
     try {
-      const face = {expression: '', eyes: '', mouth: '', cheeks: '', shape: 'round', style: 'flat', wear: [], colors: {}, size: '', label: ''};
-      let colors = false;
-      for (const row of toon.value.split('\\n')) {
-        const wear = row.match(/^    wear\\[\\d+\\]: (.+)$/);
-        const color = row.match(/^      ([a-z]+): "(#[0-9a-fA-F]{6})"$/);
-        const plain = row.match(/^    (expression|eyes|mouth|cheeks|shape|style|size|label): (.+)$/);
-        if (wear) { face.wear = wear[1].split(',').map(name => name.trim()); colors = false; }
-        else if (row === '    colors:') colors = true;
-        else if (colors && color) face.colors[color[1]] = color[2];
-        else if (plain) { face[plain[1]] = plain[2]; colors = false; }
-        else if (row.trim() && row !== 'blocks[1]:' && row !== '  - type: face') throw new Error(row);
-      }
-      for (const key of ['expression', 'eyes', 'mouth', 'cheeks', 'shape', 'style', 'size', 'label']) field(key).value = face[key];
+      const face = spec(), data = record(face);
+      editorFace(data);
+      const text = await ask('dump', data);
+      if (own !== revision) return;
+      draw(face); toon.value = text; error.textContent = ''; copy.disabled = false;
+    } catch (bad) { if (own === revision) error.textContent = 'TOONを生成できません: ' + bad.message; }
+  }
+  editor.addEventListener('input', event => { if (event.target !== toon) sync(); });
+  toon.addEventListener('input', async () => {
+    const own = ++revision;
+    copy.disabled = true;
+    try {
+      const face = editorFace(await ask('parse', toon.value));
+      if (own !== revision) return;
+      draw(face);
+      for (const key of keys) field(key).value = face[key];
       for (const box of editor.querySelectorAll('[data-face-wear]')) box.checked = face.wear.includes(box.dataset.faceWear);
       for (const input of editor.querySelectorAll('[data-face-color]'))
         input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
-      draw(spec()); error.textContent = '';
-    } catch (bad) { error.textContent = `TOONを読めません: ${bad.message}`; }
+      error.textContent = ''; copy.disabled = false;
+    } catch (bad) { if (own === revision) error.textContent = 'TOONを読めません: ' + bad.message; }
   });
   editor.querySelector('[data-face-copy]').addEventListener('click', () => navigator.clipboard?.writeText(toon.value));
 }
