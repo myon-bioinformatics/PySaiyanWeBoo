@@ -1126,6 +1126,108 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+    def test_round_face_editor_uses_strict_toon_host(self):
+        from pswlib.round_face import round_face_editor_html, round_face_parts, round_face_toon
+        from ironlib.json_structure import dump_toon, parse_toon
+
+        # Exercise the actual DOM listeners using the existing BTK browser.
+        # The test host claims the same event as Portfolio and calls the real
+        # pinned Ironmate codec, without a second parser or a network request.
+        def convert(op, value):
+            try:
+                return {"value": dump_toon(value) if op == "dump" else parse_toon(value)}
+            except ValueError as exc:
+                return {"error": str(exc)}
+
+        good = dump_toon({"blocks": [{"type": "face", "label": "true", "wear": ["glasses"]}]})
+        bad = (
+            "blocks[1]:\n  - type: face\n    wear[2]: glasses\n",
+            "blocks[1]:\n  - type: face\n    label: a\n    label: b\n",
+            "type: face\n",
+            dump_toon({"blocks": [{"type": "face", "wear": ["unknown"]}]}),
+        )
+        for width in (320, 1280):
+            for theme in ("light", "dark"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    try:
+                        page.set_content(f'<body data-ui-theme="{theme}">{round_face_editor_html()}</body>')
+                        toon = page.locator("[data-face-toon]")
+                        label = page.locator('[data-face-edit="label"]')
+                        copy = page.locator("[data-face-copy]")
+                        notice = page.locator("[data-face-error]")
+                        # No host is an explicit failure, not successful parsing.
+                        toon.fill(good)
+                        expect(notice).to_contain_text("TOON host unavailable")
+                        expect(copy).to_be_disabled()
+                        expect(label).to_have_value("")
+                        page.expose_function("convertFaceToon", convert)
+                        page.evaluate("""() => {
+                          document.addEventListener('ui-toon', event => {
+                            event.preventDefault();
+                            const {op, input, resolve, reject} = event.detail;
+                            window.convertFaceToon(op, input).then(result =>
+                              'error' in result ? reject(Error(result.error)) : resolve(result.value), reject);
+                          });
+                        }""")
+                        toon.fill(" ")
+                        toon.fill(good)
+                        expect(label).to_have_value("true")
+                        expect(copy).to_be_enabled()
+                        expect(page.locator('[data-face-wear="glasses"]')).to_be_checked()
+                        preview = page.locator("[data-face-preview] svg").inner_html()
+                        for text in bad:
+                            toon.fill(text)
+                            expect(notice).to_contain_text("TOONを読めません")
+                            expect(copy).to_be_disabled()
+                            expect(label).to_have_value("true")
+                            expect(page.locator('[data-face-wear="glasses"]')).to_be_checked()
+                            self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), preview)
+                        toon.fill(good)
+                        expect(copy).to_be_enabled()
+                        expect(notice).to_have_text("")
+                        label.fill('引用 "A", B: C')
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(parse_toon(toon.input_value())["blocks"][0]["label"], '引用 "A", B: C')
+                        # Checkbox order and normalized color inputs must not rewrite an
+                        # accepted TOON record when only the label is edited.
+                        defaults = {part["id"]: part["default"] for part in round_face_parts()}
+                        # Use actual editor checkbox IDs in reverse DOM order.
+                        # The Python drawing also accepts placement suffixes, but this
+                        # editor currently cannot represent them.
+                        ordered = {"type": "face", "expression": "wink", "size": 128,
+                                   "wear": ["hat", "glasses"],
+                                   "colors": {"head": defaults["head"], "eyes": "#ABCDEF"}}
+                        toon.fill(dump_toon({"blocks": [ordered]}))
+                        expect(label).to_have_value("")
+                        expect(copy).to_be_enabled()
+                        before = page.locator("[data-face-preview] svg").inner_html()
+                        label.fill("順序と色")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(parse_toon(toon.input_value())["blocks"][0],
+                                         {**ordered, "label": "順序と色"})
+                        # Compare actual editor bytes with the Python writer, not only parsed equality.
+                        self.assertEqual(toon.input_value(), round_face_toon(
+                            expression="wink", size=128, label="順序と色",
+                            wear=ordered["wear"], colors=ordered["colors"]))
+                        self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
+                        # A valid Python drawing with an unrepresentable placement must
+                        # be refused, not silently mapped to the editor's right-side hat.
+                        toon.fill(dump_toon({"blocks": [{**ordered, "wear": ["hat-left", "glasses"]}]}))
+                        expect(notice).to_contain_text("TOONを読めません: wear")
+                        expect(copy).to_be_disabled()
+                        expect(label).to_have_value("順序と色")
+                        expect(page.locator('[data-face-wear="hat"]')).to_be_checked()
+                        self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
+                        toon.fill(dump_toon({"blocks": [{**ordered, "label": "順序と色"}]}))
+                        expect(copy).to_be_enabled()
+                        expect(notice).to_have_text("")
+                        self.assertFalse(errors, errors)
+                    finally:
+                        page.close()
+
     def test_two_layouts_touch_keyboard_and_spell_round_trip(self):
         evidence = Path("build/platform/interactive-preview-evidence.json")
         evidence.parent.mkdir(parents=True, exist_ok=True)
