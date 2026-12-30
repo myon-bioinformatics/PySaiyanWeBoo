@@ -1,17 +1,9 @@
-"""Python-assembled Pyramid Sort Wave Canvas UI (no committed .html file).
+"""Standard sort checkpoint Canvas replay (the existing pyramid-sort-wave/v1 input).
 
-Refs #551, myon-bioinformatics/myon-bioinformatics#684. The 280-bar rainbow
-pyramid and the glowing white completion wave sweep are emitted from Python,
-like :mod:`pswlib.etch_sketch_ui`, so ``ui.html`` stays the only committed
-HTML page.
-
-Responsibility (RFP): no sorting happens here. The caller passes the
-``pyramid-sort-wave/v1`` trace records of FluidFullSpeedSimulation
-(``pyramid_sort_wave_ffss.run_experiment``, as JSON-serialisable mappings);
-they are embedded at build time and the Canvas only replays their checkpoints,
-one logical frame at a time, followed by ``bar_count`` wave frames for a
-sorted trace (ascii_artist's ``pyramid-sort-wave-frames/v1`` order). Without
-traces only the completion wave over the ordered pyramid is offered.
+Responsibility (RFP): FFSS supplies real sorting checkpoints and operation counts;
+this one existing UI replays each with a neutral bar chart, never sorts, never
+invents completion frames. The route/schema name stays so existing callers use
+the same player.
 """
 
 from __future__ import annotations
@@ -43,17 +35,25 @@ ALGORITHMS = {
     "pdq_sort": "PDQ Sort",
     "selection_sort": "Selection Sort",
     "bogo_sort": "Bogo Sort",
+    "bubble_sort": "Bubble Sort",
+    "insertion_sort": "Insertion Sort",
+    "heap_sort": "Heap Sort",
+    "quick_sort": "Quick Sort",
+    "shell_sort": "Shell Sort",
+    "counting_sort": "Counting Sort",
+    "radix_sort": "Radix Sort",
+    "cocktail_sort": "Cocktail Sort",
+    "gnome_sort": "Gnome Sort",
 }
-_LIVE = ("ops", "status", "sorted", "sweep", "done", "capped")   # 🔤 the lines the replay writes
+_LIVE = ("ops", "status", "done", "capped")
 _WORDS = {
-    "play": "▶️ Play / Restart", "next": "⏭️ Next", "wave": "🌊 Wave Sweep", "speed": "Speed",
+    "play": "▶️ Play / Restart", "next": "⏭️ Next", "speed": "Speed",
     "algorithm": "Algorithm", "controls": "Controls", "ops": "{n} operations",
-    "status": "Shape: Pyramid · {n} bars · shuffled start",
-    "empty": "Shape: Pyramid · {n} bars · no FFSS traces, wave sweep only",
-    "sorted": "Sorted — running white wave sweep", "sweep": "Completion wave sweep", "done": "Complete",
+    "status": "{n} bars · checkpoint {frame}/{frames}",
+    "empty": "{n} bars · no FFSS traces",
+    "done": "Complete",
     "capped": "Capped cleanly at {n} — {name} never finished",
 }
-
 
 def _validate_bars(value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 2:
@@ -83,30 +83,48 @@ def _replay(traces: Iterable[Mapping[str, object]], bars: int | None) -> tuple[i
         checkpoints = trace.get("checkpoints")
         if not isinstance(checkpoints, list) or not checkpoints:
             raise ValueError("every trace needs at least one checkpoint")
-        frames = []
+        frames, expected, previous = [], None, -1
+        operations = _count(trace.get("operations"), "operations")
         for checkpoint in checkpoints:
             order = checkpoint.get("order") if isinstance(checkpoint, Mapping) else None
-            if not isinstance(order, list) or sorted(order) != list(range(n)):
-                raise ValueError(f"every checkpoint order must be a permutation of 0..{n - 1}")
-            frames.append([_count(checkpoint.get("op"), "checkpoint op"), order])
-        if status == "sorted" and frames[-1][1] != list(range(n)):
-            raise ValueError("a sorted trace must end on the ordered pyramid")
+            if (not isinstance(order, list) or len(order) != n
+                    or any(type(v) is not int or abs(v) > 2**53 - 1 for v in order)):
+                raise ValueError("every checkpoint must hold the original number of safe integer values")
+            values = sorted(order)
+            if expected is None:
+                expected = values
+            elif values != expected:
+                raise ValueError("every checkpoint must preserve the input multiset")
+            op = _count(checkpoint.get("op"), "checkpoint op")
+            if op < previous:
+                raise ValueError("checkpoint operations must not go backwards")
+            frames.append([op, order])
+            previous = op
+        if frames[0][0] != 0 or previous != operations:
+            raise ValueError("replay must include the initial and final operation counts")
+        if status == "sorted" and frames[-1][1] != expected:
+            raise ValueError("a sorted trace must end in ascending order")
         name = str(trace.get("algorithm"))
         step_cap = trace.get("step_cap")
+        if step_cap is not None:
+            step_cap = _count(step_cap, "step_cap")
+            if operations > step_cap:
+                raise ValueError("operation count exceeds step cap")
+        if status == "capped" and (step_cap is None or operations != step_cap or frames[-1][1] == expected):
+            raise ValueError("a capped trace must stop unsorted at its cap")
         replay.append({
             "name": ALGORITHMS.get(name, name),
             "status": status,
-            "operations": _count(trace.get("operations"), "operations"),
-            "step_cap": None if step_cap is None else _count(step_cap, "step_cap"),
+            "operations": operations,
+            "step_cap": step_cap,
             "checkpoints": frames,
-            "wave": n if status == "sorted" else 0,
         })
     return (DEFAULT_BARS if bars is None else bars), replay
 
 
 def pyramid_sort_wave_html(
     *,
-    title: str = "Pyramid Sort Wave",
+    title: str = "Sort replay",
     element_id: str = "pyramid-sort-wave",
     bars: int | None = None,
     traces: Iterable[Mapping[str, object]] = (),
@@ -114,28 +132,19 @@ def pyramid_sort_wave_html(
     show_title: bool = True,
     words: Mapping[str, str] | None = None,
 ) -> str:
-    """Return a self-contained HTML fragment replaying FFSS sort traces.
+    """Replay FFSS checkpoint records on a single neutral bar chart.
 
-    ``traces`` are FluidFullSpeedSimulation ``pyramid-sort-wave/v1`` records
-    (``dataclasses.asdict`` of ``pyramid_sort_wave_ffss.run_experiment()``);
-    their checkpoints are embedded as JSON and replayed on the Canvas, one
-    logical frame per step of the speed slider, then the white completion
-    wave advances one bar per logical frame. ``bars`` defaults to the traces'
-    ``bar_count`` (``DEFAULT_BARS`` without traces) and must match it. With no
-    traces only the wave sweep over the ordered pyramid is offered. ``title``
-    is rendered as text. ``words`` overrides any label or status line of ``_WORDS``
-    as plain text; ``{n}`` is the count and ``{name}`` the algorithm. With
-    ``show_title=False`` the host has its own h1: the algorithm's name is an h2.
-    ``design`` exposes only closed host layout regions and static labels;
-    the existing rendering, event handling and data remain unchanged.
+    The existing schema and route remain; no animation-only frames are made.
+    Signed values and duplicates remain in their actual positions. Labels and
+    the status's {n}/{name}/{frame}/{frames} are supplied by the host.
     """
     workspace, workspace_end, head_design, stage_design, control_design = _design_regions(design)
     eid = _validate_part_scope(element_id, "element_id")
     if not isinstance(show_title, bool):
         raise ValueError("show_title must be bool")
     labels = _part_words(words, _WORDS, "pyramid")
-    if {slot for word in labels.values() for slot in re.findall(r"\{.*?\}", word)} - {"{n}", "{name}"}:
-        raise ValueError("a pyramid word fills only {n} and {name}")
+    if {slot for word in labels.values() for slot in re.findall(r"\{.*?\}", word)} - {"{n}", "{name}", "{frame}", "{frames}"}:
+        raise ValueError("sort words fill only {n}, {name}, {frame} and {frames}")
     n, replay = _replay(traces, None if bars is None else _validate_bars(bars))
     safe_title = _attr_text(title)
     config_json = _attr_json({"bars": n}, ensure_ascii=True)
@@ -146,7 +155,7 @@ def pyramid_sort_wave_html(
     disabled = "" if replay else " disabled"
     say = _attr_labels(labels)
     attrs = lambda key: design_label_attrs(labels[key]) if design else ""
-    first = escape(replay[0]["name"]) if replay else say["wave"]
+    first = escape(replay[0]["name"]) if replay else safe_title
     heading = "h1" if show_title else "h2"
     live_json = script_json({key: labels[key] for key in _LIVE}, ensure_ascii=True, separators=(",", ":"))
 
@@ -174,14 +183,13 @@ def pyramid_sort_wave_html(
         f'<select class="ui-input" data-psw-algo aria-label="{say["algorithm"]}"{disabled}>{options}</select>'
         f'<button type="button" class="ui-button" data-psw-play{disabled}{attrs("play")}>{say["play"]}</button>'
         f'<button type="button" class="ui-button" data-psw-next{disabled}{attrs("next")}>{say["next"]}</button>'
-        f'<button type="button" class="ui-button" data-psw-wave{attrs("wave")}>{say["wave"]}</button>'
         f'<label class="psw-speed">{say["speed"]} '
-        '<input type="range" min="1" max="64" value="8" data-psw-speed>'
+        f'<input type="range" min="1" max="64" value="8" data-psw-speed{disabled}>'
         "</label></section>"
         f'<div class="psw-stage"{stage_design}>'
-        '<canvas data-psw-canvas width="420" height="440"></canvas>'
+        f'<canvas data-psw-canvas width="420" height="240" role="img" aria-label="{safe_title}"></canvas>'
         f'<p class="psw-ops" data-psw-ops>{say["ops"].replace("{n}", "0")}</p>'
-        f'<p class="psw-sub" data-psw-status>{say["status" if replay else "empty"].replace("{n}", str(n))}</p>'
+        f'<p class="psw-sub" data-psw-status>{say["status" if replay else "empty"].replace("{n}", str(n)).replace("{frame}", "1").replace("{frames}", str(len(replay[0]["checkpoints"])) if replay else "0")}</p>'
         "</div>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )
@@ -206,123 +214,72 @@ _SCRIPT = r"""
   const algoSelect = root.querySelector("[data-psw-algo]");
   const playBtn = root.querySelector("[data-psw-play]");
   const nextBtn = root.querySelector("[data-psw-next]");
-  const waveBtn = root.querySelector("[data-psw-wave]");
   const speedRange = root.querySelector("[data-psw-speed]");
   const ordered = Array.from({ length: N }, (_, i) => i);
 
-  function barColor(v) {
-    const hue = (v / (N - 1)) * 285;
-    return `hsl(${hue} 100% 54%)`;
-  }
-
-  function draw(arr, waveIdx = -1) {
-    const w = cv.width;
-    const h = cv.height;
+  // Standard bars on the existing high-contrast canvas, with a zero axis for
+  // signed traces. Values are not ranked or sorted by the browser.
+  function draw(arr, before = arr) {
+    const w = cv.width, h = cv.height, pad = 10;
+    let low = 0, high = 0;
+    for (const v of arr) { low = Math.min(low, v); high = Math.max(high, v); }
+    const scale = (h - 2 * pad) / (high - low || 1);
+    const y = v => pad + (high - v) * scale, zero = y(0), slot = (w - 2 * pad) / arr.length;
     ctx.fillStyle = "#06070c";
     ctx.fillRect(0, 0, w, h);
-
-    const padY = 20;
-    const usableH = h - padY * 2;
-    const barH = usableH / N;
-    const maxBarW = w - 44;
-
-    for (let row = 0; row < N; row++) {
-      const v = arr[row];
-      const frac = 0.03 + 0.97 * (v / (N - 1));
-      const bw = maxBarW * frac;
-      const x = (w - bw) / 2;
-      const y = padY + row * barH;
-
-      const inWave = waveIdx >= 0 && Math.abs(row - waveIdx) <= 4;
-      if (inWave) {
-        ctx.fillStyle = Math.abs(row - waveIdx) <= 1 ? "#ffffff" : "#bff7ff";
-      } else {
-        ctx.fillStyle = barColor(v);
-      }
-      ctx.fillRect(x, y, bw, Math.max(1.2, barH));
-    }
-
-    if (waveIdx >= 0 && waveIdx < N) {
-      const y = padY + waveIdx * barH;
-      const glow = ctx.createLinearGradient(0, y - 16, 0, y + 16);
-      glow.addColorStop(0, "rgba(180,245,255,0)");
-      glow.addColorStop(0.5, "rgba(255,255,255,0.55)");
-      glow.addColorStop(1, "rgba(180,245,255,0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, y - 16, w, 32);
-    }
+    ctx.fillStyle = "#89939e";
+    ctx.fillRect(pad, zero, w - 2 * pad, 1);
+    arr.forEach((v, i) => {
+      const x = pad + (i + 0.1) * slot, bw = Math.max(0.6, slot * 0.8);
+      ctx.fillStyle = v === before[i] ? "#c9d1d9" : "#ffffff";
+      ctx.fillRect(x, Math.min(y(v), zero), bw, Math.max(1, Math.abs(y(v) - zero)));
+    });
   }
 
-  let rafId = 0;
-  let currentIdx = 0;
-  let trace = null;   // the replayed record, or the wave-only one
-  let cursor = 0;     // logical frame position (speed / 8 frames per paint)
-  let shown = -1;
+  let rafId = 0, currentIdx = 0, trace = null, cursor = 0, lastPaint = null;
 
-  // Logical frame f: checkpoints first, then trace.wave sweep frames.
   function show(f) {
-    const cps = trace.checkpoints;
-    if (f < cps.length) {
-      const [op, order] = cps[f];
-      opsLabel.textContent = say("ops", {n: op.toLocaleString()});
-      draw(order);
-    } else {
-      draw(cps[cps.length - 1][1], f - cps.length);
-    }
+    const [op, order] = trace.checkpoints[f];
+    opsLabel.textContent = say("ops", {n: op.toLocaleString()});
+    statusLabel.textContent = say("status", {n: N, frame: f + 1, frames: trace.checkpoints.length});
+    draw(order, f ? trace.checkpoints[f - 1][1] : order);
   }
 
   function finish() {
-    const cps = trace.checkpoints;
-    draw(cps[cps.length - 1][1]);
-    // Fast playback can skip the last checkpoint; the record owns the final count.
-    if (trace.operations !== undefined) opsLabel.textContent = say("ops", {n: trace.operations.toLocaleString()});
+    opsLabel.textContent = say("ops", {n: trace.operations.toLocaleString()});
     statusLabel.textContent = trace.status === "capped" ? say("capped", {n: trace.step_cap, name: trace.name}) : say("done");
   }
 
-  function play(next) {
-    cancelAnimationFrame(rafId);
-    trace = next;
-    cursor = 0;
-    shown = -1;
-    rafId = requestAnimationFrame(tick);
-  }
-
   function startAlgo(idx) {
+    cancelAnimationFrame(rafId);
     currentIdx = idx;
     algoSelect.value = String(idx);
-    const meta = TRACES[idx];
+    trace = TRACES[idx];
     stepLabel.textContent = `${idx + 1} / ${TRACES.length}`;
-    algoTitle.textContent = meta.name;
-    opsLabel.textContent = say("ops", {n: 0});
-    statusLabel.textContent = say("status", {n: N});
-    play(meta);
+    algoTitle.textContent = trace.name;
+    cursor = 0;
+    lastPaint = null;
+    show(cursor);
+    if (trace.checkpoints.length === 1) finish();
+    else rafId = requestAnimationFrame(tick);
   }
 
-  function tick() {
-    const total = trace.checkpoints.length + trace.wave;
-    const f = Math.floor(cursor);
-    if (f >= total) {
-      finish();
-      return;
+  // The existing browser animation timestamp sets pace, but every recorded
+  // checkpoint is drawn once, even at high speed or a slow display refresh.
+  function tick(now) {
+    if (root.isConnected === false) return;
+    if (lastPaint === null) lastPaint = now;
+    if (now - lastPaint >= (1000 / 60) * 8 / Number(speedRange.value)) {
+      lastPaint = now;
+      show(++cursor);
+      if (cursor >= trace.checkpoints.length - 1) { finish(); return; }
     }
-    if (f !== shown) {
-      if (f === trace.checkpoints.length) {
-        statusLabel.textContent = say("sorted");
-      }
-      show(f);
-      shown = f;
-    }
-    cursor += Number(speedRange.value) / 8;
     rafId = requestAnimationFrame(tick);
   }
 
   algoSelect.addEventListener("change", () => startAlgo(Number(algoSelect.value)));
   playBtn.addEventListener("click", () => startAlgo(currentIdx));
   nextBtn.addEventListener("click", () => startAlgo((currentIdx + 1) % TRACES.length));
-  waveBtn.addEventListener("click", () => {
-    statusLabel.textContent = say("sweep");
-    play({ status: "sorted", checkpoints: [[0, ordered]], wave: N });
-  });
 
   if (TRACES.length) startAlgo(0);
   else draw(ordered);

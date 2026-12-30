@@ -82,13 +82,13 @@ class PyramidSortWaveTests(unittest.TestCase):
                          next(attrs for tag, attrs in designed.elements if tag == "canvas"))
         labels = [attrs for _, attrs in designed.elements if "data-ui-design-words" in attrs]
         self.assertEqual([attrs["data-ui-design-words"] for attrs in labels],
-                         ["Play / Restart", "Next", "Wave Sweep"])
+                         ["Play / Restart", "Next"])
         with self.assertRaises(ValueError):
             pyramid_sort_wave_html(design="true")
 
     def test_host_words_and_heading_preserve_the_replay(self):
-        words = {"play": "▶️ 再生 <&>", "next": "⏭️ 次へ", "wave": "🌊 波", "speed": "速さ", "algorithm": '並べ方 "欄"', "controls": "操作",
-                 "ops": "{n} 回 </script>", "status": "{n} 本", "sorted": "並んだ", "sweep": "波", "done": "完了", "capped": "{n} 回で打ち切り（{name}）"}
+        words = {"play": "▶️ 再生 <&>", "next": "⏭️ 次へ", "speed": "速さ", "algorithm": '並べ方 "欄"', "controls": "操作",
+                 "ops": "{n} 回 </script>", "status": "{n} 本", "done": "完了", "capped": "{n} 回で打ち切り（{name}）"}
         _, traces, code = parts(pyramid_sort_wave_html(traces=TRACES))
         for show_title in (False, True):
             page = pyramid_sort_wave_html(title="<題>", traces=TRACES, design=True, show_title=show_title, words=words)
@@ -125,9 +125,9 @@ class PyramidSortWaveTests(unittest.TestCase):
         settings = json.loads(section["data-pyramid-config"])
         self.assertEqual(section["id"], "pyramid-fixture")
         self.assertEqual(settings, {"bars": 6})
-        self.assertEqual((canvas["width"], canvas["height"]), ("420", "440"))
+        self.assertEqual((canvas["width"], canvas["height"]), ("420", "240"))
         for attr in ("data-psw-algo", "data-psw-play", "data-psw-next",
-                     "data-psw-wave", "data-psw-speed"):
+                     "data-psw-speed"):
             self.assertEqual(
                 sum(attr in attrs for _, attrs in fragment.elements), 1, attr)
         self.assertIn("6 bars", html)
@@ -137,7 +137,10 @@ class PyramidSortWaveTests(unittest.TestCase):
         self.assertIn("2. Bogo Sort</option>", html)
         self.assertIn('<h1 class="psw-title" data-psw-title>Merge Sort</h1>', html)
         self.assertNotIn("disabled", html)
-        self.assertEqual(len(ALGORITHMS), 9)
+        self.assertEqual(len(ALGORITHMS), 18)
+        self.assertNotIn("data-psw-wave", html)
+        self.assertNotIn("createLinearGradient", html)
+        self.assertNotIn("hsl(", html)
 
     def test_replay_embeds_the_given_checkpoints(self):
         _, replay, _ = parts(pyramid_sort_wave_html(traces=TRACES))
@@ -147,8 +150,7 @@ class PyramidSortWaveTests(unittest.TestCase):
                              [[cp["op"], cp["order"]] for cp in trace["checkpoints"]])
             self.assertEqual((item["status"], item["operations"], item["step_cap"]),
                              (trace["status"], trace["operations"], trace["step_cap"]))
-        # ascii_artist's frame order: a sorted trace gets bar_count wave frames, a capped one none.
-        self.assertEqual([item["wave"] for item in replay], [6, 0])
+        self.assertTrue(all("wave" not in item for item in replay))
 
     def test_no_sort_algorithm_code_in_emitted_js(self):
         _, _, code = parts(pyramid_sort_wave_html(traces=TRACES))
@@ -163,14 +165,14 @@ class PyramidSortWaveTests(unittest.TestCase):
         self.assertEqual(first, pyramid_sort_wave_html(traces=iter(copy.deepcopy(TRACES))))
         self.assertNotEqual(first, pyramid_sort_wave_html(traces=TRACES[:1]))
 
-    def test_without_traces_only_the_wave_is_offered(self):
+    def test_without_traces_no_animation_only_control_is_offered(self):
         html = pyramid_sort_wave_html(bars=120)
         fragment, replay, _ = parts(html)
         self.assertEqual(replay, [])
-        self.assertIn("120 bars · no FFSS traces, wave sweep only", html)
+        self.assertIn("120 bars · no FFSS traces", html)
         disabled = {next(k for k in attrs if k.startswith("data-psw-")) for _, attrs in fragment.elements
                     if "disabled" in attrs}
-        self.assertEqual(disabled, {"data-psw-algo", "data-psw-play", "data-psw-next"})
+        self.assertEqual(disabled, {"data-psw-algo", "data-psw-play", "data-psw-next", "data-psw-speed"})
         self.assertIn('data-pyramid-config="{&quot;bars&quot;:280}"', pyramid_sort_wave_html())
 
     def test_title_and_names_remain_text(self):
@@ -203,18 +205,24 @@ class PyramidSortWaveTests(unittest.TestCase):
 
 
 REPLAY_JS = r"""
-const {config, traces, words, code, speed, press} = data;
-const N = config.bars, W = 420, H = 440, barH = (H - 40) / N;
+const {config, traces, words, code, speed, press, refresh} = data;
+const N = config.bars, W = 420, H = 240, pad = 10;
 const paints = [];
-let paint = null;
+let paint = null, zero = 0, scale = 0;
+const records = JSON.parse(traces);
 const ctx = {
   fillStyle: "",
   fillRect(x, y, w, h) {
-    if (x === 0 && y === 0 && w === W && h === H) paints.push(paint = {order: [], wave: -1});
-    else if (x === 0 && w === W && h === 32) paint.wave = Math.round((y + 16 - 20) / barH);
-    else paint.order.push(Math.round(((w / (W - 44)) - 0.03) / 0.97 * (N - 1)));
+    if (x === 0 && y === 0 && w === W && h === H) paints.push(paint = {order: [], colors: []});
+    else if (x === pad && w === W - 2 * pad && h === 1) {
+      zero = y;
+      const first = records[Number(els["[data-psw-algo]"].value || "0")].checkpoints[0][1];
+      scale = (H - 2 * pad) / (Math.max(0,...first) - Math.min(0,...first) || 1);
+    } else {
+      paint.order.push(h === 1 && y === zero ? 0 : Math.round((y < zero ? h : -h) / scale));
+      paint.colors.push(ctx.fillStyle);
+    }
   },
-  createLinearGradient() { return {addColorStop() {}}; },
 };
 const node = (extra) => ({textContent: "", value: "", on: null,
   addEventListener(type, fn) { this.on = fn; }, ...extra});
@@ -224,15 +232,15 @@ const els = {
   "[data-psw-canvas]": node({width: W, height: H, getContext: () => ctx}),
   "[data-psw-speed]": node({value: String(speed)}),
 };
-for (const name of ["step", "title", "ops", "status", "algo", "play", "next", "wave"]) {
+for (const name of ["step", "title", "ops", "status", "algo", "play", "next"]) {
   els[`[data-psw-${name}]`] = node();
 }
 const root = {dataset: {pyramidConfig: JSON.stringify(config)}, querySelector: (s) => els[s]};
 globalThis.document = {getElementById: () => root};
-let queue = [];
+let queue = [], now = 0;
 globalThis.requestAnimationFrame = (fn) => { queue.push(fn); return queue.length; };
 globalThis.cancelAnimationFrame = () => { queue = []; };
-const run = () => { for (let guard = 0; queue.length && guard < 10000; guard++) queue.shift()(); };
+const run = () => { for (let guard = 0; queue.length && guard < 10000; guard++) queue.shift()(now += 1000 / refresh); };
 new Function(code)();
 run();
 const runs = [{paints: paints.splice(0), status: els["[data-psw-status]"].textContent,
@@ -241,51 +249,53 @@ for (const name of press) {
   els[`[data-psw-${name}]`].on();
   run();
   runs.push({paints: paints.splice(0), status: els["[data-psw-status]"].textContent,
-  operations: els["[data-psw-ops]"].textContent});
+    operations: els["[data-psw-ops]"].textContent});
 }
 """
 
 
-def replay_in_node(html, speed, press=()):
+def replay_in_node(html, speed, press=(), refresh=60):
     fragment, _, code = parts(html)
     section, = (attrs for _, attrs in fragment.elements if attrs.get("class") == "pyramid-sort-wave")
     data_text = html[html.index("data-psw-traces>") + len("data-psw-traces>"):]
     data_text = data_text[:data_text.index("</script>")]
     words, = (text for attrs, text in fragment.scripts if "data-psw-words" in attrs)
     data = {"config": json.loads(unescape(section["data-pyramid-config"])), "traces": data_text, "words": words,
-            "code": code, "speed": speed, "press": list(press)}
+            "code": code, "speed": speed, "press": list(press), "refresh": refresh}
     return json.loads(node_js(f"const data={json.dumps(data)};\n{REPLAY_JS}\nconsole.log(JSON.stringify(runs));").stdout)
 
 
 @pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
-def test_canvas_replays_checkpoints_then_one_wave_bar_per_logical_frame():
+def test_canvas_replays_each_real_checkpoint_even_at_high_speed():
     html = pyramid_sort_wave_html(traces=TRACES)
-    runs = replay_in_node(html, 8, press=("next", "wave"))
-    sorted_run, capped_run, wave_run = runs
-    orders = [cp["order"] for cp in TRACES[0]["checkpoints"]]
-    expected = ([{"order": order, "wave": -1} for order in orders]
-                + [{"order": orders[-1], "wave": i} for i in range(6)]
-                + [{"order": orders[-1], "wave": -1}])
-    assert sorted_run["paints"] == expected
-    assert sorted_run["status"] == "Complete"
-    assert capped_run["paints"] == [{"order": cp["order"], "wave": -1} for cp in TRACES[1]["checkpoints"]] + [
-        {"order": TRACES[1]["checkpoints"][-1]["order"], "wave": -1}]
-    assert capped_run["status"] == "Capped cleanly at 4 — Bogo Sort never finished"
-    assert wave_run["paints"] == [{"order": list(range(6)), "wave": -1}] + [
-        {"order": list(range(6)), "wave": i} for i in range(6)] + [{"order": list(range(6)), "wave": -1}]
-    # Slower paints show the same logical frames, each once: frame-indexed, not timed.
-    assert replay_in_node(html, 1)[0]["paints"] == expected
-    assert [p["wave"] for p in replay_in_node(html, 16)[0]["paints"]] == [-1, -1, 1, 3, 5, -1]
-
-
-@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
-def test_fast_replay_shows_final_operation_count_even_if_checkpoints_are_skipped():
-    html = pyramid_sort_wave_html(traces=TRACES)
-    sorted_run, capped_run, wave_run = replay_in_node(html, 64, press=("next", "wave"))
-    assert (sorted_run["status"], sorted_run["operations"]) == ("Complete", "15 operations")
-    assert capped_run["status"] == "Capped cleanly at 4 — Bogo Sort never finished"
-    assert capped_run["operations"] == "4 operations"
-    assert wave_run["operations"] == "0 operations"
+    for refresh in (60, 120):
+        for speed in (1, 8, 16, 64):
+            sorted_run, capped_run, restart = replay_in_node(html, speed, press=("next", "play"), refresh=refresh)
+            assert [p["order"] for p in sorted_run["paints"]] == [cp["order"] for cp in TRACES[0]["checkpoints"]]
+            assert [p["order"] for p in capped_run["paints"]] == [cp["order"] for cp in TRACES[1]["checkpoints"]]
+            assert restart == capped_run
+            assert (sorted_run["status"], sorted_run["operations"]) == ("Complete", "15 operations")
+            assert (capped_run["status"], capped_run["operations"]) == ("Capped cleanly at 4 — Bogo Sort never finished", "4 operations")
+            assert {c for frame in sorted_run["paints"] for c in frame["colors"]} <= {"#c9d1d9", "#ffffff"}
     said = replay_in_node(pyramid_sort_wave_html(traces=TRACES, words={
         "ops": "{n} 回", "done": "完了", "capped": "{n} 回で $& `打ち切り`（{name}）"}), 64, press=("next",))
     assert [(run["status"], run["operations"]) for run in said] == [("完了", "15 回"), ("4 回で $& `打ち切り`（Bogo Sort）", "4 回")]
+
+
+SIGNED = ffss_trace("radix_sort", "sorted", [(0, [-2, 2, 0, -2, 1]), (4, [0, -2, 1, -2, 2]), (10, [-2, -2, 0, 1, 2])], n=5)
+
+
+def test_signed_duplicate_replay_validates_the_real_multiset():
+    _, data, _ = parts(pyramid_sort_wave_html(traces=[SIGNED]))
+    assert data[0]["checkpoints"] == [[c["op"], c["order"]] for c in SIGNED["checkpoints"]]
+    for broken in ({"op": 4, "order": [-2, 2, 0, 0, 1]}, {"op": 11, "order": SIGNED["checkpoints"][1]["order"]}):
+        malformed = copy.deepcopy(SIGNED)
+        malformed["checkpoints"][1] = broken
+        with pytest.raises(ValueError):
+            pyramid_sort_wave_html(traces=[malformed])
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_canvas_replays_signed_duplicate_values_not_their_ranks():
+    runs = replay_in_node(pyramid_sort_wave_html(traces=[SIGNED]), 16)
+    assert [p["order"] for p in runs[0]["paints"]] == [cp["order"] for cp in SIGNED["checkpoints"]]
