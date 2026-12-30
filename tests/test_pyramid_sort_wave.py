@@ -555,3 +555,7 @@ def test_switching_and_disconnecting_stop_previous_animation_frames():
     assert states[4]["status"] == states[5]["status"] == "Complete"
     assert states[8]["status"] == "Capped cleanly at 4 — Merge Sort never finished"
     assert [states[i]["pending"] for i in (4, 5, 8, 9, 11)] == [0, 0, 0, 1, 0]
+
+def test_initial_static_html_status_starts_at_the_first_checkpoint():
+    html = pyramid_sort_wave_html(traces=TRACES)
+    assert re.findall(r'<p class="psw-sub" data-psw-status>(.*?)</p>', html) == ["6 bars · checkpoint 1/3"]
