@@ -459,54 +459,63 @@ def _load_portable_save(raw: bytes) -> Any:
                       parse_float=lambda token: number(token, float),
                       parse_constant=lambda token: number(token, float))
 
-def save_text(state: Any, kinds: int | str | None = None) -> str:
+def save_text(state: Any, kinds: int | str | None = None, *, dictionary: bytes = b"") -> str:
     """📦 Portable JSON as one base64url line to copy or keep in a file: a 16-bit check, then its compact UTF-8 JSON. With ``kinds``
-    (64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
-    long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``save_state`` (and records.js's
+    (10, 64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
+    long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``dictionary`` (bytes such saves
+    often hold) is deflate's preset dictionary: a short state shrinks to about half, and ``save_state`` needs the same one. ``save_state`` (and records.js's
     ``saveState``) read it back. So a page can go on where it stopped on another device or after its storage is gone. Use strings for
     exact numbers outside JavaScript’s safe range."""
     raw = json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     _load_portable_save(raw)
     if kinds:
-        small = zlib.compress(raw, 9)
+        packer = zlib.compressobj(9, zdict=dictionary) if dictionary else zlib.compressobj(9)
+        small = packer.compress(raw) + packer.flush()
         tag = 2 if kinds == "kana" else 0
-        return spell_text(bytes((tag + 1,)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
+        return spell_text(bytes((tag + (5 if dictionary else 1),)) + small if len(small) < len(raw) else bytes((tag,)) + raw, kinds)
     return base64.urlsafe_b64encode(binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "big") + raw).decode("ascii").rstrip("=")
 
-def save_state(text: str, kinds: int | str | None = None) -> Any:
-    """📦 The value ``save_text`` (or records.js's ``saveText``) wrote with the same ``kinds``; ValueError when the text was cut or
-    changed. Spaces and line breaks in it are ignored."""
+def save_state(text: str, kinds: int | str | None = None, *, dictionary: bytes = b"") -> Any:
+    """📦 The value ``save_text`` (or records.js's ``saveText``) wrote with the same ``kinds`` and ``dictionary``; ValueError when the
+    text was cut or changed. Spaces and line breaks in it are ignored."""
     try:
         if kinds:
             data = spell_bytes(text, kinds)
-            tag = 2 if kinds == "kana" else 0
-            if not data or data[0] not in (tag, tag + 1):
+            form, body = data[0] - (2 if kinds == "kana" else 0), data[1:]
+            if form not in (0, 1, 5) or (form == 5 and not dictionary):
                 raise ValueError
-            return _load_portable_save((zlib.decompress(data[1:]) if data[0] == tag + 1 else data[1:]).decode("utf-8"))
+            if form:
+                reader = zlib.decompressobj(zdict=dictionary) if form == 5 else zlib.decompressobj()
+                body = reader.decompress(body)
+                if not reader.eof or reader.unused_data:
+                    raise ValueError
+            return _load_portable_save(body.decode("utf-8"))
         line = re.sub(r"[ \t\r\n]", "", text)
         raw = base64.b64decode(line + "=" * (-len(line) % 4), altchars=b"-_", validate=True)
         if len(raw) < 2 or binascii.crc_hqx(raw[2:], 0xFFFF) != int.from_bytes(raw[:2], "big"):
             raise ValueError
         return _load_portable_save(raw[2:].decode("utf-8"))
-    except (TypeError, ValueError, zlib.error) as exc:
+    except (IndexError, TypeError, ValueError, zlib.error) as exc:
         raise ValueError("the save text is cut or changed") from exc
 
-def _spell_kinds(kinds: int | str) -> str:
-    """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet."""
+def _spell_kinds(kinds: int | str) -> int | str:
+    """Use the records.js kana alphabets. The 4096 mode adds JIS kanji to the 128 alphabet; 10 (digits) is CaChereCyCle's own."""
     from pswlib import sources as sourceslib  # 📦 #710: browser modules and stylesheets live in pswlib/sources.py
     from pswlib.cacherecycle import spell_alphabet
 
     if kinds == "kana":
         extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', sourceslib._JS["records.js"])[1]
         return spell_alphabet(128)[:102] + extra
+    if kinds == 10:
+        return 10
     if kinds not in (64, 128, 4096):
-        raise ValueError("kinds is 64, kana, 128 or 4096")
+        raise ValueError("kinds is 10, 64, kana, 128 or 4096")
     return spell_alphabet(kinds)
 
 def spell_text(data: bytes, kinds: int | str = 64) -> str:
     """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
     "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (the 128 alphabet plus JIS kanji, 12 bits).
-    12 bytes are 19, 17, 17 or 10 characters. A spell of 64 is a 16-bit check and the bytes;
+    12 bytes are 19, 17, 17 or 10 characters. 10 is digits alone on one line, 7 bytes in 17: what a QR code holds most of. A spell of 64 is a 16-bit check and the bytes;
     the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
