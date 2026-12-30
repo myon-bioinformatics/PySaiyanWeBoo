@@ -1127,7 +1127,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
 
     def test_round_face_editor_uses_strict_toon_host(self):
-        from pswlib.round_face import round_face_editor_html
+        from pswlib.round_face import round_face_editor_html, round_face_parts
         from ironlib.json_structure import dump_toon, parse_toon
 
         # Exercise the actual DOM listeners using the existing BTK browser.
@@ -1191,6 +1191,20 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         label.fill('引用 "A", B: C')
                         expect(copy).to_be_enabled()
                         self.assertEqual(parse_toon(toon.input_value())["blocks"][0]["label"], '引用 "A", B: C')
+                        # Checkbox order and normalized color inputs must not rewrite an
+                        # accepted TOON record when only the label is edited.
+                        defaults = {part["id"]: part["default"] for part in round_face_parts()}
+                        ordered = {"type": "face", "wear": ["hat-left", "glasses"],
+                                   "colors": {"head": defaults["head"], "eyes": "#ABCDEF"}}
+                        toon.fill(dump_toon({"blocks": [ordered]}))
+                        expect(label).to_have_value("")
+                        expect(copy).to_be_enabled()
+                        before = page.locator("[data-face-preview] svg").inner_html()
+                        label.fill("順序と色")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(parse_toon(toon.input_value())["blocks"][0],
+                                         {**ordered, "label": "順序と色"})
+                        self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
                         self.assertFalse(errors, errors)
                     finally:
                         page.close()
