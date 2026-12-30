@@ -18,8 +18,15 @@ export function bindStatus(root=document){const fields=fresh("status",root.query
 function draftFields(root){return [...root.querySelectorAll("[data-ui-draft]")].filter(field=>{
  const local=field.closest?.("[data-ui-design-local]");return !local||local===root
 })}
+// The mapping is page-wide, weak and shared by inline/file module copies. No duplicate storage or history.
+const boundDrafts=globalThis[Symbol.for("pysaiyanweboo.boundDrafts")]??=new WeakMap();
+function flushBoundDrafts(root,keys){let complete=true;for(const field of root.querySelectorAll("[data-ui-draft]")){const entry=boundDrafts.get(field);if(!entry||!keys.some(key=>key.endsWith("*")?entry.key.startsWith(key.slice(0,-1)):entry.key===key))continue;
+ const[read,write]=keeper(entry.key),current=value(field),old=read();
+ if(current!==old&&(old!==null||current!==entry.initial))complete=write(current)&&complete}return complete}
 /** Fields with data-ui-draft="key" restore from and save to this browser (keeper) under scope:key. Returns the bound fields. */
-export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",draftFields(root)).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const[read,write]=keeper(scope+":"+field.dataset.uiDraft),saved=read();if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}return fields}
+export function bindDrafts(root=document,{scope="pswb-drafts"}={}){const fields=fresh("draft",draftFields(root)).filter(f=>KEY.test(f.dataset.uiDraft));for(const field of fields){const key=scope+":"+field.dataset.uiDraft,[read,write]=keeper(key),saved=read();boundDrafts.set(field,{key,initial:value(field)});if(saved!==null)assign(field,saved);field.addEventListener("input",()=>write(value(field)))}
+ const doc=root.ownerDocument??(typeof document!=="undefined"?document:null);if(doc&&once("flush-drafts",doc))doc.addEventListener("pswb-before-backup",event=>{if(!flushBoundDrafts(doc,event.detail?.keys??[]))event.preventDefault()});
+ return fields}
 /** A whole authored design (validated by validate_design_presets) over existing regions. Only explicitly movable, media-free
  * regions may be reattached; live siblings never move. The existing draft field is the one preference; no other app data is saved.
  * A root may have several [data-ui-design-workspace] containers with the same direct region children. Returns dispose(), or null

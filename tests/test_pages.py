@@ -7560,6 +7560,24 @@ console.log(JSON.stringify({out,refused,cut}))"""
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
             self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
 
+    def test_explicit_backup_flushes_bound_nondefault_fields_only(self):
+        script = r"""import assert from "node:assert/strict";
+const memory=new Map(),listeners={};
+globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+const field=(name,initial)=>({dataset:{uiDraft:name},type:"text",value:initial,addEventListener(){},closest:()=>null});
+const a=field("a","default"),b=field("b","default"),c=field("c","default"),unbound=field("hidden","not bound");
+const doc={querySelectorAll:()=>[a,b,c],addEventListener:(k,f)=>{listeners[k]=f}};
+const root={ownerDocument:doc,querySelectorAll:()=>[a,b,c]};
+const records=await import("./js/records.js");
+records.bindDrafts(root,{scope:"site"});
+a.value="programmatically edited";b.value="private";doc.querySelectorAll=()=>[a,b,c,unbound];
+listeners["pswb-before-backup"]({detail:{keys:["site:a","site:c","site:hidden"]},preventDefault:()=>{throw Error("unexpected failure")}});
+assert.deepEqual([...memory],[["site:a","programmatically edited"]]);
+listeners["pswb-before-backup"]({detail:{keys:["site:*"]},preventDefault:()=>{throw Error("unexpected failure")}});
+assert.deepEqual([...memory],[["site:a","programmatically edited"],["site:b","private"]]);
+console.log(JSON.stringify(memory.size));"""
+        self.assertEqual(json.loads(node_js(script).stdout), 2)
+
     def test_explicit_backup_notifies_only_selected_registered_keys(self):
         script = r"""import fs from "node:fs";import assert from "node:assert/strict";
 const text=fs.readFileSync(REPO+"/pswlib/assets/chrome.js","utf8");
