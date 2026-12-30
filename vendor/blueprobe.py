@@ -1651,12 +1651,14 @@ def _text(node, ids, depth=0):
     for child in node.children:
         if isinstance(child, _TextNode):
             parts.append(child.data)
-        elif not _hidden(child) and depth < 30:
-            label = child.attributes.get("aria-label", "").strip()
+        elif (not _hidden(child) and child.tag not in _NAMES_SKIP
+              and (child.tag not in _REFERENCE_INERT or child.tag in ("title", "textarea"))
+              and depth < 30):
+            label = (child.attributes.get("aria-label") or "").strip()
             if label:
                 parts.append(" " + label + " ")
             elif child.tag == "img":
-                parts.append(" " + child.attributes.get("alt", "") + " ")
+                parts.append(" " + (child.attributes.get("alt") or "") + " ")
             elif child.tag in ("br",):
                 parts.append(" ")
             else:
@@ -1691,16 +1693,24 @@ def _role(node):
     return None
 
 
-def _name(node, role, ids, labels):
+def _name(node, role, ids, labels, *, referenced=False):
     attrs = node.attributes
-    if attrs.get("aria-labelledby"):
-        parts = [_text(ids[i], ids) for i in attrs["aria-labelledby"].split() if i in ids]
+    if referenced and (node.tag in _NAMES_SKIP or (
+        node.tag in _REFERENCE_INERT and node.tag not in ("title", "textarea")
+    )):
+        return "", None
+    if not referenced and attrs.get("aria-labelledby"):
+        refs = _ASCII_ID_SPACE.split(attrs["aria-labelledby"].strip(_ASCII_SPACE))
+        # A reference contributes its own text alternative, but labelledby
+        # does not chain. Ignore repeated tokens while retaining their order.
+        parts = [_name(ids[i], None, ids, labels, referenced=True)[0]
+                 for i in dict.fromkeys(refs) if i in ids]
         if any(parts):
             return _flat(" ".join(parts)), "aria-labelledby"
-    if attrs.get("aria-label", "").strip():
+    if (attrs.get("aria-label") or "").strip():
         return _flat(attrs["aria-label"]), "aria-label"
     if node.tag in ("input", "select", "textarea"):
-        if node.tag == "input" and attrs.get("type", "").lower() in ("button", "submit", "reset") and attrs.get("value"):
+        if node.tag == "input" and (attrs.get("type") or "").lower() in ("button", "submit", "reset") and attrs.get("value"):
             return _flat(attrs["value"]), "value"
         label = labels.get(attrs.get("id")) if attrs.get("id") else None
         wrapper = node.parent
@@ -1710,15 +1720,15 @@ def _name(node, role, ids, labels):
             wrapper = wrapper.parent
         if label is not None and _text(label, ids):
             return _text(label, ids), "label"
-    if node.tag == "img" and attrs.get("alt", "").strip():
+    if node.tag == "img" and (attrs.get("alt") or "").strip():
         return _flat(attrs["alt"]), "alt"
-    if role in _NAME_FROM_CONTENT or (node.tag == "button"):
+    if referenced or role in _NAME_FROM_CONTENT or node.tag == "button":
         text = _text(node, ids)
         if text:
             return text, "content"
-    if attrs.get("title", "").strip():
+    if (attrs.get("title") or "").strip():
         return _flat(attrs["title"]), "title"
-    if attrs.get("placeholder", "").strip():
+    if (attrs.get("placeholder") or "").strip():
         return _flat(attrs["placeholder"]), "placeholder"
     return "", None
 
@@ -1761,20 +1771,23 @@ def _accessibility_nodes(html: str):
     # Inherited explicit hidden, ARIA-hidden and closed-details ancestry are
     # distinct. A direct summary bypasses only its immediate closed details,
     # not an outer closed details or an explicit hidden attribute.
-    ancestors = [(tree.root, False, False, False)]
+    # Keep preorder indices, but exclude parsed descendants of inert/raw-text
+    # elements from live names, labels and headings (same scope as IDREFs).
+    ancestors = [(tree.root, False, False, False, False)]
     for node in _walk_elements(tree.root):
         while ancestors[-1][0] is not node.parent:
             ancestors.pop()
-        parent, hidden, aria_hidden, closed_above_parent = ancestors[-1]
+        parent, hidden, aria_hidden, closed_above_parent, inert = ancestors[-1]
+        inert = inert or parent.tag in _REFERENCE_INERT
         hidden = hidden or "hidden" in node.attributes
         aria_hidden = aria_hidden or node.attributes.get("aria-hidden") == "true"
         parent_closed = parent.tag == "details" and "open" not in parent.attributes
         effective_hidden = hidden or closed_above_parent or (parent_closed and node.tag != "summary")
-        visibility.append(int(effective_hidden) | (int(aria_hidden) << 1))
+        visibility.append(int(effective_hidden) | (int(aria_hidden) << 1) | (int(inert) << 2))
         if node.children:
-            ancestors.append((node, hidden, aria_hidden, closed_above_parent or parent_closed))
+            ancestors.append((node, hidden, aria_hidden, closed_above_parent or parent_closed, inert))
         nodes.append(node)
-        if node.attributes.get("id"):
+        if not inert and node.attributes.get("id"):
             ids[node.attributes["id"]] = node
     return nodes, ids, visibility
 
@@ -1793,9 +1806,12 @@ def _names_observe(html: str, url: str | None = None) -> dict:
 
 
 def _names_from_nodes(nodes, ids, visibility, url):
-    labels = {n.attributes["for"]: n for n in nodes if n.tag == "label" and n.attributes.get("for")}
+    labels = {n.attributes["for"]: n for index, n in enumerate(nodes)
+              if not visibility[index] & 4 and n.tag == "label" and n.attributes.get("for")}
     report = new_report()
     for index, node in enumerate(nodes):
+        if visibility[index] & 4:
+            continue
         role = _role(node)
         if role is None:
             if node.tag == "img":
@@ -2030,6 +2046,8 @@ def _headings_from_nodes(nodes, ids, visibility, url):
     has_main_landmark = False
 
     for index, node in enumerate(nodes):
+        if visibility[index] & 4:
+            continue
         is_hidden = bool(visibility[index])
 
         # Check if node is a landmark
@@ -3832,12 +3850,50 @@ def _call_argument(text: str, start: int) -> str:
     return text[start:i - 1] if depth == 0 else text[start:]
 
 
+# HTML's script type selection uses exact JavaScript MIME essence matches,
+# not MIME parameter parsing. Keep this declaration classification shared.
+_JS_MIME_TYPES = frozenset((
+    "application/ecmascript", "application/javascript",
+    "application/x-ecmascript", "application/x-javascript",
+    "text/ecmascript", "text/javascript", "text/javascript1.0",
+    "text/javascript1.1", "text/javascript1.2", "text/javascript1.3",
+    "text/javascript1.4", "text/javascript1.5", "text/jscript",
+    "text/livescript", "text/x-ecmascript", "text/x-javascript",
+))
+
+
+def _inline_script_kind(node: _Element) -> str | None:
+    """Classify inline JavaScript source declarations, not execution."""
+    attrs = node.attributes
+    if node.tag != "script" or "src" in attrs:
+        return None
+    # Match the existing saved light-tree scope; keep source-order indexes
+    # in callers that enumerate all inline script declarations.
+    if any(ancestor.tag in _REFERENCE_INERT for ancestor in _ancestors(node)):
+        return None
+    if "type" in attrs:
+        value = attrs["type"] or ""
+        if value == "":
+            return "classic"
+        if value.isascii() and value.lower() == "module":
+            return "module"
+        value = value.strip(" \t\r\n\f")
+    else:
+        language = attrs.get("language") or ""
+        if not language:
+            return "classic"
+        value = "text/" + language
+    return "classic" if value.isascii() and value.lower() in _JS_MIME_TYPES else None
+
+
 def observe_inline_scripts(html: str, *, max_records: int = 5000) -> dict:
     """Record helpers defined in more than one inline module script and unrounded custom-property writes.
 
     ``duplicate_helpers``: names declared at line start by ``function``, or ``const/let/var`` bound to a
     function or arrow, in two or more inline ``<script type="module">`` elements (source order indexes).
-    ``set_property``: each ``.setProperty('--name', value)`` call in any inline script, with
+    Inert descendants are excluded using the static light-tree scope; indexes retain their original
+    positions among inline script declarations, including skipped declarations.
+    ``set_property``: each ``.setProperty('--name', value)`` call in live inline JavaScript, with
     ``rounded`` true when its value expression contains ``.toFixed(`` or ``Math.round(``. Regex reading of
     comment-stripped source, so string contents can match; the code is not executed or parsed as JS.
     """
@@ -3846,8 +3902,8 @@ def observe_inline_scripts(html: str, *, max_records: int = 5000) -> dict:
     helpers: dict[str, list[int]] = {}
     modules = writes = unrounded = 0
     for index, node in enumerate(n for n in _walk_elements(tree.root) if n.tag == "script" and "src" not in n.attributes):
-        kind = (node.attributes.get("type") or "").strip().lower()
-        if kind not in ("", "module", "text/javascript", "application/javascript"):
+        kind = _inline_script_kind(node)
+        if kind is None:
             continue
         source = _JS_COMMENT.sub("", node.text())
         if kind == "module":
