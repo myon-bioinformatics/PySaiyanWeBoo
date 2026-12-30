@@ -204,7 +204,7 @@ class PyramidSortWaveTests(unittest.TestCase):
                 pyramid_sort_wave_html(**options)
 
 
-REPLAY_JS = r"""
+REPLAY_SETUP_JS = r"""
 const {config, traces, words, code, speed, press, refresh} = data;
 const N = config.bars, W = 420, H = 240, pad = 10;
 const paints = [];
@@ -241,6 +241,9 @@ let queue = [], now = 0;
 globalThis.requestAnimationFrame = (fn) => { queue.push(fn); return queue.length; };
 globalThis.cancelAnimationFrame = () => { queue = []; };
 const run = () => { for (let guard = 0; queue.length && guard < 10000; guard++) queue.shift()(now += 1000 / refresh); };
+"""
+
+REPLAY_JS = REPLAY_SETUP_JS + r"""
 new Function(code)();
 run();
 const runs = [{paints: paints.splice(0), status: els["[data-psw-status]"].textContent,
@@ -254,7 +257,7 @@ for (const name of press) {
 """
 
 
-def replay_in_node(html, speed, press=(), refresh=60):
+def replay_data(html, speed, press=(), refresh=60):
     fragment, _, code = parts(html)
     section, = (attrs for _, attrs in fragment.elements if attrs.get("class") == "pyramid-sort-wave")
     data_text = html[html.index("data-psw-traces>") + len("data-psw-traces>"):]
@@ -262,6 +265,11 @@ def replay_in_node(html, speed, press=(), refresh=60):
     words, = (text for attrs, text in fragment.scripts if "data-psw-words" in attrs)
     data = {"config": json.loads(unescape(section["data-pyramid-config"])), "traces": data_text, "words": words,
             "code": code, "speed": speed, "press": list(press), "refresh": refresh}
+    return data
+
+
+def replay_in_node(html, speed, press=(), refresh=60):
+    data = replay_data(html, speed, press, refresh)
     return json.loads(node_js(f"const data={json.dumps(data)};\n{REPLAY_JS}\nconsole.log(JSON.stringify(runs));").stdout)
 
 
@@ -299,3 +307,255 @@ def test_signed_duplicate_replay_validates_the_real_multiset():
 def test_canvas_replays_signed_duplicate_values_not_their_ranks():
     runs = replay_in_node(pyramid_sort_wave_html(traces=[SIGNED]), 16)
     assert [p["order"] for p in runs[0]["paints"]] == [cp["order"] for cp in SIGNED["checkpoints"]]
+
+
+CHECKPOINT_ERROR = "every checkpoint must hold the original number of safe integer values"
+SPAN_ERROR = "replay must include the initial and final operation counts"
+CAPPED_ERROR = "a capped trace must stop unsorted at its cap"
+
+
+def sample_trace(status, checkpoints, *, n=3, step_cap=None):
+    return ffss_trace("merge_sort", status, checkpoints, n=n, step_cap=step_cap)
+
+
+@pytest.mark.parametrize("trace,message", [
+    pytest.param(sample_trace("sorted", [(0, [1, 2, 3, 4])]), CHECKPOINT_ERROR, id="single-checkpoint-too-long"),
+    pytest.param(sample_trace("sorted", [(0, [1, 2])]), CHECKPOINT_ERROR, id="single-checkpoint-too-short"),
+    pytest.param(sample_trace("sorted", [(0, [1, 2, 3]), (2, [1, 2, 3, 4])]), CHECKPOINT_ERROR, id="later-checkpoint-too-long"),
+    pytest.param(sample_trace("sorted", [(0, [False, True, 2])]), CHECKPOINT_ERROR, id="boolean-values"),
+    pytest.param(sample_trace("sorted", [(0, [0, 1, 2]), (2, [0, True, 2])]), CHECKPOINT_ERROR, id="later-boolean-value"),
+    pytest.param(sample_trace("sorted", [(0, [0, 1.0, 2])]), CHECKPOINT_ERROR, id="float-value"),
+    pytest.param(sample_trace("sorted", [(0, (0, 1, 2))]), CHECKPOINT_ERROR, id="tuple-order"),
+    pytest.param(sample_trace("sorted", [(0, [0, 1, 2**53])]), CHECKPOINT_ERROR, id="above-safe-integer"),
+    pytest.param(sample_trace("sorted", [(0, [-(2**53), 0, 1])]), CHECKPOINT_ERROR, id="below-safe-integer"),
+    pytest.param({**TRACES[0], "checkpoints": [None]}, CHECKPOINT_ERROR, id="checkpoint-not-a-mapping"),
+    pytest.param({**TRACES[0], "checkpoints": [{"op": 0}]}, CHECKPOINT_ERROR, id="checkpoint-without-order"),
+    pytest.param(sample_trace("sorted", [(1, [1, 2, 3])]), SPAN_ERROR, id="single-checkpoint-starts-after-zero"),
+    pytest.param(sample_trace("sorted", [(1, [2, 1, 3]), (3, [1, 2, 3])]), SPAN_ERROR, id="first-checkpoint-starts-after-zero"),
+    pytest.param({**sample_trace("sorted", [(0, [1, 2, 3])]), "operations": 2}, SPAN_ERROR, id="final-count-mismatch"),
+    pytest.param(sample_trace("sorted", [(0, [3, 2, 1]), (3, [2, 3, 1]), (2, [1, 2, 3])]),
+                 "checkpoint operations must not go backwards", id="operations-go-backwards"),
+    pytest.param(sample_trace("sorted", [(0, [3, 1, 2]), (3, [1, 3, 2])]),
+                 "a sorted trace must end in ascending order", id="sorted-ends-unsorted"),
+    pytest.param(sample_trace("sorted", [(0, [3, 1, 2])]),
+                 "a sorted trace must end in ascending order", id="single-sorted-is-unsorted"),
+    pytest.param(sample_trace("sorted", [(0, [3, 1, 2]), (5, [1, 2, 3])], step_cap=4),
+                 "operation count exceeds step cap", id="operations-exceed-cap"),
+    pytest.param(sample_trace("capped", [(0, [3, 1, 2]), (3, [1, 3, 2])], step_cap=4),
+                 CAPPED_ERROR, id="capped-before-cap"),
+    pytest.param(sample_trace("capped", [(0, [3, 1, 2]), (4, [1, 2, 3])], step_cap=4),
+                 CAPPED_ERROR, id="capped-ends-sorted"),
+    pytest.param(sample_trace("capped", [(0, [3, 1, 2]), (4, [1, 3, 2])]),
+                 CAPPED_ERROR, id="capped-without-cap"),
+])
+def test_invalid_replay_records_are_rejected_for_the_violated_rule(trace, message):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
+        pyramid_sort_wave_html(traces=[trace])
+
+
+@pytest.mark.parametrize("trace", [
+    pytest.param(sample_trace("sorted", [(0, [2**53 - 1, 0, -(2**53 - 1)]),
+                                         (1, [-(2**53 - 1), 0, 2**53 - 1])]), id="safe-integer-boundaries"),
+    pytest.param(sample_trace("sorted", [(0, [1, 2, 3]), (0, [1, 2, 3]),
+                                         (3, [1, 2, 3]), (3, [1, 2, 3])], step_cap=3), id="repeated-operation-counts"),
+    pytest.param(sample_trace("sorted", [(0, [1, 2, 3])], step_cap=0), id="already-sorted-at-zero"),
+    pytest.param(sample_trace("sorted", [(0, [2, 1, 3]), (3, [1, 2, 3])], step_cap=4), id="sorted-before-cap"),
+    pytest.param(sample_trace("capped", [(0, [3, 1, 2]), (4, [1, 3, 2])], step_cap=4), id="capped-unsorted-at-cap"),
+])
+def test_valid_replay_boundaries_are_embedded_unchanged(trace):
+    _, data, _ = parts(pyramid_sort_wave_html(traces=[trace]))
+    assert data[0]["checkpoints"] == [[c["op"], c["order"]] for c in trace["checkpoints"]]
+    assert (data[0]["status"], data[0]["operations"], data[0]["step_cap"]) == (
+        trace["status"], trace["operations"], trace["step_cap"])
+
+
+ALGORITHM_NAMES = [
+    ("pancake_sort", "Pancake Sort"), ("tim_sort", "Tim Sort"),
+    ("odd_even_sort", "Odd-Even Sort"), ("merge_sort", "Merge Sort"),
+    ("patience_sort", "Patience Sort"), ("comb_sort", "Comb Sort"),
+    ("pdq_sort", "PDQ Sort"), ("selection_sort", "Selection Sort"),
+    ("bogo_sort", "Bogo Sort"), ("bubble_sort", "Bubble Sort"),
+    ("insertion_sort", "Insertion Sort"), ("heap_sort", "Heap Sort"),
+    ("quick_sort", "Quick Sort"), ("shell_sort", "Shell Sort"),
+    ("counting_sort", "Counting Sort"), ("radix_sort", "Radix Sort"),
+    ("cocktail_sort", "Cocktail Sort"), ("gnome_sort", "Gnome Sort"),
+]
+
+
+def algorithm_traces():
+    return [ffss_trace(algorithm, "sorted", [(0, [1, 2, 3])], n=3)
+            for algorithm, _ in ALGORITHM_NAMES]
+
+
+def test_all_eighteen_algorithms_show_their_display_names():
+    html = pyramid_sort_wave_html(traces=algorithm_traces())
+    assert [item["name"] for item in parts(html)[1]] == [name for _, name in ALGORITHM_NAMES]
+    assert re.findall(r'<option value="(\d+)">(.*?)</option>', html) == [
+        (str(i), f"{i + 1}. {name}") for i, (_, name) in enumerate(ALGORITHM_NAMES)]
+
+
+# Reuse the replay DOM, recording actual canvas rectangles at explicit timestamps.
+CANVAS_JS = REPLAY_SETUP_JS + r"""
+const frames = [];
+const recordRect = ctx.fillRect.bind(ctx);
+ctx.fillRect = (x, y, w, h) => {
+  if (x === 0 && y === 0 && w === W && h === H) frames.push({rects: []});
+  else frames[frames.length - 1].rects.push({color: ctx.fillStyle, x, y, w, h});
+  recordRect(x, y, w, h);
+};
+const snapshot = () => ({
+  frameCount: frames.length,
+  title: els["[data-psw-title]"].textContent,
+  selected: els["[data-psw-algo]"].value,
+  step: els["[data-psw-step]"].textContent,
+  status: els["[data-psw-status]"].textContent,
+  pending: queue.length,
+});
+root.isConnected = true;
+new Function(code)();
+const states = [snapshot()];
+for (const action of data.actions) {
+  if ("time" in action) {
+    const callbacks = queue;
+    queue = [];
+    for (const callback of callbacks) callback(action.time);
+  } else if ("speed" in action) {
+    els["[data-psw-speed]"].value = String(action.speed);
+  } else if ("select" in action) {
+    els["[data-psw-algo]"].value = String(action.select);
+    els["[data-psw-algo]"].on();
+  } else if (action.press === "disconnect") {
+    root.isConnected = false;
+  } else {
+    els["[data-psw-" + action.press + "]"].on();
+  }
+  states.push(snapshot());
+}
+console.log(JSON.stringify({frames, states}));
+"""
+
+
+def canvas_in_node(traces, actions=(), speed=8):
+    data = replay_data(pyramid_sort_wave_html(traces=traces), speed)
+    data["actions"] = list(actions)
+    return json.loads(node_js(f"const data={json.dumps(data)};\n{CANVAS_JS}").stdout)
+
+
+def ticks(*times):
+    return [{"time": time} for time in times]
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_canvas_highlights_only_positions_changed_from_the_previous_checkpoint():
+    orders = [
+        [4, 2, 1, 3],
+        [2, 4, 1, 3],
+        [4, 2, 1, 3],   # Returning to the initial order still changes two positions.
+        [4, 2, 1, 3],
+        [1, 2, 3, 4],
+    ]
+    trace = ffss_trace("merge_sort", "sorted", [(i, order) for i, order in enumerate(orders)], n=4)
+    steps = [1000 + i * 100 for i in range(20)]
+    result = canvas_in_node([trace], ticks(*steps) + [{"press": "play"}] + ticks(*steps), speed=64)
+    gray, white = "#c9d1d9", "#ffffff"
+    expected = [
+        [gray, gray, gray, gray],
+        [white, white, gray, gray],
+        [white, white, gray, gray],
+        [gray, gray, gray, gray],
+        [white, gray, white, white],
+    ]
+    assert [[rect["color"] for rect in frame["rects"][1:]] for frame in result["frames"]] == expected * 2
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+@pytest.mark.parametrize("initial,final,axis,heights", [
+    pytest.param([4, 2, 8, 0], [0, 2, 4, 8], 230,
+                 [(120, 110), (175, 55), (10, 220), (230, 1)], id="positive"),
+    pytest.param([4, 2, 8, 6], [2, 4, 6, 8], 230,
+                 [(120, 110), (175, 55), (10, 220), (65, 165)], id="strictly-positive"),
+    pytest.param([-2, -8, -4, 0], [-8, -4, -2, 0], 10,
+                 [(10, 55), (10, 220), (10, 110), (10, 1)], id="negative"),
+    pytest.param([-2, 6, 0, 3], [-2, 0, 3, 6], 175,
+                 [(175, 55), (10, 165), (175, 1), (92.5, 82.5)], id="mixed"),
+    pytest.param([0, 0, 0, 0], [0, 0, 0, 0], 10,
+                 [(10, 1)] * 4, id="zero"),
+])
+def test_canvas_draws_bars_from_the_zero_axis(initial, final, axis, heights):
+    checkpoints = [(0, initial)] if initial == final else [(0, initial), (1, final)]
+    trace = ffss_trace("merge_sort", "sorted", checkpoints, n=4)
+    result = canvas_in_node([trace], ticks(1000, 2000))
+    first = result["frames"][0]["rects"]
+    assert (first[0]["color"], first[0]["x"], first[0]["w"], first[0]["h"]) == ("#89939e", 10, 400, 1)
+    assert first[0]["y"] == pytest.approx(axis)
+    assert [(rect["y"], rect["h"]) for rect in first[1:]] == [pytest.approx(pair) for pair in heights]
+    last = result["frames"][-1]["rects"]
+    assert last[0]["y"] == pytest.approx(axis)
+    by_value = dict(zip(initial, heights))
+    assert [(rect["y"], rect["h"]) for rect in last[1:]] == [pytest.approx(by_value[v]) for v in final]
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_next_cycles_through_all_algorithms_and_returns_to_the_first():
+    traces = algorithm_traces()
+    result = canvas_in_node(traces, [{"press": "next"}] * (len(traces) * 2))
+    expected = [i % len(ALGORITHM_NAMES) for i in range(len(result["states"]))]
+    assert len(expected) == 37
+    for state, i in zip(result["states"], expected):
+        assert (state["title"], state["selected"], state["step"], state["status"], state["pending"]) == (
+            ALGORITHM_NAMES[i][1], str(i), f"{i + 1} / 18", "Complete", 0)
+    single = canvas_in_node(traces[:1], [{"press": "next"}, {"press": "next"}])
+    assert [(s["title"], s["selected"], s["step"]) for s in single["states"]] == [("Pancake Sort", "0", "1 / 1")] * 3
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+@pytest.mark.parametrize("speed,interval", [(1, 8000 / 60), (8, 1000 / 60), (16, 500 / 60), (64, 125 / 60)])
+def test_playback_draws_one_checkpoint_per_speed_dependent_interval(speed, interval):
+    trace = sample_trace("sorted", [(0, [3, 2, 1]), (1, [2, 3, 1]), (2, [2, 1, 3]), (3, [1, 2, 3])])
+    start = 1000
+    last = start
+    actions = ticks(start)
+    for _ in range(3):
+        # A small margin avoids floating-point rounding at the exact boundary.
+        actions += ticks(last + interval - 0.5, last + interval + 0.001)
+        last += interval + 0.001
+    actions += ticks(last + 1000) + [{"press": "play"}] + ticks(10000)
+    result = canvas_in_node([trace], actions, speed=speed)
+    states = result["states"]
+    assert [s["frameCount"] for s in states[:8]] == [1, 1, 1, 2, 2, 3, 3, 4]
+    assert [s["status"] for s in states[:8]] == [
+        "3 bars · checkpoint 1/4", "3 bars · checkpoint 1/4", "3 bars · checkpoint 1/4",
+        "3 bars · checkpoint 2/4", "3 bars · checkpoint 2/4",
+        "3 bars · checkpoint 3/4", "3 bars · checkpoint 3/4", "Complete"]
+    assert [s["pending"] for s in states[:8]] == [1, 1, 1, 1, 1, 1, 1, 0]
+    assert (states[8]["frameCount"], states[8]["pending"]) == (4, 0)
+    assert [(s["frameCount"], s["status"], s["pending"]) for s in states[9:]] == [
+        (5, "3 bars · checkpoint 1/4", 1), (5, "3 bars · checkpoint 1/4", 1)]
+
+
+@pytest.mark.skipif(not node26(), reason="the replay check needs Node 26+")
+def test_switching_and_disconnecting_stop_previous_animation_frames():
+    single = sample_trace("sorted", [(0, [1, 2, 3])])
+    capped = sample_trace("capped", [(0, [3, 2, 1]), (4, [2, 3, 1])], step_cap=4)
+    result = canvas_in_node([sample_trace("sorted", [(0, [3, 2, 1]), (1, [1, 2, 3])]), single, capped], [
+        {"time": 1000},
+        {"speed": 64},
+        {"time": 1000 + 125 / 60},
+        {"select": 1},
+        {"time": 2000},
+        {"select": 2},
+        {"time": 3000},
+        {"time": 3000 + 125 / 60},
+        {"select": 0},
+        {"press": "disconnect"},
+        {"time": 4000},
+    ])
+    states = result["states"]
+    assert [s["frameCount"] for s in states] == [1, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6, 6]
+    assert states[4]["status"] == states[5]["status"] == "Complete"
+    assert states[8]["status"] == "Capped cleanly at 4 — Merge Sort never finished"
+    assert [states[i]["pending"] for i in (4, 5, 8, 9, 11)] == [0, 0, 0, 1, 0]
+
+def test_initial_static_html_status_starts_at_the_first_checkpoint():
+    html = pyramid_sort_wave_html(traces=TRACES)
+    assert re.findall(r'<p class="psw-sub" data-psw-status>(.*?)</p>', html) == ["6 bars · checkpoint 1/3"]
