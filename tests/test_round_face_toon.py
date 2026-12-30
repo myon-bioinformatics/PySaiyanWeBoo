@@ -15,7 +15,7 @@ def test_toon_round_trip_keeps_the_face():
 
 
 def test_toon_omits_defaults_and_refuses_unknown_lines():
-    assert round_face_toon() == "blocks[1]:\n  - type: face\n"
+    assert round_face_toon() == "blocks[1]{type}:\n  face\n"
     with pytest.raises(ValueError):
         parse_round_face_toon("blocks[1]:\n  - type: face\n    bogus: x\n")
     with pytest.raises(ValueError):
@@ -25,7 +25,7 @@ def test_toon_omits_defaults_and_refuses_unknown_lines():
 def test_editor_keeps_controls_and_toon_together():
     html = round_face_editor_html()
     for marker in ("data-face-preview", "data-face-toon", "data-face-copy", "data-face-wear=\"glasses\"",
-                   "data-face-color=\"head\"", "blocks[1]:"):
+                   "data-face-color=\"head\"", "blocks[1]{type}:"):
         assert marker in html
 
 
