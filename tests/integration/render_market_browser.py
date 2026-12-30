@@ -1127,7 +1127,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
 
     def test_round_face_editor_uses_strict_toon_host(self):
-        from pswlib.round_face import round_face_editor_html, round_face_parts
+        from pswlib.round_face import round_face_editor_html, round_face_parts, round_face_toon
         from ironlib.json_structure import dump_toon, parse_toon
 
         # Exercise the actual DOM listeners using the existing BTK browser.
@@ -1197,7 +1197,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         # Use actual editor checkbox IDs in reverse DOM order.
                         # The Python drawing also accepts placement suffixes, but this
                         # editor currently cannot represent them.
-                        ordered = {"type": "face", "wear": ["hat", "glasses"],
+                        ordered = {"type": "face", "expression": "wink", "size": 128,
+                                   "wear": ["hat", "glasses"],
                                    "colors": {"head": defaults["head"], "eyes": "#ABCDEF"}}
                         toon.fill(dump_toon({"blocks": [ordered]}))
                         expect(label).to_have_value("")
@@ -1207,6 +1208,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(copy).to_be_enabled()
                         self.assertEqual(parse_toon(toon.input_value())["blocks"][0],
                                          {**ordered, "label": "順序と色"})
+                        # Compare actual editor bytes with the Python writer, not only parsed equality.
+                        self.assertEqual(toon.input_value(), round_face_toon(
+                            expression="wink", size=128, label="順序と色",
+                            wear=ordered["wear"], colors=ordered["colors"]))
                         self.assertEqual(page.locator("[data-face-preview] svg").inner_html(), before)
                         # A valid Python drawing with an unrepresentable placement must
                         # be refused, not silently mapped to the editor's right-side hat.
