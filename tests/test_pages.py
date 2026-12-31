@@ -5259,8 +5259,9 @@ def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing()
         assert word not in js, word
     assert js.count("import(") == 1 and "import(new URL(module,document.baseURI).href)" in js      # 🔳 the qr module a site names in its spell, at a press
     assert sorted(set(re.findall(r"save\(\{(\w+)", js))) == ["fav", "lang", "switches"] and "'ui-chrome:'+el.id" in js      # ⭐, 🌐 and 🔘 the switches,
-    # 💾 keeper: itself, the shell, 🎨, then 📜: which keys of a prefix there are, their values, and the one way back (💾 and 📂 use the same)
-    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "k", "k", "key"] and 'key="pswb-theme"' in js
+    # 💾 keeper: itself, the shell, opt-in local header face, 🎨, then 📜 (💾 and 📂 use the same).
+    assert re.findall(r"keeper\((\w+)\)", js) == ["key", "slot", "key", "key", "k", "k", "key"]
+    assert 'key="pswb-theme"' in js and "key='pswb-header-face:'+scope,[read,write]=keeper(key)" in js
     assert js.startswith('const CHROME_LANGS=["ja","en",') and "export function bindChrome" in js
     page = pagelib.add_part(pagelib.render_document(trusted_html="<main><h1>t</h1></main>", title="t", css=sourceslib.bundled_css()),
                        componentslib.component_parts("chrome", CHROME), at="top", scope=".ui-chrome")
