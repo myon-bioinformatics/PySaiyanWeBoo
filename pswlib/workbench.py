@@ -19,12 +19,12 @@ from pswlib.theme import THEMES
 from pswlib.sources import css_source, js_source
 from pswlib.shared import script_json
 from pswlib.theme import design_presets_css, labels_switch_html, validate_design_presets  # 🎨 #710: themes and presets live in pswlib/theme.py
-from pswlib.forms import select  # 📝 #710: form controls and small parts live in pswlib/forms.py
+from pswlib.forms import select, handwriting_panel_html  # 📝 #710: form controls and small parts live in pswlib/forms.py
 from pswlib.controls import pager_html, stage_html  # 🎛️ #710: page controls live in pswlib/controls.py
 from pswlib.pixel_grid import PIXEL_GRID_MASKS   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
-_WORKBENCH_CSS = """.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}
+_WORKBENCH_CSS = """[data-slide-handwriting]{flex:1 0 100%;min-width:0}\n.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}
 #pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}
 #pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
@@ -310,7 +310,7 @@ def _workbench_apply_design(deck_regions: dict[str, str], design: Mapping[str, A
     return initial["regions"], body_design, ' data-ui-design-workspace'
 
 
-def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=None) -> str:
+def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=None, handwriting_module=None) -> str:
     slide = ('<div id="slides-svg" class="slides-svg" data-ui-fill></div>'
              '<div id="slides-pick" class="slides-pick" hidden><span class="slides-grip" data-grip aria-hidden="true">↘</span></div>')
     head = r'''<!doctype html>
@@ -332,12 +332,23 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=Non
     <link rel="stylesheet" href="style.css" />
     <script defer src="studio.js"></script>
   '''
+    editor = '<textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>'
+    if handwriting_module is not None:
+        if not isinstance(handwriting_module, str) or not re.fullmatch(r"(?:\.\.?/)*[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.mjs", handwriting_module):
+            raise ValueError("handwriting module must be a relative local .mjs path")
+        # Only this opt-in host uses local static model fetches and WASM Worker.
+        head = head.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';", 1)
+        head = head.replace("connect-src 'none';", "connect-src 'self';", 1)
+        editor = (f'<div data-slide-handwriting="{escape(handwriting_module, quote=True)}">{editor}'
+                  '<button type="button" class="ui-button" id="slides-hand-open" hidden>✍️ 手書き</button>'
+                  '<div id="slides-hand-host"></div><template id="slides-hand-template">'
+                  + handwriting_panel_html(mode="text") + '</template></div>')
     scale = " ".join(f"{v:g}" for v in WORKBENCH_TEXT["scale"])
     # The live stage and its four-page grid stay together: the existing controller moves the stage into the grid
     # and restores it immediately before that grid when closing. No author-supplied markup or action is accepted.
     deck_regions = {
         "library": workbench_library_html(),
-        "editor": '<textarea id="slides-edit" class="slides-edit" hidden aria-label="文字" rows="3" spellcheck="false"></textarea>',
+        "editor": editor,
         "pager": parts["pager"],
         "status": '<p id="slides-status" class="slides-status" role="status"></p>',
         "toolbar": f'<div class="slides-tools">{parts.get("slides-toolbar", "")}</div>\n',
@@ -401,7 +412,7 @@ def workbench_css():
     # otherwise github-like changes the attribute but leaves dark root colours.
     # The standalone green default and the authored white slide stay unchanged.
     themes = tuple(f"themes/{name}.css" for name in (*THEMES, "terminal"))
-    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css", *themes)]
+    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css", "input.css", *themes)]
     return bundle_css(theme="green", extra_css="\n".join([
         *extra,
         element_appearance_controls_css(host_selector=":where([data-page~=\"slides\"])"),
@@ -513,7 +524,7 @@ def _workbench_card_css(design):
     return "\n" + "\n".join(rules) + "\n" if rules else ""
 
 
-def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
+def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None, handwriting_module=None):
     """Render native workbench HTML. Optional layout is parsed author data (e.g. TOON):
     lists named page, deck and toolbar, each containing every existing region exactly once.
     The default retains the original HTML; the editor, CSP, assets and persistence are unchanged.
@@ -538,7 +549,7 @@ def workbench_pages(slide_shell, presets, *, layout=None, design_presets=None):
             raise ValueError("workbench layout deck order must match the default design")
         data += script_data("workbench-design-presets", design)
     page = workbench_slides_html(workbench_parts(toolbar_order=layout.get("toolbar"), design=design is not None),
-                                 page_order=layout.get("page"), deck_order=layout.get("deck"), design=design)
+                                 page_order=layout.get("page"), deck_order=layout.get("deck"), design=design, handwriting_module=handwriting_module)
     return {"index.html": page.replace(tag, data + '<script defer src="model.js"></script>' + tag, 1).encode()}
 
 
@@ -1018,10 +1029,39 @@ function clockSet(l, text) {
   const m = /^\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*$/.exec(text);
   if (m && +m[1] < 24 && +m[2] < 60) [l.hour, l.minute] = [+m[1], +m[2]];
 }
+const handScope = document.querySelector("[data-slide-handwriting]"),
+  handOpen = handScope?.querySelector("#slides-hand-open"),
+  handHost = handScope?.querySelector("#slides-hand-host"),
+  handTemplate = handScope?.querySelector("#slides-hand-template");
+let handTicket = 0, handBinding = null;
+function closeSlideHandwriting() {
+  ++handTicket;
+  handBinding?.dispose();
+  handBinding = null;
+  handHost?.replaceChildren();
+}
+handOpen?.addEventListener("click", async () => {
+  closeSlideHandwriting();
+  const ticket = handTicket, owner = editing, scene = slide(), layer = picked();
+  if (!owner || layer?.kind !== "text" || layer.id !== owner) return;
+  try {
+    const {bindJapaneseHandwriting} = await import(handScope.dataset.slideHandwriting);
+    const current = () => ticket === handTicket && slide() === scene && editing === owner && picked() === layer && !edit.hidden;
+    if (!current()) return;
+    const panel = handTemplate.content.firstElementChild.cloneNode(true);
+    handHost.append(panel);
+    handBinding = bindJapaneseHandwriting(panel, edit, {isCurrent: current});
+    panel.querySelector("[data-hand-close]").onclick = () => {edit.focus();closeSlideHandwriting()};
+  } catch {
+    if (ticket === handTicket) {closeSlideHandwriting();note("手書き入力を準備できませんでした", true)}
+  }
+});
 function startEdit(before = state()) {
   const l = picked();
   if (!l || !["text", "clock"].includes(l.kind)) return;
+  closeSlideHandwriting();
   editing = l.id;
+  if (handOpen) handOpen.hidden = l.kind !== "text";
   editBefore = before;
   edit.value = l.kind === "clock" ? clockText(l) : l.text;
   edit.hidden = false; // ⌨️ 固定したスライドのすぐ下で打つ（16 px なのでスマホが拡大しない）
@@ -1034,6 +1074,8 @@ function finishEdit() {
   const s = slide(),
     l = s.layers.find((x) => x.id === editing);
   editing = null;
+  closeSlideHandwriting();
+  if (handOpen) handOpen.hidden = true;
   edit.hidden = true;
   if (l?.kind === "clock") clockSet(l, edit.value);
   else if (l) {
@@ -1057,7 +1099,25 @@ edit.addEventListener("input", () => {
   }
   later();
 });
-edit.addEventListener("blur", finishEdit);
+edit.addEventListener("blur", event => {
+  if (!handScope || (event.relatedTarget && !handScope.contains(event.relatedTarget))) finishEdit();
+});
+if (handScope) {
+  // A Read button disables while busy, which may produce focusout with no relatedTarget.
+  // Only actual outside focus/pointer or window loss finishes an opted-in text session.
+  const finishOutside = event => {if (editing && !handScope.contains(event.target)) finishEdit()};
+  document.addEventListener("focusin", finishOutside);
+  document.addEventListener("pointerdown", finishOutside, {capture: true});
+  window.addEventListener("blur", finishEdit);
+  window.addEventListener("pagehide", finishEdit);
+  // The opted-in same-origin host changes views by hash; closing also invalidates a delayed candidate.
+  try {
+    if (window.parent !== window) {
+      window.parent.addEventListener("hashchange", finishEdit);
+      window.addEventListener("pagehide", () => window.parent.removeEventListener("hashchange", finishEdit), {once:true});
+    }
+  } catch { /* a cross-origin host cannot be observed; no cross-origin access is needed */ }
+}
 new ResizeObserver(() => stage.style.setProperty("--k", stage.clientWidth / slide().width)).observe(stage);
 
 /* 👆 選ぶ・動かす・↘ で大きさ。選んだ文字をもう一度タップすると編集（後からいつでも直せる） */
