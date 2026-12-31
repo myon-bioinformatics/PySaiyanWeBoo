@@ -131,9 +131,24 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         document = market.render_document(source, markdown=md, theme=theme, units={"Pa", "L/mol", "m³"}.__contains__)
                         page.set_content(document.replace("</head>", f"<style>{md.cards_stylesheet()}</style></head>", 1))
                         page.evaluate("document.fonts.ready")
+                        row = page.locator(".markdown-cards")
                         region = page.locator('.markdown-card [data-ui-scroll="table"]')
-                        receipt = layout_checkpoint(page, [".markdown-cards"], duration_ms=100, targets=[])
+                        # The outer document is stationary; the card row intentionally scrolls.
+                        # BTK's stationary layout probe rejects any scrollWidth > clientWidth,
+                        # so use its dedicated reachability contract for the local scroller.
+                        receipt = layout_checkpoint(page, ["main.ui-page"], duration_ms=100, targets=[])
                         self.assertTrue(receipt["ok"], receipt)
+                        self.assertTrue(contains_box(_box(page, "main.ui-page"), row.bounding_box()))
+                        cards = [":scope > .markdown-card:first-child", ":scope > .markdown-card:last-child"]
+                        row_state = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                        self.assertTrue(row_state["ok"] and row_state["restored"], row_state)
+                        self.assertEqual([target["selector"] for target in row_state["targets"]], cards)
+                        with temporary_style(row, {"overflow-x": "hidden"}):
+                            hidden = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                            self.assertFalse(hidden["ok"], hidden)
+                            self.assertIn("not_local_scroller", hidden["failed"], hidden)
+                        restored = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                        self.assertTrue(restored["ok"] and restored["restored"], restored)
                         self.assertTrue(contains_box(_box(page, ".markdown-card:first-child"), region.bounding_box()))
                         self.assertEqual(region.locator("td").all_inner_texts(), ["p", "圧力", *values])
                         # All glyphs of a numeric/compound-unit cell or formula fit on one line.
@@ -147,7 +162,6 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertTrue(state["ok"] and state["restored"], state)
                         region.evaluate("e => e.scrollLeft = e.scrollWidth - e.clientWidth")
                         self.assertTrue(contains_box(region.bounding_box(), region.locator("td").last.bounding_box()))
-                        row = page.locator(".markdown-cards")
                         row.evaluate("e => e.scrollLeft = e.scrollWidth - e.clientWidth")
                         expect(page.get_by_text("次のカード")).to_be_in_viewport()
                         page.emulate_media(media="print")
