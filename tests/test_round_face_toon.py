@@ -89,3 +89,21 @@ def test_header_face_preference_is_explicit_scoped_and_keeps_home():
     assert ROUND_FACE_MODEL_JS in source and ROUND_FACE_MODEL_JS in ROUND_FACE_EDITOR_JS
     assert source.count("function keeper(") == 1 and source.count("const CHROME_LANGS=") == 1
     assert source.count("function validateRoundFace(") == 1
+
+
+def test_shared_style_tables_cover_canonical_looks_and_solid_geometry():
+    from pswlib.round_face import round_face_editor_tables, round_face_kaomoji, round_face_shapes
+
+    tables = round_face_editor_tables()
+    assert set(tables["looks"]["eyes"]) == set(tables["kaomoji"]["eyes"])
+    assert set(tables["looks"]["mouth"]) == set(tables["kaomoji"]["mouths"])
+    for eye, pair in tables["kaomoji"]["eyes"].items():
+        for mouth, glyph in tables["kaomoji"]["mouths"].items():
+            assert round_face_kaomoji(eyes=eye, mouth=mouth) == "(" + pair[0] + glyph + pair[1] + ")"
+    assert round_face_kaomoji(wear=["glasses", "heart", "sweat", "tear"]) == "(・ω・｡;)♡👓"
+    for marker in ("ui-face-shadow", "ui-face-light", "ui-face-shine"):
+        assert marker in tables["solid"] and marker in round_face_shapes(style="solid")
+        assert marker not in round_face_shapes(style="flat")
+    for spec in ({"shape": "blob"}, {"colors": {"cheeks": "#abcdef"}}):
+        with pytest.raises(ValueError):
+            round_face_toon(style="kaomoji", **spec)

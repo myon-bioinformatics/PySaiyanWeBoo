@@ -1191,7 +1191,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
     def test_round_face_header_preference_is_local_and_validated(self):
         from pswlib.components import component_parts
-        from pswlib.round_face import round_face_editor_html
+        from pswlib.round_face import round_face_editor_html, round_face_kaomoji
         from ironlib.json_structure import dump_toon, parse_toon
 
         scope, origin = "test-face", "http://face.test"
@@ -1248,6 +1248,27 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         label.fill("非公開ラベル")
                         expect(copy).to_be_enabled()
                         expect(face).to_be_hidden()
+                        style = page.locator('[data-face-edit="style"]')
+                        preview = page.locator("[data-face-preview] svg")
+                        style.select_option("solid")
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(face.locator(".ui-face-shine")).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [{"type": "face", "style": "solid"}]})
+                        self.assertNotEqual(face.locator(".ui-face-head").evaluate("n=>getComputedStyle(n).fill"),
+                                            face.locator(".ui-face-light > :first-child").evaluate("n=>getComputedStyle(n).fill"))
+                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (24, 24))
+                        page.reload()
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(style).to_have_value("solid")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        page.locator("[data-face-preference-reset]").click()
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
+                        self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
                         expected = {"type": "face", "expression": "wink", "shape": "blob",
                                     "wear": ["glasses"], "colors": {"head": "#1565c0"}}
                         toon.fill(dump_toon({"blocks": [{**expected, "label": "非公開ラベル", "size": 128}]}))
@@ -1266,6 +1287,44 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(face.locator('[fill="#1565c0"]')).to_be_visible()
                         expect(copy).to_be_enabled()
                         before = face.inner_html()
+                        style.select_option("solid")
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        self.assertEqual(parse_toon(toon.input_value())["blocks"][0]["style"], "solid")
+                        self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [{**expected, "style": "solid"}]})
+                        style.select_option("flat")
+                        expect(face.locator(".ui-face-shadow")).to_have_count(0)
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), before)
+                        style.select_option("kaomoji")  # Existing Python canonical shape restriction.
+                        expect(notice).to_contain_text("kaomoji")
+                        expect(copy).to_be_disabled()
+                        self.assertEqual(face.inner_html(), before)
+                        self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [expected]})
+                        page.locator('[data-face-edit="shape"]').select_option("round")
+                        glyphs = face.locator(".ui-face-kaomoji")
+                        expect(glyphs).to_have_text(round_face_kaomoji(expression="wink", wear=["glasses"]))
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (24, 24))
+                        page.reload()
+                        expect(glyphs).to_have_text(round_face_kaomoji(expression="wink", wear=["glasses"]))
+                        expect(style).to_have_value("kaomoji")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        # A kaomoji cannot paint cheeks in the static face model either.
+                        kaomoji_before = face.inner_html()
+                        page.locator('[data-face-color="cheeks"]').fill("#abcdef")
+                        expect(notice).to_contain_text("kaomoji")
+                        expect(copy).to_be_disabled()
+                        self.assertEqual(face.inner_html(), kaomoji_before)
+                        toon.fill(dump_toon({"blocks": [{**expected, "label": "非公開ラベル", "size": 128}]}))
+                        expect(face.locator('[fill="#1565c0"]')).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), before)
                         toon.fill(dump_toon({"blocks": [{"type": "face", "colors": {"head": '"><script>'}}]}))
                         expect(notice).to_contain_text("TOONを読めません")
                         self.assertEqual(face.inner_html(), before)

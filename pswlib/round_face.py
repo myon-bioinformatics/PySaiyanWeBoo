@@ -237,19 +237,29 @@ def _is_single_emoji(text: Any) -> bool:
             and all(unicodedata.category(mark) in ("So", "Sk", "Mn", "Me", "Cf") for mark in text))
 
 
+def _round_face_solid_parts(drawn: str, outline: str, head_color: str, rim: str, light: str) -> tuple[str, str]:
+    """The single shaded-head geometry, usable with static or browser-time colors."""
+    # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
+    head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
+            f'<{drawn} class="ui-face-head" {outline} fill="{rim}" stroke="#1f2937" stroke-width="4"/>'
+            '<g class="ui-face-light">'
+            + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
+                      for scale, x, y, paint in ((".9", 108, 100, head_color), (".6", 100, 88, light))) + "</g>")
+    gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
+    return head, gloss
+
+
+def _round_face_browser_tones(head: str) -> tuple[str, str]:
+    """The existing gaze browser tones, with the current local head color."""
+    return (f"color-mix(in srgb,{head} 76%,black)", f"color-mix(in srgb,{head} 76%,white)")
+
+
 def _round_face_solid_head(drawn: str, outline: str, head_color: str) -> tuple[str, str]:
     red, green, blue = (int(head_color[at:at + 2], 16) / 255 for at in (1, 3, 5))
     hue, light, sat = colorsys.rgb_to_hls(red, green, blue)
     def tone(level: float) -> str:
         return "#" + "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue, max(0.0, min(1.0, level)), sat))
-    # the light is the same outline drawn again, smaller toward the upper left and lighter: no gradient, so no id for faces to share
-    head = ('<ellipse class="ui-face-shadow" cx="130" cy="226" rx="64" ry="8" fill="#000000" opacity="0.2"/>'
-            f'<{drawn} class="ui-face-head" {outline} fill="{tone(light - .16)}" stroke="#1f2937" stroke-width="4"/>'
-            '<g class="ui-face-light">'
-            + "".join(f'<{drawn} {outline} fill="{paint}" transform="translate({x} {y}) scale({scale}) translate(-{x} -{y})"/>'
-                      for scale, x, y, paint in ((".9", 108, 100, head_color), (".6", 100, 88, tone(light + .1)))) + "</g>")
-    gloss = '<ellipse class="ui-face-shine" cx="94" cy="78" rx="26" ry="14" fill="#ffffff" opacity="0.45" transform="rotate(-28 94 78)"/>'
-    return head, gloss
+    return _round_face_solid_parts(drawn, outline, head_color, tone(light - .16), tone(light + .1))
 
 
 def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, eyes: str | None, mouth: str | None,
@@ -269,19 +279,28 @@ def _round_face_kaomoji_html(named: str, size: int, *, expression: str | None, e
             + (f'<sup class="ui-face-badge" style="font-size:.75em">{escape(badge)}</sup>' if badge else "") + "</span>")
 
 
-def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None, wear: Sequence[str] = ()) -> str:
-    """(・ω・) The round face as a kaomoji: one glyph per eye and for the mouth (the same looks as ``round_face_looks``), in
-    brackets. Sweat and a tear go inside the right bracket, a heart after it; other things it wears follow as their emoji."""
-    eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
+def _round_face_kaomoji_tables() -> dict[str, Any]:
+    """Glyphs and accessory positions used by both static and live kaomoji."""
     eye = {"open": "・", "happy": "＾", "closed": "－", "wide": "°", "dots": "･", "oval": "｜", "x": "×", "up": "￣", "side": "￢",
            "hearts": "♡", "stars": "☆", "crying": "T"}
     mouths = {"smile": "ω", "none": " ", "grin": "▽", "flat": "_", "frown": "へ", "open": "o", "small": "。", "wavy": "～", "smirk": "ー",
               "tongue": "ｐ", "teeth": "皿", "zip": "×", "wail": "Д", "kiss": "3"}
-    left, right = ("・", "＜") if eye_look == "wink" else (eye[eye_look], eye[eye_look])
+    return {"eyes": {**{key: [glyph, glyph] for key, glyph in eye.items()}, "wink": ["・", "＜"]},
+            "mouths": mouths, "inside": {"tear": "｡", "sweat": ";"}, "after": {"heart": "♡"},
+            "wear": {item["id"]: item["label"] for item in round_face_wear() if item["id"] not in ("tear", "sweat", "heart")}}
+
+
+def round_face_kaomoji(*, expression: str | None = None, eyes: str | None = None, mouth: str | None = None, wear: Sequence[str] = ()) -> str:
+    """(・ω・) The round face as a kaomoji: one glyph per eye and for the mouth (the same looks as ``round_face_looks``), in
+    brackets. Sweat and a tear go inside the right bracket, a heart after it; other things it wears follow as their emoji."""
+    eye_look, mouth_look, _ = _round_face_look(expression, eyes, mouth)
+    tables = _round_face_kaomoji_tables()
+    left, right = tables["eyes"][eye_look]
     worn = [item for item, _ in _round_face_worn(wear)]
-    worn_by_id = _round_face_wear_by_id()
-    return ("(" + left + mouths[mouth_look] + right + ("｡" if "tear" in worn else "") + (";" if "sweat" in worn else "") + ")"
-            + ("♡" if "heart" in worn else "") + "".join(worn_by_id[item]["label"] for item in worn if item not in ("tear", "sweat", "heart")))
+    return ("(" + left + tables["mouths"][mouth_look] + right
+            + "".join(glyph for item, glyph in tables["inside"].items() if item in worn) + ")"
+            + "".join(glyph for item, glyph in tables["after"].items() if item in worn)
+            + "".join(tables["wear"].get(item, "") for item in worn))
 
 
 def round_face_shapes(*, ids: bool = False, colors: Mapping[str, str] | None = None, wear: Sequence[str] = (),
@@ -434,11 +453,11 @@ button.ui-gaze,.ui-front-bar button.ui-gaze {
 :root[data-ui-face-style="solid"] .ui-gaze .ui-gaze-solid {display:inline}
 :root[data-ui-face-style="solid"] .ui-gaze svg > .ui-face-head {visibility:hidden}
 :root[data-ui-face-style="solid"] .ui-gaze .ui-gaze-solid .ui-face-head {
-  fill:color-mix(in srgb,var(--ui-gaze-head,#fde68a) 76%,black);
+  fill:__FACE_RIM__;
 }
 .ui-gaze .ui-gaze-solid .ui-face-light > :first-child {fill:var(--ui-gaze-head,#fde68a)}
 .ui-gaze .ui-gaze-solid .ui-face-light > :last-child {
-  fill:color-mix(in srgb,var(--ui-gaze-head,#fde68a) 76%,white);
+  fill:__FACE_LIGHT__;
 }
 .ui-gaze .ui-face-pupils {animation:ui-gaze-wander 7s ease-in-out infinite}
 .ui-gaze .ui-face-eyes {transform-box:fill-box;transform-origin:center;animation:ui-gaze-blink 4.6s linear infinite}
@@ -450,7 +469,8 @@ button.ui-gaze,.ui-front-bar button.ui-gaze {
 @media (prefers-reduced-motion:reduce) {
   .ui-gaze .ui-face-eyes,.ui-gaze .ui-face-pupils,.ui-gaze[data-looking] .ui-face-pupils {animation:none;transform:none;transition:none}
 }
-""" + "".join(f".ui-gaze .{cls} {{{p['paint']}:var(--ui-gaze-{p['id']},{p['default']})}}\n"
+""".replace("__FACE_RIM__", _round_face_browser_tones("var(--ui-gaze-head,#fde68a)")[0]).replace(
+    "__FACE_LIGHT__", _round_face_browser_tones("var(--ui-gaze-head,#fde68a)")[1]) + "".join(f".ui-gaze .{cls} {{{p['paint']}:var(--ui-gaze-{p['id']},{p['default']})}}\n"
               for p, cls in zip(round_face_parts(), ("ui-face-head", "ui-face-cheek", "ui-face-eye", "ui-face-mouth")))
 
 
@@ -588,7 +608,9 @@ def face_preference_scope(scope: Any) -> str:
 def round_face_editor_tables() -> dict[str, Any]:
     """Trusted drawing tables shared by the editor and the opt-in header."""
     looks, worn = round_face_looks(), _round_face_wear_by_id()
-    return {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
+    solid = "".join(_round_face_solid_parts("{drawn}", "{outline}", "{head}", *_round_face_browser_tones("{head}")))
+    return {"solid": solid, "kaomoji": _round_face_kaomoji_tables(),
+              "expressions": {name: list(look) for name, look in round_face_expressions().items()},
               "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
               "wear": {item: {key: worn[item].get(key, "") for key in ("shapes", "right", "eyes", "default")}
                        for item in worn},
@@ -602,7 +624,7 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
     every page, while this editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
     needs room for a preview and the TOON text. The TOON is the source of truth a page author copies into a
     document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
-    preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses.
+    preview redraws flat, solid or kaomoji from the same Python tables and shaded-head geometry the static drawing uses.
     TOON editing requires the existing ui-toon host; unavailable conversion reports an error. A host page whose own
     heading names the editor leaves its title out (``show_title``). If preference_scope is provided, accepted appearance
     edits also reach that scope's common header. The label and size remain manuscript-only."""
