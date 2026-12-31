@@ -39,6 +39,47 @@ assert "質量 m の 2 物体" in text and "T = 2π√(m/k)" in text and "$5 and
         result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_figure_spacing_with_real_toon_and_draw(self):
+        code = r'''
+import json
+import sys
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "DRAgoWing"), str(staged / "markdown"),
+                str(staged / "toon-format/toon-python/src")]
+import dragowing as dw
+import markdown as md
+import toon_format
+from pswlib import render_market as market
+
+args = dict(x=[0, 1], y=[2, 3], title="観測", x_title="時間", y_title="量")
+baseline = dw.figure_fence_spec(json.dumps({"kind": "series", "args": args}))
+for explicit in (None, *dw.figure_spacing_options()):
+    given = {**args, **({"spacing": explicit} if explicit else {})}
+    source = md.code_block(toon_format.dumps({"series": given}), "toon")
+    selected = explicit or "narrow"
+    for theme in ("github-like", "terminal"):
+        page = market.render_document(source, markdown=md, dragowing=dw, toon=toon_format,
+                                      figure_spacing="narrow", theme=theme)
+        assert f'data-figure-spacing="{selected}"' in page and "観測" in page
+        assert ('data-figure-spacing-explicit="true"' in page) == bool(explicit)
+    seen = []
+    def render(spec, *, div_id):
+        seen.append((spec, div_id))
+        return "<p>chart</p>"
+    market.render_document(source, markdown=md, dragowing=dw, toon=toon_format,
+                           figure_spacing="narrow", figure_renderer=render)
+    expected = dw.figure_fence_spec(json.dumps({"kind": "series", "args": given}), spacing="narrow")
+    assert seen == [(expected, "market-figure-1")] and expected["data"] == baseline["data"]
+    # The same host default appears in live editor fence composition, without a page host.
+    live = market.fence_renderers(markdown=md, dragowing=dw, toon=toon_format,
+                                  blocks=False, figure_spacing="narrow")
+    result = md.markdown_to_html(source, fence_renderers=live)
+    assert f'data-figure-spacing="{selected}"' in result
+'''
+        result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_native_markdown_and_toon_tables_keep_their_content_and_roundtrip(self):
         code = r'''
 import sys

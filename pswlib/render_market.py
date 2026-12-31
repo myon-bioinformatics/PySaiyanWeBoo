@@ -676,12 +676,14 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
 
 
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
-                    kinds=None, moods=None, units=None, unit_si=None):
+                    kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal"):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. An optional
     trusted figure_renderer(spec, *, div_id) receives the validated figure and
     owns its rendering and module selection; otherwise use the provider's SVG.
+    The figure_spacing default is passed to DRAgoWing; its authored spacing
+    overrides the host default and it owns all drawing geometry.
     Markdown owns the optional named TOON fence and dispatch. The host supplies
     the explicit codec and selected HTML/value callbacks. blocks=False omits
     page blocks without importing the full PSWB host in lightweight editors.
@@ -720,16 +722,17 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
         renderers["ascii-figure"] = ascii_artist.figure_fence_html
     charts = None
     if dragowing is not None:
+        spacing = {} if figure_spacing == "normal" else {"spacing": figure_spacing}
         if figure_renderer is not None:
             sequence = count(1)
 
             def charts(body):
                 return figure_renderer(
-                    dragowing.figure_fence_spec(body),
+                    dragowing.figure_fence_spec(body, **spacing),
                     div_id=f"market-figure-{next(sequence)}",
                 )
         else:
-            charts = dragowing.figure_fence_html
+            charts = functools.partial(dragowing.figure_fence_html, **spacing) if spacing else dragowing.figure_fence_html
         renderers["dragowing-figure"] = charts
     if toon is not None:
         previews = count(1)
@@ -850,13 +853,14 @@ def table_scroll_css():
     """
     scope = '.ui-shell-scroll[data-ui-scroll="table"]:has(>table:not([class]))'
     table = scope + '>table:not([class])'
-    # The shared screen preference changes only native tables without an explicit
-    # artifact spacing/style. Normal retains the Markdown provider's original CSS.
+    # Only opted-in screen tables receive the common presets. Normal is explicit
+    # here because a hosted document may otherwise use the UA's 1px cell pad
+    # instead of Markdown's normal padding. Inline cell padding still wins.
     spaced = table + ':not([style],[data-table-spacing])'
     spacing = ''
-    for name, gap, pad in (("narrow", ".5em", ".25em .5em"), ("wide", "1.5em", ".6em 1.2em")):
+    for name, gap, pad in (("narrow", "0", ".125em .25em"), ("normal", "1em", ".4em .8em"), ("wide", "1.5em", ".6em 1.2em")):
         root = f':root:is([data-ui-table-spacing={name}],:not([data-ui-table-spacing]):has([data-ui-table-spacing-switch][data-default={name}])) '
-        spacing += root + spaced + '{margin-block:' + gap + '}' + root + spaced + ' :is(th,td):not([style]){padding:' + pad + '}'
+        spacing += root + spaced + '{margin-block:' + gap + ';--ui-native-table-cell-padding:' + pad + '}' + root + spaced + ' :is(th,td){padding:var(--ui-native-table-cell-padding)}'
     return (
         '@media screen{' + scope + '{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}'
         + table + '{width:max-content;min-width:100%;max-width:none;table-layout:auto}'
@@ -885,6 +889,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
         css += (
             "figure.dragowing-figure{box-sizing:border-box;max-width:100%;margin:16px 0;"
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
+            "figure.dragowing-figure[data-figure-spacing=narrow]{margin:4px 0}"
+            "figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}"
             "figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}"
         )
     if 'class="ui-preview"' in fragment:
@@ -935,7 +941,7 @@ def nav_sections(fragment):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None, units=None, unit_si=None):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal"):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Module selection stays with
@@ -946,6 +952,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional kinds are the caller's further TOON names (see fence_renderers).
     Optional moods(word) answers the emoji of a face block's mood word.
     Optional units(text) says whether a text is a unit (see fence_renderers).
+    Optional figure_spacing is the host default for drawings, not an authored override.
     """
     from pswlib import parts as partslib  # 🧱 #710: page parts live in pswlib/parts.py
     import pysaiyanweboo as ui
@@ -959,6 +966,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
         toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods, units=units, unit_si=unit_si,
+        figure_spacing=figure_spacing,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers, **prose_options(units, unit_si=unit_si))
