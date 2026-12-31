@@ -7290,28 +7290,6 @@ def test_dial_html_is_a_range_the_dial_draws_and_validates_its_numbers():
             controlslib.dial_html(**{"name": "ok", **bad})
 
 
-def test_rotary_dial_holes_are_finite_and_accessible():
-    parts = componentslib.component_parts("rotary-dial", label="<dial>", hint="Drag & release")
-    assert parts["html"] == controlslib.rotary_dial_html(label="<dial>", hint="Drag & release")
-    assert 'aria-label="&lt;dial&gt;"' in parts["html"] and "Drag &amp; release" in parts["html"]
-    assert re.findall(r'data-rotary-digit="([0-9])" data-rotary-travel="([0-9]+)"', parts["html"]) == [
-        (str(n % 10), str(n * 27)) for n in range(1, 11)]
-    assert 'aria-live="polite"' in parts["html"] and 'data-rotary-clear disabled' in parts["html"]
-    assert parts["js"] == sourceslib.js_source("dial.js") and sourceslib.css_source("dial.css") in parts["css"]
-    with pytest.raises(ValueError):
-        controlslib.rotary_dial_html(label="")
-
-
-@pytest.mark.skipif(not node26(), reason="Node 26+ not available")
-def test_rotary_dial_turn_differences_are_bounded():
-    rows = node_value('import {rotaryTurn} from "./js/dial.js";',
-                      'data.map(args=>rotaryTurn(...args))',
-                      [[0, 170, -170, 27], [20, -170, 170, 27], [20, 5, 50, 27],
-                       [100, 179, -170, 270], [260, -160, -110, 270], [0, 10, -1, 270],
-                       [0, 170, 550, 27], [0, 720, 730, 27]])
-    assert rows == [20, 0, 27, 111, 270, 0, 20, 10]
-
-
 @pytest.mark.skipif(not node26(), reason="Node 26+ not available")
 def test_dial_angle_and_value_round_trip_in_node(tmp_path):
     """dialAngle maps a value onto -135..135 degrees; dialValue maps an angle back, snapped to the step and clamped."""
@@ -7323,6 +7301,38 @@ def test_dial_angle_and_value_round_trip_in_node(tmp_path):
         encoding="utf-8")
     done = subprocess.run([node26(), str(tmp_path / "run.mjs")], capture_output=True, text=True, timeout=60, check=True)
     assert json.loads(done.stdout) == [-135, 0, 135, -135, 135, 0, 50, 100, 100, 2.05, 0.6]
+
+
+HAND_TEST_JS = r"""import assert from "node:assert/strict";
+import {hand, angleAt, nearAngle} from "./hand.mjs";
+const said = [], tool = {grab: (p, how) => {said.push(["grab", p.x, how.turning]); return p.x < 100}, move: p => said.push(["move", p.x]),
+  spread: s => said.push(["spread", +s.scale.toFixed(3), +s.turn.toFixed(3)]), drop: d => said.push(["drop", d.vx, d.vy, d.tap]), cancel: () => said.push(["cancel"])};
+const heard = () => said.splice(0), one = hand(tool);
+// a tap, then a throw: the speed is the last 100 ms, in px a second
+assert.equal(one.down(1, {x: 10, y: 10}, 0), true); one.up(1, {x: 10, y: 10}, 50); assert.deepEqual(heard(), [["grab", 10, false], ["drop", 0, 0, true]]);
+one.down(1, {x: 10, y: 10}, 0); one.move(1, {x: 20, y: 10}, 500); one.move(1, {x: 70, y: 10}, 550); one.up(1, {x: 70, y: 10}, 550);
+assert.deepEqual(heard(), [["grab", 10, false], ["move", 20], ["move", 70], ["drop", 1000, 0, false]]);
+// what was not taken stays the surface's
+assert.equal(one.down(1, {x: 200, y: 0}, 0), false); assert.equal(one.move(1, {x: 210, y: 0}, 9), false); assert.equal(one.up(1, {x: 210, y: 0}, 9), false); assert.deepEqual(heard(), [["grab", 200, false]]);
+// two fingers: twice as far apart and a quarter turn, past the half turn without a jump; the finger left behind does not drag it
+one.down(1, {x: 0, y: 0}, 0); one.down(2, {x: 10, y: 0}, 0); one.move(2, {x: 0, y: 20}, 9); one.move(2, {x: -20, y: 0}, 19); one.move(2, {x: 0, y: -20}, 29); one.up(2, {x: 0, y: -20}, 30);
+one.move(1, {x: 50, y: 50}, 40); assert.equal(one.held, true); one.up(1, {x: 50, y: 50}, 41); assert.equal(one.held, false);
+assert.deepEqual(heard(), [["grab", 0, false], ["spread", 2, 90], ["spread", 2, 180], ["spread", 2, 270], ["drop", 0, 0, false]]);
+// both fingers beside a small thing: their middle takes it
+one.down(1, {x: 130, y: 0}, 0); one.down(2, {x: 50, y: 0}, 1); assert.equal(one.held, true); one.cancel(); assert.deepEqual(heard(), [["grab", 130, false], ["grab", 90, false], ["cancel"]]);
+one.down(7, {x: 0, y: 0}, 0, {turning: true}); one.move(7, {x: 90, y: 0}, 5); one.up(7, {x: 90, y: 0}, 6); assert.deepEqual(heard(), [["grab", 0, true], ["spread", 1, 45], ["drop", 0, 0, false]]);
+assert.deepEqual([angleAt(0, -1), angleAt(1, 0), nearAngle(350)], [0, 90, -10]);
+"""
+
+
+@pytest.mark.skipif(not node26(), reason="Node 26+ not available")
+def test_a_hand_needs_no_browser(tmp_path):
+    """✋ hand() takes ids, points and times from any source: a tap, a throw, two fingers, the right button, a refused grab and a cancel."""
+    (tmp_path / "hand.mjs").write_text(sourceslib.js_source("hand.js"), encoding="utf-8")
+    (tmp_path / "run.mjs").write_text(HAND_TEST_JS, encoding="utf-8")
+    done = subprocess.run([node26(), str(tmp_path / "run.mjs")], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert not any(word in sourceslib.js_source("hand.js") for word in ("fetch(", "getUserMedia", "localStorage", "innerHTML"))
 
 
 # ═══ 📋 records board ═════════════════════════════════════════════════════════════════════════════════════

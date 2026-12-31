@@ -178,9 +178,10 @@ class PageCase(unittest.TestCase):
 
 
 class ControlsBrowserTests(unittest.TestCase):
-    def test_rotary_dial_commits_only_after_turn_and_release(self):
-        """One page part: pointer, keyboard, cancellation, wrapping and accessible local output."""
+    def test_rotary_dial_pointer_travel_wrap_cancel_and_text(self):
+        """The actual shared part commits every digit, never on partial or cancelled motion."""
         import math
+        from pswlib.rotary_dial import rotary_dial_html, rotary_travel
 
         with sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
@@ -191,52 +192,76 @@ class ControlsBrowserTests(unittest.TestCase):
                             page = browser.new_page(viewport={"width": width, "height": 800},
                                                     reduced_motion="reduce",
                                                     color_scheme="dark" if theme == "terminal" else "light")
-                            page.set_content(pagelib.add_part(
-                                pagelib.render_document(css=sourceslib.bundled_css(), theme=theme, trusted_html=""),
-                                componentslib.component_parts("rotary-dial")))
-                            output = page.locator("[data-rotary-output]")
-                            ring = page.locator(".ui-rotary-ring")
-                            stage = page.locator(".ui-rotary-stage")
-                            expect(page.locator("[data-rotary-bound]")).to_be_visible()
-                            ring.evaluate('e => e.addEventListener("pointerdown", ev => e.dataset.testPointer = ev.pointerId)')
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.set_content(pagelib.render_document(
+                                css=sourceslib.bundled_css(), theme=theme, trusted_html=rotary_dial_html()))
+                            plate = page.locator(".ui-rotary-dial-plate")
+                            field = page.locator("[data-rotary-value]")
+                            expect(plate).to_be_visible()
                             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                            plate.evaluate('e => e.addEventListener("pointerdown", ev => e.dataset.testPointer = ev.pointerId)')
 
-                            def turn(digit, ratio, *, cancel=False, nearly=False):
-                                hole = page.locator(f'[data-rotary-digit="{digit}"]')
-                                b, r = hole.bounding_box(), stage.bounding_box()
+                            def turn(symbol, travel, *, cancel=None):
+                                hole = page.locator(f'[data-rotary-hole="{symbol}"]')
+                                b, r = hole.bounding_box(), plate.bounding_box()
                                 cx, cy = r["x"] + r["width"]/2, r["y"] + r["height"]/2
                                 x, y = b["x"] + b["width"]/2, b["y"] + b["height"]/2
                                 start, radius = math.atan2(x-cx, cy-y), math.hypot(x-cx, cy-y)
                                 page.mouse.move(x, y)
                                 page.mouse.down()
-                                travel = float(hole.get_attribute("data-rotary-travel")) * ratio - (4 if nearly else 0)
                                 for i in range(1, 9):
                                     a = start + math.radians(travel * i / 8)
                                     page.mouse.move(cx + radius * math.sin(a), cy - radius * math.cos(a))
-                                expect(stage).to_have_attribute("data-rotary-ready", "") if ratio == 1 else self.assertIsNone(
-                                    stage.get_attribute("data-rotary-ready"))
-                                if cancel:
-                                    ring.dispatch_event("pointercancel", {"pointerId": int(ring.get_attribute("data-test-pointer"))})
+                                if travel >= rotary_travel(symbol) - 6:
+                                    expect(plate).to_have_attribute("data-rotary-ready", "")
+                                else:
+                                    self.assertIsNone(plate.get_attribute("data-rotary-ready"))
+                                pointer = int(plate.get_attribute("data-test-pointer"))
+                                if cancel == "pointercancel":
+                                    hole.dispatch_event(cancel, {"pointerId": pointer})
+                                elif cancel == "lostpointercapture":
+                                    hole.evaluate("(e, id) => e.releasePointerCapture(id)", pointer)
+                                    page.mouse.move(cx, cy)
                                 page.mouse.up()
 
-                            turn(1, .5)
-                            self.assertEqual(output.inner_text(), "")
-                            turn(2, 1, cancel=True)
-                            self.assertEqual(output.inner_text(), "")
-                            for digit in (0, 9, 9):
-                                turn(digit, 1, nearly=True)
-                            self.assertEqual(output.inner_text(), "099")
+                            turn("1", rotary_travel("1")/2)
+                            self.assertEqual(field.input_value(), "")
+                            turn("2", rotary_travel("2"), cancel="pointercancel")
+                            self.assertEqual(field.input_value(), "")
+                            turn("0", rotary_travel("0"), cancel="lostpointercapture")
+                            self.assertEqual(field.input_value(), "")
+                            for symbol in "099":
+                                turn(symbol, rotary_travel(symbol)-4)
+                            self.assertEqual(field.input_value(), "099")
                             if width == 390 and theme == "github-like":
-                                for digit in range(10):
-                                    turn(digit, 1)
-                                self.assertEqual(output.inner_text(), "0990123456789")
-                            page.locator("[data-rotary-remove]").click()
-                            self.assertEqual(output.inner_text()[-1], "8" if width == 390 and theme == "github-like" else "9")
+                                for symbol in "1234567890":
+                                    turn(symbol, rotary_travel(symbol)-4)
+                                self.assertEqual(field.input_value(), "0991234567890")
+                            page.locator("[data-rotary-backspace]").click()
+                            self.assertEqual(field.input_value()[-1], "9")
                             page.locator("[data-rotary-clear]").click()
-                            self.assertEqual(output.inner_text(), "")
-                            page.locator('[data-rotary-digit="4"]').focus()
+                            self.assertEqual(field.input_value(), "")
+                            field.fill("12a3")
+                            self.assertEqual(field.input_value(), "123")
+                            page.locator('[data-rotary-hole="4"]').focus()
                             page.keyboard.press("Space")
-                            self.assertEqual(output.inner_text(), "4")
+                            self.assertEqual(field.input_value(), "1234")
+                            # A touch release may be followed by a synthesized click or none.
+                            # Either path must delete only once; a later native click still works.
+                            button = page.locator("[data-rotary-backspace]")
+                            b = button.bounding_box()
+                            location = {"pointerId": 17, "pointerType": "touch", "isPrimary": True,
+                                        "button": 0, "clientX": b["x"] + b["width"]/2,
+                                        "clientY": b["y"] + b["height"]/2}
+                            button.dispatch_event("pointerdown", location)
+                            button.dispatch_event("pointerup", location)
+                            self.assertEqual(field.input_value(), "123")
+                            button.dispatch_event("click", {"detail": 1})
+                            self.assertEqual(field.input_value(), "123")
+                            button.click()
+                            self.assertEqual(field.input_value(), "12")
+                            self.assertEqual(errors, [])
                             page.close()
             finally:
                 browser.close()
@@ -3956,6 +3981,87 @@ class PartsBrowserTests(unittest.TestCase):
     keys on a PC. In WebKit the phone is Playwright's iPhone 13 profile (Firefox has no mobile emulation, so there it is a touch screen of that width).
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
+
+    def test_a_finger_and_a_mouse_take_what_is_under_them_and_leave_the_rest(self):
+        """✋ hand.js on a surface that has its own mouse and touch listeners (as a 3D view does): what is under the finger is taken and the surface
+        hears nothing of it; beside it the surface hears all; a throw has its speed, two fingers spread and turn, the wheel nudges, no scroll."""
+        body = '<main class="ui-page"><div id="desk" style="height:300px;touch-action:none;background:#8884"></div>' + '<p>.</p>' * 60 + '</main>'
+        glue = """const desk=document.getElementById("desk");window.said=[];window.own=[];
+          for(const kind of ["mousedown","mousemove","touchstart","touchmove","wheel"])desk.addEventListener(kind,()=>own.push(kind));
+          const inside=p=>p.x<120&&p.y<120;
+          bindHand(desk,{grab:(p,{turning})=>{const got=inside(p);said.push([got?"grab":"leave",turning]);return got},move:p=>said.push(["move",Math.round(p.x)]),
+            spread:s=>said.push(["spread",+s.scale.toFixed(2),Math.round(s.turn)]),drop:d=>said.push(["drop",d.vx>500,d.tap]),cancel:()=>said.push(["cancel"]),
+            over:inside,nudge:n=>said.push(["nudge",n.scale>1,n.turn])});window.ready=1;"""
+        html = pagelib.render_document(trusted_html=body + sharedlib.module_script(sourceslib.js_source('hand.js') + glue), title='Hand', css=sourceslib.bundled_css())
+        with serve_pages({'hand.html': html}) as origin:
+            with sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                chromium = browser.browser_type.name == 'chromium'                              # the fingers are DevTools touches: Chromium's
+                try:
+                    for width, touch in ((390, chromium), (1280, False)):
+                        with self.subTest(width=width):
+                            context = browser.new_context(viewport={'width': width, 'height': 700}, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/hand.html')
+                            page.wait_for_function('window.ready')
+                            box = page.locator('#desk').bounding_box()
+                            heard = lambda: page.evaluate('[said.splice(0), [...new Set(own.splice(0))]]')
+                            if touch:
+                                wire = context.new_cdp_session(page)
+                                fingers = lambda kind, *points: wire.send('Input.dispatchTouchEvent', {
+                                    'type': kind, 'touchPoints': [{'x': box['x'] + x, 'y': box['y'] + y, 'id': n} for n, (x, y) in enumerate(points)]})
+                                fingers('touchStart', (60, 60))
+                                for x in (90, 160, 260):
+                                    fingers('touchMove', (x, 60))
+                                fingers('touchEnd')
+                                said, own = heard()
+                                self.assertEqual((said[0], said[-1][0], said[-1][2], own), (['grab', False], 'drop', False, []))
+                                self.assertEqual([row[1] for row in said if row[0] == 'move'][-1], 260)
+                                fingers('touchStart', (60, 60))
+                                fingers('touchStart', (60, 60), (100, 60))
+                                fingers('touchMove', (60, 60), (60, 140))
+                                fingers('touchEnd')
+                                said, own = heard()
+                                self.assertIn(['spread', 2, 90], said)
+                                self.assertEqual(own, [])
+                                fingers('touchStart', (300, 200))
+                                fingers('touchMove', (250, 180))
+                                fingers('touchEnd')
+                                self.assertEqual(heard(), [[['leave', False]], ['touchstart', 'touchmove']])
+                                self.assertEqual(page.evaluate('scrollY'), 0)
+                            else:
+                                mouse = lambda x, y, **more: page.mouse.move(box['x'] + x, box['y'] + y, **more)
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.down()
+                                mouse(300, 60, steps=4)
+                                page.mouse.up()
+                                said, own = heard()
+                                self.assertEqual((said[0], said[-1][0], said[-1][2], own), (['grab', False], 'drop', False, []))
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.down(button='right')
+                                mouse(120, 60)
+                                page.mouse.up(button='right')
+                                self.assertEqual(heard()[0][:2], [['grab', True], ['spread', 1, 30]])
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.wheel(0, -100)
+                                page.wait_for_function('said.length')
+                                self.assertEqual(heard(), [[['nudge', True, 0]], []])
+                                mouse(300, 200)
+                                page.mouse.down()
+                                mouse(320, 220)
+                                page.mouse.up()
+                                said, own = heard()
+                                self.assertEqual((said, 'mousedown' in own and 'mousemove' in own), ([['leave', False]], True))
+                                self.assertEqual(page.evaluate('scrollY'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
 
     PAGE = """schema: pswb-page/1
 title: 部品

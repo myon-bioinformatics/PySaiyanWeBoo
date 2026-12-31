@@ -17,15 +17,6 @@
 "dial.js"
 ]
 },
-"rotary-dial": {
-"html": "rotary_dial_html",
-"css": [
-"dial.css"
-],
-"js": [
-"dial.js"
-]
-},
 "skeleton": {
 "html": "skeleton_html",
 "css": [
