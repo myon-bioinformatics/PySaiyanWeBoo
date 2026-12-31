@@ -140,3 +140,26 @@ def test_validate_copies_and_refuses_bad_specs():
     for spec in bad:
         with pytest.raises(ValueError):
             workshop_figure_validate(spec)
+
+
+def test_table_foot_uses_canonical_renderer(monkeypatch):
+    from pswlib import parts
+
+    monkeypatch.setattr(parts, "TABLE_MAX_ROWS", 2)
+    spec = {"columns": ["項目", "数"], "rows": [["<a>", 2], ["欠測", None]],
+            "foot": ["合計", 2], "row_headers": True}
+    before = copy.deepcopy(spec)
+    canonical = parts.table_html(spec, foot_class="ui-workshop-foot")
+    assert canonical in workshop_figure_html({"kind": "table", **spec})
+    assert canonical.count('data-num') == 2
+    assert canonical.count('class="ui-workshop-foot"') == 1
+    assert "&lt;a&gt;" in canonical and "data-missing" in canonical
+    assert spec == before
+    normalized = parts.table_validate(spec)
+    normalized["foot"][0] = "別"
+    assert spec == before
+    for foot in ([1], [True, 2], [1, float("inf")], [1, "x" * 1001], [1, {}]):
+        with pytest.raises(ValueError):
+            parts.table_validate({**spec, "foot": foot})
+        with pytest.raises(ValueError):
+            workshop_figure_validate({"kind": "table", **spec, "foot": foot})

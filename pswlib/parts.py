@@ -815,8 +815,8 @@ def table_validate(spec: Any) -> dict[str, Any]:
     (the first cell of each row is its ``<th scope="row">``) and ``missing`` (the text of a null cell, default "—"). A cell is text, a finite
     number (right-aligned), null (missing) or ``{text, href, image: {src, alt, width, height}, status, num}``; hrefs and image sources are relative paths or
     http(s) addresses, ``status`` a token written as ``data-status`` for the page to color. The showcase's section tables are its 1..6 × 16 text subset."""
-    if not isinstance(spec, dict) or set(spec) - {"columns", "rows", "caption", "row_headers", "missing"}:
-        raise ValueError("a table is {columns, rows, caption, row_headers, missing}")
+    if not isinstance(spec, dict) or set(spec) - {"columns", "rows", "caption", "row_headers", "missing", "foot"}:
+        raise ValueError("a table is {columns, rows, caption, row_headers, missing, foot}")
     columns, rows = spec.get("columns"), spec.get("rows")
     if not isinstance(columns, list) or not 1 <= len(columns) <= TABLE_MAX_COLUMNS \
             or any(not isinstance(c, str) or len(c) > TABLE_MAX_TEXT for c in columns):
@@ -828,15 +828,28 @@ def table_validate(spec: Any) -> dict[str, Any]:
         raise ValueError("caption is text, missing is text of up to 80 characters")
     if not isinstance(spec.get("row_headers", False), bool):
         raise ValueError("row_headers is true or false")
-    return {"columns": list(columns), "rows": [[_table_cell(c) for c in r] for r in rows], "caption": caption,
-            "row_headers": spec.get("row_headers", False), "missing": missing}
+    foot = spec.get("foot")
+    if foot is not None and (not isinstance(foot, list) or len(foot) != len(columns) or any(
+            not (c is None or sharedlib._finite_number(c)
+                 or isinstance(c, str) and len(c) <= TABLE_MAX_TEXT) for c in foot)):
+        raise ValueError("a table foot is one text, finite-number or null cell per column")
+    result = {"columns": list(columns), "rows": [[_table_cell(c) for c in r] for r in rows], "caption": caption,
+              "row_headers": spec.get("row_headers", False), "missing": missing}
+    if foot is not None:
+        result["foot"] = list(foot)
+    return result
 
-def table_html(spec: Any) -> str:
-    """``table()`` from a JSON spec (``table_validate``), in its horizontal scroller: for the CLI, Node and the showcase sections. Numbers are
-    right-aligned (``data-num``); everything is escaped and there is no script."""
+def table_html(spec: Any, *, foot_class: str | None = None) -> str:
+    """Render a validated table and optional foot row in the shared horizontal scroller.
+    Numeric cells are right-aligned; foot_class is an optional caller-owned presentation class."""
     t = table_validate(spec)
-    rows = [[{"text": format(c, "g"), "num": True} if isinstance(c, (int, float)) and not isinstance(c, bool) else c for c in row] for row in t["rows"]]
-    return ('<div class="ui-shell-scroll">' + table(t["columns"], rows, caption=t["caption"] or None, row_headers=t["row_headers"], missing=t["missing"])
+    source_rows = t["rows"]
+    row_classes = None
+    if "foot" in t:
+        source_rows = source_rows + [t["foot"]]
+        row_classes = [None] * len(t["rows"]) + [foot_class]
+    rows = [[{"text": format(c, "g"), "num": True} if isinstance(c, (int, float)) and not isinstance(c, bool) else c for c in row] for row in source_rows]
+    return ('<div class="ui-shell-scroll">' + table(t["columns"], rows, caption=t["caption"] or None, row_headers=t["row_headers"], missing=t["missing"], row_classes=row_classes)
             + "</div>")
 
 def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | None = None) -> str:
