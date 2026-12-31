@@ -70,6 +70,18 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
     assert imports == ['画像', 'カメラ', 'クリップボード', 'Markdown', 'TOON']
 
 
+def test_slide_tabs_project_one_deck_and_keep_native_page_controls():
+    html = ASSETS["index.html"].decode()
+    assert html.index('id="slides-tabs"') < html.index('id="slides-stage"')
+    for ident in ("slides-tabs", "slides-tab-add", "slides-tab-list", "slides-pages"):
+        assert html.count(f'id="{ident}"') == 1
+    assert 'aria-expanded="false" aria-controls="slides-pages"' in html
+    assert 'data-ui-pager-wrap' in html
+    assert 'data-act="slide-up"' in html and 'data-act="slide-down"' in html
+    assert 'D.edit(result.deck, direction, result.active)' in SCRIPT
+    assert 'function movePage(from, to)' in SCRIPT and 'function selectPage(index)' in SCRIPT
+
+
 def test_toolbar_and_side_faces_draw_on_common_fonts():
     """🔣 A face is an emoji (above U+1F000, one with VS16, or one shown as emoji by default) or plain text (ASCII and its space, kana, kanji):
     math and geometric signs (⧉ ⊞ ▭ ◯ △ ↻ ↺ ⏹ ☰ ✕) draw as tofu where no font has them (portfolio #620, #627). A 😊 or (^^)
