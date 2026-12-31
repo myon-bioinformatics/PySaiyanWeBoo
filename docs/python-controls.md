@@ -98,3 +98,28 @@ manual = component_parts("sheet", page_fragment([
 ```
 
 Place these parts using the existing page composition API. Give their IDs a unique scope per view. The chrome moves the opted-in openers into the side's ❓ (manuals) and 💡 (hints) for the displayed view, each shown only while the view has one, and with one it opens straight from its emoji; the original tour and sheet still own the dialogs. Leaving a view closes its guide. Without chrome, their ordinary openers remain. A manual is trusted host content; pass the reviewed BTK GIF and explanatory text rather than recording the browser at visitor runtime. The actual GIF capture and annotation remain BrowserTestKit's responsibility.
+
+
+### Local camera lifetime and tracked input
+`camera-session.js` exports `cameraSession({root,view,visible,video,facing,active,changed})`.
+Start only from an explicit control; stop on the same control, route departure,
+hidden document/root, revoked permission or ended track. The non-display
+default creates a detached hidden video and never draws, records, uploads or
+stores a frame; the prior visible camera backdrop uses this same lifetime.
+A late grant belongs to its old request and all its tracks are stopped. There
+is one active owner per document; the consumer supplies its own visible status,
+`changed`, and calls `dispose()` when no longer mounted. A trusted local
+detector can read `source` only while live; this part does not implement one.
+
+`hand.js` exports `trackedHand(hand(tool), {project,...})` for transient normalized
+points and their confidence/time, not a specific human hand. `start()` explicitly
+arms; `sample({x,y,holding,confidence,timestamp})` accepts stable begin/release
+and sends the existing hand's operations, while `tick(now)` from the owning
+session cancels stale tracking and `stop()` disarms and cancels any uncommitted
+movement. The host must tick even during missing detections, use one input mode
+at a time and cancel/stop on every camera lifecycle exit. No detector/model,
+camera auto-start, body data, or alternate shape/history renderer is supplied.
+Consumers should keep ordinary keyboard, tap and pointer paths. For a
+handwriting adapter reuse the existing stroke capture and explicit candidate
+confirmation; lost tracking discards only the tentative stroke. The current
+handwriting component is not changed by this provider.

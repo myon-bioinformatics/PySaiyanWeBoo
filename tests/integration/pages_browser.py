@@ -3971,8 +3971,13 @@ export function drawQR(parts){const bytes=new TextEncoder().encode(parts.map(([t
  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 106" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h106v106H0z"/><path fill="#000" fill-rule="evenodd" d="M4 4h98v98H4zM5 5v96h96V5z"/><path fill="#000" d="${d}"/></svg>`}
 export function readQR({data,width,height}){const dark=(x,y)=>data[(y*width+x)*4]<128;let x0=width,y0=height,x1=-1,y1=-1;
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(dark(x,y)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
- const cell=(x1-x0+1)/98;if(cell<1.5)return null;const bit=i=>dark(Math.floor(x0+(i%N+1.5)*cell),Math.floor(y0+((i/N|0)+1.5)*cell))?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);
- return new TextDecoder().decode(Uint8Array.from({length:byte(0)*256+byte(1)},(_,i)=>byte(i+2)))}
+ const cell=(x1-x0+1)/98;if(cell<1.5||Math.abs((y1-y0+1)-(x1-x0+1))>cell)return null;
+ // This synthetic code has a solid square frame; a photographed UI label is not its bit grid.
+ const at=(x,y)=>dark(Math.floor(x0+(x+.5)*cell),Math.floor(y0+(y+.5)*cell));
+ for(let i=0;i<98;i++)if(!at(0,i)||!at(97,i)||!at(i,0)||!at(i,97))return null;
+ const bit=i=>at(i%N+1,(i/N|0)+1)?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);
+ const len=byte(0)*256+byte(1);if(len<1||len>1150)return null;
+ return new TextDecoder().decode(Uint8Array.from({length:len},(_,i)=>byte(i+2)))}
 """
 
 
@@ -8676,13 +8681,19 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     seer.evaluate(lens, base64.b64encode(code).decode())
                     unfold(seer)
                     self.assertIsNone(seer.evaluate('window.asked ?? null'))                              # only a press starts it
+                    before_camera=seer.evaluate(stored)
                     seer.click(root + '[data-spell="camera"]')
                     expect(seer.locator(root + '[data-spell-said]')).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3', timeout=15000)
+                    self.assertEqual(seer.evaluate(stored),before_camera)
+                    expect(seer.locator(root + '[data-spell-dialog] video')).to_have_count(0)
                     expect(seer.locator(root + '[data-spell-dialog]')).to_be_hidden()
                     self.assertEqual(seer.evaluate("[asked.video.facingMode.ideal, asked.audio, ...stream.getTracks().map(t => t.readyState)]"), ['environment', False, 'ended'])
                     seer.evaluate("window.show = false")
                     seer.click(root + '[data-spell="camera"]')
-                    expect(seer.locator(root + '[data-spell-dialog] video')).to_be_visible()
+                    expect(seer.locator(root + '[data-spell-dialog]')).to_be_visible()
+                    expect(seer.locator(root + '[data-spell-dialog] video')).to_have_count(0)
+                    expect(seer.locator(root + '[data-spell-dialog] canvas')).to_have_count(0)
+                    expect(seer.locator(root + '[data-spell-view] [role=status]')).to_be_visible()
                     seer.click(root + '[data-spell-dialog] button')
                     seer.wait_for_function("stream.getTracks().every(t => t.readyState === 'ended')")
                     seer.evaluate("Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {getUserMedia: async () => {throw new DOMException('no', 'NotAllowedError')}}})")
@@ -12862,6 +12873,92 @@ document.body.dataset.designReady='';
                         page.close()
                 finally:
                     browser.close()
+
+class CameraSessionBrowserTests(unittest.TestCase):
+    def test_shared_camera_lifecycle_hidden_and_visible_with_synthetic_stream(self):
+        """No real camera, no model, no raw frame display in the tracking mode."""
+        from pswlib.camera_backdrop import camera_backdrop_html
+        from pswlib.sources import js_source
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page()
+                requests=[];page.on("request",lambda r:requests.append(r.url))
+                page.set_content('<main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main>')
+                page.evaluate("""()=>{
+                  window.asks=[];window.streams=[];window.pending=[];
+                  window.makeStream=()=>{
+                    const tracks=Array.from({length:2},()=>{
+                      const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+                      const ctx=canvas.getContext('2d');ctx.fillRect(0,0,32,32);
+                      const track=canvas.captureStream(20).getVideoTracks()[0];
+                      const stop=track.stop.bind(track);track.stops=0;
+                      track.stop=()=>{track.stops++;stop()};return track;
+                    });
+                    const stream=new MediaStream(tracks);streams.push(stream);return stream;
+                  };
+                  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:asked=>{
+                    asks.push(asked);return new Promise((resolve,reject)=>pending.push({resolve,reject}));
+                  }}});
+                  window.perm=new EventTarget();perm.state='granted';
+                  Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>perm}});
+                  window.grant=()=>pending.shift().resolve(makeStream());
+                }""")
+                page.add_script_tag(content=js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
+                page.evaluate("""()=>{
+                  const root=document.querySelector('#tracking');
+                  window.camera=cameraSession({root,view:'tracking',changed:s=>root.dataset.state=s});
+                  root.querySelector('#start').onclick=()=>camera.start();
+                  root.querySelector('#stop').onclick=()=>camera.stop();
+                }""")
+                self.assertEqual(page.evaluate("asks.length"),0)
+                def begin():
+                    page.click("#start");page.wait_for_function("camera.state==='requesting'")
+                def ended():
+                    page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                    self.assertTrue(page.evaluate("camera.source===null"))
+                begin();page.click("#stop");page.evaluate("grant()");ended()
+                begin();page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:'other'}}))")
+                page.evaluate("grant()");ended()
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                self.assertEqual(page.evaluate("asks.at(-1)"),{"audio":False,"video":{"facingMode":{"ideal":"user"}}})
+                self.assertTrue(page.evaluate("camera.source.hidden&&!camera.source.isConnected&&document.querySelectorAll('video').length===0"))
+                page.evaluate("perm.state='denied';perm.dispatchEvent(new Event('change'))");ended()
+                self.assertEqual(page.evaluate("camera.state"),"unavailable")
+                page.evaluate("perm.state='granted'")
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("streams.at(-1).getTracks()[0].dispatchEvent(new Event('ended'))");ended()
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("document.querySelector('#tracking').hidden=true");ended()
+                page.evaluate("document.querySelector('#tracking').hidden=false")
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
+                ended();page.evaluate("delete document.hidden")
+                begin();page.evaluate("window.dispatchEvent(new Event('pagehide'))");page.evaluate("grant()");ended()
+                # Old grant must not stop or replace a freshly requested owner.
+                begin();page.click("#stop");begin()
+                page.evaluate("grant()");ended()
+                self.assertEqual(page.evaluate("camera.state"),"requesting")
+                page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.click("#stop");ended()
+                begin();page.evaluate("pending.shift().reject(new DOMException('denied','NotAllowedError'))")
+                page.wait_for_function("camera.state==='unavailable'")
+                self.assertTrue(page.evaluate("camera.source===null"))
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                part=camera_backdrop_html(stage_html='<p>stage</p>')
+                page.locator("body").evaluate("(el,part)=>el.insertAdjacentHTML('beforeend',part)",part)
+                page.add_script_tag(content=re.findall(r"<script>(.*?)</script>",part,re.S)[0])
+                page.click("#camera-backdrop button");ended()
+                page.evaluate("grant()")
+                expect(page.locator("#camera-backdrop video")).to_be_visible()
+                page.click("#camera-backdrop button")
+                expect(page.locator("#camera-backdrop video")).to_be_hidden()
+                ended()
+                page.evaluate("camera.dispose()")
+                self.assertEqual(requests,[])
+            finally:
+                browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ from html import escape
 from typing import Mapping
 
 from pswlib.shared import classic_script, script_json
+from pswlib.assets import asset_text
 
 __all__ = ["camera_backdrop_html"]
 
@@ -29,6 +30,7 @@ _WORDS = {
     "on": "📷 Show the camera behind this stage",
     "off": "🧹 Hide the camera",
     "live": "📷 The camera is behind this stage. Nothing is recorded or sent.",
+    "requesting": "📷 Waiting for camera permission.",
     "unavailable": "📷 ⚠️ The camera is not available here.",
     "xr_supported": "WebXR immersive-ar: supported on this device.",
     "xr_unsupported": "WebXR immersive-ar: not supported on this device; the camera backdrop still works.",
@@ -55,39 +57,23 @@ _SCRIPT = """
   const words = %(words)s, facing = %(facing)s;
   const video = root.querySelector("video"), button = root.querySelector("button"),
         status = root.querySelector("[data-camera-status]");
-  let stream = null, pending = false;
   const say = key => { status.textContent = words[key]; };
-  const stop = () => {
-    for (const track of stream?.getTracks() ?? []) track.stop();
-    stream = null; video.srcObject = null; video.hidden = true;
-    root.removeAttribute("data-camera-live");
-    button.setAttribute("aria-pressed", "false"); button.textContent = words.on;
-  };
-  button.addEventListener("click", async () => {
-    if (stream) { stop(); say(root.dataset.xr === "supported" ? "xr_supported"
-      : root.dataset.xr === "unsupported" ? "xr_unsupported" : "xr_unknown"); return; }
-    if (pending) return;
-    if (!navigator.mediaDevices?.getUserMedia) { say("unavailable"); return; }
-    pending = true;
-    try {
-      const got = await navigator.mediaDevices.getUserMedia(
-        {audio: false, video: {facingMode: {ideal: facing}}});
-      if (!root.isConnected) { for (const track of got.getTracks()) track.stop(); return; }
-      stream = got; video.srcObject = stream; video.hidden = false;
-      await video.play().catch(() => {});
-      root.dataset.cameraLive = "";
-      button.setAttribute("aria-pressed", "true"); button.textContent = words.off;
-      say("live");
-    } catch { stop(); say("unavailable"); }
-    finally { pending = false; }
-  });
-  addEventListener("pagehide", stop);
+  const xrWord=()=>root.dataset.xr === "supported" ? "xr_supported"
+      : root.dataset.xr === "unsupported" ? "xr_unsupported" : "xr_unknown";
+  const camera=cameraSession({root,view:root.closest("[data-ui-view]")?.id,video,visible:true,facing,
+      changed: state=>{
+        const busy=state==="requesting"||state==="live";
+        root.toggleAttribute("data-camera-live",state==="live");
+        button.setAttribute("aria-pressed",String(busy));button.textContent=busy?words.off:words.on;
+        say(state==="live"?"live":state==="unavailable"?"unavailable":state==="requesting"?"requesting":xrWord());
+      }});
+  button.addEventListener("click",()=>camera.state==="requesting"||camera.state==="live"?camera.stop():camera.start());
   // 🥽 Probe only: asking whether immersive-ar exists starts no session and prompts for nothing.
   const probe = navigator.xr?.isSessionSupported?.("immersive-ar");
   if (!probe) { root.dataset.xr = "unsupported"; say("xr_unsupported"); }
   else probe.then(ok => { root.dataset.xr = ok ? "supported" : "unsupported";
-                          if (!stream) say(ok ? "xr_supported" : "xr_unsupported"); },
-                  () => { root.dataset.xr = "unknown"; if (!stream) say("xr_unknown"); });
+                          if (camera.state==="idle") say(ok ? "xr_supported" : "xr_unsupported"); },
+                  () => { root.dataset.xr = "unknown"; if (camera.state==="idle") say("xr_unknown"); });
 })();
 """
 
@@ -114,7 +100,9 @@ def camera_backdrop_html(*, element_id: str = "camera-backdrop", facing: str = "
     if not isinstance(stage_html, str):
         raise ValueError("camera backdrop stage_html is trusted markup text")
     key = escape(element_id, quote=True)
-    script = _SCRIPT % {"id": script_json(element_id), "words": script_json(merged),
+    # One canonical lifecycle. The existing standalone backdrop embeds the same
+    # function that hidden tracking consumers import on demand.
+    script = asset_text("camera-session.js").replace("export function cameraSession", "function cameraSession", 1) + _SCRIPT % {"id": script_json(element_id), "words": script_json(merged),
                         "facing": script_json(facing)}
     return (
         f'<section class="ui-camera-backdrop" id="{key}" aria-label="{escape(merged["label"], quote=True)}">'
@@ -125,5 +113,5 @@ def camera_backdrop_html(*, element_id: str = "camera-backdrop", facing: str = "
         f'<button type="button" class="ui-button" aria-pressed="false">{escape(merged["on"])}</button>'
         f'<p class="ui-camera-backdrop-status" role="status" aria-live="polite" data-camera-status>'
         f'{escape(merged["xr_unknown"])}</p></div></section>'
-        + classic_script(script)
+        + classic_script("(()=>{\n" + script + "\n})();")
     )
