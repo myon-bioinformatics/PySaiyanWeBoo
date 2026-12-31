@@ -27,8 +27,16 @@ export function cameraSession(options){
     doc.dispatchEvent(new win.CustomEvent("ui-camera-owner",{detail:owner}));
     if(mine!==token||!allowed()){if(mine===token)stop();return false;}
     // Only the camera's root/ancestors, not the whole document subtree.
-    watched=new MutationObserver(()=>{if(!allowed())stop();});
-    for(let node=root;node;node=node.parentElement)watched.observe(node,{attributes:true,attributeFilter:["hidden"],childList:true});
+    // Rebind after a move so hiding a new ancestor still releases the camera.
+    let ancestors=[];
+    const observeAncestors=()=>{
+      const chain=[];for(let node=root;node;node=node.parentElement)chain.push(node);
+      if(chain.length===ancestors.length&&chain.every((node,i)=>node===ancestors[i]))return;
+      watched.disconnect();ancestors=chain;
+      for(const node of chain)watched.observe(node,{attributes:true,attributeFilter:["hidden"],childList:true});
+    };
+    watched=new MutationObserver(()=>{if(!allowed())stop();else observeAncestors();});
+    observeAncestors();
     try{
       const got=await win.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},...(width?{width:{ideal:width}}:{}),...(height?{height:{ideal:height}}:{})}});
       if(mine!==token||!allowed()){release(got);if(mine===token)stop();return false;}

@@ -12883,7 +12883,7 @@ class CameraSessionBrowserTests(unittest.TestCase):
             try:
                 page=browser.new_page()
                 requests=[];page.on("request",lambda r:requests.append(r.url))
-                page.set_content('<main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main>')
+                page.set_content('<section id="old-camera-host"><main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main></section><section id="new-camera-host"></section>')
                 page.evaluate("""()=>{
                   window.asks=[];window.streams=[];window.pending=[];
                   window.makeStream=()=>{
@@ -12930,6 +12930,23 @@ class CameraSessionBrowserTests(unittest.TestCase):
                 begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
                 page.evaluate("document.querySelector('#tracking').hidden=true");ended()
                 page.evaluate("document.querySelector('#tracking').hidden=false")
+                # Move the camera root without stopping it. The next visibility
+                # change belongs to its new ancestor, not the original host.
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("document.querySelector('#new-camera-host').append(document.querySelector('#tracking'))")
+                self.assertEqual(page.evaluate("camera.state"),"live")
+                page.evaluate("document.querySelector('#new-camera-host').hidden=true")
+                ended()
+                page.evaluate("document.querySelector('#new-camera-host').hidden=false;document.querySelector('#old-camera-host').append(document.querySelector('#tracking'))")
+                # Same move while the permission grant is pending: invalidate
+                # the request before the stream arrives, then release it once.
+                begin()
+                page.evaluate("document.querySelector('#new-camera-host').append(document.querySelector('#tracking'))")
+                self.assertEqual(page.evaluate("camera.state"),"requesting")
+                page.evaluate("document.querySelector('#new-camera-host').hidden=true")
+                page.wait_for_function("camera.state==='idle'")
+                page.evaluate("grant()");ended()
+                page.evaluate("document.querySelector('#new-camera-host').hidden=false;document.querySelector('#old-camera-host').append(document.querySelector('#tracking'))")
                 begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
                 page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
                 ended();page.evaluate("delete document.hidden")
