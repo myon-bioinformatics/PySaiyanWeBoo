@@ -134,6 +134,7 @@ def showcase_css(spec: Any) -> str:
         radio, label = f"#{sid}-sec-{sec['id']}", f"label[for=\"{sid}-sec-{sec['id']}\"]"
         rules.append(f'#{sid}:has({radio}:checked) .ui-shell-section:not([data-section="{sec["id"]}"]){{display:none}}')
         rules.append(f'#{sid}:has({radio}:checked) {label}{{background:var(--ui-accent);color:var(--ui-bg)}}')
+        rules.append(f'@supports(color:contrast-color(red)){{#{sid}:has({radio}:checked) {label}{{color:contrast-color(var(--ui-accent))}}}}')
         rules.append(f'#{sid}:has({radio}:focus-visible) {label}{{outline:2px solid var(--ui-fg);outline-offset:2px}}')
     return "@layer components{" + "".join(rules) + "}"
 

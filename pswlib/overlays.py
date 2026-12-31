@@ -100,7 +100,9 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
     on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
     ``showModal()`` and keeps Tab and Shift+Tab inside it; ✖️ (a ``<form method="dialog">``, so it closes with no script too), Esc and
-    a tap or click on the backdrop close it, and the focus goes back to the button. ``close_label`` is what ✖️ says to screen readers.
+    a tap or click on the backdrop close it (``closedby="any"`` where the browser knows it, sheet.js's own backdrop tap where it does
+    not), and the focus goes back to the button. Opening clears ``returnValue``, so Esc or the backdrop after an earlier close never
+    reports that close's value again. ``close_label`` is what ✖️ says to screen readers.
     ``chrome_help=True`` offers this manual in the current view's chrome ⋯; without chrome it keeps its ordinary opener."""
     if type(chrome_help) is not bool:
         raise ValueError("chrome_help is True or False")
@@ -112,13 +114,15 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
     key, close = _element_id(id), escape(close_label, quote=True)
     help_attr = ' data-chrome-help="manual"' if chrome_help else ""
     return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
-            f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"'))
+            f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"', light_dismiss=True))
 
 
 @_from_entry
-def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str) -> str:
-    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✖️'s attributes."""
-    return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet>'
+def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str, *, light_dismiss: bool = False) -> str:
+    """🪟 The sheet itself, with no button: sheet_html's, and the one a header's 💬 opens (``_chrome_tool``). ``close`` is ✖️'s attributes.
+    ``light_dismiss`` adds ``closedby="any"``: only a sheet that is always modal (sheet_html, so confirm_html too) takes it; a coachmark
+    card and the 💬 chat stand beside the page with ``show()``, where a tap outside must not shut them."""
+    return (f'<dialog class="ui-sheet" id="{key}" aria-labelledby="{key}-title" data-ui-sheet{" closedby=\"any\"" if light_dismiss else ""}>'
             f'<div class="ui-sheet-head"><h2 class="ui-sheet-title" id="{key}-title">{title_html}</h2><form method="dialog">'
             f'<button type="submit" class="ui-sheet-close" value="close" {close}>✖️</button></form></div>'
             f'<div class="ui-sheet-body">{trusted_html}</div></dialog>')

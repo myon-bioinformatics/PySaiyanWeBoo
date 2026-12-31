@@ -3515,7 +3515,7 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
     """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
     html = overlaylib.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
     assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
-                    '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet><div class="ui-sheet-head">'
+                    '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet closedby="any"><div class="ui-sheet-head">'
                     '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
                     '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
                     '<div class="ui-sheet-body"><p>Share <b>now</b></p></div></dialog>')
@@ -4006,6 +4006,34 @@ def test_confirm_is_a_button_and_a_sheet_with_confirm_and_cancel():
     assert componentslib.COMPONENTS["confirm"] == {"html": "confirm_html", "css": ("shared.css", "sheet.css", "confirm.css"), "js": ("sheet.js", "confirm.js")}
 
 
+
+def test_light_dismiss_and_contrast_colour_are_progressive_enhancement():
+    """🪟🎨 A modal sheet (and confirm, and askConfirm's sheet) carries closedby="any" so the browser light-dismisses it; a coachmark
+    card and the 💬 chat sheet stand beside the page, so they do not. Opening a sheet clears returnValue (sheet.js), so Esc or the
+    backdrop after a "confirm" close cannot report "confirm" again. Accent/danger-backed labels and pressed/primary buttons keep
+    their theme text colour as the fallback and take contrast-color() of the background inside @supports where it is known."""
+    assert 'data-ui-sheet closedby="any"' in overlaylib.sheet_html("", id="s", title="T")
+    assert 'data-ui-sheet closedby="any"' in overlaylib.confirm_html(id="c", title="T", message="M", open_label="Go")
+    assert "closedby" not in overlaylib.coachmark_html("#save", "保存", id="c1", title="保存")
+    sheet_js, confirm_js = sourceslib.js_source("sheet.js"), sourceslib.js_source("confirm.js")
+    assert 'dialog.returnValue="";dialog.showModal()' in sheet_js and 'event.newState==="open"&&dialog.open' in sheet_js
+    assert 'dialog.setAttribute("closedby","any")' in confirm_js
+    for name, selector, ground in (
+            ("keyboard.css", ".ui-keyboard-key[aria-pressed=true]", "--ui-accent"),
+            ("params.css", ".ui-params-choices .ui-button[aria-pressed=true]", "--ui-accent"),
+            ("count-badge.css", ".ui-count-badge-count", "--ui-danger"),
+            ("imagestudio.css", ".ui-is-layers button[aria-pressed=true]", "--ui-accent"),
+            ("chrome.css", ".ui-world-panel>button[aria-pressed=true]", "--ui-accent"),
+            ("studio-pages.css", ".primary", "--ui-accent")):
+        css = sourceslib.css_source(name)
+        fallback = css.index(selector)                       # the theme colour first, contrast-color() only inside @supports
+        assert css.index("@supports(color:contrast-color(red))") > fallback, name
+        assert f"color:contrast-color(var({ground}))" in css, name
+    badge = sourceslib.css_source("count-badge.css")
+    assert badge.index("contrast-color") < badge.index("@media(forced-colors:active)")   # Mark/Canvas still wins there
+    showcase = showcaselib.showcase_css(SHOWCASE)
+    assert "color:var(--ui-bg)}@supports(color:contrast-color(red))" in showcase
+
 def test_coachmark_lights_one_target_with_the_sheet_and_the_pager():
     """🔦 coachmark_html (はじめての案内): the card is the bottom sheet's markup (_sheet_dialog), n/m is pager_html's dots, the ring and
     the dim are one box with no pointer; OK on the last step, 次へ (and an optional skip) before it; dim=False is a static 💡 hotspot that
@@ -4271,9 +4299,10 @@ def test_a_chat_among_the_chromes_emoji_brings_the_chats_sheet_and_script():
             '<h2 class="ui-sheet-title" id="site-chat-sheet-title">💬 <span data-texts="{&quot;ja&quot;:&quot;チャット&quot;,&quot;en&quot;:&quot;Chat&quot;}">チャット</span></h2>'
             '<form method="dialog"><button type="submit" class="ui-sheet-close" value="close" data-chat-shut aria-label="閉じる" title="閉じる" data-t="close">✖️</button></form></div>'
             '<div class="ui-sheet-body"><section class="ui-chat" id="site-chat" data-ui-chat') in side
-    assert overlaylib.sheet_html("<p>x</p>", id="s", title="T").endswith(side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s") +
-                                                                 '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
-                                                                 'aria-label="Close" title="Close">✖️</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users
+    assert overlaylib.sheet_html("<p>x</p>", id="s", title="T").endswith(
+        side[side.index("<dialog"):side.index("<h2")].replace("site-chat-sheet", "s").replace("data-ui-sheet>", 'data-ui-sheet closedby="any">') +
+        '<h2 class="ui-sheet-title" id="s-title">T</h2><form method="dialog"><button type="submit" class="ui-sheet-close" value="close" '
+        'aria-label="Close" title="Close">✖️</button></form></div><div class="ui-sheet-body"><p>x</p></div></dialog>')   # one dialog, two users; only the always-modal sheet light-dismisses
     assert '<h2 class="ui-sheet-title" id="tools-chat-sheet-title">🗨 Talk</h2>' in chromelib.chrome_html({"tools": {"🗨": {"label": "Talk", "chat": {}}}})   # one name: just said
     assert 'placeholder="やり方を聞く"' in side and 'data-chat-say="このページの使い方は？">❓ 使い方</button>' in side
     assert 'data-chat-send disabled>⏳</button>' in side and '<p class="ui-muted" role="status" data-chat-status>⏳</p>' in side
@@ -4869,13 +4898,29 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     views = [{"source": "tools/#a", "document": tool("a", ("clink", "tone", "glass"))}, {"source": "tools/#b", "document": tool("b")}]
     parts = componentslib.component_parts("views", views)
     templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
-    assert len(templates) == 2 and all('data-ui-sheet>' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
+    assert len(templates) == 2 and all('data-ui-sheet closedby="any">' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
+    for template in templates:  # each keeps exactly one modal sheet and its own key/value markup
+        tree = blueprobe.HtmlTree(template)
+        dialogs = tree.css("dialog")
+        assert len(dialogs) == 1 and "data-ui-sheet" in dialogs[0].attributes
+        assert dialogs[0].attributes.get("closedby") == "any" and len(tree.css("dl.ui-kv")) == 1
     for t in templates:
         assert sheet_js not in t and ".ui-kv{" not in t and "@layer base,components,theme" not in t and ".ui-sheet{" not in t
     assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
     assert parts["css"].count(".ui-kv{") == 1 and parts["js"].count("const FOCUSABLE=") == 1 and "export function bindViews()" in parts["js"]
     plain = componentslib.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
     assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"] and "bindCoachmarks" not in plain["js"]
+    # The module follows actual sheet markup, with legacy or modern attributes in any order, and native menus as before.
+    for html in ('<dialog data-ui-sheet></dialog>', '<dialog data-ui-sheet closedby="any"></dialog>',
+                 '<dialog closedby="any" data-ui-sheet></dialog>', '<dialog data-ui-sheet=""></dialog>',
+                 '<nav id="ui-menu-example" popover></nav>'):
+        joined = componentslib.component_parts("views", [{"source": "tools/#case", "document": html}])
+        assert joined["js"].count("export function openSheet(dialog)") == 1 and joined["js"].count("const FOCUSABLE=") == 1, html
+    for html in ('<button data-ui-sheet-open="s">Open</button>', '<dialog data-ui-sheet-other></dialog>',
+                 '<code>&lt;dialog data-ui-sheet&gt;</code>', '<dialog title=" data-ui-sheet "></dialog>',
+                 '<div data-ui-sheet></div>'):
+        joined = componentslib.component_parts("views", [{"source": "tools/#case", "document": html}])
+        assert "export function openSheet(dialog)" not in joined["js"], html
     # 🔦 coachmarks in two views and on 🏠: coachmark.js leaves each <template>, the views' module carries it once (it binds a view's
     # coachmarks when the view shows: ui-chrome-view), and 🏠's own copy (add_part) is not said again (#689: 2 → 3 per tour)
     coach_js, coach = sourceslib.js_source("coachmark.js"), componentslib.component_parts("coachmark", "#x", "?", id="tip", title="?")
