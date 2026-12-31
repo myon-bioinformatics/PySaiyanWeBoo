@@ -82,6 +82,7 @@ CSS = """@layer components{
 .ui-coordinate-route [data-route-map]{display:block;width:100%;height:auto;max-height:420px;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:var(--ui-radius);color:var(--ui-fg)}
 .ui-coordinate-route [data-route-map] text{fill:currentColor;font:600 15px Meiryo,sans-serif}
 .ui-coordinate-route [data-route-map] :is([data-route-line],[data-route-arrow]){stroke:var(--ui-accent);stroke-width:3;fill:none}
+.ui-coordinate-route [data-route-map] [data-route-label-guide]{stroke:currentColor;stroke-width:1;opacity:.55;fill:none}
 .ui-coordinate-route [data-route-map] [data-observation-line]{stroke:currentColor;stroke-width:2;stroke-dasharray:5 4;fill:none}
 .ui-coordinate-route [data-route-map] circle{fill:var(--ui-panel);stroke:currentColor;stroke-width:2}
 .ui-coordinate-route [data-route-map] [data-route-end]{fill:var(--ui-accent);stroke:currentColor}
@@ -90,7 +91,30 @@ CSS = """@layer components{
 }"""
 
 
-JS = r"""// North-up spherical reference. No fetch, geolocation, storage or share.
+LABEL_ROWS_JS = r"""// Coordinate-free label spreading, adapted from Portfolio world's row separation.
+// Each preferred rectangle uses display coordinates; an earlier label wins.
+// Return vertical offsets in input order; null means no room within bounds.
+export function spreadLabelRows(rectangles,{obstacles=[],bounds=null,gap=2,downOnly=false}={}){
+ const valid=r=>r&&[r.l,r.r,r.t,r.b].every(Number.isFinite)&&r.l<r.r&&r.t<r.b;
+ if(!Array.isArray(rectangles)||!Array.isArray(obstacles)||!rectangles.every(valid)||!obstacles.every(valid)||
+    (bounds!==null&&!valid(bounds))||!Number.isFinite(gap)||gap<0||typeof downOnly!=="boolean")throw new Error("label rectangles");
+ const placed=[...obstacles];
+ return rectangles.map(r=>{
+  if(bounds&&(r.l<bounds.l||r.r>bounds.r||r.b-r.t>bounds.b-bounds.t))return null;
+  const near=placed.filter(p=>r.l<p.r+gap&&r.r>p.l-gap),
+  moves=[0,...near.flatMap(p=>[p.b+gap-r.t,p.t-gap-r.b])];
+  if(bounds)moves.push(bounds.t-r.t,bounds.b-r.b);
+  moves.sort((a,b)=>Math.abs(a)-Math.abs(b)||b-a);
+  const dy=moves.find(d=>(!downOnly||d>=0)&&(!bounds||(r.t+d>=bounds.t&&r.b+d<=bounds.b))&&
+   near.every(p=>r.t+d>=p.b+gap||r.b+d<=p.t-gap));
+  if(dy===undefined)return null;
+  placed.push({...r,t:r.t+dy,b:r.b+dy});return dy
+ })
+}
+"""
+
+
+JS = LABEL_ROWS_JS + r"""// North-up spherical reference. No fetch, geolocation, storage or share.
 import {parseCoordinate,tryParseMapsUrl,distanceMeters,coordinateText,fixed} from './coordinates.js';
 const R=6371008.8,rad=v=>v*Math.PI/180,deg=v=>v*180/Math.PI,
  dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),
@@ -137,14 +161,29 @@ function draw(svg,a,b,hits,observer,words){svg.replaceChildren();const points=[{
  const xs=projected.map(p=>p.x),ys=projected.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),
  scale=Math.min(280/Math.max(1,x1-x0),200/Math.max(1,y1-y0)),at=p=>[180+(p.x-(x0+x1)/2)*scale,140+(p.y-(y0+y1)/2)*scale];
  const from=at(projected[0]),to=at(projected[1]),line=(u,v,attr)=>el("line",{x1:u[0],y1:u[1],x2:v[0],y2:v[1],[attr]:""});
- svg.append(line(from,to,"data-route-line"),el("text",{x:18,y:22},words.north+" ↑"));
+ const north=el("text",{x:18,y:22},words.north+" ↑");svg.append(line(from,to,"data-route-line"),north);
  const dx=to[0]-from[0],dy=to[1]-from[1],len=Math.hypot(dx,dy);
  if(len>20){const ux=dx/len,uy=dy/len,tip=[to[0]-9*ux,to[1]-9*uy],
  back=[tip[0]-12*ux,tip[1]-12*uy];svg.append(el("path",{d:`M ${back[0]-5*uy} ${back[1]+5*ux} L ${tip[0]} ${tip[1]} L ${back[0]+5*uy} ${back[1]-5*ux}`,"data-route-arrow":""}))}
  const obs=projected.find(p=>p.observer);if(obs)svg.append(line(at(obs),to,"data-observation-line"));
- // Labels are short indices; the separate text list names actual places.
- for(const point of projected){const[x,y]=at(point);const attrs={cx:x,cy:y,r:point.k.startsWith("A")||point.k.startsWith("B")?7:5,"data-route-marker":point.k};if(point.k.startsWith("B"))attrs["data-route-end"]="";
- svg.append(el("circle",attrs),el("text",{x:x+9,y:y-8},point.k))}
+ // Markers keep their exact projected coordinates. Only the short labels move.
+ const markerRects=[],labels=[];
+ const box=(text,x,y)=>{let b;try{b=text.getBBox()}catch{}const w=15*text.textContent.length,left=text.getAttribute("text-anchor")==="end"?x-w:x;
+  return b?.width>0&&b?.height>0?{l:b.x,r:b.x+b.width,t:b.y,b:b.y+b.height}:{l:left,r:left+w,t:y-15,b:y+5}};
+ for(const point of projected){const[x,y]=at(point),r=point.k.startsWith("A")||point.k.startsWith("B")?7:5;
+ const attrs={cx:x,cy:y,r,"data-route-marker":point.k};if(point.k.startsWith("B"))attrs["data-route-end"]="";
+ const marker=el("circle",attrs);marker.append(el("title",{},point.k+": "+(point.p.label||coordinateText(point.p.lat,point.p.lon))));
+ svg.append(marker);markerRects.push({l:x-r-1,r:x+r+1,t:y-r-1,b:y+r+1});
+ const label=el("text",{x:x+11,y:y-8,"data-route-label":point.k},point.k);svg.append(label);
+ let rect=box(label,x+11,y-8);
+ if(rect.r>358){label.setAttribute("x",x-11);label.setAttribute("text-anchor","end");rect=box(label,x-11,y-8)}
+ labels.push({label,x,y,rect})}
+ const offsets=spreadLabelRows(labels.map(q=>q.rect),{obstacles:[...markerRects,box(north,18,22)],bounds:{l:2,r:358,t:2,b:278}});
+ labels.forEach(({label,x,y,rect},i)=>{const dy=offsets[i];
+  if(dy===null){label.setAttribute("visibility","hidden");return}
+  if(dy){label.setAttribute("y",y-8+dy);const nearY=Math.max(rect.t+dy,Math.min(y,rect.b+dy)),nearX=Math.max(rect.l,Math.min(x,rect.r));
+   svg.insertBefore(line([x,y],[nearX,nearY],"data-route-label-guide"),svg.querySelector("[data-route-marker]"))}
+ })
 }
 export function bindCoordinateRoutes(root=document){return[...root.querySelectorAll("[data-coordinate-route]:not([data-route-bound])")].map(box=>{
  box.dataset.routeBound="";const spec=JSON.parse(box.dataset.coordinateRoute),w=spec.words,places=spec.places,catalog=places.filter(p=>spec.landmarks.includes(p.id)),

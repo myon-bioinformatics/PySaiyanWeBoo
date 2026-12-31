@@ -806,6 +806,47 @@ def render_terminal(source, *, markdown, ascii_artist=None, dragowing=None, toon
     return markdown.markdown_to_terminal(source, color=color, width=width, fence_renderers=renderers, **prose_options(units, terminal=True, unit_si=unit_si))
 
 
+# A native Markdown table (including the optional caption) is the provider's
+# bare table, with its generated line breaks. PSWB and figure providers keep
+# their own classified tables; a code sample is escaped and is not a table.
+_MARKDOWN_TABLE = re.compile(
+    r'(?P<literal><!--.*?-->|<(?P<raw>script|style|textarea|pre)\b[^>]*>.*?</(?P=raw)\s*>)|'
+    r'(?P<wrapped><div class="ui-shell-scroll" data-ui-scroll="table"[^>]*>\s*)?'
+    r'(?P<table><table>\n(?:<caption>.*?</caption>\n)?<thead>\n(?:(?!</table>).)*?</table>)',
+    re.S,
+)
+
+
+def scroll_markdown_tables(fragment):
+    """Use the existing host scroll region, leaving the table itself unchanged.
+
+    Apply at the screen host boundary, after all fences have rendered. It is
+    idempotent for a table already wrapped by parts.scroll_html. The portable
+    Markdown and terminal outputs and the provider-owned table remain intact.
+    """
+    from pswlib.shared import scroll_html
+    return _MARKDOWN_TABLE.sub(
+        lambda match: match[0] if match["literal"] or match["wrapped"] else scroll_html(match["table"], kind="table", label="表"),
+        fragment,
+    )
+
+
+def table_scroll_css():
+    """Screen layout of native Markdown tables; also preload for live editing.
+
+    Lay out columns at their intrinsic width inside the existing scroll region,
+    not as equal-width columns. Print retains the document's table layout.
+    """
+    scope = '.ui-shell-scroll[data-ui-scroll="table"]:has(>table:not([class]))'
+    table = scope + '>table:not([class])'
+    return (
+        '@media screen{' + scope + '{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}'
+        + table + '{width:max-content;min-width:100%;max-width:none;table-layout:auto}'
+        + table + ' :is(th,td){white-space:normal;overflow-wrap:normal;word-break:normal}}'
+        '@media print{' + scope + '{overflow:visible}}'
+    )
+
+
 def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     """Return host styles for rendered rich blocks, without re-rendering them.
 
@@ -816,6 +857,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
     import pysaiyanweboo as ui
     from pswlib import page as pagelib
     css = pagelib.page_fragment_css(fragment)
+    if 'data-ui-scroll="table"' in fragment and '<table>' in fragment:
+        css += table_scroll_css()
     if 'class="ui-caption"' in fragment:
         css += caption_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
@@ -907,6 +950,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
         body = tag("div", *(trusted_html(partslib.card(title=heading, trusted_html=fragment(text)))
                             for heading, text in cards), attrs={"class": "ui-grid"})
     body += fragment(source)
+    body = scroll_markdown_tables(body)
     # Each figure carries its own <style>; keep every shared block once per
     # page through its owner (a provider without figure_css_once is left as is).
     for provider in (ascii_artist, dragowing):
@@ -915,11 +959,11 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
             body = once(body)
     from pswlib import theme as themelib  # 🎨 #710: themes live in pswlib/theme.py
     css = themelib.core_css(theme) + fragment_css(body, ascii_artist=ascii_artist, theme=theme)
-    if ' class="md-' in body:   # 🖍️ spans and units are Markdown's marks, so their colors are its stylesheet
+    if ' class="md-' in body or "<mark>" in body:   # 🖍️ Markdown owns span, unit and semantic mark colors
         css += markdown.span_stylesheet()
     # Native Markdown blocks share the same narrow-page contract as rich
-    # figures and MathML. Keep code at its native width, and wrap table
-    # cells and long inline names without widening the document.
+    # figures and MathML. Code and native Markdown tables scroll in place;
+    # the fallback/print table layout and long prose stay within the page.
     css += (
         "main.ui-page{min-width:0;overflow-wrap:anywhere}"
         "main.ui-page pre{max-width:100%;overflow-x:auto}"

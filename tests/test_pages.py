@@ -5160,6 +5160,39 @@ console.log("ok");
     assert node_js(harness).stdout.strip() == "ok"
 
 
+def test_node26_coordinate_route_label_rows():
+    harness = r"""
+import assert from 'node:assert/strict';
+import {spreadLabelRows} from './js/coordinate-route.js';
+const r=(l,t,w=14,h=16)=>({l,t,r:l+w,b:t+h});
+const move=(q,d)=>({...q,t:q.t+d,b:q.b+d});
+const overlap=(a,b)=>a.l<b.r+2&&a.r>b.l-2&&a.t<b.b+2&&a.b>b.t-2;
+const count=qs=>qs.flatMap((a,i)=>qs.slice(i+1).map(b=>overlap(a,b))).filter(Boolean).length;
+const markers=[r(100,110,18,18),r(119,110,12,12)];
+const bounds=r(2,2,356,276);
+assert.deepEqual(spreadLabelRows([r(30,30),r(70,40)],{bounds}),[0,0]);
+const crowded=[r(119,101),r(119,101),r(120,102),r(121,103),r(122,104),r(120,103)];
+const shifts=spreadLabelRows(crowded,{bounds,obstacles:markers});
+assert.ok(shifts.every(Number.isFinite));
+const placed=crowded.map((q,i)=>move(q,shifts[i]));
+assert.equal(count(crowded),15);
+assert.equal(count(placed),0);
+assert.ok(placed.every(q=>markers.every(m=>!overlap(q,m))));
+assert.ok(placed.every(q=>q.l>=bounds.l&&q.r<=bounds.r&&q.t>=bounds.t&&q.b<=bounds.b));
+assert.deepEqual(spreadLabelRows(crowded,{bounds,obstacles:markers}),shifts);
+// A narrower display with fewer available rows must not change marker x/y or overlap labels.
+const narrow=r(0,0,40,38), clustered=[r(4,1),r(4,1),r(4,1)];
+assert.deepEqual(spreadLabelRows(clustered,{bounds:narrow}),[0,18,null]);
+assert.deepEqual(spreadLabelRows([r(-1,1),r(10,10,5,50)],{bounds:narrow}),[null,null]);
+assert.deepEqual(spreadLabelRows([]),[]);
+assert.deepEqual(spreadLabelRows([r(11,11),r(11,11),r(11,11)],{downOnly:true}),[0,18,36]);
+assert.throws(()=>spreadLabelRows([r(NaN,1)]));assert.throws(()=>spreadLabelRows([r(0,0,-1,1)]));
+assert.throws(()=>spreadLabelRows([r(0,0)],{gap:-1}));assert.throws(()=>spreadLabelRows([], {bounds:r(1,1,0,0)}));
+console.log("ok");
+"""
+    assert node_js(harness).stdout.strip() == "ok"
+
+
 def test_the_chrome_sheet_is_plain_and_its_module_asks_the_network_for_nothing():
     css, js = sourceslib.css_source("chrome.css"), sourceslib.js_source("chrome.js")
     assert "@layer" not in css and ".ui-chrome .ui-world-side{" in css and "@keyframes ui-board-scroll{" in css

@@ -22,6 +22,17 @@ from pswlib.assets import asset_text
 # Same stack as the --ui-font token in css/tokens.css and every literal copy in the browser modules (tests/test_pages.py keeps them equal).
 UI_FONT = "Meiryo, メイリオ, sans-serif"
 
+def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | None = None) -> str:
+    """A scroll region around trusted HTML: ``kind`` "row" (buttons, chips: one line that scrolls sideways) or "table" (a wide table, with a
+    second scrollbar on top). scroll.js adds the ‹ › buttons and edge fades when the content is wider than its place; without it the region
+    still scrolls. ``label`` names the region for screen readers and the buttons."""
+    if kind not in ("row", "table"):
+        raise ValueError('a scroll region is a "row" or a "table"')
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("a scroll region needs a label")
+    identity = f' id="{_element_id(id)}"' if id is not None else ""
+    return f'<div class="ui-shell-scroll" data-ui-scroll="{kind}" data-scroll-label="{escape(label, quote=True)}"{identity}>{trusted_html}</div>'
+
 def entry_binder(namespace: dict[str, Any], names: Sequence[str], *, sentinel: str, homes: Sequence[str]):
     """🧩 Build a split-out module's ``(_bind_entry, _from_entry)`` pair (#710).
 

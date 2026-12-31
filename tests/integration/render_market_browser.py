@@ -109,7 +109,64 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         table = page.locator("main table")
                         self.assertEqual(table.count(), 1)
                         self.assertEqual(table.locator("td").last.inner_text(), name)
-                        self.assertTrue(contains_box(_box(page, "main"), _box(page, "main table")))
+                        region = page.locator('main [data-ui-scroll="table"]')
+                        self.assertTrue(contains_box(_box(page, "main"), region.bounding_box()))
+                        state = horizontal_scroll_checkpoint(region, require_scroll=width == 320)
+                        self.assertTrue(state["ok"], state)
+                        self.assertTrue(state["restored"], state)
+                    finally:
+                        page.close()
+
+    def test_native_table_columns_scroll_inside_markdown_cards(self):
+        md = _markdown()
+        values = ("n * R_gas * T / p", "101325 Pa", "24.4654 L/mol", "0.0489308 m³")
+        table = ("| 記号 | 量 | 式 | 数値 | 差 | SI |\n|---|---|---|---|---|---|\n"
+                 "| p | 圧力 | `" + values[0] + "` | " + " | ".join(values[1:]) + " |")
+        source = md.cards([table, "次のカード"], "数値")
+        for width in (320, 390, 1280):
+            for theme in ("github-like", "terminal"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        document = market.render_document(source, markdown=md, theme=theme, units={"Pa", "L/mol", "m³"}.__contains__)
+                        page.set_content(document.replace("</head>", f"<style>{md.cards_stylesheet()}</style></head>", 1))
+                        page.evaluate("document.fonts.ready")
+                        row = page.locator(".markdown-cards")
+                        region = page.locator('.markdown-card [data-ui-scroll="table"]')
+                        # The outer document is stationary; the card row intentionally scrolls.
+                        # BTK's stationary layout probe rejects any scrollWidth > clientWidth,
+                        # so use its dedicated reachability contract for the local scroller.
+                        receipt = layout_checkpoint(page, ["main.ui-page"], duration_ms=100, targets=[])
+                        self.assertTrue(receipt["ok"], receipt)
+                        self.assertTrue(contains_box(_box(page, "main.ui-page"), row.bounding_box()))
+                        cards = [":scope > .markdown-card:first-child", ":scope > .markdown-card:last-child"]
+                        row_state = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                        self.assertTrue(row_state["ok"] and row_state["restored"], row_state)
+                        self.assertEqual([target["selector"] for target in row_state["targets"]], cards)
+                        with temporary_style(row, {"overflow-x": "hidden"}):
+                            hidden = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                            self.assertFalse(hidden["ok"], hidden)
+                            self.assertIn("not_local_scroller", hidden["failed"], hidden)
+                        restored = horizontal_scroll_checkpoint(row, require_scroll=True, selectors=cards)
+                        self.assertTrue(restored["ok"] and restored["restored"], restored)
+                        self.assertTrue(contains_box(_box(page, ".markdown-card:first-child"), region.bounding_box()))
+                        self.assertEqual(region.locator("td").all_inner_texts(), ["p", "圧力", *values])
+                        # All glyphs of a numeric/compound-unit cell or formula fit on one line.
+                        for cell in region.locator("td").all()[2:]:
+                            self.assertTrue(cell.evaluate("""e => {
+                                let r = document.createRange(); r.selectNodeContents(e);
+                                const rects = [...r.getClientRects()].filter(b => b.width > 0);
+                                return rects.length > 0 && Math.max(...rects.map(b => b.top)) - Math.min(...rects.map(b => b.top)) < parseFloat(getComputedStyle(e).lineHeight) / 2;
+                            }"""))
+                        state = horizontal_scroll_checkpoint(region, require_scroll=width < 400)
+                        self.assertTrue(state["ok"] and state["restored"], state)
+                        region.evaluate("e => e.scrollLeft = e.scrollWidth - e.clientWidth")
+                        self.assertTrue(contains_box(region.bounding_box(), region.locator("td").last.bounding_box()))
+                        row.evaluate("e => e.scrollLeft = e.scrollWidth - e.clientWidth")
+                        expect(page.get_by_text("次のカード")).to_be_in_viewport()
+                        page.emulate_media(media="print")
+                        self.assertEqual(region.locator("table").evaluate("e => getComputedStyle(e).tableLayout"), "fixed")
+                        self.assertEqual(region.evaluate("e => getComputedStyle(e).overflowX"), "visible")
                     finally:
                         page.close()
 

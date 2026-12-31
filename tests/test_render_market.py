@@ -98,6 +98,44 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('<main class="ui-page"><p>body</p></main>', page)
         self.assertNotIn("<script", page)
 
+    def test_mark_only_document_loads_the_markdown_owned_stylesheet(self):
+        stylesheet = "mark{color:inherit}"
+        md = SimpleNamespace(markdown_to_html=Mock(return_value="<p><mark>確認</mark></p>"), span_stylesheet=Mock(return_value=stylesheet))
+        self.assertIn(stylesheet, market.render_document("==確認==", markdown=md))
+        md.span_stylesheet.assert_called_once_with()
+        md.markdown_to_html.return_value = "<p>plain</p>"
+        self.assertNotIn(stylesheet, market.render_document("plain", markdown=md))
+        md.markdown_to_html.return_value = "<code>&lt;mark&gt;</code>"
+        self.assertNotIn(stylesheet, market.render_document("`<mark>`", markdown=md))
+        md.span_stylesheet.assert_called_once_with()
+
+    def test_native_table_scroll_needs_no_full_page_host(self):
+        from pswlib import shared as sharedlib
+        from unittest.mock import patch
+        import sys
+        table = '<table>\n<thead>\n<tr><th>数</th></tr>\n</thead>\n<tbody>\n<tr><td>101325</td></tr>\n</tbody>\n</table>'
+        # The Pyodide manuscript room has shared.py but not parts or page.
+        self.assertIs(partslib.scroll_html, sharedlib.scroll_html)
+        with patch.dict(sys.modules, {"pswlib.parts": None, "pswlib.page": None, "pysaiyanweboo": None}):
+            self.assertEqual(market.scroll_markdown_tables(table), sharedlib.scroll_html(table, kind="table", label="表"))
+
+    def test_markdown_table_scroll_preserves_generated_markup_and_existing_regions(self):
+        table = '<table>\n<thead>\n<tr><th>量</th></tr>\n</thead>\n<tbody>\n<tr><td>101325 Pa</td></tr>\n</tbody>\n</table>'
+        captioned = table.replace('<table>\n', '<table>\n<caption>観測</caption>\n')
+        existing = partslib.scroll_html(table, kind="table", label="先行")
+        classified = table.replace("<table>", '<table class="ui-table">')
+        literal = '<pre>' + escape(table) + '</pre><!--' + table + '--><script>const sample = ' + json.dumps(table).replace('\\n', '\n') + '</script>'
+        source = table + captioned + existing + classified + literal
+        shown = market.scroll_markdown_tables(source)
+        expected = partslib.scroll_html(table, kind="table", label="表") + partslib.scroll_html(captioned, kind="table", label="表") + existing + classified + literal
+        self.assertEqual(shown, expected)
+        self.assertEqual(market.scroll_markdown_tables(shown), shown)
+        self.assertIn(market.table_scroll_css(), market.fragment_css(shown))
+        self.assertNotIn(market.table_scroll_css(), market.fragment_css(classified))
+        self.assertIn('@media screen{', market.table_scroll_css())
+        self.assertIn('width:max-content;min-width:100%;max-width:none;table-layout:auto', market.table_scroll_css())
+        self.assertIn('@media print{', market.table_scroll_css())
+
     def test_formulas_inside_sentences_are_drawn_by_ironmate_in_html_and_terminal(self):
         # Markdown finds the $...$; Ironmate draws it. The terminal reads the same formula as one line of text.
         self.assertEqual(market.inline_math_text(r"N = -\frac{1}{2}kx"), m.mathml_text(m.formula_inline("N = -(1)/(2)kx")))
