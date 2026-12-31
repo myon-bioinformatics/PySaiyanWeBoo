@@ -6,10 +6,13 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
+import importlib
 import json
 import math
 import re
+import sys
 from html import escape
 from typing import Any, Sequence
 from urllib.parse import urlsplit
@@ -29,6 +32,38 @@ def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | N
         raise ValueError("a scroll region needs a label")
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return f'<div class="ui-shell-scroll" data-ui-scroll="{kind}" data-scroll-label="{escape(label, quote=True)}"{identity}>{trusted_html}</div>'
+
+def entry_binder(namespace: dict[str, Any], names: Sequence[str], *, sentinel: str, homes: Sequence[str]):
+    """🧩 Build a split-out module's ``(_bind_entry, _from_entry)`` pair (#710).
+
+    The module declares only its ``_ENTRY_NAMES``, the ``pysaiyanweboo`` attribute that proves the entry has
+    finished loading (``sentinel``) and the ``pswlib`` home modules to search, in order, before falling back
+    to the entry itself. Binding copies each name into ``namespace`` (the caller's ``globals()``) on first
+    use and flips its ``_bound`` flag, so the module can be imported while ``pysaiyanweboo`` is still loading.
+    A name found in no home and not on the entry raises ``ImportError`` naming every missing helper.
+    """
+    def _bind_entry() -> None:
+        if namespace.get("_bound"):
+            return
+        entry = sys.modules.get("pysaiyanweboo")
+        if entry is None or not hasattr(entry, sentinel):
+            import pysaiyanweboo as entry  # noqa: F811
+        modules = [importlib.import_module(f"pswlib.{home}") for home in homes]
+        sources = {name: next((module for module in modules if hasattr(module, name)), entry) for name in names}
+        missing = [name for name, src in sources.items() if not hasattr(src, name)]
+        if missing:
+            raise ImportError(f"pysaiyanweboo is missing {missing}")
+        namespace.update({name: getattr(src, name) for name, src in sources.items()})
+        namespace["_bound"] = True
+
+    def _from_entry(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            _bind_entry()
+            return fn(*args, **kwargs)
+        return wrapper
+
+    return _bind_entry, _from_entry
 
 def text_panel(text: str, *, heading: str = "") -> str:
     """Render user-controlled content as text using the stable v1 classes."""

@@ -8,12 +8,10 @@ can be imported while ``pysaiyanweboo`` is still loading.
 from __future__ import annotations
 
 import contextvars
-import functools
 import hashlib
 import json
 import math
 import re
-import sys
 import unicodedata
 from collections.abc import Mapping
 from html import escape, unescape
@@ -22,6 +20,7 @@ from urllib.parse import urlencode, urlsplit
 
 from pswlib import chrome as chromelib
 from pswlib.assets import asset_text
+from pswlib.shared import entry_binder
 
 _ENTRY_NAMES = (
     "AUTO_THEME", "CANDIDATE_THEMES", "COMPONENTS", "EMBEDDED_UI_JS", "HOME_MANIFEST", "MODE_PANELS", "THEMES",
@@ -38,41 +37,9 @@ _ENTRY_NAMES = (
 _bound = False
 
 
-def _bind_entry() -> None:
-    """Copy the helpers that still live in ``pysaiyanweboo`` into this module's globals, once it has finished loading."""
-    global _bound
-    if _bound:
-        return
-    entry = sys.modules.get("pysaiyanweboo")
-    if entry is None or not hasattr(entry, "table"):
-        import pysaiyanweboo as entry  # noqa: F811
-    from pswlib import guide as guidelib  # 📘 #710: guide sites live in pswlib/guide.py
-    from pswlib import tool_screens as toolslib  # 🧰 #710: tool screens live in pswlib/tool_screens.py
-    from pswlib import runbook as runbooklib  # 🤖 #710: runbooks live in pswlib/runbook.py
-    from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
-    from pswlib import study_media as studylib  # 📖 #710: study cards, mode panels and the media timeline live in pswlib/study_media.py
-    from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
-    from pswlib import forms as formslib  # 📝 #710: form controls and small parts live in pswlib/forms.py
-    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
-    from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
-    from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
-    from pswlib import components as componentslib  # 🧩 #710: components live in pswlib/components.py
-    from pswlib import object_part_colors as objectpartslib  # 🎨 #710: object part colors live in pswlib/object_part_colors.py
-    from pswlib import site as sitelib  # 🏠 #710: examples and the front page live in pswlib/site.py
-    sources = {name: (guidelib if hasattr(guidelib, name) else toolslib if hasattr(toolslib, name) else runbooklib if hasattr(runbooklib, name) else controlslib if hasattr(controlslib, name) else studylib if hasattr(studylib, name) else themelib if hasattr(themelib, name) else formslib if hasattr(formslib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else themelib if hasattr(themelib, name) else componentslib if hasattr(componentslib, name) else objectpartslib if hasattr(objectpartslib, name) else sitelib if hasattr(sitelib, name) else entry) for name in _ENTRY_NAMES}
-    missing = [name for name, src in sources.items() if not hasattr(src, name)]
-    if missing:
-        raise ImportError(f"pysaiyanweboo is missing {missing}")
-    globals().update({name: getattr(src, name) for name, src in sources.items()})
-    _bound = True
-
-
-def _from_entry(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        _bind_entry()
-        return fn(*args, **kwargs)
-    return wrapper
+# 🧩 #710: the bind-on-first-call boilerplate lives once in pswlib/shared.py (entry_binder);
+# this module only declares which names it binds, the entry sentinel and the home-module order.
+_bind_entry, _from_entry = entry_binder(globals(), _ENTRY_NAMES, sentinel="table", homes=("guide", "tool_screens", "runbook", "controls", "study_media", "theme", "forms", "shared", "sources", "parts", "components", "object_part_colors", "site"))
 
 
 @_from_entry

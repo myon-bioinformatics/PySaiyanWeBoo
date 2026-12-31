@@ -7,16 +7,15 @@ globals on the first call, so this module can be imported while ``pysaiyanweboo`
 """
 from __future__ import annotations
 
-import functools
 import json
 import re
-import sys
 from html import escape, unescape
 from pathlib import Path
 from typing import Any, Sequence
 from urllib.parse import urlsplit
 
 from pswlib.assets import asset_text
+from pswlib.shared import entry_binder
 
 _ENTRY_NAMES = (
     "CANDIDATE_THEMES", "DOOR_SCHEMA", "THEMES", "_CSS", "_PAGE_WORDS", "_attr_json", "_element_id",
@@ -27,37 +26,9 @@ _ENTRY_NAMES = (
 _bound = False
 
 
-def _bind_entry() -> None:
-    """Copy the helpers that still live in ``pysaiyanweboo`` into this module's globals, once it has finished loading."""
-    global _bound
-    if _bound:
-        return
-    entry = sys.modules.get("pysaiyanweboo")
-    if entry is None or not hasattr(entry, "object_part_colors_parts_json"):
-        import pysaiyanweboo as entry  # noqa: F811
-    from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
-    from pswlib import overlays as overlaylib  # 🪟 #710: overlays live in pswlib/overlays.py
-    from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
-    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
-    from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
-    from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
-    from pswlib import components as componentslib  # 🧩 #710: components live in pswlib/components.py
-    from pswlib import object_part_colors as objectpartslib  # 🎨 #710: object part colors live in pswlib/object_part_colors.py
-    from pswlib import site as sitelib  # 🏠 #710: examples and the front page live in pswlib/site.py
-    sources = {name: (pagelib if hasattr(pagelib, name) else overlaylib if hasattr(overlaylib, name) else themelib if hasattr(themelib, name) else sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else themelib if hasattr(themelib, name) else componentslib if hasattr(componentslib, name) else objectpartslib if hasattr(objectpartslib, name) else sitelib if hasattr(sitelib, name) else entry) for name in _ENTRY_NAMES}
-    missing = [name for name, src in sources.items() if not hasattr(src, name)]
-    if missing:
-        raise ImportError(f"pysaiyanweboo is missing {missing}")
-    globals().update({name: getattr(src, name) for name, src in sources.items()})
-    _bound = True
-
-
-def _from_entry(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        _bind_entry()
-        return fn(*args, **kwargs)
-    return wrapper
+# 🧩 #710: the bind-on-first-call boilerplate lives once in pswlib/shared.py (entry_binder);
+# this module only declares which names it binds, the entry sentinel and the home-module order.
+_bind_entry, _from_entry = entry_binder(globals(), _ENTRY_NAMES, sentinel="object_part_colors_parts_json", homes=("page", "overlays", "theme", "shared", "sources", "parts", "components", "object_part_colors", "site"))
 
 
 SCREEN_CHROMES = ("window", "phone", "browser")
@@ -214,7 +185,10 @@ def _chrome_labels(value: Any, label: str, limit: int, codes: Sequence[str]) -> 
     return {code: _chrome_text(text, label, limit) for code, text in value.items()}
 
 
-_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
+# 🧰 The emoji the chrome or a world uses itself; a tool of your own takes another. Public and canonical: a site's own
+# icon registry (the portfolio's docs/icons.md) reads this instead of copying the reserved list, and keeps only its
+# concept assignments (id, scope, label, hidden_when) on its side.
+CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')
 
 
 _CHROME_TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
@@ -372,7 +346,7 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
-    plain = {emoji_key(t) for t in _CHROME_TAKEN}
+    plain = {emoji_key(t) for t in CHROME_TAKEN}
     for emoji, tool in tools_in.items():
         if not isinstance(emoji, str) or not 1 <= len(emoji) <= 16 or any(c.isascii() for c in emoji):
             raise ValueError("emoji must be 1..16 non-ASCII characters")
