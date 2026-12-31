@@ -341,3 +341,28 @@ def test_chrome_taken_is_the_public_reserved_emoji_list():
         else:
             raise AssertionError(f"{emoji} must stay reserved")
     assert chromelib.chrome_validate({"tools": {"🍎": {"body": "x"}}})["tools"]["🍎"]["body"] == "x"
+
+
+def test_declared_rows_carry_disabled_into_the_more_menu_and_sync_live():
+    """⋮ A studio's own items appear as-is: a declared row may start disabled, and the page keeps that state
+    live with ``ui-chrome-row-state``; the history rows say why they cannot run (unsupported, or no history)."""
+    from pswlib.sources import js_source
+    rows = {"screen": [{"label": "↩ 1つ戻す", "key": "undo-1"},
+                       {"label": "↪ 1つ進む", "key": "redo-1", "disabled": True}]}
+    declared = chromelib.chrome_rows_of(chromelib.chrome_rows_script(rows))
+    assert declared["screen"][1]["disabled"] is True and "disabled" not in declared["screen"][0]
+    html = chromelib.chrome_html(rows)
+    assert 'data-menu="more"' in html
+    assert '<button type="button" data-chrome-action="redo-1" disabled>' in html
+    assert '<button type="button" data-chrome-action="undo-1">' in html
+    assert 'data-chrome-history-note' in html and "この工房では履歴操作を使えません" in html
+    js = js_source("chrome.js")
+    assert "ui-chrome-row-state" in js and "history-unsupported" in js and "history-empty" in js
+    for bad in ({"screen": [{"label": "x", "key": "undo-1", "disabled": 1}]},
+                {"screen": [{"label": "x", "href": "/", "disabled": True}]}):
+        try:
+            chromelib.chrome_validate(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)

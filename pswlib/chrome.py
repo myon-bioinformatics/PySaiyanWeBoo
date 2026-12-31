@@ -255,7 +255,10 @@ def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, 
 @_from_entry
 def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[dict[str, Any]]:
     """The rows of a panel, each ``{label, href}`` (a link), ``{label, key}`` (an action: pressing it sends ``ui-chrome-action`` with
-    ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel) or ``{label, key, options}`` (a
+    ``detail.key`` from the chrome, and the page does the rest: save as this format, open that panel; ``{label, key, disabled}``
+    is that action shown as-is but not pressable now, and the page keeps it live with ``ui-chrome-row-state`` on
+    ``document``, ``detail`` ``{key, disabled}``: a studio's own items, history included, appear in ⋮ with their
+    current disabled state) or ``{label, key, options}`` (a
     choice, as 🌐 and 🎨 are: a pull-down of 2..24 ``{label, value}``; picking one sends ``detail.key`` and ``detail.value``, and the
     page shows what is in effect by setting the pull-down's value: ``[data-chrome-choice=key]``) or ``{label, key, on}`` (🔘 a switch,
     listed under the header's own 🔘 button beside ⭐ and ⚙️, which shows while there is one:
@@ -266,7 +269,7 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     sent back. What is only on or off belongs here, not in a pull-down. A switch may carry ``icon``: a drawn SVG, 24 px square,
     of ``<path>`` and ``<rect>`` only (what DRAgoWing's ``icon_svg`` writes), put before its track instead of its emoji, for a sign
     whose emoji another meaning keeps. Drawing is DRAgoWing's; here it is only placed)."""
-    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"}, {"label", "key", "on", "icon"})
+    fields = ({"label", "href"}, {"label", "key"}, {"label", "key", "disabled"}, {"label", "key", "options"}, {"label", "key", "native"}, {"label", "key", "on"}, {"label", "key", "on", "icon"})
     if name == "home":
         fields += ({"label", "href", "labels"},)
     if (not isinstance(rows, list) or not least <= len(rows) <= limit
@@ -276,6 +279,8 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
     for r in rows:
         if "key" in r and (not isinstance(r["key"], str) or not _CHROME_TOKEN.fullmatch(r["key"])):
             raise ValueError(f"{name}: a key is a short lowercase token")
+        if "disabled" in r and type(r["disabled"]) is not bool:
+            raise ValueError(f"{name}: a row's disabled is true or false")
         if "native" in r and r["native"] is not True:
             raise ValueError(f"{name}: native must be true for an artifact action")
         if "on" in r and type(r["on"]) is not bool:
@@ -289,7 +294,7 @@ def _chrome_rows(rows: Any, name: str, limit: int = 16, least: int = 1) -> list[
             raise ValueError(f"{name}: options are 2..24 {{label, value}}, each value a different short lowercase token")
         built.append({"label": _chrome_text(r["label"], "label", 40), **({"href": _chrome_href(r["href"])} if "href" in r else {"key": r["key"]}),
                       **({"options": [{"label": _chrome_text(o["label"], "label", 40), "value": o["value"]} for o in options]} if options else {}),
-                      **({"native": True} if r.get("native") else {}), **({"on": r["on"]} if "on" in r else {}), **({"icon": r["icon"]} if "icon" in r else {}),
+                      **({"disabled": True} if r.get("disabled") else {}), **({"native": True} if r.get("native") else {}), **({"on": r["on"]} if "on" in r else {}), **({"icon": r["icon"]} if "icon" in r else {}),
                       **({"labels": _chrome_labels(r["labels"], "home labels", 40, [c for c, _ in CHROME_LANGS[1:]])}
                          if "labels" in r else {})})
     return built
@@ -340,7 +345,7 @@ def _chrome_rows_html(rows: list[dict[str, Any]]) -> str:
     rows = [r for r in rows if "options" not in r and "on" not in r]                  # a switch is 🔘's (_chrome_switches_html)
     return choices + (('<ul class="ui-world-rows">' + "".join(
         f'<li><a href="{escape(r["href"], quote=True)}">{escape(r["label"])}</a></li>' if "href" in r
-        else f'<li><button type="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}>{escape(r["label"])}</button></li>' for r in rows) + '</ul>') if rows else "")
+        else f'<li><button type="button" data-chrome-action="{r["key"]}"{(" data-chrome-native" if r.get("native") else "")}{" disabled" if r.get("disabled") else ""}>{escape(r["label"])}</button></li>' for r in rows) + '</ul>') if rows else "")
 
 
 @_from_entry
@@ -1063,7 +1068,8 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
     history_rows = ('<ul class="ui-world-rows" data-chrome-history-controls>' +
                     "".join(f'<li><button type="button" data-chrome-history-act="{act}" disabled '
                             f'{_chrome_said("history-" + act)}><span{_chrome_texts("history-" + act, chrome["lang"])}</span></button></li>'
-                            for act in ("undo", "undo-2", "redo", "redo-2", "hold", "restore")) + '</ul>')
+                            for act in ("undo", "undo-2", "redo", "redo-2", "hold", "restore")) + '</ul>'
+                    '<p class="ui-world-empty" data-chrome-history-note><span' + _chrome_texts("history-unsupported", chrome["lang"]) + '</span></p>')
     side = (menu(chrome["id"], "spots", "═", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"], svg_icons=svg_icons) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +

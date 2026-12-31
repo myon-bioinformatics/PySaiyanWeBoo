@@ -1454,5 +1454,31 @@
 "Pulihkan keadaan sementara",
 "Gehaltenen Zustand wiederherstellen",
 "Rejesha hali iliyohifadhiwa"
+],
+"history-unsupported": [
+"この工房では履歴操作を使えません",
+"History actions are not available in this studio",
+"Les actions d’historique ne sont pas disponibles dans cet atelier",
+"Las acciones de historial no están disponibles en este taller",
+"As ações de histórico não estão disponíveis neste estúdio",
+"إجراءات السجل غير متاحة في هذا الاستوديو",
+"此工作室不支持历史操作",
+"Действия с историей недоступны в этой студии",
+"Tindakan riwayat tidak tersedia di studio ini",
+"Verlaufsaktionen sind in diesem Studio nicht verfügbar",
+"Vitendo vya historia havipatikani katika studio hii"
+],
+"history-empty": [
+"戻せる・進める履歴がありません",
+"No history to undo or redo",
+"Aucun historique à annuler ou rétablir",
+"No hay historial para deshacer o rehacer",
+"Sem histórico para desfazer ou refazer",
+"لا يوجد سجل للتراجع أو الإعادة",
+"没有可撤销或重做的历史",
+"Нет истории для отмены или повтора",
+"Tidak ada riwayat untuk dibatalkan atau diulang",
+"Kein Verlauf zum Rückgängig- oder Wiederholen",
+"Hakuna historia ya kutendua au kurudia"
 ]
 }
