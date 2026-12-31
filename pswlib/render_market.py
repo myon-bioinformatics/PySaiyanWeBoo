@@ -850,10 +850,17 @@ def table_scroll_css():
     """
     scope = '.ui-shell-scroll[data-ui-scroll="table"]:has(>table:not([class]))'
     table = scope + '>table:not([class])'
+    # The shared screen preference changes only native tables without an explicit
+    # artifact spacing/style. Normal retains the Markdown provider's original CSS.
+    spaced = table + ':not([style],[data-table-spacing])'
+    spacing = ''
+    for name, gap, pad in (("narrow", ".5em", ".25em .5em"), ("wide", "1.5em", ".6em 1.2em")):
+        root = f':root:is([data-ui-table-spacing={name}],:not([data-ui-table-spacing]):has([data-ui-table-spacing-switch][data-default={name}])) '
+        spacing += root + spaced + '{margin-block:' + gap + '}' + root + spaced + ' :is(th,td):not([style]){padding:' + pad + '}'
     return (
         '@media screen{' + scope + '{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}'
         + table + '{width:max-content;min-width:100%;max-width:none;table-layout:auto}'
-        + table + ' :is(th,td){white-space:normal;overflow-wrap:normal;word-break:normal}}'
+        + table + ' :is(th,td){white-space:normal;overflow-wrap:normal;word-break:normal}' + spacing + '}'
         '@media print{' + scope + '{overflow:visible}}'
     )
 

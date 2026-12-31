@@ -1259,5 +1259,57 @@
 "Mincho (serif perangkat)",
 "Mincho (lokale Serif)",
 "Mincho (serif ya kifaa)"
+],
+"table-spacing": [
+"表の余白",
+"Table spacing",
+"Espacement des tableaux",
+"Espaciado de tablas",
+"Espaçamento de tabelas",
+"تباعد الجداول",
+"表格间距",
+"Отступы таблиц",
+"Jarak tabel",
+"Tabellenabstand",
+"Nafasi ya jedwali"
+],
+"table-spacing-narrow": [
+"狭い",
+"Narrow",
+"Étroit",
+"Estrecho",
+"Estreito",
+"ضيق",
+"窄",
+"Узкий",
+"Sempit",
+"Eng",
+"Nyembamba"
+],
+"table-spacing-normal": [
+"普通",
+"Normal",
+"Normal",
+"Normal",
+"Normal",
+"عادي",
+"普通",
+"Обычный",
+"Normal",
+"Normal",
+"Kawaida"
+],
+"table-spacing-wide": [
+"広い",
+"Wide",
+"Large",
+"Amplio",
+"Amplo",
+"واسع",
+"宽",
+"Широкий",
+"Lebar",
+"Weit",
+"Pana"
 ]
 }
