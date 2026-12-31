@@ -307,6 +307,22 @@ class CanonicalCI(unittest.TestCase):
                 self.assertEqual(ci_checks.platform_tests(), 7)
                 self.assertEqual(sorted(call.args[0].argv[-1] for call in run.call_args_list), [
                     "tests.integration.pages_browser.GifBrowserTests", "tests.integration.pages_browser.ImageStudioBrowserTests"])
+        # A stand-alone chrome class needs the same verified Markdown source
+        # but does not need the unrelated RenderMarket providers.
+        pins = (("markdown", "1" * 40, "markdown.py", "2" * 40),
+                ("ascii_artist", "3" * 40, "ascii_artist.py", "4" * 40),
+                ("toon-format/toon-python", "5" * 40, "src/toon_format/__init__.py", "6" * 40))
+        provider = object()
+        with patch.dict(ci_checks.os.environ, {"TESTS": "SiteChromeBrowserTests"}):
+            with patch.object(ci_checks, "_gh_identity", return_value=provider),                  patch.object(ci_checks, "render_market_pins", return_value=pins),                  patch.object(ci_checks, "stage_render_sources") as stage,                  patch.object(ci_checks._cli_args, "run_command",
+                              return_value=ci_checks._cli_args.CommandResult((), 0, "", "", True)) as run:
+                self.assertEqual(ci_checks.platform_tests(), 0)
+                self.assertEqual(stage.call_args.args[1], provider)
+                self.assertEqual(stage.call_args.kwargs["pins"], (pins[0],))
+                self.assertEqual(run.call_args.kwargs["env"]["RENDER_MARKET_SOURCE_ROOT"],
+                                 str(stage.call_args.args[0]))
+                self.assertEqual(run.call_args.args[0].argv[-1],
+                                 "tests.integration.pages_browser.SiteChromeBrowserTests")
         with patch.dict(ci_checks.os.environ, {"TESTS": "--help"}):
             with self.assertRaises(ValueError):
                 ci_checks.platform_tests()

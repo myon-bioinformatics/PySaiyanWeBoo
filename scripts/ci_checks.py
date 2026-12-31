@@ -281,16 +281,17 @@ def platform_tests():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (
             str(ROOT / ".browsertestkit"), env.get("PYTHONPATH"),
         )))
-        if "RenderMarketMathBrowserTests" in names:
+        market = "RenderMarketMathBrowserTests" in names
+        if market or "SiteChromeBrowserTests" in names:
             provider = _gh_identity()
-            pins = tuple(row for row in render_market_pins(provider)
-                         if row[0] in {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python",
-                                       "FluidFullSpeedSimulation"})
-            if any(sum(row[0] == name for row in pins) != 1
-                   for name in ("markdown", "ascii_artist")) or not any(
-                row[0] == "toon-format/toon-python" for row in pins
+            selected = {"markdown", "ascii_artist", "DRAgoWing", "toon-format/toon-python",
+                        "FluidFullSpeedSimulation"} if market else {"markdown"}
+            pins = tuple(row for row in render_market_pins(provider) if row[0] in selected)
+            single = ("markdown", "ascii_artist") if market else ("markdown",)
+            if any(sum(row[0] == name for row in pins) != 1 for name in single) or (
+                market and not any(row[0] == "toon-format/toon-python" for row in pins)
             ):
-                raise ValueError("expected canonical Markdown, ascii_artist and TOON source pins")
+                raise ValueError("expected canonical Markdown (and selected RenderMarket) source pins")
             stage_render_sources(Path(directory), provider, pins=pins)
             env["RENDER_MARKET_SOURCE_ROOT"] = directory
         # ⏱ One process per declared class, side by side on half the runner's cores (each keeps its own browser;

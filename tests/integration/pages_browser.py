@@ -6476,8 +6476,14 @@ class SiteChromeBrowserTests(unittest.TestCase):
                 browser.close()
 
     def test_native_table_spacing_uses_shared_default_and_keeps_artifact_and_print(self):
-        import markdown
+        from scripts.pswb_support import cli_args
         from pswlib import render_market as market
+        # CI stages the immutable Markdown source through the existing provider gate.
+        # Do not accidentally test an ambient PyPI module or a sibling checkout.
+        markdown = cli_args.load_vendored(
+            "site_chrome_table_markdown",
+            Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]) / "markdown/markdown.py",
+        )
         table = '<table>\n<thead>\n<tr>' + '<th>圧力</th>'*16 + '</tr>\n</thead>\n<tbody>\n<tr>' + '<td><span style="white-space:nowrap">101325 Pa</span></td>'*16 + '</tr>\n</tbody>\n</table>'
         native = market.scroll_markdown_tables(table)
         explicit = '<div id="fixed">' + market.scroll_markdown_tables(table).replace('<table>', '<table style="margin:3px 0" data-table-spacing="explicit">', 1) + '</div>'
