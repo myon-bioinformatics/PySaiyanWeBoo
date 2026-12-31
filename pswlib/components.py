@@ -9,6 +9,7 @@ import json
 import re
 import sys
 from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -49,6 +50,25 @@ _COMPONENT_CSS = {"showcase_css": _showcase_css,
                                                # 🧹 the views' tabs and page blocks: their rules once here, not in each view (_view_once)
                                                + "".join(t for t in (pagelib._TABS_CSS, pagelib._PAGE_FRAGMENT_CSS, *k.get("shared_css", ()))
                                                          if any(t in (v.get("document") or "") for v in (a[0] if a else ())))}
+
+class _ViewSheetMarker(HTMLParser):
+    """Find a sheet's actual markup; attr order and closedby do not matter."""
+    found = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "dialog" and any(name == "data-ui-sheet" for name, _ in attrs):
+            self.found = True
+
+
+def _view_sheet_controls(html: str) -> bool:
+    if re.search(r"\bui-menu-", html):  # the existing native menu uses sheet.js for fragment links
+        return True
+    if "data-ui-sheet" not in html:
+        return False
+    reader = _ViewSheetMarker()
+    reader.feed(html)
+    return reader.found
+
 
 def component_parts(name: str, /, *args: Any, module_base: str | None = None, **kwargs: Any) -> dict[str, str]:
     """``{"html", "css", "js"}`` of one component of COMPONENTS: the HTML its builder makes from ``args``/``kwargs`` (a spec, a dial's numbers),
@@ -203,7 +223,7 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
         raise ValueError(f"{name} needs pythonRoom: pswlib/makimono_pyodide.py (MAKIMONO's Pyodide room) is not beside pysaiyanweboo.py")
     js = _component_source(part, module_base)
     if name == "views":                                               # 🪟 🔦 the joined views' sheets and coachmarks: sheet.js and coachmark.js once for all (_view_once)
-        js = _js_join([*(sourceslib.js_source(n) + "\n" for n, mark in (("sheet.js", r"data-ui-sheet>|\bui-menu-"), ("coachmark.js", "data-ui-coach")) if re.search(mark, html)), js])
+        js = _js_join([*(sourceslib.js_source(n) + "\n" for n, needed in (("sheet.js", _view_sheet_controls(html)), ("coachmark.js", "data-ui-coach" in html)) if needed), js])
     if name == "chrome" and "data-ui-chat" in html:                    # 💬 a chat among the header's emoji: the chat's and the sheet's styles and scripts too
         css = css + ("" if bundled else "".join(sourceslib.css_source(n) for n in (*COMPONENTS["chat"]["css"], *COMPONENTS["sheet"]["css"])))
         room = (_shared_module_import(module_base, "async-task.js", COMPONENTS["chat"]["imports"]["async-task.js"]) if module_base is not None

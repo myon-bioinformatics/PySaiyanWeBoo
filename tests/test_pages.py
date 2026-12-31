@@ -4899,12 +4899,28 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     parts = componentslib.component_parts("views", views)
     templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
     assert len(templates) == 2 and all('data-ui-sheet closedby="any">' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
+    for template in templates:  # each keeps exactly one modal sheet and its own key/value markup
+        tree = blueprobe.HtmlTree(template)
+        dialogs = tree.css("dialog")
+        assert len(dialogs) == 1 and "data-ui-sheet" in dialogs[0].attributes
+        assert dialogs[0].attributes.get("closedby") == "any" and len(tree.css("dl.ui-kv")) == 1
     for t in templates:
         assert sheet_js not in t and ".ui-kv{" not in t and "@layer base,components,theme" not in t and ".ui-sheet{" not in t
     assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
     assert parts["css"].count(".ui-kv{") == 1 and parts["js"].count("const FOCUSABLE=") == 1 and "export function bindViews()" in parts["js"]
     plain = componentslib.component_parts("views", [{"source": "tools/#c", "document": "<p>c</p>"}])
     assert "FOCUSABLE" not in plain["js"] and ".ui-kv{" not in plain["css"] and "bindCoachmarks" not in plain["js"]
+    # The module follows actual sheet markup, with legacy or modern attributes in any order, and native menus as before.
+    for html in ('<dialog data-ui-sheet></dialog>', '<dialog data-ui-sheet closedby="any"></dialog>',
+                 '<dialog closedby="any" data-ui-sheet></dialog>', '<dialog data-ui-sheet=""></dialog>',
+                 '<nav id="ui-menu-example" popover></nav>'):
+        joined = componentslib.component_parts("views", [{"source": "tools/#case", "document": html}])
+        assert joined["js"].count("export function openSheet(dialog)") == 1 and joined["js"].count("const FOCUSABLE=") == 1, html
+    for html in ('<button data-ui-sheet-open="s">Open</button>', '<dialog data-ui-sheet-other></dialog>',
+                 '<code>&lt;dialog data-ui-sheet&gt;</code>', '<dialog title=" data-ui-sheet "></dialog>',
+                 '<div data-ui-sheet></div>'):
+        joined = componentslib.component_parts("views", [{"source": "tools/#case", "document": html}])
+        assert "export function openSheet(dialog)" not in joined["js"], html
     # 🔦 coachmarks in two views and on 🏠: coachmark.js leaves each <template>, the views' module carries it once (it binds a view's
     # coachmarks when the view shows: ui-chrome-view), and 🏠's own copy (add_part) is not said again (#689: 2 → 3 per tour)
     coach_js, coach = sourceslib.js_source("coachmark.js"), componentslib.component_parts("coachmark", "#x", "?", id="tip", title="?")
