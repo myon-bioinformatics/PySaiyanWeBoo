@@ -9577,6 +9577,49 @@ class CoordinatesBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reference_dense_labels_keep_exact_marker_positions(self):
+        places = [{"id": key, "label": key, "lat": lat, "lon": lon}
+                  for key, lat, lon in (("a", 0, 0), ("b", 0, 1), ("x", .0001, .5),
+                                        ("y", .0002, .5001), ("z", .0003, .5002))]
+        spec = {"id": "route", "point": {"lat": 0, "lon": 0, "label": "a"},
+                "end": {"lat": 0, "lon": 1, "label": "b"}, "radius": 350,
+                "places": places, "landmarks": ["x", "y", "z"]}
+        doc = pagelib.render_document(trusted_html=coordlib.coordinate_route_html(spec),
+                                      scripts=("./js/coordinate-route.js",),
+                                      css=sourceslib.bundled_css()+coordlib.coordinate_route_css())
+        modules = {f"js/{name}": sourceslib.js_source(name) for name in ("coordinates.js", "coordinate-route.js")}
+        with serve_pages({"route.html": doc, **modules}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ("modern", "github-like"):
+                        page = browser.new_page(viewport={"width":width,"height":800})
+                        page.goto(origin+"/route.html")
+                        page.evaluate("theme=>document.body.dataset.uiTheme=theme",theme)
+                        expect(page.locator("[data-route-label]")).to_have_count(5)
+                        before = page.locator("[data-route-marker]").evaluate_all("""es=>es.map(e=>[e.dataset.routeMarker,Number(e.getAttribute("cx")),Number(e.getAttribute("cy"))])""")
+                        self.assertEqual([row[0] for row in before], ["A", "B", "1", "2", "3"])
+                        self.assertAlmostEqual(before[0][1],40)
+                        self.assertAlmostEqual(before[1][1],320)
+                        self.assertTrue(all(179 < row[1] < 181 for row in before[2:]))
+                        expect(page.locator("[data-route-label-guide]").first).to_be_visible()
+                        self.assertTrue(page.locator("[data-route-label]").evaluate_all("""es=>{
+                         const boxes=es.map(e=>e.getBBox()),overlap=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
+                         return es.every(e=>getComputedStyle(e).visibility!=="hidden")&&boxes.every((b,i)=>b.x>=0&&b.y>=0&&b.x+b.width<=360&&b.y+b.height<=280&&boxes.slice(i+1).every(c=>!overlap(b,c))) }"""))
+                        page.locator("[data-route-pick]").select_option("y")
+                        after = page.locator("[data-route-marker]").evaluate_all("""es=>es.map(e=>[Number(e.getAttribute("cx")),Number(e.getAttribute("cy"))])""")
+                        self.assertEqual(after, [row[1:] for row in before])
+                        expect(page.locator('[data-route-label="2/C"]')).to_have_text("2/C")
+                        page.locator("[data-route-observer]").locator("xpath=ancestor::details").evaluate("e=>e.open=true")
+                        page.locator("[data-route-observer]").fill("b")
+                        page.locator("[data-route-observe]").click()
+                        expect(page.locator('[data-route-label="B/C"]')).to_be_visible()
+                        self.assertTrue(page.locator('[data-route-label="B/C"]').evaluate("e=>{const b=e.getBBox();return b.x>=0&&b.x+b.width<=360}"))
+                        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                        page.close()
+            finally:
+                browser.close()
+
     def test_initial_place_matches_before_and_after_binding(self):
         def place(id, lat, lon):
             return {"id": id, "label": id + " <&>", "lat": lat, "lon": lon}

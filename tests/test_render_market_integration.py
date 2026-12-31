@@ -39,6 +39,39 @@ assert "質量 m の 2 物体" in text and "T = 2π√(m/k)" in text and "$5 and
         result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_native_markdown_and_toon_tables_keep_their_content_and_roundtrip(self):
+        code = r'''
+import sys
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "markdown"), str(staged / "toon-format/toon-python/src")]
+import markdown as md
+import toon_format
+from pswlib import render_market as market
+
+table = "| 記号 | 量 | 式 | 数値 | 差 | SI |\n|---|---|---|---|---|---|\n| p | 圧力 | `n * R_gas * T / p` | 101325 Pa | 24.4654 L/mol | 0.0489308 m³ |"
+units = {"Pa", "L/mol", "m³"}.__contains__
+raw = md.markdown_to_html(table, **market.prose_options(units))
+wrapped = market.scroll_markdown_tables(raw)
+assert raw.rstrip() in wrapped
+assert md.html_to_markdown(wrapped) == md.html_to_markdown(raw)
+toon = md.code_block(toon_format.dumps({"document-block": {"id": "table-note", "text": table}}), "toon")
+for theme in ("github-like", "terminal"):
+    page = market.render_document(table + "\n\n" + toon, markdown=md, toon=toon_format, theme=theme, units=units)
+    body = page[page.index("<body"):]
+    assert body.count(wrapped.rstrip()) == 2, body
+    assert body.count('data-ui-scroll="table"') == 2
+    assert 'data-document-block="table-note"' in body
+    assert market.table_scroll_css() in page
+    assert "main.ui-page table{width:100%;max-width:100%;table-layout:fixed}" in page
+    assert "<script" not in body
+# Portable HTML is drawn by Markdown itself; presentation is not added to that source.
+assert 'data-ui-scroll' not in md.markdown_to_html(table, **market.prose_options(units))
+assert "101325" in market.render_terminal(table, markdown=md, color=False, width=100, units=units)
+'''
+        result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_toon_caption_static_semantics_with_blueprobe(self):
         code = r'''
 import sys

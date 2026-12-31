@@ -164,6 +164,11 @@ shows a spherical great-circle reference, forward/reverse initial bearings and a
 A manually supplied known point gives both directions to/from the destination and signed cross-track distance.
 Coincident/antipodal or polar endpoints have no displayed direction. Its Node and browser checks cover the antimeridian,
 missing/empty candidates, invalid input and the left/right reversal.
+The exported `spreadLabelRows(rectangles,{obstacles,bounds,gap,downOnly})` from `coordinate-route.js` takes plain display rectangles
+(`l,r,t,b`), not geography or game state. It prefers the original label row and returns non-overlapping vertical offsets
+in input order; `null` denotes insufficient room. The map keeps every marker at its exact projected location (with a
+title and separate legend/list); label shifts receive a thin guide to their original marker.
+Consumers that already embed JavaScript at build time can use the same `LABEL_ROWS_JS` source constant; `downOnly: true` preserves a downward-only stacking direction.
 
 A place's `href` that is a `#fragment` of this page keeps the point in its address, so the page it opens can read it back. `coordinates.js` also exports
 `distanceMeters`, `checkedPin` and `pointLink`.
