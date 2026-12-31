@@ -4553,7 +4553,7 @@ def test_a_settings_row_can_be_a_choice_beside_the_language_and_the_colors():
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, notation]}
     assert chromelib.chrome_validate(spec)["settings"][1] == notation
     settings = chromelib.chrome_html(spec)
-    settings = settings[settings.index("⚙️"):settings.index("🗒️")]
+    settings = settings[settings.index("⚙️"):settings.index("═")]
     choice = '<label class="ui-world-lang">🧾 <select data-chrome-choice="mode" aria-label="Notation" title="Notation"><option value="modern">Modern</option><option value="json">JSON &lt;raw&gt;</option></select></label>'
     assert choice in settings and settings.index("data-ui-theme-switch") < settings.index(choice) < settings.index('<a href="./phone/">')
     assert 'aria-label="表示" title="表示"' in chromelib.chrome_html({"settings": [{**notation, "label": "表示"}]})   # no emoji: the words show
