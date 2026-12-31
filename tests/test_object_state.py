@@ -84,5 +84,62 @@ class ObjectStateTests(unittest.TestCase):
             make_state().move("cube", (float("nan"), 0, 0))
 
 
+class UndoRedoAlignTests(unittest.TestCase):
+    def test_undo_redo_share_hand_and_text_ops(self):
+        state = make_state()
+        self.assertFalse(state.undo())  # 初期投入は履歴にしない
+        state.move("cube", (1, 0, 0))
+        apply_command(state, "place 10 20 30", selected_id="cube")
+        self.assertTrue(apply_command(state, "元に戻す"))
+        self.assertEqual(state.get("cube").transform.position, (2.0, 2.0, 3.0))
+        self.assertTrue(apply_command(state, "redo"))
+        self.assertEqual(state.get("cube").transform.position, (10.0, 20.0, 30.0))
+        state.undo()
+        state.move("cube", (0, 1, 0))  # 新規操作でredoは消える
+        self.assertFalse(state.redo())
+        self.assertIs(state.get("cube").shape, CUBE)
+
+    def test_undo_restores_stash_and_recall(self):
+        state = make_state()
+        state.stash("cube")
+        self.assertEqual(state.get("cube").stashed_from.position, (1.0, 2.0, 3.0))
+        state.undo()
+        self.assertFalse(state.get("cube").stashed)
+        self.assertIsNone(state.get("cube").stashed_from)
+        state.redo()
+        recalled = apply_command(state, "戻ってきて")
+        self.assertFalse(recalled.stashed)
+        self.assertIsNone(recalled.stashed_from)
+
+    def test_align_equal_spacing_visible_only_one_history_entry(self):
+        state = make_state()
+        state.add(WorkspaceObject("ball", Shape(vertices=((0, 0, 0),))))
+        aligned = apply_command(state, "整列 x 0 10")
+        self.assertEqual([o.transform.position[0] for o in aligned],
+                         [0.0, 5.0, 10.0])
+        self.assertEqual(state.get("cube").transform.position[1:], (2.0, 3.0))
+        state.undo()  # 整列全体が1件
+        self.assertEqual(state.get("cube").transform.position, (1.0, 2.0, 3.0))
+        state.stash("sheet")
+        with self.assertRaises(ValueError):
+            state.align(["cube", "sheet"], axis=0, start=0, end=1)
+        # テキスト整列は退避中を除く可視物体だけが対象
+        aligned = apply_command(state, "align y 0 4")
+        self.assertEqual([o.object_id for o in aligned], ["cube", "ball"])
+
+    def test_stashed_from_round_trip_and_old_payload(self):
+        state = make_state()
+        state.stash("cube")
+        restored = WorkspaceState.from_json(state.to_json())
+        self.assertEqual(restored.get("cube").stashed_from.position, (1.0, 2.0, 3.0))
+        import json
+        payload = json.loads(state.to_json())
+        for entry in payload["objects"]:
+            entry.pop("stashed_from", None)  # 旧保存形式
+        legacy = WorkspaceState.from_json(json.dumps(payload))
+        self.assertTrue(legacy.get("cube").stashed)
+        self.assertIsNone(legacy.get("cube").stashed_from)
+
+
 if __name__ == "__main__":
     unittest.main()
