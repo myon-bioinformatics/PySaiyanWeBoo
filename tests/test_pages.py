@@ -3518,7 +3518,7 @@ def test_pswlib_bind_entry_error_paths(module):
 def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_script():
     """🪟 sheet_html (#269 15): a button with aria-haspopup/aria-controls, a <dialog> named by its heading, ✖️ in a method=dialog form."""
     html = overlaylib.sheet_html('<p>Share <b>now</b></p>', id="share", title="Share <it>", open_label="📤 Share", close_label="閉じる")
-    assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
+    assert html == ('<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="share" commandfor="share" command="show-modal" aria-haspopup="dialog" aria-controls="share">📤 Share</button>'
                     '<dialog class="ui-sheet" id="share" aria-labelledby="share-title" data-ui-sheet closedby="any"><div class="ui-sheet-head">'
                     '<h2 class="ui-sheet-title" id="share-title">Share &lt;it&gt;</h2><form method="dialog">'
                     '<button type="submit" class="ui-sheet-close" value="close" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
@@ -4015,12 +4015,19 @@ def test_light_dismiss_and_contrast_colour_are_progressive_enhancement():
     """🪟🎨 A modal sheet (and confirm, and askConfirm's sheet) carries closedby="any" so the browser light-dismisses it; a coachmark
     card and the 💬 chat sheet stand beside the page, so they do not. Opening a sheet clears returnValue (sheet.js), so Esc or the
     backdrop after a "confirm" close cannot report "confirm" again. Accent/danger-backed labels and pressed/primary buttons keep
-    their theme text colour as the fallback and take contrast-color() of the background inside @supports where it is known."""
+    their theme text colour as the fallback and take contrast-color() of the background inside @supports where it is known. The sheet
+    opener (so confirm's too) also carries commandfor/command="show-modal", so a browser that knows invoker commands opens it with
+    no script; data-ui-sheet-open stays as sheet.js's fallback, and a coachmark (show(), never modal) carries no invoker."""
     assert 'data-ui-sheet closedby="any"' in overlaylib.sheet_html("", id="s", title="T")
     assert 'data-ui-sheet closedby="any"' in overlaylib.confirm_html(id="c", title="T", message="M", open_label="Go")
     assert "closedby" not in overlaylib.coachmark_html("#save", "保存", id="c1", title="保存")
+    assert 'data-ui-sheet-open="s" commandfor="s" command="show-modal"' in overlaylib.sheet_html("", id="s", title="T")
+    assert 'data-ui-sheet-open="c" commandfor="c" command="show-modal"' in overlaylib.confirm_html(id="c", title="T", message="M", open_label="Go")
+    assert "commandfor" not in overlaylib.coachmark_html("#save", "保存", id="c1", title="保存")
     sheet_js, confirm_js = sourceslib.js_source("sheet.js"), sourceslib.js_source("confirm.js")
     assert 'dialog.returnValue="";dialog.showModal()' in sheet_js and 'event.newState==="open"&&dialog.open' in sheet_js
+    # The click fires before the invoker command: sheet.js binds (returnValue reset) and lets the command open, never opening twice.
+    assert '"commandForElement" in button&&button.commandForElement===dialog' in sheet_js and "bindSheet(dialog);return" in sheet_js
     assert 'dialog.setAttribute("closedby","any")' in confirm_js
     for name, selector, ground in (
             ("keyboard.css", ".ui-keyboard-key[aria-pressed=true]", "--ui-accent"),

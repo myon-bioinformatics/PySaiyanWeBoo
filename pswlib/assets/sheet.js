@@ -41,10 +41,14 @@ export function bindSheets(root=document){
 }
 if(typeof document!=="undefined"){
   // One listener for every opener, now and added later (openSheet binds a sheet it has not seen and does nothing to one already open),
-  // so one copy of this module serves the whole page.
+  // so one copy of this module serves the whole page. Where invoker commands are known the button's commandfor/command="show-modal"
+  // opens the sheet itself: the click fires before the command, so bind first (the toggle listener resets returnValue, also for a
+  // sheet added later) and do not open it again here. Everywhere else this listener is the opener (showModal fallback).
   document.addEventListener("click",event=>{
     const button=event.target instanceof Element&&event.target.closest("[data-ui-sheet-open]");
-    if(button)return openSheet(document.getElementById(button.dataset.uiSheetOpen));
+    if(button){const dialog=document.getElementById(button.dataset.uiSheetOpen);
+      if("commandForElement" in button&&button.commandForElement===dialog){bindSheet(dialog);return}
+      return openSheet(dialog)}
     const place=event.target instanceof Element&&event.target.closest('[popover] a[href^="#"]');if(place)place.closest("[popover]").hidePopover();   // 🔗 a menu's link to a place on this page: the popover would cover it
   });
   bindSheets();
