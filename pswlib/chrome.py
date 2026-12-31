@@ -107,7 +107,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
 
     What the page declares for the header (``chrome_rows_script``) is placed (``chrome_hosting``), and ``views``, a screen's panels
     (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
-    ``home`` (🏠's href, or false: none; default the first link), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
+    ``home`` (🏠's href, or false: none; default the first link), ``favicon`` (optional local image path for the home control), ``tools`` (the header's emoji, ``_chrome_tools``), ``items`` (the
     board's lines after the page's own; default the links), ``words`` (its names in 🌐's languages), ``door`` (🚪's pages, each
     ``{emoji, label, href}``; without it the foot has no 🚪, since the links are already the header's), ``here`` (with ``door``: the href, among them, of the page itself,
     which 🚪 then shows as the current one — a site of several pages says it on each) and ``foot`` (links after the pull-down, as
@@ -118,8 +118,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     if '<footer class="ui-door-foot">' in page:
         return page
     site = {} if site is None else site
-    if not isinstance(site, dict) or set(site) - {"home", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "settings", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
-        raise ValueError("site has home, tools, items, words, door (and here, one of its hrefs), doors, foot, spell, page_formats and artifact_spell")
+    if not isinstance(site, dict) or set(site) - {"home", "favicon", "tools", "items", "words", "door", "doors", "here", "foot", "spell", "settings", "page_formats", "artifact_spell"} or ("here" in site and "door" not in site):
+        raise ValueError("site has home, favicon, tools, items, words, door (and here, one of its hrefs), doors, foot, spell, page_formats and artifact_spell")
     least = 0 if "door" in site else 1
     if not isinstance(links, list) or not least <= len(links) <= 8 or any(not isinstance(l, dict) or set(l) != {"label", "href"} for l in links):
         raise ValueError(f"links lists {least} to 8 {{label, href}}")
@@ -138,7 +138,7 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     doors = _site_chrome_doors(site, page, home, places)
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
-            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
+            "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell", "favicon") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
     face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons)
     face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
@@ -257,8 +257,14 @@ def _chrome_said(key: str, labels: dict[str, str] | None = None, *, target: str 
 
 
 @_from_entry
-def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False, *, svg_icons: bool = False) -> str:
-    return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{_chrome_icon(glyph, svg_icons)}</summary>'
+def _chrome_favicon(path: str) -> str:
+    return f'<img class="ui-world-favicon" src="{escape(path, quote=True)}" width="24" height="24" alt="">'
+
+
+@_from_entry
+def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False, *, svg_icons: bool = False, favicon: str | None = None) -> str:
+    mark = _chrome_favicon(favicon) if favicon else _chrome_icon(glyph, svg_icons)
+    return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{mark}</summary>'
             f'<div class="ui-world-panel">{panel}</div></details>')
 
 
@@ -599,7 +605,7 @@ _CHROME_ICON = re.compile(
 
 
 _CHROME_SPEC_KEYS = frozenset({
-    "id", "lang", "words", "board", "home", "doors", "places", "tools", "settings",
+    "id", "lang", "words", "board", "home", "favicon", "doors", "places", "tools", "settings",
     "screen", "open", "save", "page_formats", "replaces", "views", "spell", "artifact_spell",
 })
 
@@ -632,6 +638,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
                 "in N min"; ``labels``, language code → the item in that language, follows 🌐)
     ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href, labels?}`` (the first is the top), which 🏠 then offers
                 as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
+    ``favicon`` a same-site ./ ../ or / image path for the home control only; the default remains its emoji or SVG.
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
     ``places``  rows this page adds to its 🗒️, each ``{"label", "href"}`` with a ☆ (up to 32); the script lists the page itself (📍)
@@ -671,7 +678,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     """
     spec = {} if spec is None else spec
     if not isinstance(spec, dict) or set(spec) - _CHROME_SPEC_KEYS:
-        raise ValueError("a chrome has id, lang, words, board, home, doors, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
+        raise ValueError("a chrome has id, lang, words, board, home, favicon, doors, places, tools, settings, screen, open, save, page_formats, replaces, views, spell and artifact_spell")
     codes = [code for code, _ in CHROME_LANGS]
     if spec.get("lang", "ja") not in codes:
         raise ValueError(f"lang is one of {', '.join(codes)}")
@@ -695,10 +702,15 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
         raise ValueError("chat_id duplicates the chrome element id")
     home = spec.get("home")
     home = _chrome_rows(home, "home", 8) if isinstance(home, list) else None if home is None else _chrome_href(home)
+    favicon = spec.get("favicon")
+    if "favicon" in spec:
+        if (not isinstance(favicon, str) or not re.fullmatch(r"(?:\.{1,2}/|/(?!/))[^\s\"'<>\\?#]+", favicon)
+                or len(favicon) > 200):
+            raise ValueError("favicon is a same-site ./ ../ or / image path, up to 200 characters")
     doors = _chrome_rows(spec.get("doors", []), "doors", 32, 0)
     if any("href" not in r for r in [*(home if isinstance(home, list) else []), *doors]):
         raise ValueError("home and doors are places: {label, href}")
-    return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": home, "doors": doors,
+    return {"id": chrome_id, "spell": spell, "lang": spec.get("lang", "ja"), "words": words, "board": board, "home": home, "doors": doors, **({"favicon": favicon} if favicon else {}),
             "places": [{"label": _chrome_text(p["label"], "label", 40), "href": _chrome_href(p["href"])} for p in places],
             "tools": tools,
             "settings": _chrome_rows(spec.get("settings", []), "settings", 8, 0), "screen": _chrome_rows(spec.get("screen", []), "screen", 8, 0),
@@ -905,6 +917,7 @@ def _chrome_replaces_attr(selectors: str) -> str:
 @_from_entry
 def _chrome_home_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str:
     homes = chrome["home"] if isinstance(chrome["home"], list) else [{"label": "🏠", "href": chrome["home"]}] if chrome["home"] else []
+    favicon = chrome.get("favicon")
     if len(homes) > 1:
         home_rows = []
         for index, row in enumerate(homes):
@@ -912,9 +925,10 @@ def _chrome_home_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str
             if row.get("labels"):
                 attrs += f' data-texts="{_attr_json({"ja": row["label"], **row["labels"]})}"'
             home_rows.append(f'<li><a href="{escape(row["href"], quote=True)}"{attrs}>{escape(row["label"])}</a></li>')
-        return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>', svg_icons=svg_icons)
+        return _chrome_menu(chrome["id"], "home", "🏠", _chrome_said("home"), '<ul class="ui-world-rows">' + "".join(home_rows) + '</ul>', svg_icons=svg_icons, favicon=favicon)
     if homes:
-        return f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>{_chrome_icon("🏠", svg_icons)}</a>'
+        mark = _chrome_favicon(favicon) if favicon else _chrome_icon("🏠", svg_icons)
+        return f'<a class="ui-world-home" href="{escape(homes[0]["href"], quote=True)}" {_chrome_said("home")}>{mark}</a>'
     return ""
 
 

@@ -289,3 +289,37 @@ for(const lang of ['ja','en','fr','es','pt','ar','zh','ru','id','de','sw','ja'])
 """
     (tmp_path / "test.mjs").write_text(script.replace("LABELS", json.dumps(labels, ensure_ascii=False)), encoding="utf-8")
     subprocess.run(["node", "test.mjs"], cwd=tmp_path, check=True)
+
+
+def test_site_favicon_replaces_only_the_home_mark():
+    home = [{"label": "Home", "href": "/"}, {"label": "Tools", "href": "/tools/"}]
+    for svg in (False, True):
+        for destination in ("/", home):
+            spec = {"home": destination, "tools": {"🔗": {"label": "Link", "href": "#link"}}}
+            original = chromelib.chrome_html(spec, svg_icons=svg)
+            for favicon in ("./favicon.png", "../assets/favicon.png", "/favicon.svg"):
+                image = f'<img class="ui-world-favicon" src="{favicon}" width="24" height="24" alt="">'
+                new = chromelib.chrome_html({**spec, "favicon": favicon}, svg_icons=svg)
+                old_mark = icons.icon_html("🏠") if svg else "🏠"
+                assert new.count(image) == 1
+                assert new.replace(image, old_mark, 1) == original
+                assert 'aria-label="' in new[:new.index(image)]
+            assert "ui-world-favicon" not in chromelib.chrome_html({"favicon": "./favicon.png"})
+
+    page = pagelib.render_document("<h1>x</h1>", title="t")
+    links = [{"label": "🏠 Home", "href": "/"}]
+    site = chromelib.add_site_chrome(page, links, site={"favicon": "../favicon.png"})
+    assert 'src="../favicon.png" width="24" height="24" alt=""' in site
+
+
+def test_site_favicon_rejects_external_and_unsafe_paths():
+    for value in ("https://example.com/favicon.ico", "//example.com/favicon.ico",
+                  "data:image/png;base64,xxx", "javascript:alert(1)", "/\\example.com/x",
+                  "./", "../", "/", "#fragment", "./icon.png?remote=1", "./icon.png#x",
+                  "./x y.png", './x" onerror="x', None, 7, "/"+("x"*200)):
+        try:
+            chromelib.chrome_html({"home": "/", "favicon": value})
+        except ValueError as exc:
+            assert "favicon" in str(exc)
+        else:
+            raise AssertionError(value)

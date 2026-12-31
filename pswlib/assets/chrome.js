@@ -213,6 +213,11 @@ function bindFieldHints(root=document){
  }).observe(root.documentElement,{subtree:true,childList:true});
 }
 export function bindChrome(root=document){bindFieldHints(root.ownerDocument||root);return[...root.querySelectorAll('[data-ui-chrome]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
+ for(const icon of el.querySelectorAll('img.ui-world-favicon')){
+  const fallback=()=>icon.replaceWith('🏠');
+  icon.addEventListener('error',fallback,{once:true});
+  if(icon.complete&&!icon.naturalWidth)fallback();
+ }
  const shut=bindMenus(el),[load,save]=stored('ui-chrome:'+el.id),kept=load(),sel=el.querySelector('[data-lang]'),page=p=>p.replace(/index\.html$/,'');let lang=el.lang;
  if(el.dataset.words)addWords(JSON.parse(el.dataset.words),true);   // 🌐 the site's own names
  // 🌐 reaches what this chrome brought along (the door's foot, 🫧, the way back) and tells the rest (sayAround).
