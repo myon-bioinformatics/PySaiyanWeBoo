@@ -329,27 +329,64 @@ export function bindHand(surface,tool){
 // project maps those positions into the same surface pixels as bindHand.
 export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,maximumJump=.45,stable=2}={}){
  if(typeof project!=="function"||!Number.isFinite(minimumConfidence)||minimumConfidence<0||minimumConfidence>1||!Number.isFinite(maximumGap)||maximumGap<=0||!Number.isFinite(maximumJump)||maximumJump<=0||maximumJump>Math.SQRT2||!Number.isInteger(stable)||stable<1)throw TypeError("tracked hand options");
- const id=Symbol("tracked");let enabled=false,held=false,ready=false,open=0,closed=0,last=-Infinity,previous=null;
- function cancel(){if(held)one.cancel();held=false;ready=false;open=closed=0;previous=null}
+ const id=Symbol("tracked");let enabled=false,held=false,ready=false,open=0,closed=0,last=-Infinity,previous=null,sweep=null;
+ function cancel(){if(held)one.cancel();held=false;ready=false;open=closed=0;previous=null;sweep=null}
  function stop(){cancel();enabled=false;last=-Infinity}
  function start(){stop();enabled=true}
+ // An explicitly armed, selected target may instead be brushed away by an open hand.
+ // hit uses the existing surface coordinates; motion thresholds are normalized to the surface.
+ // The caller verifies target identity in active() and performs its existing reversible action.
+ function armSweep({hit,active,complete}={}){
+  if(![hit,active,complete].every(fn=>typeof fn==="function"))throw TypeError("sweep target");
+  if(sweep)cancel();
+  if(!enabled||held||one.held)return false;
+  try{if(!active())return false}catch{return false}
+  cancel();sweep={hit,active,complete,contact:null,start:null,last:null,path:0};return true
+ }
+ function sweepSample(p,at,holding){
+  const a=sweep;
+  try{if(holding||one.held||!a.active()){cancel();return}}catch{cancel();return}
+  const {x,y,timestamp:t}=at,dist=(b,c)=>Math.hypot(b.x-c.x,b.y-c.y);
+  const now={x,y,t};
+  a.first??=t;if(t-a.first>4000){cancel();return}
+  if(!a.start){
+   try{if(!a.hit(p)){a.contact=null;return}}catch{cancel();return}
+   if(!a.contact||dist(a.contact,now)>.035){a.contact=now;return}
+   if(t-a.contact.t>=80){a.start=a.last=now}
+   return
+  }
+  a.path+=dist(a.last,now);a.last=now;
+  const dt=t-a.start.t,length=dist(a.start,now);
+  if(dt>600){cancel();return}
+  if(dt>=100&&length>=.25&&length/(dt/1000)>=.65&&length>=a.path*.85){
+   cancel();a.complete()
+  }
+ }
  function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();last=-Infinity}}
- function sample(value){
+ function consume(value,paired=false){
   if(!enabled)return;
   const {timestamp,confidence,holding,x,y}=value??{};
   if(!Number.isFinite(timestamp)||timestamp<=last||(last!==-Infinity&&timestamp-last>maximumGap)){cancel();last=Number.isFinite(timestamp)?timestamp:-Infinity;return}
   last=timestamp;
-  if(!Number.isFinite(confidence)||confidence<minimumConfidence||confidence>1||typeof holding!=="boolean"||![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){cancel();return}
-  if(previous&&held&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){cancel();return}
+  if((!paired&&(!Number.isFinite(confidence)||confidence<minimumConfidence||confidence>1))||typeof holding!=="boolean"||![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){cancel();return}
+  if(previous&&(held||sweep)&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){cancel();return}
   previous={x,y};
   let p;try{p=project(previous)}catch{cancel();return}
   if(!p||![p.x,p.y].every(Number.isFinite)){cancel();return}
+  if(sweep){sweepSample(p,{x,y,timestamp},holding);return}
   if(!holding){closed=0;open++;if(held&&open>=stable){one.move(id,p,timestamp);one.up(id,p,timestamp);held=false}if(open>=stable)ready=true;return}
   open=0;if(held){one.move(id,p,timestamp);return}
   if(!ready)return;
   if(++closed>=stable){ready=false;closed=0;if(one.held)return;held=Boolean(one.down(id,p,timestamp));if(!held)one.up(id,p,timestamp)}
  }
- return{start,stop,tick,sample}
+ // A paired marker locator returns a verified position or null, not a probability.
+ // It can only brush an explicitly armed target, never trigger the ordinary grab transaction.
+ function sampleMarker(timestamp,point){
+  if(!sweep)return;
+  if(!point){cancel();return}
+  consume({timestamp,x:point.x,y:point.y,holding:false},true);
+ }
+ return{start,stop,tick,sample:value=>consume(value),sampleMarker,armSweep,disarmSweep(){if(sweep)cancel()},get sweepArmed(){return sweep!==null}}
 }
 """
 
