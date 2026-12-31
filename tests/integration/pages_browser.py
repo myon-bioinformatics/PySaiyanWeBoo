@@ -2223,70 +2223,6 @@ class StagePagerBrowserTests(unittest.TestCase):
     data-ui-pager word away (no reload) and fits without overflow or overlap, each moves the page its own way, a tap keeps a text field's focus,
     and on its side the stage takes the whole height. ``PSWB_GIFS`` keeps component-stage-pager.gif (btklib.gif_recorder.gif_targets_from naming)."""
 
-    def test_completed_artifacts_share_host_selection_and_explicit_pager(self):
-        from pswlib.controls import artifact_tabs_html, operation_bar_html, pager_html
-        readonly = artifact_tabs_html(label="Completed pages", rail_id="read", wrap_layout=True)
-        editable = artifact_tabs_html(label="Editable tabs", rail_id="edit", add=("add", "Add"),
-                                      listing=("list", "List", "all"))
-        pager = operation_bar_html(pager_html(8, id="pages", label="Pages", keys=True), label="Pages", pin_label="Pin")
-        html = pagelib.render_document(trusted_html='<main class="ui-page">'+readonly+pager+editable+
-            '<div id="all" hidden></div></main>', css=sourceslib.bundled_css(),
-            scripts=("host.js",))
-        glue = r'''import {bindArtifactTabs} from "./artifact-tabs.js";
-import {pagerSet} from "./pager.js";
-import {bindOperationBar} from "./ui.js";
-const $=id=>document.getElementById(id),root=id=>$(id).closest("[data-ui-artifact-tabs]");
-let pages=Array.from({length:8},(_,i)=>({id:"page-"+i,label:"Page "+(i+1)})),selected=pages[0].id;
-let deck=[{id:"a",label:"Text <img src=x>"},{id:"b",label:"Other"}],active="a",revision=0,moves=[];
-const select=id=>{selected=id;pagerSet($("pages"),pages.findIndex(x=>x.id===id),pages.length);read.render()};
-const read=bindArtifactTabs(root("read"),{read:()=>({items:pages,selected}),select});
-document.addEventListener("ui-pager",e=>{if(e.target===$("pages"))select(pages[e.detail.index].id)});
-const edit=bindArtifactTabs(root("edit"),{read:()=>({items:deck,selected:active,revision,canAdd:true}),
-select:id=>{active=id},add:()=>{deck.push({id:"c",label:"Third"});revision++},
-move:(a,b)=>{moves.push([a,b]);revision++},list:()=>{$("all").hidden=!$("all").hidden}});
-read.render();edit.render();bindOperationBar($("pages").closest("[data-ui-operation-bar]"));
-window.testArtifact={read,edit,state:()=>({selected,active,revision,moves}),empty:()=>{pages=[];selected=null;read.render()},
-restore:()=>{pages=[{id:"page-z",label:"Final"}];selected="page-z";read.render()},
-duplicate:()=>{pages=[{id:"z",label:"A"},{id:"z",label:"B"}];selected="z";try{read.render()}catch(e){return true}return false},
-stale:()=>{const a=$("edit").querySelector("[data-ui-artifact-tab=a]"),b=$("edit").querySelector("[data-ui-artifact-tab=b]");
-const dataTransfer=new DataTransfer();a.dispatchEvent(new DragEvent("dragstart",{bubbles:true,dataTransfer}));revision++;
-b.dispatchEvent(new DragEvent("drop",{bubbles:true,dataTransfer}));return moves.length}};
-window.ready=true;'''
-        files = {"tabs.html":html,"host.js":glue,**{name:sourceslib.js_source(name) for name in ("artifact-tabs.js","ui.js","pager.js")}}
-        with serve_pages(files) as origin, sync_playwright() as playwright:
-            browser=playwright.chromium.launch()
-            try:
-                for width in (320,1280):
-                    for theme in ("modern","github-like"):
-                        page=browser.new_page(viewport={"width":width,"height":720},has_touch=width==320)
-                        errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
-                        page.goto(origin+"/tabs.html");page.wait_for_function("window.ready===true")
-                        page.evaluate("(t)=>document.body.dataset.uiTheme=t",theme)
-                        read=page.locator("#read");tab=read.locator("[data-ui-artifact-tab]")
-                        self.assertEqual(tab.count(),8)
-                        self.assertEqual(read.evaluate("e=>e.scrollWidth-e.clientWidth"),0)
-                        self.assertEqual(page.evaluate("document.documentElement.scrollWidth-innerWidth"),0)
-                        self.assertEqual(page.locator("#read [data-ui-artifact-close]").count(),0)
-                        self.assertEqual(page.locator("#edit img").count(),0)
-                        last=tab.last;last.tap() if width==320 else last.click();self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-7")
-                        last.press("Home");self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-0")
-                        self.assertEqual(page.locator("#pages output").text_content(),"1/8")
-                        last.press("End");self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-7")
-                        self.assertEqual(page.locator("#pages output").text_content(),"8/8")
-                        page.locator("[data-ui-operation-pin]").click()
-                        page.locator('#pages [data-ui-pager-part="prev"]').click()
-                        self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-6")
-                        page.locator("[data-ui-operation-pin]").click()
-                        page.locator("#add").click();self.assertEqual(page.locator("#edit [data-ui-artifact-tab]").count(),3)
-                        self.assertEqual(page.evaluate("testArtifact.stale()"),0)
-                        page.evaluate("testArtifact.empty()");self.assertTrue(read.locator("..").is_hidden())
-                        page.evaluate("testArtifact.restore()");self.assertEqual(tab.count(),1)
-                        self.assertTrue(page.evaluate("testArtifact.duplicate()"))
-                        self.assertEqual(errors,[])
-                        page.close()
-            finally:
-                browser.close()
-
     def test_the_stage_stays_put_and_every_pager_variant_moves_the_page(self):
         sys.path.insert(0, str(ROOT / 'tools'))
         from pswlib.controls import PAGER_PARTS, pager_variants  # 🎛️ #710: page controls live in pswlib/controls.py
@@ -4131,6 +4067,72 @@ class PartsBrowserTests(unittest.TestCase):
     keys on a PC. In WebKit the phone is Playwright's iPhone 13 profile (Firefox has no mobile emulation, so there it is a touch screen of that width).
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
+
+    def test_completed_artifacts_share_host_selection_and_explicit_pager(self):
+        """The same host selection, native tab/pager and stale-state contracts in every selected engine."""
+        from pswlib.controls import artifact_tabs_html, operation_bar_html, pager_html
+        readonly = artifact_tabs_html(label="Completed pages", rail_id="read", wrap_layout=True)
+        editable = artifact_tabs_html(label="Editable tabs", rail_id="edit", add=("add", "Add"),
+                                      listing=("list", "List", "all"))
+        pager = operation_bar_html(pager_html(8, id="pages", label="Pages", keys=True), label="Pages", pin_label="Pin")
+        html = pagelib.render_document(trusted_html='<main class="ui-page">'+readonly+pager+editable+
+            '<div id="all" hidden></div></main>', css=sourceslib.bundled_css(),
+            scripts=("host.js",))
+        glue = r'''import {bindArtifactTabs} from "./artifact-tabs.js";
+import {pagerSet} from "./pager.js";
+import {bindOperationBar} from "./ui.js";
+const $=id=>document.getElementById(id),root=id=>$(id).closest("[data-ui-artifact-tabs]");
+let pages=Array.from({length:8},(_,i)=>({id:"page-"+i,label:"Page "+(i+1)})),selected=pages[0].id;
+let deck=[{id:"a",label:"Text <img src=x>"},{id:"b",label:"Other"}],active="a",revision=0,moves=[];
+const select=id=>{selected=id;pagerSet($("pages"),pages.findIndex(x=>x.id===id),pages.length);read.render()};
+const read=bindArtifactTabs(root("read"),{read:()=>({items:pages,selected}),select});
+document.addEventListener("ui-pager",e=>{if(e.target===$("pages"))select(pages[e.detail.index].id)});
+const edit=bindArtifactTabs(root("edit"),{read:()=>({items:deck,selected:active,revision,canAdd:true}),
+select:id=>{active=id},add:()=>{deck.push({id:"c",label:"Third"});revision++},
+move:(a,b)=>{moves.push([a,b]);revision++},list:()=>{$("all").hidden=!$("all").hidden}});
+read.render();edit.render();bindOperationBar($("pages").closest("[data-ui-operation-bar]"));
+window.testArtifact={read,edit,state:()=>({selected,active,revision,moves}),empty:()=>{pages=[];selected=null;read.render()},
+restore:()=>{pages=[{id:"page-z",label:"Final"}];selected="page-z";read.render()},
+duplicate:()=>{pages=[{id:"z",label:"A"},{id:"z",label:"B"}];selected="z";try{read.render()}catch(e){return true}return false},
+stale:()=>{const a=$("edit").querySelector("[data-ui-artifact-tab=a]"),b=$("edit").querySelector("[data-ui-artifact-tab=b]");
+const dataTransfer=new DataTransfer();a.dispatchEvent(new DragEvent("dragstart",{bubbles:true,dataTransfer}));revision++;
+b.dispatchEvent(new DragEvent("drop",{bubbles:true,dataTransfer}));return moves.length}};
+window.ready=true;'''
+        files = {"tabs.html":html,"host.js":glue,**{name:sourceslib.js_source(name) for name in ("artifact-tabs.js","ui.js","pager.js")}}
+        with serve_pages(files) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for width in (320,1280):
+                    for theme in ("modern","github-like"):
+                        with self.subTest(engine=browser.browser_type.name,width=width,theme=theme):
+                            page=browser.new_page(viewport={"width":width,"height":720},has_touch=width==320)
+                            errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
+                            page.goto(origin+"/tabs.html");page.wait_for_function("window.ready===true")
+                            page.evaluate("(t)=>document.body.dataset.uiTheme=t",theme)
+                            read=page.locator("#read");tab=read.locator("[data-ui-artifact-tab]")
+                            self.assertEqual(tab.count(),8)
+                            self.assertEqual(read.evaluate("e=>e.scrollWidth-e.clientWidth"),0)
+                            self.assertEqual(page.evaluate("document.documentElement.scrollWidth-innerWidth"),0)
+                            self.assertEqual(page.locator("#read [data-ui-artifact-close]").count(),0)
+                            self.assertEqual(page.locator("#edit img").count(),0)
+                            last=tab.last;last.tap() if width==320 else last.click();self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-7")
+                            last.press("Home");self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-0")
+                            self.assertEqual(page.locator("#pages output").text_content(),"1/8")
+                            last.press("End");self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-7")
+                            self.assertEqual(page.locator("#pages output").text_content(),"8/8")
+                            page.locator("[data-ui-operation-pin]").click()
+                            page.locator('#pages [data-ui-pager-part="prev"]').click()
+                            self.assertEqual(page.evaluate("testArtifact.state().selected"),"page-6")
+                            page.locator("[data-ui-operation-pin]").click()
+                            page.locator("#add").click();self.assertEqual(page.locator("#edit [data-ui-artifact-tab]").count(),3)
+                            self.assertEqual(page.evaluate("testArtifact.stale()"),0)
+                            page.evaluate("testArtifact.empty()");self.assertTrue(read.locator("..").is_hidden())
+                            page.evaluate("testArtifact.restore()");self.assertEqual(tab.count(),1)
+                            self.assertTrue(page.evaluate("testArtifact.duplicate()"))
+                            self.assertEqual(errors,[])
+                            page.close()
+            finally:
+                browser.close()
 
     def test_framed_operation_bar_keeps_buttons_inside_host_viewport(self):
         from pswlib.controls import operation_bar_html, pager_html
