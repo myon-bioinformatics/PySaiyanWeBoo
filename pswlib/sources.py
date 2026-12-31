@@ -260,7 +260,7 @@ _CSS["conclusion.css"] = asset_text("conclusion.css")
 
 _CSS["skeleton.css"] = asset_text("skeleton.css")
 
-DIAL_CSS = asset_text("dial-css.css")
+DIAL_CSS = asset_text("dial.css").removeprefix("@layer components{").removesuffix("}")
 
 DIAL_JS = asset_text("dial-js.js")
 

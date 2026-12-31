@@ -178,6 +178,69 @@ class PageCase(unittest.TestCase):
 
 
 class ControlsBrowserTests(unittest.TestCase):
+    def test_rotary_dial_commits_only_after_turn_and_release(self):
+        """One page part: pointer, keyboard, cancellation, wrapping and accessible local output."""
+        import math
+
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 390, 1280):
+                    for theme in ("terminal", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 800},
+                                                    reduced_motion="reduce",
+                                                    color_scheme="dark" if theme == "terminal" else "light")
+                            page.set_content(pagelib.add_part(
+                                pagelib.render_document(css=sourceslib.bundled_css(), theme=theme, trusted_html=""),
+                                componentslib.component_parts("rotary-dial")))
+                            output = page.locator("[data-rotary-output]")
+                            ring = page.locator(".ui-rotary-ring")
+                            stage = page.locator(".ui-rotary-stage")
+                            expect(page.locator("[data-rotary-bound]")).to_be_visible()
+                            ring.evaluate('e => e.addEventListener("pointerdown", ev => e.dataset.testPointer = ev.pointerId)')
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+
+                            def turn(digit, ratio, *, cancel=False, nearly=False):
+                                hole = page.locator(f'[data-rotary-digit="{digit}"]')
+                                b, r = hole.bounding_box(), stage.bounding_box()
+                                cx, cy = r["x"] + r["width"]/2, r["y"] + r["height"]/2
+                                x, y = b["x"] + b["width"]/2, b["y"] + b["height"]/2
+                                start, radius = math.atan2(x-cx, cy-y), math.hypot(x-cx, cy-y)
+                                page.mouse.move(x, y)
+                                page.mouse.down()
+                                travel = float(hole.get_attribute("data-rotary-travel")) * ratio - (4 if nearly else 0)
+                                for i in range(1, 9):
+                                    a = start + math.radians(travel * i / 8)
+                                    page.mouse.move(cx + radius * math.sin(a), cy - radius * math.cos(a))
+                                expect(stage).to_have_attribute("data-rotary-ready", "") if ratio == 1 else self.assertIsNone(
+                                    stage.get_attribute("data-rotary-ready"))
+                                if cancel:
+                                    ring.dispatch_event("pointercancel", {"pointerId": int(ring.get_attribute("data-test-pointer"))})
+                                page.mouse.up()
+
+                            turn(1, .5)
+                            self.assertEqual(output.inner_text(), "")
+                            turn(2, 1, cancel=True)
+                            self.assertEqual(output.inner_text(), "")
+                            for digit in (0, 9, 9):
+                                turn(digit, 1, nearly=True)
+                            self.assertEqual(output.inner_text(), "099")
+                            if width == 390 and theme == "github-like":
+                                for digit in range(10):
+                                    turn(digit, 1)
+                                self.assertEqual(output.inner_text(), "0990123456789")
+                            page.locator("[data-rotary-remove]").click()
+                            self.assertEqual(output.inner_text()[-1], "8" if width == 390 and theme == "github-like" else "9")
+                            page.locator("[data-rotary-clear]").click()
+                            self.assertEqual(output.inner_text(), "")
+                            page.locator('[data-rotary-digit="4"]').focus()
+                            page.keyboard.press("Space")
+                            self.assertEqual(output.inner_text(), "4")
+                            page.close()
+            finally:
+                browser.close()
+
     def test_workbench_native_file_from_another_realm_is_not_a_stamp(self):
         from test_workbench_distribution import WORKBENCH_CHOOSER_PNG, workbench_file_dispatch_source
 

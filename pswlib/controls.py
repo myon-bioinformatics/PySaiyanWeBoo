@@ -8,6 +8,7 @@ can be imported while ``pysaiyanweboo`` is still loading.
 """
 from __future__ import annotations
 
+import math
 import re
 from html import escape
 from typing import Any
@@ -36,6 +37,31 @@ def dial_html(name: str, *, minimum: float = 0, maximum: float = 100, step: floa
         raise ValueError("a dial has minimum < maximum, a positive step and a value between them")
     aria = (f' aria-label="{escape(label, quote=True)}"' if label else "") + (f" {attrs}" if attrs else "")
     return (f'<span class="ui-dial" data-ui-dial><input type="range" name="{name}" min="{minimum:g}" max="{maximum:g}" step="{step:g}" value="{value:g}"{aria}></span>')
+
+
+def rotary_dial_html(*, label: str = "Rotary dial", hint: str = "Drag a digit clockwise to the stop and release.",
+                     clear: str = "Clear", remove: str = "Remove last", digits_label: str = "Digits") -> str:
+    """A finite-travel dial, independent of telephony: turn one numbered hole to its stop and release.
+
+    The existing dial.js owns pointer projection and the object-local turn operation.
+    Enter/Space on a focused digit is the equivalent accessible operation; output is local text only.
+    """
+    if not all(isinstance(word, str) and word.strip() for word in (label, hint, clear, remove, digits_label)):
+        raise ValueError("a rotary dial needs nonempty labels")
+    # Stop is at 135 degrees clockwise from vertical; each hole is 27 degrees further back.
+    holes = []
+    for n in range(1, 11):
+        travel = n * 27
+        angle = math.radians(135 - travel)
+        x, y = 50 + 37 * math.sin(angle), 50 - 37 * math.cos(angle)
+        holes.append(f'<button type="button" data-rotary-digit="{n % 10}" data-rotary-travel="{travel}" '
+                     f'style="left:{x:.4f}%;top:{y:.4f}%">{n % 10}</button>')
+    return (f'<section class="ui-rotary-dial" data-ui-rotary aria-label="{escape(label, quote=True)}">'
+            f'<p>{escape(hint)}</p><div class="ui-rotary-stage"><div class="ui-rotary-ring">'
+            + "".join(holes) + '</div><span class="ui-rotary-stop" aria-hidden="true"></span></div>'
+            f'<output class="ui-rotary-output" data-rotary-output aria-label="{escape(digits_label, quote=True)}" aria-live="polite"></output>'
+            f'<div class="ui-rotary-actions"><button type="button" class="ui-button" data-rotary-remove disabled>{escape(remove)}</button>'
+            f'<button type="button" class="ui-button" data-rotary-clear disabled>{escape(clear)}</button></div></section>')
 
 
 ROWS_WORDS = {"up": "Move up", "down": "Move down", "delete": "Delete", "moved": "Moved", "deleted": "Deleted"}

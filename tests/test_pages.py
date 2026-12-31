@@ -7290,6 +7290,28 @@ def test_dial_html_is_a_range_the_dial_draws_and_validates_its_numbers():
             controlslib.dial_html(**{"name": "ok", **bad})
 
 
+def test_rotary_dial_holes_are_finite_and_accessible():
+    parts = componentslib.component_parts("rotary-dial", label="<dial>", hint="Drag & release")
+    assert parts["html"] == controlslib.rotary_dial_html(label="<dial>", hint="Drag & release")
+    assert 'aria-label="&lt;dial&gt;"' in parts["html"] and "Drag &amp; release" in parts["html"]
+    assert re.findall(r'data-rotary-digit="([0-9])" data-rotary-travel="([0-9]+)"', parts["html"]) == [
+        (str(n % 10), str(n * 27)) for n in range(1, 11)]
+    assert 'aria-live="polite"' in parts["html"] and 'data-rotary-clear disabled' in parts["html"]
+    assert parts["js"] == sourceslib.js_source("dial.js") and sourceslib.css_source("dial.css") in parts["css"]
+    with pytest.raises(ValueError):
+        controlslib.rotary_dial_html(label="")
+
+
+@pytest.mark.skipif(not node26(), reason="Node 26+ not available")
+def test_rotary_dial_turn_differences_are_bounded():
+    rows = node_value('import {rotaryTurn} from "./js/dial.js";',
+                      'data.map(args=>rotaryTurn(...args))',
+                      [[0, 170, -170, 27], [20, -170, 170, 27], [20, 5, 50, 27],
+                       [100, 179, -170, 270], [260, -160, -110, 270], [0, 10, -1, 270],
+                       [0, 170, 550, 27], [0, 720, 730, 27]])
+    assert rows == [20, 0, 27, 111, 270, 0, 20, 10]
+
+
 @pytest.mark.skipif(not node26(), reason="Node 26+ not available")
 def test_dial_angle_and_value_round_trip_in_node(tmp_path):
     """dialAngle maps a value onto -135..135 degrees; dialValue maps an angle back, snapped to the step and clamped."""
