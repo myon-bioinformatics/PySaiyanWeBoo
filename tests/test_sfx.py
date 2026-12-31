@@ -223,6 +223,55 @@ def test_wav_blob_matches_python_pcm():
     assert got == {"type": "audio/wav", "bytes": list(out.getvalue())}
 
 
+def test_waveform_codec_stores_binary_and_only_transports_base64():
+    """One injected provider transport for speech ranges and original imported WAV; this double is deliberately not a codec."""
+    node26() or pytest.skip("Node 26+ required")
+    result = node_value("const m = await import('./js/sfx.js');", r"""await (async()=>{
+        const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+        const b64=bytes=>btoa(String.fromCharCode(...bytes));
+        const un64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+        const buffer={numberOfChannels:2,length:64,sampleRate:24000,
+          getChannelData:c=>Float32Array.from({length:64},(_,n)=>((n+c)%8-4)/8)};
+        const raw=new Uint8Array(await m.wavBlob(buffer).arrayBuffer()),sha=await digest(raw),calls=[];
+        let original, badPack=false, badRestore=false;
+        const provider=async([module,name],...args)=>{
+          if(module!=='talkcompress')throw Error('provider');
+          calls.push(name);
+          if(name==='pack_waveform_json'){
+            if(b64(raw)!==args[0])throw Error('source');
+            const storage={schema:'talkcompress-waveform-json/1',receipt_b64:btoa('{}'),parts:{source:sha},
+              objects:{[sha]:{encoding:'raw',bytes:raw.length,stored_bytes:raw.length,stored_sha256:sha,b64:b64(raw)}}};
+            original=JSON.stringify(storage);const size=new TextEncoder().encode(original).length;
+            return {storage,source_bytes:raw.length,source_sha256:badPack?'0'.repeat(64):sha,stored_bytes:size,identity_stored_bytes:size,meta:{format:'wav'},method:'identity'};
+          }
+          if(name!=='restore_waveform_json'||JSON.stringify(args[0])!==original)throw Error('transport changed');
+          const options=args[1];
+          if(options.expected_source_sha256!==sha)throw Error('identity');
+          if(Object.hasOwn(options,'start')){
+            const pcm=raw.slice(44+4*options.start,44+4*options.stop);
+            return {pcm_b64:b64(pcm),source_sha256:sha,slice_sha256:badRestore?'0'.repeat(64):await digest(pcm),
+              source_sha256_verified:true,encoded_sha256_verified:true,start:options.start,stop:options.stop};
+          }
+          return {raw_b64:b64(raw),source_sha256:sha,source_sha256_verified:true,encoded_sha256_verified:true};
+        };
+        const codec=m.waveformCodec(provider),before=calls.length,packed=await codec.pack(raw);
+        const bytes=packed.storage.objects[sha].body;
+        const storageOnly=bytes instanceof Uint8Array&&packed.storage.receipt instanceof Uint8Array&&
+          !Object.hasOwn(packed.storage.objects[sha],'b64')&&!Object.hasOwn(packed.storage,'receipt_b64')&&packed.storedBytes<packed.transportBytes;
+        const whole=await codec.restore(packed.storage,{expected_source_sha256:sha});
+        const range=await codec.restore(packed.storage,{start:2,stop:5,expected_source_sha256:sha});
+        const refused=[];
+        badPack=true;try{await codec.pack(raw)}catch(error){refused.push(error.message)}
+        badRestore=true;try{await codec.restore(packed.storage,{start:2,stop:5,expected_source_sha256:sha})}catch(error){refused.push(error.message)}
+        return {before,storageOnly,whole:packed.sourceSha256Verified&&b64(whole.raw)===b64(raw),range:range.sliceSha256Verified&&b64(range.pcm)===b64(raw.slice(52,64)),
+          calls,refused};
+    })()""")
+    assert result["before"] == 0 and result["storageOnly"] and result["whole"] and result["range"]
+    assert result["calls"] == ["pack_waveform_json", "restore_waveform_json", "restore_waveform_json",
+                               "pack_waveform_json", "restore_waveform_json"]
+    assert result["refused"] == ["waveform source receipt mismatch", "waveform slice receipt mismatch"]
+
+
 def test_cards_on_one_page_share_one_script_and_keep_their_own_values():
     """🧹 #689: every card of a kind runs the same module text; whichever copy runs first binds each card once, with its own values."""
     from pswlib.sfx import effect_html

@@ -491,3 +491,88 @@ export function wavBlob(buffer) {
   }
   return new Blob([view],{type:'audio/wav'});
 }
+
+/** The waveform codec remains TalkCompress. These helpers only preserve its exact binary
+ * objects while moving through JSON/base64 at the injected provider boundary. No audio
+ * is created, decoded, played, fetched or compressed here. */
+const waveformBase64 = bytes => {
+  if (!(bytes instanceof Uint8Array)) throw TypeError("waveform bytes");
+  let text="";
+  for (let at=0;at<bytes.length;at+=0x4000) text+=String.fromCharCode(...bytes.subarray(at,at+0x4000));
+  return btoa(text);
+};
+const waveformBytes = text => {
+  if(typeof text!=="string")throw TypeError("waveform transport bytes");
+  const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  if(waveformBase64(bytes)!==text)throw Error("noncanonical waveform transport bytes");
+  return bytes;
+};
+const waveformJsonBytes=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;
+const waveformDigest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
+  n=>n.toString(16).padStart(2,"0")).join("");
+
+// Keep the same receipt, roles and verified encoded bodies; only their base64 transfer
+// representation is removed. Count compact metadata (typed bodies represented by null)
+// plus receipt/body bytes; this is logical payload size, not JavaScript or device RAM.
+function holdWaveformStorage(storage) {
+  if(storage?.schema!=="talkcompress-waveform-json/1"||typeof storage.receipt_b64!=="string"||!storage.parts||!storage.objects)
+    throw Error("waveform storage");
+  const receipt=waveformBytes(storage.receipt_b64),objects=Object.create(null);
+  for(const [sha,row] of Object.entries(storage.objects)){
+    const {b64,...metadata}=row,body=waveformBytes(b64);
+    if(body.byteLength!==metadata.stored_bytes)throw Error("waveform stored byte size");
+    objects[sha]={...metadata,body};
+  }
+  const held={schema:storage.schema,receipt,parts:storage.parts,objects};
+  const metadata={...held,receipt:null,objects:Object.fromEntries(Object.entries(objects).map(([sha,row])=>[sha,{...row,body:null}]))};
+  return {storage:held,storedBytes:waveformJsonBytes(metadata)+receipt.byteLength+Object.values(objects).reduce((n,row)=>n+row.body.byteLength,0),
+    transportBytes:waveformJsonBytes(storage)};
+}
+function waveformTransport(storage) {
+  return {schema:storage.schema,receipt_b64:waveformBase64(storage.receipt),parts:storage.parts,
+    objects:Object.fromEntries(Object.entries(storage.objects).map(([sha,row])=>{
+      const {body,...metadata}=row;return [sha,{...metadata,b64:waveformBase64(body)}];
+    }))};
+}
+
+/** Inject the existing PythonRoom's invoke([module, name], ...args). Both callers
+ * retain the same provider-encoded object and decode only on demand. Full restore
+ * returns raw original bytes; an explicitly requested range returns integer PCM.
+ * The provider owns all format/receipt checks and all compression. */
+export function waveformCodec(invoke) {
+  if(typeof invoke!=="function")throw TypeError("waveform provider required");
+  return {
+    async pack(raw,options={}){
+      if(!(raw instanceof Uint8Array)||!raw.byteLength)throw TypeError("waveform source bytes");
+      const sourceSha256=await waveformDigest(raw);
+      const packed=await invoke(["talkcompress","pack_waveform_json"],waveformBase64(raw),options);
+      if(packed?.source_bytes!==raw.byteLength||packed.source_sha256!==sourceSha256)
+        throw Error("waveform source receipt mismatch");
+      const held=holdWaveformStorage(packed.storage);
+      if(held.transportBytes!==packed.stored_bytes||!Number.isSafeInteger(packed.identity_stored_bytes)||
+         packed.identity_stored_bytes<held.transportBytes)throw Error("waveform transport size mismatch");
+      return {...held,identityTransportBytes:packed.identity_stored_bytes,sourceBytes:packed.source_bytes,
+        sourceSha256,sourceSha256Verified:true,meta:packed.meta,method:packed.method};
+    },
+    async restore(storage,options={}){
+      const decoded=await invoke(["talkcompress","restore_waveform_json"],waveformTransport(storage),options);
+      if(!decoded||decoded.encoded_sha256_verified!==true||
+         typeof decoded.source_sha256_verified!=="boolean"||
+         (options.expected_source_sha256!=null&&decoded.source_sha256!==options.expected_source_sha256))
+        throw Error("waveform restore receipt mismatch");
+      const {raw_b64,pcm_b64,...receipt}=decoded;
+      const ranged=Object.hasOwn(options,"start")||Object.hasOwn(options,"stop");
+      if(ranged){
+        if(typeof pcm_b64!=="string"||raw_b64!==undefined)throw Error("waveform PCM range mismatch");
+        const pcm=waveformBytes(pcm_b64);
+        if(await waveformDigest(pcm)!==decoded.slice_sha256)throw Error("waveform slice receipt mismatch");
+        return {...receipt,pcm,sliceSha256Verified:true};
+      }
+      if(typeof raw_b64!=="string"||pcm_b64!==undefined||!decoded.source_sha256_verified)
+        throw Error("waveform original receipt mismatch");
+      const raw=waveformBytes(raw_b64);
+      if(await waveformDigest(raw)!==decoded.source_sha256)throw Error("waveform original digest mismatch");
+      return {...receipt,raw};
+    }
+  };
+}
