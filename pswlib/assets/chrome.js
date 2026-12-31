@@ -255,7 +255,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // The screen font is a single presentation preference, independent of theme, authored text and code.
  const font=el.querySelector('[data-ui-font-switch]'),[readFont,writeFont]=keeper('pswb-ui-font'),
-  fontMedia=window.matchMedia('screen'),fontPrint={active:false},fontStacks={gothic:'"Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Noto Sans JP",sans-serif',
+  fontMedia=font&&window.matchMedia('screen'),fontPrint={active:false},fontStacks={gothic:'"Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Noto Sans JP",sans-serif',
    mincho:'"Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP","MS Mincho",serif'},
   applyFontTo=(root,value)=>{const chosen=Object.hasOwn(fontStacks,value)?value:'';
    if(chosen)root.dataset.uiFont=chosen;else delete root.dataset.uiFont;
@@ -396,7 +396,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const hostFormats=(el.dataset.pageFormats??'markdown,html,json').split(',').filter(Boolean);
  let view=null,shownName=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
-  applyFontTo(doc.documentElement,document.documentElement.dataset.uiFont);
+  if(font)applyFontTo(doc.documentElement,document.documentElement.dataset.uiFont);
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
   // Adopt opt-in PSWB guide openers, not their contents or behavior.
