@@ -19,37 +19,35 @@ blocks[3]:
               output,"uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\""
           - type: section
             title: ▶️ 実行
-            blocks[6]:
-              - type: card
-                title: 📄 ページを描く
-                text: pswb-page/1（データだけの TOON か JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。 バイト数は作例の値です。手元では demo.html をブラウザで開き、入力に書いた見出しが読めるかを確かめます。ファイルに中身があることと、意図した画面になったことは別々に確認できます。
-                blocks[1]{type,text}:
-                  output,"$ python -S pysaiyanweboo.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
-              - type: card
-                title: 🧩 機能一覧に全部を足す
-                text: CLI の全コマンドと公開名をコードから読み、🧩 機能一覧 タブの先頭に（--features、繰り返し可。手書きの見どころはその下）。
-                blocks[1]{type,text}:
-                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --features xprobe.py > index.html
-              - type: card
-                title: 📲 ホーム画面のアイコン
-                text: spec の icon から icon-180/192/512.png と manifest.webmanifest を書きます（--home-screen DIR）。
-                blocks[1]{type,text}:
-                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --home-screen _site > _site/index.html
-              - type: card
-                title: 🧩 部品を 1 つ
-                text: 部品ごとに HTML・CSS・JS・JSON を取り出せます（--part）。
-                blocks[1]{type,text}:
-                  output,"$ python -S pysaiyanweboo.py --component gaze-avatar --part json\n{\"html\": \"<button type=\\\"button\\\" class=\\\"ui-gaze\\\" aria-label=\\\"Blink\\\">…"
-              - type: card
-                title: 🗂 見本のデータ
-                text: ツールやページが使う spec を JSON で（--example NAME）。
-                blocks[1]{type,text}:
-                  output,"$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
-              - type: card
-                title: 🌐 サイト一式
-                text: 表紙・見本・ブラウザ用モジュール（js/）を DIR に書きます。
-                blocks[1]{type,text}:
-                  output,"$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  js  ui.html"
+            blocks[1]:
+              - type: gallery
+                label: 実行の例
+                look: wide
+                items[6]:
+                  - title: 📄 ページを描く
+                    note: pswb-page/1（データだけの TOON か JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。 バイト数は作例の値です。手元では demo.html をブラウザで開き、入力に書いた見出しが読めるかを確かめます。ファイルに中身があることと、意図した画面になったことは別々に確認できます。
+                    blocks[1]{type,text}:
+                      output,"$ python -S pysaiyanweboo.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
+                  - title: 🧩 機能一覧に全部を足す
+                    note: CLI の全コマンドと公開名をコードから読み、🧩 機能一覧 タブの先頭に（--features、繰り返し可。手書きの見どころはその下）。
+                    blocks[1]{type,text}:
+                      output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --features xprobe.py > index.html
+                  - title: 📲 ホーム画面のアイコン
+                    note: spec の icon から icon-180/192/512.png と manifest.webmanifest を書きます（--home-screen DIR）。
+                    blocks[1]{type,text}:
+                      output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --home-screen _site > _site/index.html
+                  - title: 🧩 部品を 1 つ
+                    note: 部品ごとに HTML・CSS・JS・JSON を取り出せます（--part）。
+                    blocks[1]{type,text}:
+                      output,"$ python -S pysaiyanweboo.py --component gaze-avatar --part json\n{\"html\": \"<button type=\\\"button\\\" class=\\\"ui-gaze\\\" aria-label=\\\"Blink\\\">…"
+                  - title: 🗂 見本のデータ
+                    note: ツールやページが使う spec を JSON で（--example NAME）。
+                    blocks[1]{type,text}:
+                      output,"$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
+                  - title: 🌐 サイト一式
+                    note: 表紙・見本・ブラウザ用モジュール（js/）を DIR に書きます。
+                    blocks[1]{type,text}:
+                      output,"$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  js  ui.html"
           - type: section
             title: 🎛️ 表紙
             blocks[2]:
