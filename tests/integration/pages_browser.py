@@ -6426,6 +6426,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                             preview = menu.locator('[data-ui-font-sample]')
                             expect(preview).to_be_visible()
                             expect(preview).to_have_text('あいう ABC 123')
+                            expect(preview).to_have_attribute('lang', 'ja')
                             chooser.select_option('gothic')
                             self.assertIn('Noto Sans', family(sample))
                             self.assertEqual(family(fixed), mono)

@@ -699,11 +699,15 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
     delete data.blocks[0].label;
     return data;
   }
-  function publish(face) {
-    if (!editor.dataset.facePreference || revision <= resetAt) return;
+  function publish(face, reapply = false) {
+    if (!editor.dataset.facePreference) return;
     const data = appearanceRecord(face), next = JSON.stringify(data);
-    if (next === lastAppearance) return; // Changing a manuscript label or size is not an appearance edit.
+    // A reset wins over an in-flight edit: remember the accepted editor appearance without publishing it.
+    if (revision <= resetAt) { lastAppearance = next; return; }
+    // An explicit accepted TOON re-entry can restore the reset header, but a manuscript-only edit cannot.
+    if (next === lastAppearance && !(reapply && resetAt >= 0)) return;
     lastAppearance = next;
+    resetAt = -1;
     document.dispatchEvent(new CustomEvent('ui-header-face', {detail: {scope: editor.dataset.facePreference, data}}));
   }
   editor.querySelector('[data-face-preference-reset]')?.addEventListener('click', () => {
@@ -777,7 +781,8 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
     try {
       const face = editorFace(await ask('parse', toon.value));
       if (own !== revision) return;
-      applyFace(face); publish(face);
+      const reapply = String(face.size) === field('size').value && face.label === field('label').value.trim();
+      applyFace(face); publish(face, reapply);
       error.textContent = ''; copy.disabled = false;
     } catch (bad) { if (own === revision) error.textContent = 'TOONを読めません: ' + bad.message; }
   });

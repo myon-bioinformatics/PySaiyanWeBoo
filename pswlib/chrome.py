@@ -983,7 +983,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                 '</span> <select data-ui-font-switch ' + _chrome_said("font-ui") + '>' +
                 "".join(f'<option value="{value}"{_chrome_texts(key, chrome["lang"])}</option>'
                         for value, key in (("", "font-default"), ("gothic", "font-gothic"), ("mincho", "font-mincho"))) +
-                '</select> <span class="ui-font-sample" data-ui-font-sample aria-hidden="true">あいう ABC 123</span></label>' +
+                '</select> <span class="ui-font-sample" data-ui-font-sample lang="ja" aria-hidden="true">あいう ABC 123</span></label>' +
                 (('<label class="ui-world-lang"><span' + _chrome_texts("table-spacing", chrome["lang"]) +
                   '</span> <select data-ui-table-spacing-switch data-default="' + chrome["table_spacing"] + '" ' + _chrome_said("table-spacing") + '>' +
                   "".join(f'<option value="{value}"{" selected" if value == chrome["table_spacing"] else ""}{_chrome_texts("table-spacing-" + value, chrome["lang"])}</option>'
