@@ -332,3 +332,64 @@ def test_optional_audio_not_in_default_shared_modules_and_no_runtime_network_in_
     for name in ('play.js','timeline.js'):
         for forbidden in ('fetch(', 'localStorage', 'sessionStorage', 'XMLHttpRequest'):
             assert forbidden not in sourceslib.js_modules()[name]
+
+def test_prepared_samples_share_tone_clock_and_release_on_end_stop_or_failure():
+    """Prepared samples use the same exact start, not a guessed second clock."""
+    expression = """await(async()=>{
+      let at=10,ended=0,release=0,notes=[],samples=[],seen=[],frames=[],order=[];
+      const clock={get currentTime(){return at}};
+      globalThis.requestAnimationFrame=f=>(frames.push(f),frames.length);
+      globalThis.cancelAnimationFrame=()=>{};
+      const tone={start:async()=>order.push('start'),loaded:async()=>order.push('loaded'),now:()=>10,
+        getContext:()=>({rawContext:clock}),Synth:class{toDestination(){return this}
+          triggerAttackRelease(...a){notes.push(a)}dispose(){}}};
+      const prepared=[{start_us:125000,duration_us:750000,schedule:(given,when,duration)=>{
+        if(given!==clock)throw Error('second clock');order.push('sample');samples.push([when,duration]);return()=>release++}}];
+      const p=m.createAudioPlayer(async()=>tone,undefined,4000,{position:s=>seen.push(s===null?null:Math.round(s*1000)),end:()=>ended++},{gateRatio:1});
+      const count=await p.play(data,undefined,prepared);
+      for(const t of [10.05,10.55,10.93]){at=t;frames.shift()?.()}
+      const finished={count,release,ended,notes:[...notes],samples:[...samples],seen:[...seen],order:[...order]};
+      const q=m.createAudioPlayer(async()=>tone);await q.play([],undefined,prepared);q.stop();frames.shift()?.();
+      const releasedAfterStop=release;
+      let resolve;const pendingPlayer=m.createAudioPlayer(()=>new Promise(r=>resolve=r));
+      const pending=pendingPlayer.play([],undefined,prepared);pendingPlayer.stop();resolve(tone);
+      const cancelled=await pending;
+      let failure=false;const fail=m.createAudioPlayer(async()=>tone);
+      try{await fail.play([],undefined,[...prepared,{start_us:0,duration_us:1,schedule(){throw Error('sample failure')}}])}
+      catch(error){failure=error.message==='sample failure'}
+      let invalid=0;for(const e of [{...prepared[0],start_us:-1},{...prepared[0],duration_us:0},{...prepared[0],duration_us:NaN},{...prepared[0],schedule:null}]){
+        try{await p.play([],undefined,[e])}catch(error){if(error instanceof RangeError)invalid++}}
+      return{finished,releasedAfterStop,release,cancelled,failure,invalid};
+    })()"""
+    result = js_call('studio-audio.js', expression, PLAYBACK_PLAN)
+    assert result == {
+        'finished': {'count': 3, 'release': 1, 'ended': 1,
+                     'notes': [['A4', 0.25, 10.05], ['C5', 0.25, 10.3]],
+                     'samples': [[10.175, 0.75]], 'seen': [0, 500, None],
+                     'order': ['start', 'loaded', 'sample']},
+        'releasedAfterStop': 2, 'release': 3, 'cancelled': None, 'failure': True, 'invalid': 4,
+    }
+
+def test_prepared_sample_cleanup_survives_observer_and_synth_disposal_errors():
+    expression = """await(async()=>{
+      const frames=[];globalThis.requestAnimationFrame=f=>(frames.push(f),frames.length);globalThis.cancelAnimationFrame=()=>{};
+      const clock={currentTime:10.05},counts={dispose:0,release:0};
+      const tone={start:async()=>{},now:()=>10,getContext:()=>({rawContext:clock}),Synth:class{
+        toDestination(){return this}triggerAttackRelease(){}dispose(){counts.dispose++;throw Error('dispose failed')}}};
+      const prepared=[{start_us:0,duration_us:250000,schedule:()=>()=>{counts.release++;throw Error('release failed')}},
+                       {start_us:0,duration_us:500000,schedule:()=>()=>counts.release++}];
+      const p=m.createAudioPlayer(async()=>tone,undefined,4000,{position:()=>{throw Error('watch failed')}});
+      await p.play(data,undefined,prepared);
+      let stopError;try{p.stop()}catch(error){stopError=error.message}
+      const stopped={...counts};p.stop();frames.shift()?.();
+      const q=m.createAudioPlayer(async()=>tone,undefined,4000,{position:()=>{throw Error('tick failed')}});
+      await q.play(data,undefined,prepared);
+      let tickError;try{frames.shift()?.()}catch(error){tickError=error.message}
+      const ticked={...counts};q.stop();
+      return{stopError,tickError,stopped,ticked,counts}
+    })()"""
+    assert js_call('studio-audio.js', expression, PLAYBACK_PLAN) == {
+        'stopError': 'watch failed', 'tickError': 'tick failed',
+        'stopped': {'dispose': 1, 'release': 2}, 'ticked': {'dispose': 2, 'release': 4},
+        'counts': {'dispose': 2, 'release': 4},
+    }
