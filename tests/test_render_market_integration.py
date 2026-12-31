@@ -72,6 +72,46 @@ assert "101325" in market.render_terminal(table, markdown=md, color=False, width
         result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_word_table_keeps_native_code_separate_from_math_in_render_market(self):
+        code = r'''
+import sys
+from pathlib import Path
+root, staged = map(Path, sys.argv[1:])
+sys.path[:0] = [str(root), str(staged / "markdown")]
+import markdown as md
+import pswlib
+from ironlib import page_ooxml
+from pswlib import render_market as market
+
+tick = chr(96)
+table = (
+    "| 記号 | 量 |\n|---|---|\n| " + tick + "$x_T / x_B$" + tick + " | $x_T / x_B$ |\n"
+    "| **強調** *斜体* ~~消し~~ | [参照](https://example.test/) |\n"
+    "| 101325 Pa | 0.5 |"
+)
+blocks = md.markdown_to_blocks(table)
+assert blocks[0]["rows"][1] == ["$x_T / x_B$", "$x_T / x_B$"]
+assert blocks[0]["cell_runs"][1] == [[{"text": "$x_T / x_B$", "code": True}], None]
+assert blocks[0]["cell_runs"][3] == [None, None]
+data = page_ooxml.page_bytes("docx", blocks)
+restored = page_ooxml.file_blocks("docx", data)["blocks"]
+assert restored == blocks and page_ooxml.page_bytes("docx", restored) == data
+source = md.blocks_to_markdown(restored)
+for theme in ("github-like", "terminal"):
+    before = market.render_document(table, markdown=md, theme=theme)
+    after = market.render_document(source, markdown=md, theme=theme)
+    body = after[after.index("<body"):]
+    assert body == before[before.index("<body"):], body
+    assert body.count("<code>$x_T / x_B$</code>") == 1 and body.count("<math") == 1
+    assert "<strong>強調</strong>" in body and "<em>斜体</em>" in body and "<del>消し</del>" in body
+    assert 'href="https://example.test/"' in body
+# The sparse PSWB host carries the Word writer only. Other Office
+# writers are independently exercised by Ironmate; their plain data is unchanged.
+assert page_ooxml.page_blocks(blocks)[0]["rows"] == blocks[0]["rows"]
+'''
+        result = cli_args.run_cli("-c", code, ROOT, SOURCES, python_options=("-I", "-S"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_toon_caption_static_semantics_with_blueprobe(self):
         code = r'''
 import sys
