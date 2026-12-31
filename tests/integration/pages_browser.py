@@ -8593,7 +8593,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                  'keys': {'🎨 設定': ['pswb-theme'], '📝 下書き': ['draft:*'], '🎞️ スライド': ['deck'], '📋 コピー履歴': ['clip']}}
         def host(spec):
             return pagelib.add_part(built, componentslib.component_parts('chrome', {'spell': spec}), at='top', scope='.ui-chrome')
-        draft = ''.join(rng.choice('あいうえおABC0123 "') for _ in range(rng.randint(8, 64)))
+        draft = ''.join(rng.choice('あいうえおABC0123 "') for _ in range(rng.randint(8, 64))) * 16  # guaranteed compressed, so its real decoder can be held asynchronously
         kept = {'pswb-theme': 'green', 'draft:one': draft, 'draft:two': '{"a":[1,2]}'}
         files = {'top.html': host(spell), 'other.html': host({**spell, 'scope': 'another-site'}),
                  'code.js': SPELL_CODE_JS}
@@ -8688,6 +8688,64 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     expect(seer.locator(root + '[data-spell-dialog] video')).to_have_count(0)
                     expect(seer.locator(root + '[data-spell-dialog]')).to_be_hidden()
                     self.assertEqual(seer.evaluate("[asked.video.facingMode.ideal, asked.audio, ...stream.getTracks().map(t => t.readyState)]"), ['environment', False, 'ended'])
+                    # A locally decoded frame is not authority to write after that camera session ends.
+                    # Hold the real native deflate decoder while the dialog stays open; ending the track
+                    # must retire the candidate, including when a subsequent photo arrives first.
+                    camera_box = seer.locator(root + '[data-spell-text]')
+                    camera_said = seer.locator(root + '[data-spell-said]')
+                    camera_dialog = seer.locator(root + '[data-spell-dialog]')
+                    camera_box.fill('manual text')
+                    seer.evaluate("""() => {
+                      const Native = DecompressionStream;
+                      window.holdDecode = true;window.decoderReady = 0;window.decoderDone = 0;
+                      window.DecompressionStream = class {
+                        constructor(format) {
+                          const native = new Native(format);
+                          this.writable = native.writable;
+                          if (!holdDecode) {this.readable = native.readable;return;}
+                          const gate = new Promise(resolve => {window.releaseDecode = resolve});
+                          this.readable = native.readable.pipeThrough(new TransformStream({
+                            async transform(chunk, control) {decoderReady++;await gate;control.enqueue(chunk);},
+                            flush() {decoderDone++;}
+                          }));
+                        }
+                      };
+                    }""")
+                    seer.click(root + '[data-spell="camera"]')
+                    seer.wait_for_function("decoderReady > 0")
+                    expect(camera_dialog).to_be_visible()
+                    seer.evaluate("""() => {const track=stream.getVideoTracks()[0];track.stop();track.dispatchEvent(new Event('ended'));}""")
+                    seer.evaluate("holdDecode=false;releaseDecode()")
+                    expect(camera_dialog).to_be_hidden()
+                    expect(camera_box).to_have_value('manual text')
+                    expect(camera_said).to_have_text('')
+                    self.assertEqual(seer.evaluate(stored),before_camera)
+
+                    # A second stopped decode must release the camera's busy state even before
+                    # its promise resolves; the old frame cannot overwrite a newer photo.
+                    seer.evaluate("holdDecode=true;decoderReady=0;decoderDone=0")
+                    seer.click(root + '[data-spell="camera"]')
+                    seer.wait_for_function("decoderReady > 0")
+                    seer.evaluate("""() => {const track=stream.getVideoTracks()[0];track.stop();track.dispatchEvent(new Event('ended'));}""")
+                    expect(camera_dialog).to_be_hidden()
+                    seer.evaluate("holdDecode=false")
+                    seer.locator(root + '[data-spell-file]').set_input_files({'name':'code.png','mimeType':'image/png','buffer':code})
+                    expect(camera_said).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3')
+                    expect(camera_box).to_have_value(digits)
+                    # Retiring the old decode cannot close a later dialog or change the new candidate.
+                    camera_box.fill('newer input')
+                    seer.evaluate("releaseDecode()")
+                    seer.wait_for_function("decoderDone > 0")
+                    # The real decode completion continues through Response/JSON and the offer.
+                    seer.evaluate("new Promise(resolve=>setTimeout(resolve,0))")
+                    expect(camera_box).to_have_value('newer input')
+                    expect(camera_said).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3')
+                    seer.click(root + '[data-spell="camera"]')
+                    expect(camera_said).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3')
+                    expect(camera_dialog).to_be_hidden()
+                    expect(camera_box).to_have_value(digits)
+                    self.assertEqual(seer.evaluate(stored),before_camera)
+
                     seer.evaluate("window.show = false")
                     seer.click(root + '[data-spell="camera"]')
                     expect(seer.locator(root + '[data-spell-dialog]')).to_be_visible()

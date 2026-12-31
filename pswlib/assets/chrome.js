@@ -385,15 +385,17 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     let endScan;const stopped=new Promise(resolve=>{endScan=()=>resolve(false)});
     const camera=cameraSession({root:spell,view:globalThis.uiViews?.current,facing:'environment',width:1920,height:1080,active:cameraActive,
       changed:state=>{if(state==='idle'||state==='unavailable')endScan()}});
-    const stop=()=>{camera.stop();endScan()},canvas=document.createElement('canvas');
+    const stop=()=>{camera.stop();endScan()},canvas=document.createElement('canvas'),
+      scanLive=()=>cameraActive()&&camera.state==='live'&&camera.source!==null;
     box.addEventListener('close',stop,{once:true});
     try{if(!await Promise.race([camera.start(),stopped])){if(cameraActive()&&camera.state==='unavailable')tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'));return}
-     const kit=await spellKit(config);
-     while(cameraActive()&&camera.state==='live'){const video=camera.source;if(!video)break;
+     const kit=await Promise.race([spellKit(config),stopped]);if(!scanLive())return;
+     while(scanLive()){const video=camera.source;if(!video)break;
       if(video.videoWidth){const text=kit.readQR(spellPixels(video,video.videoWidth,video.videoHeight,canvas));
-       if(text!==null){if(await spellOffer(spell,text,cameraActive))break;if(cameraActive())box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
+       // A decoded candidate is valid only while this very camera is still live.
+       if(text!==null){if(await Promise.race([spellOffer(spell,text,scanLive),stopped]))break;if(scanLive())box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
       await Promise.race([new Promise(resolve=>setTimeout(resolve,80)),stopped])}
-    }catch{if(cameraActive())tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'))}finally{camera.dispose();canvas.width=0;canvas.height=0;box.removeEventListener('close',stop);if(box.open)box.close()}}
+    }catch{if(scanLive())tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'))}finally{camera.dispose();canvas.width=0;canvas.height=0;box.removeEventListener('close',stop);if(box.open)box.close()}}
    else{const entries=await spellRead(spell,box.value);if(active()&&spellPut(entries,text=>tell('🔮 '+text)))location.reload()}
   }catch{tell('⚠️ '+chromeWord(lang,act==='cast'?'spell-wrong':'spell-off'))}finally{spellBusy=false}});
  // 🖼️ A photo or a screenshot of the code, read here at a few sizes, or 💾's file.
