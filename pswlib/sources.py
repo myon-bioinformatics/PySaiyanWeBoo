@@ -391,6 +391,79 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
 }
 """
 
+# 🎙️ One explicit listening session: the browser's own speech recognition, where the sound goes named before it starts. A short sentence at a time.
+VOICE_JS = r"""/* 🎙️ voice.js: one explicit listening session per document, on the browser's own speech recognition. No recording, storage or request of its own. */
+/** options: root (what the session belongs to), lang, heard(texts, final) with the likeliest wording first, changed(state), active() and quiet (ms without a word
+ * before it switches itself off). States: idle, preparing, live, and why it ended: quiet, denied, silent (no microphone), network, unavailable. */
+export function voiceSession(options){
+ const {root,lang="ja-JP",heard,changed=()=>{},active=()=>true,quiet=120000}=options;
+ if(!root?.ownerDocument||typeof lang!=="string"||![heard,changed,active].every(run=>typeof run==="function")||!(quiet>0)||
+    Object.keys(options).some(key=>!["root","lang","heard","changed","active","quiet"].includes(key)))throw TypeError("voice session options");
+ const doc=root.ownerDocument,win=doc.defaultView,owner={},events=new AbortController(),here={langs:[lang],processLocally:true};
+ const Recognition=win.SpeechRecognition??win.webkitSpeechRecognition;
+ let state="idle",one=null,token=0,misses=0,spoke=0,again,watch,disposed=false;
+ const allowed=()=>!disposed&&root.isConnected&&!doc.hidden&&!root.closest("[hidden]")&&active();
+ const say=next=>{state=next;try{changed(next)}catch{}};
+ const on=()=>state==="preparing"||state==="live";
+ function stop(reason="idle"){
+  token++;clearTimeout(again);clearInterval(watch);
+  const last=one;one=null;try{last?.abort()}catch{}   // abort, not stop: nothing said before OFF arrives after it
+  if(state!==reason)say(reason)}
+ /** Where the sound would be recognised: "device" (stays on it), "download" (on it, after a one-time language download), "outside" (the browser may send it to
+  * its maker's service; a browser that cannot promise more is counted here), or "none". Asks about the browser only; opens no microphone. */
+ async function where(){
+  if(!Recognition)return"none";
+  if(typeof Recognition.available!=="function")return"outside";
+  try{return{available:"device",downloadable:"download",downloading:"download"}[await Recognition.available(here)]??"outside"}catch{return"outside"}}
+ /** place is the reader's own choice: "device" never falls back to "outside". Call it from a press. */
+ async function start(place){
+  if(!["device","outside"].includes(place))throw TypeError("voice session place");
+  if(on())return false;
+  if(!Recognition||!allowed()){say("unavailable");return false}
+  const mine=++token;misses=0;say("preparing");
+  doc.dispatchEvent(new win.CustomEvent("ui-voice-owner",{detail:owner}));
+  watch=setInterval(()=>{if(!allowed())stop();else if(state==="live"&&Date.now()-spoke>=quiet)stop("quiet")},500);   // a view that leaves the page tells nobody
+  if(place==="device"){
+   const at=await where();let ready=at==="device";
+   if(mine===token&&at==="download")ready=await Promise.resolve().then(()=>Recognition.install(here)).catch(()=>false);
+   if(mine!==token)return false;
+   if(!ready){stop("unavailable");return false}}
+  listen(mine,place);return on()}
+ function listen(mine,place){
+  if(!allowed())return stop();
+  const now=new Recognition(),begun=Date.now();let said=false,last="";
+  const current=()=>mine===token&&one===now,tell=(texts,final)=>{if(final){said=true;misses=0}heard(texts,final)};
+  one=now;now.lang=lang;now.continuous=false;now.interimResults=true;now.maxAlternatives=4;   // one sentence a session: continuous repeats or never settles in some browsers
+  if(place==="device")now.processLocally=true;
+  now.onstart=()=>{if(!current())return;if(!allowed())stop();else if(state!=="live"){spoke=Date.now();say("live")}};
+  now.onresult=event=>{
+   if(!current()||said)return;
+   if(!allowed())return stop();
+   spoke=Date.now();
+   const parts=Array.from(event.results),done=parts.find(part=>part.isFinal);
+   last=parts.map(part=>part[0]?.transcript??"").join("").trim();
+   const texts=done?[...new Set(Array.from(done,({transcript})=>transcript.trim()))].filter(Boolean):[last];
+   if(texts[0])tell(texts,Boolean(done))};
+  now.onerror=({error})=>{
+   if(!current()||error==="no-speech")return;   // its end follows, and the next sentence is awaited
+   stop({aborted:"idle","not-allowed":"denied","audio-capture":"silent",network:"network"}[error]??"unavailable")};
+  now.onend=()=>{
+   if(!current())return;
+   if(!said&&last)tell([last],true);   // some browsers end without calling anything final
+   if(!current())return;
+   one=null;
+   if(!allowed())return stop();
+   misses=said||Date.now()-begun>=1000?0:misses+1;
+   if(misses>3)return stop("unavailable");   // it ends at once every time
+   again=setTimeout(()=>{if(mine===token)listen(mine,place)},misses*256)};
+  try{now.start()}catch{if(current())stop("unavailable")}}
+ const hear=(target,kind,run)=>target.addEventListener(kind,run,{signal:events.signal}),leave=()=>{if(on()&&!allowed())stop()};
+ hear(doc,"ui-voice-owner",event=>{if(event.detail!==owner&&on())stop()});
+ hear(doc,"visibilitychange",leave);hear(doc,"ui-view-loading",leave);hear(doc,"ui-chrome-view",leave);
+ hear(win,"pagehide",()=>{if(on())stop()});
+ return{supported:Boolean(Recognition),where,start,stop,get state(){return state},dispose(){if(!disposed){if(on())stop();disposed=true;events.abort()}}}}
+"""
+
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
 # random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
 _JS["theme.js"] = asset_text("theme.js")
@@ -493,6 +566,7 @@ _JS["keyboard.js"] = asset_text("keyboard.js")
 
 _JS["trackpad.js"] = asset_text("trackpad.js")
 _JS["hand.js"] = HAND_JS   # ✋ above, beside the dial
+_JS["voice.js"] = VOICE_JS   # 🎙️ above, beside the hand
 
 _CSS["toolbar.css"] = asset_text("toolbar.css")
 
