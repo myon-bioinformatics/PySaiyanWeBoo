@@ -729,7 +729,8 @@ def test_core_css_is_the_small_bundle():
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
     # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
     # 6600: plus the 203-byte textarea field-sizing rule in components.css (same spare, rounded).
-    assert len(core) < 6600 < len(sourceslib.bundled_css())
+    # 6950: plus the 336-byte opt-in .ui-stagger rule in components.css (same spare, rounded).
+    assert len(core) < 6950 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
@@ -765,6 +766,20 @@ def test_textarea_field_sizing_is_textarea_only():
             "min-inline-size:0;box-sizing:border-box;min-block-size:calc(2lh + 18px);"
             "max-block-size:32rem;overflow-y:auto;resize:vertical}") in css
     assert css.count("field-sizing") == 1  # input/select keep their fixed layout
+
+
+def test_ui_stagger_is_opt_in_and_reduced_motion_safe():
+    css = sourceslib.css_source("components.css")
+    # Opt-in only (.ui-stagger > *): no existing component gains motion.
+    # Fallback first: the --ui-stagger-i delay is the plain declaration;
+    # sibling-index() (Baseline 2026-08) overrides it inside @supports.
+    # The whole rule is gated on no-preference, so reduced motion = no animation.
+    assert "@media(prefers-reduced-motion:no-preference){.ui-stagger>*{" in css
+    assert "animation-delay:calc(var(--ui-stagger-i,0)*40ms)" in css
+    assert "@supports(top:calc(sibling-index()*1px))" in css
+    assert "animation-delay:min(calc((sibling-index() - 1)*40ms),400ms)" in css
+    assert css.count("sibling-index") == 2  # the @supports probe and the delay
+    assert css.count("ui-stagger") == 5  # 2 selectors, --ui-stagger-i, animation name, keyframes name
 
 
 def test_write_bundle_and_check_bundle_round_trip(tmp_path):
