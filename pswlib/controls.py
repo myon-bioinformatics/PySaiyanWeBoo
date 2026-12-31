@@ -202,7 +202,7 @@ PROGRESS_SHAPES = ("bar", "ring", "ticks", "tank", "waffle")
 
 
 @_from_entry
-def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar", indeterminate: str = "不定") -> str:
+def progress_html(label: str, *, id: str, value: float | None = None, maximum: float = 1, shape: str = "bar", indeterminate: str = "不定", color: str | None = None) -> str:
     """📊 A progress display for any part of a page (#269 05, 投稿 2-04): a labelled native ``<progress>`` (``role="progressbar"``, whose
     value, 0 and maximum the browser reports as aria-valuenow / aria-valuemin / aria-valuemax). ``shape`` is ``bar`` (the default, a bar) or
     ``ring`` (a circle), ``ticks`` (a row of tick marks, the first ``value`` lit: 7 of 10), ``tank`` (a still liquid level in an upright tank) or
@@ -211,7 +211,12 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
     ``value=None`` is indeterminate (no value: the work has no known end); otherwise 0 <= value <= maximum, and
     "value / maximum" is written beside it exactly as given (never rounded or turned into a percentage), so the amount is not the bar's
     length or the ring's arc alone. Nothing moves over time (an indeterminate bar is still stripes; an indeterminate ring is a still dashed ring with ``indeterminate`` (default 不定) beside it, not a partial arc).
-    busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``)."""
+    busy.js updates it: ``setProgress(box, value, maximum?)``, or a ``ui-progress`` event (``detail: {value, max}``).
+    ``color`` (a ``#rgb``/``#rgba``/``#rrggbb``/``#rrggbbaa`` hex colour) rides in ``data-color`` and busy.css reads it, and the
+    bar's filled share, with typed ``attr()`` (``attr(data-color type(<color>), ...)``, ``attr(value type(<number>), 0)`` over
+    ``attr(max type(<number>), 1)``): the attribute is the value, no inline style and no percentage is written. A browser without
+    typed ``attr()`` drops those declarations and keeps the native ``<progress>`` fill in the accent colour, and the
+    "value / maximum" text beside it stays either way, so the amount is never the bar alone."""
     identity = _element_id(id)
     if not isinstance(label, str) or not label.strip():
         raise ValueError("a progress bar needs a label")
@@ -219,6 +224,9 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
         raise ValueError(f"a progress shape is one of {', '.join(PROGRESS_SHAPES)}")
     if not isinstance(indeterminate, str) or not indeterminate.strip():
         raise ValueError("an indeterminate label is some text")
+    if color is not None and not (isinstance(color, str) and re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", color)):
+        raise ValueError("a progress color is a hex colour like #rrggbb")
+    tint = f' data-color="{color}"' if color is not None else ""
     top = _progress_number(maximum, "maximum")
     if maximum <= 0:
         raise ValueError("a progress maximum is above 0")
@@ -232,7 +240,7 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
     bar = f'<progress class="ui-progress-bar" id="{identity}"{attrs}>{text}</progress>'
     out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text}</output>'
     if shape == "bar":
-        return (f'<div class="ui-progress" data-ui-progress><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
+        return (f'<div class="ui-progress" data-ui-progress{tint}><label for="{identity}">{escape(label)}</label>{bar}{out}</div>')
     if shape == "ring":
         # pathLength is the maximum as given, so the arc uses the same numbers and is never turned into a percentage.
         length, dash = ("24", "1 1") if value is None else (top, f"{shown} {top}")
@@ -253,17 +261,17 @@ def progress_html(label: str, *, id: str, value: float | None = None, maximum: f
                 + "</span></div>")
     waiting = escape(indeterminate, quote=True)
     face_out = f'<output class="ui-progress-text" for="{identity}" aria-hidden="true">{text if shown else waiting}</output>'
-    return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="{shape}" '
+    return (f'<div class="ui-progress" data-ui-progress data-ui-progress-shape="{shape}"{tint} '
             f'data-ui-progress-indeterminate="{escape(indeterminate, quote=True)}">'
             f'<label for="{identity}">{escape(label)}</label>{face}{face_out}</div>')
 
 
 @_from_entry
-def waffle_html(label: str, *, id: str, value: int | None = None, maximum: int = 100, indeterminate: str = "不定") -> str:
+def waffle_html(label: str, *, id: str, value: int | None = None, maximum: int = 100, indeterminate: str = "不定", color: str | None = None) -> str:
     """🧇 A waffle: ``value`` of ``maximum`` (default 100, so 10x10) as dots in rows of ten, the first ``value`` filled (72 of 100), with
     "value / maximum" beside it as given. It is progress_html(shape="waffle"): the same labelled native ``<progress>`` for the accessibility tree,
     busy.js's ``setProgress`` and ``ui-progress`` update it. Whole steps only (an integer maximum from 1 to 100). Still: nothing moves."""
-    return progress_html(label, id=id, value=value, maximum=maximum, shape="waffle", indeterminate=indeterminate)
+    return progress_html(label, id=id, value=value, maximum=maximum, shape="waffle", indeterminate=indeterminate, color=color)
 
 
 @_from_entry
