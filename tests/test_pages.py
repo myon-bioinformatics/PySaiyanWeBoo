@@ -3012,10 +3012,13 @@ def test_chrome_read_aloud_is_preserved_by_the_component_owner():
 
     with_read = componentslib.component_parts("chrome", {"tools": {"🔊": {"label": "読み上げ", "read": "./voice.mjs"}}})
     assert "data-ui-read" in with_read["html"]
+    assert "data-ui-read-voice" in with_read["html"] and "data-ui-read-voice-status" in with_read["html"]
+    assert "pswb-read-voice" in with_read["js"]
     assert READ_ALOUD_CSS in with_read["css"]
     assert READ_ALOUD_JS in with_read["js"] and "bindReadAloud();" in with_read["js"]
     without_read = componentslib.component_parts("chrome", {"tools": {}})
     assert "data-ui-read" not in without_read["html"]
+    assert "data-ui-read-voice" not in without_read["html"] and "pswb-read-voice" not in without_read["js"]
     assert READ_ALOUD_CSS not in without_read["css"] and READ_ALOUD_JS not in without_read["js"]
 
 
