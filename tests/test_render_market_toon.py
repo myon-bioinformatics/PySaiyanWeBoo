@@ -803,7 +803,7 @@ for theme in ("modern", "github-like"):
     tree = bp.HtmlTree(page)
     assert [node.text() for node in tree.css("main .ui-stat-value")] == ["3", "0"]
     assert len(tree.css("main figure.ui-flow")) == 1
-    assert len(tree.css("main figure.dragowing-figure img")) == 1
+    assert len(tree.css("main figure.dragowing-figure svg[role=img][aria-label]")) == 1
     assert not tree.css("script") and not tree.css("main pre")
 
     # TOON and native chart fences must share one sequence, including cards.
@@ -819,7 +819,7 @@ for theme in ("modern", "github-like"):
     tree = bp.HtmlTree(page)
     ids = [node.attributes.get("id") for node in tree.css("main div.ui-panel")]
     assert ids == ["market-figure-1", "market-figure-2", "market-figure-3"], ids
-    assert not tree.css("figure.dragowing-figure img")
+    assert not tree.css("figure.dragowing-figure img") and not tree.css("figure.dragowing-figure svg")
     scripts = tree.css("script")
     assert len(scripts) == 3
     assert all(node.attributes.get("type") == "module" and
@@ -1109,7 +1109,7 @@ assert len(tree.css(".ui-preview-screen [data-frame][hidden]")) == 2
 assert len(tree.css("section.ui-preview")) == 1
 assert len(tree.css(".ui-preview-controls input[type=range]")) == 1
 assert len(tree.css(".ui-preview-controls select option")) == 3
-assert page.count("image/svg+xml;base64,") == 3
+assert len(tree.css(".ui-preview-screen figure.dragowing-figure svg[role=img][aria-label]")) == 3
 for frame in spec["frames"]:
     record = frame["screen"]
     actual = dw.figure_fence_html(json.dumps({"kind": "spatial", "args": record["spatial"]}))

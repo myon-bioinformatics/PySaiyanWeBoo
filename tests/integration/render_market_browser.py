@@ -546,8 +546,14 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         card = "main > .ui-grid > article.ui-card"
                         figure = page.locator(card + " figure.dragowing-figure")
                         self.assertEqual(figure.count(), 1)
-                        image = figure.locator("img")
-                        self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                        image = figure.locator("svg")
+                        def svg_present():
+                            return image.evaluate("""e => e instanceof SVGSVGElement &&
+                                e.getAttribute("role") === "img" && !!e.getAttribute("aria-label") &&
+                                e.viewBox.baseVal.width > 0 && e.viewBox.baseVal.height > 0 &&
+                                e.querySelector("text") !== null""")
+
+                        self.assertTrue(svg_present())
                         self.assertEqual(page.locator(card + " .ui-stat-value").all_text_contents(),
                                          ["−47 秒", "11.3%"])
                         figure_selector = card + " figure.dragowing-figure"
@@ -573,20 +579,20 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         scroll = observe_chart()
                         self.assertTrue(scroll["ok"], scroll)
                         self.assertTrue(scroll["restored"], scroll)
-                        # A loaded image can be invisible; inspect the actual
+                        # A rendered SVG can be invisible; inspect the actual
                         # scrollport with the same BTK ancestor-aware check.
                         with temporary_style(figure, {"opacity": "0"}):
-                            self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                            self.assertTrue(svg_present())
                             broken = observe_chart()
                             self.assertFalse(broken["ok"], broken)
                             self.assertIn("invisible", broken["failed"])
                         restored = observe_chart()
                         self.assertTrue(restored["ok"], restored)
-                        # The scrollport can remain healthy while only its image
+                        # The scrollport can remain healthy while only its SVG
                         # disappears. Observe that target independently. At 320px,
-                        # a wide image may legitimately be outside horizontally;
+                        # a wide SVG may legitimately be outside horizontally;
                         # this is a visibility proposition, not a full layout pass.
-                        image_selector = figure_selector + " img"
+                        image_selector = figure_selector + " svg"
 
                         def observe_image():
                             state = layout_checkpoint(page, [image_selector],
@@ -613,7 +619,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
                         assert_image_visible(observe_image())
                         with temporary_style(image, {"opacity": "0"}):
-                            self.assertTrue(image.evaluate("e => e.complete && e.naturalWidth > 0"))
+                            self.assertTrue(svg_present())
                             healthy_scrollport = observe_chart()
                             self.assertTrue(healthy_scrollport["ok"], healthy_scrollport)
                             hidden_image = observe_image()
@@ -1112,7 +1118,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertEqual(page.locator("body").get_attribute("data-ui-theme"), theme)
                         seen = page.evaluate("""() => {
                                   const cards = [...document.querySelectorAll('.ui-montage-grid > .ui-card')];
-                                  const img = cards[0].querySelector('.dragowing-figure img').getBoundingClientRect();
+                                  const img = cards[0].querySelector('.dragowing-figure svg[role=img][aria-label]').getBoundingClientRect();
                                   return {tops: cards.map(c => Math.round(c.getBoundingClientRect().top)),
                                           lefts: cards.map(c => Math.round(c.getBoundingClientRect().left)),
                                           card: cards[0].getBoundingClientRect().width, img: img.width,
