@@ -251,6 +251,41 @@ def test_workshop_finite_numeric_boundary_keeps_values():
         assert _finite_number(value) is True
         spec = {"kind": "chart", "series": [{"label": "a", "points": [[0, value]]}]}
         assert workshop_figure_validate(spec)["series"][0]["points"][0][1] == value
-        assert f">{format(value, 'g')}<" in workshop_figure_html(spec)
+        expected = str(value).removesuffix(".0")
+        assert f">{expected}<" in workshop_figure_html(spec)
     for value in (True, None, [], {}, "1", float("nan"), float("inf"), -float("inf")):
         assert _finite_number(value) is False
+
+
+def test_numeric_table_and_workshop_annotations_keep_distinct_values():
+    from pswlib.parts import table_html
+
+    # The previous six-significant-digit format made each of these pairs
+    # indistinguishable, including values that cannot round-trip via float.
+    values = [1.0000001, 1.0000002, 1234567890123456789, 1234567890123456790,
+              5e-324, -0.0]
+    expected = ["1.0000001", "1.0000002", "1234567890123456789",
+                "1234567890123456790", "5e-324", "-0"]
+    rows = [[value] for value in values]
+    spec = {"columns": ["値"], "rows": rows, "foot": [values[3]]}
+    original = copy.deepcopy(spec)
+    rendered = table_html(spec)
+    for label in expected:
+        assert f'<td data-num>{label}</td>' in rendered
+    assert rendered.count('<td data-num>1234567890123456790</td>') == 2
+    assert spec == original
+
+    chart = {"kind": "chart", "series": [{"label": "a", "points": [[0, value] for value in values]}],
+             "threshold": {"value": values[0], "label": "境界"},
+             "marks": [{"x": values[2], "y": values[1], "label": "点"}]}
+    original_chart = copy.deepcopy(chart)
+    html = workshop_figure_html(chart)
+    for label in expected:
+        assert f'<td data-num>{label}</td>' in html
+    assert "境界: 1.0000001" in html
+    assert "点: (1234567890123456789, 1.0000002)" in html
+    assert chart == original_chart
+    assert "境界: 1.0000001" in workshop_figure_html(chart, chart_html=lambda _: "<svg></svg>")
+
+    box = {"kind": "box", "items": [{"label": "幅", "width": values[0], "height": values[1]}]}
+    assert "幅 1.0000001×1.0000002" in workshop_figure_html(box)

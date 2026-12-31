@@ -841,14 +841,14 @@ def table_validate(spec: Any) -> dict[str, Any]:
 
 def table_html(spec: Any, *, foot_class: str | None = None) -> str:
     """Render a validated table and optional foot row in the shared horizontal scroller.
-    Numeric cells are right-aligned; foot_class is an optional caller-owned presentation class."""
+    Numeric cells are right-aligned and preserve their value; foot_class is an optional caller-owned presentation class."""
     t = table_validate(spec)
     source_rows = t["rows"]
     row_classes = None
     if "foot" in t:
         source_rows = source_rows + [t["foot"]]
         row_classes = [None] * len(t["rows"]) + [foot_class]
-    rows = [[{"text": format(c, "g"), "num": True} if isinstance(c, (int, float)) and not isinstance(c, bool) else c for c in row] for row in source_rows]
+    rows = [[{"text": sharedlib._finite_number_text(c), "num": True} if isinstance(c, (int, float)) and not isinstance(c, bool) else c for c in row] for row in source_rows]
     return ('<div class="ui-shell-scroll">' + table(t["columns"], rows, caption=t["caption"] or None, row_headers=t["row_headers"], missing=t["missing"], row_classes=row_classes)
             + "</div>")
 

@@ -22,7 +22,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any, Callable, Sequence
 
-from pswlib.shared import _element_id, _finite_number, _spec_text
+from pswlib.shared import _element_id, _finite_number, _finite_number_text, _spec_text
 
 __all__ = [
     "WORKSHOP_FIGURE_KINDS",
@@ -269,10 +269,10 @@ def _chart_html(spec: dict[str, Any], chart_html: Callable[[dict[str, Any]], str
     facts = [f"{spec['x_label']} × {spec['y_label']}、{'散布' if spec['look'] == 'scatter' else '折れ線'}"]
     if spec["threshold"] is not None:
         label = spec["threshold"]["label"] or "しきい値"
-        facts.append(f"{label}: {format(spec['threshold']['value'], 'g')}")
+        facts.append(f"{label}: {_finite_number_text(spec['threshold']['value'])}")
     if spec["diagonal"]:
         facts.append("対角線あり")
-    facts += [f"{m['label'] or '印'}: ({format(m['x'], 'g')}, {format(m['y'], 'g')})"
+    facts += [f"{m['label'] or '印'}: ({_finite_number_text(m['x'])}, {_finite_number_text(m['y'])})"
               for m in spec["marks"]]
     head = f'<ul class="ui-workshop-legend">{legend}</ul><p>{escape("；".join(facts))}</p>'
     if chart_html is not None:
@@ -344,7 +344,7 @@ def _box_html(spec: dict[str, Any]) -> str:
         empty = ' data-empty=""' if not item["width"] or not item["height"] else ""
         note = f"（{escape(item['note'])}）" if item["note"] else ""
         rows.append(
-            f"<li>{escape(item['label'])} {format(item['width'], 'g')}×{format(item['height'], 'g')}{note}"
+            f"<li>{escape(item['label'])} {_finite_number_text(item['width'])}×{_finite_number_text(item['height'])}{note}"
             f'<i aria-hidden="true"{empty} style="--ui-workshop-tone:{_TONES[item["tone"]]};'
             f'width:{max(item["width"] / widest * 100, 1):.1f}%;'
             f'height:{max(item["height"] / tallest * 4, .08):.2f}rem"></i></li>')
