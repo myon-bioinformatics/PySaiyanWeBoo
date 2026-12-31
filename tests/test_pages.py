@@ -7335,6 +7335,88 @@ def test_a_hand_needs_no_browser(tmp_path):
     assert not any(word in sourceslib.js_source("hand.js") for word in ("fetch(", "getUserMedia", "localStorage", "innerHTML"))
 
 
+VOICE_TEST_JS = r"""import assert from "node:assert/strict";
+import {voiceSession} from "./voice.mjs";
+const pause = ms => new Promise(done => setTimeout(done, ms)), made = [], asked = [];
+let room = "available", installs = true, refuse = false, alive = true, shown = true;
+class Recognition {
+  static async available(what) { asked.push(["available", what]); return room; }
+  static async install(what) { asked.push(["install", what]); return installs; }
+  constructor() { made.push(this); }
+  start() { if (refuse) throw Error("refused"); this.started = true; }
+  abort() { this.aborted = true; this.onerror({error: "aborted"}); this.onend(); }
+}
+const doc = new EventTarget(), win = new EventTarget(), root = {ownerDocument: doc, get isConnected() { return alive; }, closest: () => shown ? null : root};
+Object.assign(win, {SpeechRecognition: Recognition, CustomEvent}); Object.assign(doc, {defaultView: win, hidden: false});
+const heard = [], states = [], take = list => list.splice(0), last = () => made.at(-1);
+const session = (more = {}) => voiceSession({root, heard: (texts, final) => heard.push([texts, final]), changed: state => states.push(state), ...more});
+const result = (final, ...texts) => { const part = texts.map(transcript => ({transcript})); part.isFinal = final; return {results: [part]}; };
+const voice = session();
+
+// 🔎 where the sound goes is known before anything is opened
+for (const [says, means] of [["available", "device"], ["downloadable", "download"], ["downloading", "download"], ["unavailable", "outside"]]) { room = says; assert.equal(await voice.where(), means); }
+assert.deepEqual(take(asked)[0], ["available", {langs: ["ja-JP"], processLocally: true}]);
+assert.equal(made.length, 0);
+
+// 🔒 on the device: asked for as such, and never sent elsewhere when it cannot be
+room = "available"; assert.equal(await voice.start("device"), true);
+assert.deepEqual([last().processLocally, last().lang, last().continuous, last().started], [true, "ja-JP", false, true]);
+last().onstart(); assert.deepEqual(take(states), ["preparing", "live"]);
+assert.equal(await voice.start("outside"), false);   // one at a time
+voice.stop(); assert.equal(last().aborted, true); assert.deepEqual(take(states), ["idle"]);
+room = "unavailable"; let count = made.length;
+assert.equal(await voice.start("device"), false); assert.equal(made.length, count); assert.deepEqual(take(states), ["preparing", "unavailable"]);
+room = "downloadable"; take(asked); assert.equal(await voice.start("device"), true); assert.equal(asked.at(-1)[0], "install"); voice.stop();
+installs = false; count = made.length; assert.equal(await voice.start("device"), false); assert.equal(made.length, count); installs = true;
+room = "available"; const late = voice.start("device"); voice.stop(); assert.equal(await late, false); assert.equal(made.length, count); take(states);
+
+// 💬 a sentence at a time: while it is said, once when it is settled, then the next one is awaited
+assert.equal(await voice.start("outside"), true); assert.equal(last().processLocally, undefined); last().onstart();
+last().onresult(result(false, "戻って")); last().onresult(result(true, "戻ってきて", " 戻って来て ", "戻ってきて")); last().onresult(result(true, "戻ってきて"));
+assert.deepEqual(take(heard), [[["戻って"], false], [["戻ってきて", "戻って来て"], true]]);
+count = made.length; last().onend(); await pause(20); assert.equal(made.length, count + 1);
+last().onresult(result(false, "右に1")); last().onend(); assert.deepEqual(take(heard), [[["右に1"], false], [["右に1"], true]]);   // never called final
+await pause(20); last().onerror({error: "no-speech"}); last().onend(); await pause(400); assert.equal(voice.state, "live");
+// ⏹️ what comes after OFF is not heard
+const old = last(); voice.stop(); old.onresult(result(true, "しまって")); old.onend(); await pause(20); assert.deepEqual([heard.length, last() === old], [0, true]);
+
+// 🚪 every way out closes the microphone, and says why
+take(states);
+for (const [error, state] of [["not-allowed", "denied"], ["audio-capture", "silent"], ["network", "network"], ["service-not-allowed", "unavailable"], ["aborted", "idle"]]) {
+  await voice.start("outside"); last().onstart(); last().onerror({error}); assert.equal(voice.state, state); assert.equal(last().aborted, true); }
+const leaves = async out => { await voice.start("outside"); const mine = last(); mine.onstart(); await out(); assert.deepEqual([voice.state, mine.aborted], ["idle", true]); };
+await leaves(() => { doc.hidden = true; doc.dispatchEvent(new Event("visibilitychange")); doc.hidden = false; });
+await leaves(() => win.dispatchEvent(new Event("pagehide")));
+await leaves(() => { shown = false; doc.dispatchEvent(new Event("ui-chrome-view")); shown = true; });
+await leaves(async () => { alive = false; await pause(600); alive = true; });
+await leaves(() => session().start("outside"));
+await voice.start("outside"); last().onstart(); doc.dispatchEvent(new Event("ui-chrome-view")); assert.equal(voice.state, "live"); voice.stop();   // still here
+const brief = session({quiet: 50}); await brief.start("outside"); last().onstart(); await pause(600); assert.equal(brief.state, "quiet");
+await voice.start("outside"); count = made.length;   // one that ends at once each time is given up
+for (let n = 0; n < 4; n++) { last().onend(); await pause(800); } assert.deepEqual([voice.state, made.length], ["unavailable", count + 3]);
+refuse = true; assert.equal(await voice.start("outside"), false); assert.equal(voice.state, "unavailable"); refuse = false;
+voice.dispose(); assert.equal(await voice.start("outside"), false);
+
+// 🙅 a browser without it, or that cannot say where
+delete win.SpeechRecognition; assert.deepEqual([session().supported, await session().where(), await session().start("outside")], [false, "none", false]);
+win.webkitSpeechRecognition = class {}; assert.deepEqual([session().supported, await session().where()], [true, "outside"]);
+await assert.rejects(session().start(), TypeError);
+for (const wrong of [{lang: 1}, {quiet: 0}, {heard: null}, {record: true}]) assert.throws(() => session(wrong), TypeError);
+process.exit(0);
+"""
+
+
+@pytest.mark.skipif(not node26(), reason="Node 26+ not available")
+def test_a_voice_session_is_explicit_and_says_where_the_sound_goes(tmp_path):
+    """🎙️ Opened by a press only; on the device it never falls back to a service; OFF, leaving and silence close it; one sentence is heard once."""
+    source = sourceslib.js_source("voice.js")
+    (tmp_path / "voice.mjs").write_text(source, encoding="utf-8")
+    (tmp_path / "run.mjs").write_text(VOICE_TEST_JS, encoding="utf-8")
+    done = subprocess.run([node26(), str(tmp_path / "run.mjs")], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert not any(word in source for word in ("fetch(", "getUserMedia", "MediaRecorder", "localStorage", "sendBeacon", "WebSocket", "innerHTML"))
+
+
 # ═══ 📋 records board ═════════════════════════════════════════════════════════════════════════════════════
 
 # records.js contract with a minimal DOM stub: filter, drafts (storage), collect/apply, a file's drafts.
