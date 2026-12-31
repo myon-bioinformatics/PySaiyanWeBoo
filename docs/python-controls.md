@@ -141,7 +141,10 @@ session cancels stale tracking and `stop()` disarms and cancels any uncommitted
 movement. The host must tick even during missing detections, use one input mode
 at a time and cancel/stop on every camera lifecycle exit. No detector/model,
 camera auto-start, body data, or alternate shape/history renderer is supplied.
-Consumers should keep ordinary keyboard, tap and pointer paths. For a
-handwriting adapter reuse the existing stroke capture and explicit candidate
-confirmation; lost tracking discards only the tentative stroke. The current
-handwriting component is not changed by this provider.
+Consumers should keep ordinary keyboard, tap and pointer paths. For handwriting,
+`bindHandwriting(...)` returns `strokeTool`, the existing stroke capture as a
+`hand.js` tool: `trackedHand(hand(strokeTool), {project})` with `project` mapping
+normalized points into pad pixels draws into the same pad, `drop` keeps the ink
+for the existing read/candidate-confirmation path, and lost tracking (`cancel`)
+restores the canvas to before that tentative stroke only. Pointer and tracked
+strokes exclude each other; recognition still runs only when the reader asks.

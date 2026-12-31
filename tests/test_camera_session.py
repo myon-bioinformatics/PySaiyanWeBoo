@@ -128,6 +128,53 @@ for(const size of [320,1280]){
 """
         node_js(code)
 
+    @unittest.skipUnless(node26(), "Node 26 for tracked handwriting stroke")
+    def test_tracked_stroke_reuses_handwriting_capture_and_cancel_discards_only_it(self):
+        # PSWB #885: tracked points draw through the existing pad; lost tracking
+        # restores the canvas to before the tentative stroke, drop keeps ink
+        # for the same explicit read/confirm path. Synthetic input only.
+        code = (js_source("hand.js").replace("export ", "")
+                + js_source("handwriting.js").replace("export ", "") + r"""
+const assert=require("node:assert/strict");
+const node=()=>({children:[],dataset:{},value:"",textContent:"",disabled:false,handlers:{},
+  addEventListener(kind,fn){this.handlers[kind]=fn},setAttribute(){},
+  replaceChildren(){this.children=[]},append(child){this.children.push(child)}});
+const ctx={pixels:"",beginPath(){},moveTo(x,y){this.from=[x,y]},lineTo(x,y){this.to=[x,y]},
+  stroke(){this.pixels+=`${this.from}>${this.to};`},clearRect(){this.pixels=""},
+  getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);if(this.pixels)data[3]=255;
+    return{data,state:this.pixels}},
+  putImageData(image){this.pixels=image.state}};
+const pad={...node(),width:100,height:50,getContext:()=>ctx,
+  getBoundingClientRect:()=>({left:0,top:0,width:100,height:50}),
+  setPointerCapture(){},hasPointerCapture:()=>false,releasePointerCapture(){}};
+const parts={"[data-hand-pad]":pad};for(const name of ["target","selection","draft","status","read","confirm","all","clear"])
+  parts[`[data-hand-${name}]`]=node();
+globalThis.document={activeElement:null,createElement:()=>node()};
+const input={...node(),value:"12",selectionStart:0,selectionEnd:0,maxLength:-1,
+  setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end}};
+const bound=bindHandwriting({querySelector:s=>parts[s]},input,async()=>({text:"3"}));
+const tool=bound.strokeTool;
+assert.equal(tool.grab({x:-1,y:5}),false);
+assert.equal(tool.grab({x:10,y:10}),true);tool.move({x:20,y:12});tool.drop();
+const kept=ctx.pixels;assert.ok(kept.includes("10,10"));
+assert.equal(tool.grab({x:30,y:30}),true);tool.move({x:40,y:40});
+pad.handlers.pointerdown({button:0,pointerId:1,clientX:5,clientY:5,preventDefault(){}});
+tool.cancel();assert.equal(ctx.pixels,kept);  // only the tentative stroke is discarded
+tool.move({x:50,y:50});assert.equal(ctx.pixels,kept);
+// The full trackedHand path (confidence/freshness/stable) drives the same tool.
+const api=trackedHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*50})});api.start();
+const sample=(timestamp,holding,x=.6,y=.6)=>api.sample({timestamp,holding,x,y,confidence:1});
+sample(1,false);sample(2,false);sample(3,true);sample(4,true);sample(5,true,.7,.7);
+sample(6,false,.7,.7);sample(7,false,.7,.7);api.stop();
+assert.ok(ctx.pixels.length>kept.length);
+// Ink kept by drop reaches the existing explicit recognition + confirmation.
+await parts["[data-hand-read]"].handlers.click();
+assert.equal(parts["[data-hand-draft]"].value,"3");
+assert.equal(parts["[data-hand-confirm]"].disabled,false);
+bound.dispose();
+""")
+        node_js(code)
+
 
 if __name__ == "__main__":
     unittest.main()

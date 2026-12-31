@@ -7,7 +7,7 @@ export function bindHandwriting(root,input,recognize,{validate=()=>true,isCurren
   const q=s=>root.querySelector(s), pad=q("[data-hand-pad]"), ctx=pad.getContext("2d",{willReadFrequently:true});
   const target=q("[data-hand-target]"), selection=q("[data-hand-selection]"), draft=q("[data-hand-draft]");
   const status=q("[data-hand-status]"), read=q("[data-hand-read]"), confirm=q("[data-hand-confirm]");
-  let range, epoch=0, recognized=-1, pointer, ink=false;
+  let range, epoch=0, recognized=-1, pointer, previous, ink=false, tracked=false, beforeStroke=null;
   const snapshot=()=>({text:input.value,start:input.selectionStart,end:input.selectionEnd});
   const setRange=(start,end)=>{
     if(range&&(start!==range.start||end!==range.end)){changed();draft.value="";}
@@ -32,16 +32,15 @@ export function bindHandwriting(root,input,recognize,{validate=()=>true,isCurren
     setRange(input.selectionStart,input.selectionEnd);
   };
   const changed=()=>{++epoch;recognized=-1;confirm.disabled=true;status.textContent="";};
-  const clear=()=>{changed();ctx.clearRect(0,0,pad.width,pad.height);ink=false;draft.value="";};
+  const clear=()=>{changed();ctx.clearRect(0,0,pad.width,pad.height);ink=false;draft.value="";tracked=false;beforeStroke=null;previous=undefined;};
   const point=e=>{const b=pad.getBoundingClientRect();return[(e.clientX-b.left)*pad.width/b.width,(e.clientY-b.top)*pad.height/b.height]};
   function put(a,b){ctx.strokeStyle="#111";ctx.lineWidth=6;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();}
   on(pad,"pointerdown", e=>{
-    if(!current()||pointer!==undefined||e.button!==0)return;
+    if(!current()||pointer!==undefined||tracked||e.button!==0)return;
     e.preventDefault();if(!range||range.text!==input.value)range=snapshot();changed();draft.value="";
     pointer=e.pointerId;pad.setPointerCapture(pointer);
     const a=point(e);put(a,[a[0]+0.1,a[1]]);ink=true;previous=a;
   });
-  let previous;
   on(pad,"pointermove",e=>{
     if(!current()||e.pointerId!==pointer)return;
     const samples=e.getCoalescedEvents?.();
@@ -51,6 +50,30 @@ export function bindHandwriting(root,input,recognize,{validate=()=>true,isCurren
   });
   const release=e=>{if(e.pointerId===pointer){pointer=undefined;previous=undefined}};
   on(pad,"pointerup",release);on(pad,"pointercancel",release);on(pad,"lostpointercapture",release);
+  // The same stroke capture as a hand.js tool, so trackedHand(hand(strokeTool),{project})
+  // feeds tracked points (projected into pad pixels) into this pad with no second
+  // stroke store: drop keeps the ink for the existing read/confirm path, and cancel
+  // (tracking lost) restores the canvas to before this tentative stroke only.
+  const strokeTool={
+    grab(p){
+      if(!current()||pointer!==undefined||tracked||!p||![p.x,p.y].every(Number.isFinite)
+        ||p.x<0||p.y<0||p.x>pad.width||p.y>pad.height)return false;
+      beforeStroke={image:ctx.getImageData(0,0,pad.width,pad.height),ink};
+      if(!range||range.text!==input.value)range=snapshot();
+      changed();draft.value="";tracked=true;
+      previous=[p.x,p.y];put(previous,[p.x+0.1,p.y]);ink=true;return true;
+    },
+    move(p){
+      if(!tracked||!current()||!p||![p.x,p.y].every(Number.isFinite))return;
+      const next=[p.x,p.y];put(previous,next);previous=next;
+    },
+    drop(){if(tracked){tracked=false;previous=undefined;beforeStroke=null;}},
+    cancel(){
+      if(!tracked)return;
+      tracked=false;previous=undefined;
+      if(beforeStroke){ctx.putImageData(beforeStroke.image,0,0);ink=beforeStroke.ink;beforeStroke=null;}
+    },
+  };
   on(q("[data-hand-all]"),"click",()=>{if(current())setRange(0,input.value.length)});
   on(q("[data-hand-clear]"),"click",clear);
   on(input,"input",()=>{changed();if(current())render()});
@@ -85,5 +108,5 @@ export function bindHandwriting(root,input,recognize,{validate=()=>true,isCurren
   // An owner invalidates on layer/track/scene changes even if its text is identical.
   // Closing removes listeners on the external field and invalidates pending recognition.
   const invalidate=()=>{const active=pointer;pointer=undefined;previous=undefined;if(active!==undefined&&pad.hasPointerCapture(active))pad.releasePointerCapture(active);clear()};
-  return {invalidate,dispose(){lifetime.abort();invalidate();target.replaceChildren();}};
+  return {strokeTool,invalidate,dispose(){lifetime.abort();invalidate();target.replaceChildren();}};
 }
