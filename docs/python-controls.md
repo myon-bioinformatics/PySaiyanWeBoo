@@ -14,7 +14,7 @@ HTML generation does not require Node; tests start Node 26+ through the locked
 | `progress_html("書き出し", id="export", value=3, maximum=8)` | Labelled native `<progress>` (`role="progressbar"`); `shape="bar"` (default), `shape="ring"` (a circle), `shape="ticks"` (tick marks, the first `value` lit: 7 of 10) or `shape="tank"` (a still liquid level, as tall as value of maximum); ticks count whole steps (an integer maximum 1 to 100, an integer value), a lit mark filled and an unlit one outlined; `value=None` is indeterminate (a still dashed ring plus `indeterminate`, default 不定, not a partial arc); "3 / 8" beside it as given, never rounded; `busy.js` `setProgress(box, value, max?)` or a `ui-progress` event (`detail: {value, max}`); `color="#rrggbb"` rides in `data-color` and busy.css reads it and the filled share with typed `attr()` (`type(<color>)` / `type(<number>)` over `value`/`max`), no inline style; browsers without typed `attr()` keep the native fill and the "3 / 8" text |
 | `waffle_html("達成", id="done", value=72)` | Waffle: `value` of `maximum` (default 100, so 10x10) as dots in rows of ten, the first `value` filled; `progress_html(shape="waffle")`, so the same native progress, "72 / 100" and `setProgress` / `ui-progress`; whole steps only (1 to 100); still |
 | `js_source("hand.js")` | ✋ Grab, move, spread, let go: `bindHand(surface, tool)` feeds `tool` from fingers, a mouse and its wheel, and leaves what `tool.grab(point)` refuses to the surface's own listeners (a 3D view's camera). `hand(tool)` is the same rule with no DOM (`down` / `move` / `up` / `cancel` with an id, a point and a time), so a camera or an XR hand can drive it. Nothing is sent or kept |
-| `js_source("voice.js")` | 🎙️ Listen, only after a press: `voiceSession({root, lang, heard, changed, active, quiet})` hands each short sentence to `heard(texts, final)`. `places` says beforehand where the sound can be recognised (`"device"`, `"outside"`, or nothing), and `start("device")` never falls back to `"outside"`. See [One explicit listening session](#one-explicit-listening-session) |
+| `js_source("voice.js")` | 🎙️ Listen, only after a press: `voiceSession({root, lang, heard, changed, active, quiet})` hands each short sentence to `heard(texts, final, origin)`. `places` says beforehand where the sound can be recognised (`"device"`, `"outside"`, or nothing), and `start("device")` never falls back to `"outside"`. See [One explicit listening session](#one-explicit-listening-session) |
 | `select((("a", "項目A"),), id="choice", label="選択")` | Native keyboard-accessible dropdown |
 | `input_field(id="query", label="検索", type="search", error="形式が違います")` | Labeled input; `error` sets `aria-invalid` and a message next to the field, linked with `aria-describedby` (no shake); `input.js` `setInputError(input, message)` or a `ui-input-error` event (`detail: {message}`) |
 | `textarea(id="source", label="原文")` | Multiline text |
@@ -124,8 +124,11 @@ the place they chose to `start(place)`: `"device"` sets `processLocally`, asks
 anything; `places` no longer lists it after that. The question is not asked on load because
 it ends the whole page in Chromium-built browsers that lack the service.
 
-Each sentence is a session of its own, restarted while it is on: `heard([text], false)`
-while it is being spoken, then once `heard(texts, true)`, the likeliest wording first.
+Each sentence is a session of its own, restarted while it is on: `heard([text], false, "interim")`
+while it is being spoken, then once `heard(texts, true, "final")`, the likeliest wording first.
+If recognition disconnects without a final result, retained partial dictation text is passed as
+`heard([text], true, "fallback")`. It is not confirmation: consumers that automatically act
+on a recognized command must require `final && origin === "final"`.
 `stop()` aborts, so nothing said before OFF arrives after it. It also stops by itself when
 the document or `root` is hidden or leaves the page, `active()` says no, another session
 starts, the page is left, or nobody speaks for `quiet` ms. `changed(state)` gives `idle`,

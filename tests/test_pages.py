@@ -7370,7 +7370,7 @@ class Recognition {
 const doc = new EventTarget(), win = new EventTarget(), root = {ownerDocument: doc, get isConnected() { return alive; }, closest: () => shown ? null : root};
 Object.assign(win, {SpeechRecognition: Recognition, CustomEvent}); Object.assign(doc, {defaultView: win, hidden: false});
 const heard = [], states = [], take = list => list.splice(0), last = () => made.at(-1);
-const session = (more = {}) => voiceSession({root, heard: (texts, final) => heard.push([texts, final]), changed: state => states.push(state), ...more});
+const session = (more = {}) => voiceSession({root, heard: (texts, final, origin) => heard.push([texts, final, origin]), changed: state => states.push(state), ...more});
 const result = (final, ...texts) => { const part = texts.map(transcript => ({transcript})); part.isFinal = final; return {results: [part]}; };
 const voice = session();
 
@@ -7395,12 +7395,16 @@ installs = true;
 // 💬 a sentence at a time: while it is said, once when it is settled, then the next one is awaited
 assert.equal(await voice.start("outside"), true); assert.equal(last().processLocally, undefined); last().onstart();
 last().onresult(result(false, "戻って")); last().onresult(result(true, "戻ってきて", " 戻って来て ", "戻ってきて")); last().onresult(result(true, "戻ってきて"));
-assert.deepEqual(take(heard), [[["戻って"], false], [["戻ってきて", "戻って来て"], true]]);
-count = made.length; last().onend(); await pause(20); assert.equal(made.length, count + 1);
-last().onresult(result(false, "右に1")); last().onend(); assert.deepEqual(take(heard), [[["右に1"], false], [["右に1"], true]]);   // never called final
+assert.deepEqual(take(heard), [[["戻って"], false, "interim"], [["戻ってきて", "戻って来て"], true, "final"]]);
+count = made.length; last().onend(); await pause(20); assert.equal(made.length, count + 1); assert.deepEqual(take(heard), []);
+last().onresult(result(false, "戻ってきて")); last().onend(); assert.deepEqual(take(heard), [[["戻ってきて"], false, "interim"], [["戻ってきて"], true, "fallback"]]);   // disconnect is not a recognition final
 await pause(20); last().onerror({error: "no-speech"}); last().onend(); await pause(400); assert.equal(voice.state, "live");
 // ⏹️ what comes after OFF is not heard
-const old = last(); voice.stop(); old.onresult(result(true, "しまって")); old.onend(); await pause(20); assert.deepEqual([heard.length, last() === old], [0, true]);
+const old = last(); old.onresult(result(false, "しまって")); assert.deepEqual(take(heard), [[["しまって"], false, "interim"]]);
+voice.stop(); old.onresult(result(true, "しまって")); old.onend(); await pause(20); assert.deepEqual([heard.length, last() === old], [0, true]);
+// End arriving before the next visibility/watch callback must not deliver stale text.
+await voice.start("outside"); last().onstart(); last().onresult(result(false, "戻ってきて")); take(heard);
+doc.hidden = true; last().onend(); doc.hidden = false; assert.deepEqual([take(heard), voice.state], [[], "idle"]);
 
 // 🚪 every way out closes the microphone, and says why
 take(states);

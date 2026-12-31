@@ -394,7 +394,7 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
 
 # 🎙️ One explicit listening session: the browser's own speech recognition, where the sound goes named before it starts. A short sentence at a time.
 VOICE_JS = r"""/* 🎙️ voice.js: one explicit listening session per document, on the browser's own speech recognition. No recording, storage or request of its own. */
-/** options: root (what the session belongs to), lang, heard(texts, final) with the likeliest wording first, changed(state), active() and quiet (ms without a word
+/** options: root (what the session belongs to), lang, heard(texts, final, origin) with the likeliest wording first (origin: "interim", "final", or "fallback" on disconnect), changed(state), active() and quiet (ms without a word
  * before it switches itself off). States: idle, preparing, fetching (the language, once), live, and why it ended: quiet, denied, silent (no microphone),
  * network, missing (not on this device), unavailable. */
 export function voiceSession(options){
@@ -435,7 +435,7 @@ export function voiceSession(options){
  function listen(mine,place){
   if(!allowed())return stop();
   const now=new Recognition(),begun=Date.now();let said=false,last="";
-  const current=()=>mine===token&&one===now,tell=(texts,final)=>{if(final){said=true;misses=0}heard(texts,final)};
+  const current=()=>mine===token&&one===now,tell=(texts,final,origin)=>{if(final){said=true;misses=0}heard(texts,final,origin)};
   one=now;now.lang=lang;now.continuous=false;now.interimResults=true;now.maxAlternatives=4;   // one sentence a session: continuous repeats or never settles in some browsers
   if(place==="device")now.processLocally=true;
   now.onstart=()=>{if(!current())return;if(!allowed())stop();else if(state!=="live"){spoke=Date.now();say("live")}};
@@ -446,13 +446,14 @@ export function voiceSession(options){
    const parts=Array.from(event.results),done=parts.find(part=>part.isFinal);
    last=parts.map(part=>part[0]?.transcript??"").join("").trim();
    const texts=done?[...new Set(Array.from(done,({transcript})=>transcript.trim()))].filter(Boolean):[last];
-   if(texts[0])tell(texts,Boolean(done))};
+   if(texts[0])tell(texts,Boolean(done),done?"final":"interim")};
   now.onerror=({error})=>{
    if(!current()||error==="no-speech")return;   // its end follows, and the next sentence is awaited
    stop({aborted:"idle","not-allowed":"denied","audio-capture":"silent",network:"network"}[error]??"unavailable")};
   now.onend=()=>{
    if(!current())return;
-   if(!said&&last)tell([last],true);   // some browsers end without calling anything final
+   if(!allowed())return stop();
+   if(!said&&last)tell([last],true,"fallback");   // end is a disconnect, not a final recognition; retain the dictation text only
    if(!current())return;
    one=null;
    if(!allowed())return stop();
