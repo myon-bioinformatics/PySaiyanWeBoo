@@ -28,6 +28,7 @@ __all__ = [
     "DEFAULT_SNAP_ANGLE_EPS_DEG",
     "DEFAULT_SAMPLES",
     "magsafe_ui_html",
+    "magsafe_pose_html",
 ]
 
 DEFAULT_CAPTURE_RADIUS_MM = 18.0
@@ -139,6 +140,56 @@ def _merge_words(words: Mapping[str, str] | None) -> dict[str, str]:
             raise ValueError(f"words[{key!r}] must be str")
         merged[key] = val
     return merged
+
+
+def _fixed_ring(out_r, in_r, bar_half_w, bar_y):
+    return (
+        f'<circle class="ms-ring-outer" data-ring cx="0" cy="0" r="{out_r:.2f}" fill="none" stroke="#64748b" stroke-width="0.6" stroke-dasharray="1.5 1.5"/>'
+        f'<circle class="ms-ring-inner" data-ring cx="0" cy="0" r="{in_r:.2f}" fill="none" stroke="#64748b" stroke-width="0.5"/>'
+        f'<rect class="ms-align-target" data-hollow x="{-bar_half_w:.2f}" y="{bar_y:.2f}" width="{bar_half_w * 2:.2f}" height="10" rx="2" fill="none" stroke="#64748b" stroke-width="0.6"/>'
+    )
+
+
+def _moving_ring(out_r, in_r, bar_half_w, bar_y):
+    return (
+        f'<g data-magsafe-movable>'
+        f'<circle class="ms-magnet-outer" data-ring cx="0" cy="0" r="{out_r:.2f}" fill="none" stroke="#0f172a" stroke-width="1.2"/>'
+        f'<circle class="ms-magnet-inner" data-ring cx="0" cy="0" r="{in_r:.2f}" fill="none" stroke="#334155" stroke-width="1.0"/>'
+        f'<rect class="ms-align-bar" data-hollow x="{-bar_half_w:.2f}" y="{bar_y:.2f}" width="{bar_half_w * 2:.2f}" height="10" rx="2" fill="none" stroke="#0f172a" stroke-width="1.0"/>'
+        f'<line class="ms-center-mark" x1="-2.5" y1="0" x2="2.5" y2="0" fill="none" stroke="#0f172a" stroke-width="0.6"/>'
+        f'<line class="ms-center-mark" x1="0" y1="-2.5" x2="0" y2="2.5" fill="none" stroke="#0f172a" stroke-width="0.6"/>'
+        f"</g>"
+    )
+
+
+def magsafe_pose_html(*, label: str, offset_mm: float, angle_deg: float, offset_limit_mm: float) -> str:
+    """The existing ring geometry as a controlled signed-axis input projection.
+
+    The caller owns the actual model and updates the movable group. No calculation,
+    capture threshold, second state store or timer is created by this fragment.
+    Native numeric inputs remain the accessible keyboard alternative.
+    """
+    try:
+        valid = all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
+                    for v in (offset_mm, angle_deg, offset_limit_mm))
+    except OverflowError:
+        valid = False
+    if not valid:
+        raise ValueError("pose must be finite")
+    if offset_limit_mm <= 0 or abs(offset_mm) > offset_limit_mm:
+        raise ValueError("pose is outside the signed-axis input window")
+    out_r, in_r = DEFAULT_OUTER_RADIUS_MM, DEFAULT_INNER_RADIUS_MM
+    half, bar = round((out_r - in_r) * .5, 2), round(in_r + 3, 2)
+    moving = _moving_ring(out_r, in_r, half, bar).replace(
+        '<g data-magsafe-movable>', f'<g data-magsafe-movable transform="translate({offset_mm:g} 0) rotate({-angle_deg:g})">', 1)
+    half_x, half_y = offset_limit_mm + out_r + 7, out_r + 16
+    if not math.isfinite(2*half_x):
+        raise ValueError("pose window is too large")
+    return (
+        f'<svg data-magsafe-pose viewBox="{-half_x:g} {-half_y:g} {2*half_x:g} {2*half_y:g}" role="img" aria-label="{_attr_text(label)}" '
+        'style="display:block;width:100%;max-width:420px;height:auto;touch-action:none;cursor:grab;background:#f8fafc;margin:auto">'
+        f'{_fixed_ring(out_r, in_r, half, bar)}{moving}</svg>'
+    )
 
 
 def magsafe_ui_html(
@@ -503,20 +554,12 @@ def magsafe_ui_html(
         f'<svg class="ms-svg magsafe-stage-svg" viewBox="-42 -42 84 84" role="img" aria-label="{safe_aria}">'
         f'<circle class="ms-capture capture-zone" data-magsafe-capture data-ring cx="0" cy="0" r="{cap_r:.2f}" fill="none" stroke="#93c5fd" stroke-width="0.6" stroke-dasharray="2.2 1.8"/>'
         f'<circle class="ms-contour" data-contour cx="0" cy="0" r="{round(cap_r * 0.55, 2):.2f}" fill="none" stroke="#cbd5e1" stroke-width="0.45"/>'
-        f'<circle class="ms-ring-outer" data-ring cx="0" cy="0" r="{out_r:.2f}" fill="none" stroke="#64748b" stroke-width="0.6" stroke-dasharray="1.5 1.5"/>'
-        f'<circle class="ms-ring-inner" data-ring cx="0" cy="0" r="{in_r:.2f}" fill="none" stroke="#64748b" stroke-width="0.5"/>'
-        f'<rect class="ms-align-target" data-hollow x="{-bar_half_w:.2f}" y="{bar_y:.2f}" width="{bar_half_w * 2:.2f}" height="10" rx="2" fill="none" stroke="#64748b" stroke-width="0.6"/>'
+        f"{_fixed_ring(out_r, in_r, bar_half_w, bar_y)}"
         f'<polyline class="ms-trajectory" data-trajectory fill="none" stroke="#0284c7" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round" points=""/>'
         f'<path class="ms-vector" data-vector fill="none" stroke="#e11d48" stroke-width="0.9" stroke-linecap="round" d=""/>'
         f'<path class="ms-arc" data-arc fill="none" stroke="#7c3aed" stroke-width="0.8" stroke-linecap="round" d=""/>'
         f'<circle class="ms-ripple" data-ripple cx="0" cy="0" r="0" fill="none" stroke="#16a34a" stroke-width="1.2" opacity="0"/>'
-        f'<g data-magsafe-movable>'
-        f'<circle class="ms-magnet-outer" data-ring cx="0" cy="0" r="{out_r:.2f}" fill="none" stroke="#0f172a" stroke-width="1.2"/>'
-        f'<circle class="ms-magnet-inner" data-ring cx="0" cy="0" r="{in_r:.2f}" fill="none" stroke="#334155" stroke-width="1.0"/>'
-        f'<rect class="ms-align-bar" data-hollow x="{-bar_half_w:.2f}" y="{bar_y:.2f}" width="{bar_half_w * 2:.2f}" height="10" rx="2" fill="none" stroke="#0f172a" stroke-width="1.0"/>'
-        f'<line class="ms-center-mark" x1="-2.5" y1="0" x2="2.5" y2="0" fill="none" stroke="#0f172a" stroke-width="0.6"/>'
-        f'<line class="ms-center-mark" x1="0" y1="-2.5" x2="0" y2="2.5" fill="none" stroke="#0f172a" stroke-width="0.6"/>'
-        f"</g>"
+        f"{_moving_ring(out_r, in_r, bar_half_w, bar_y)}"
         f"</svg>"
         f"</div>"
         f'<p class="ms-hint">{safe_hint}</p>'

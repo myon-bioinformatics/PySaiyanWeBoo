@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 import json
 import unittest
 
-from pswlib.magsafe_ui import magsafe_ui_html
+from pswlib.magsafe_ui import magsafe_ui_html, magsafe_pose_html
 from pswlib.shared import UI_FONT
 
 
@@ -69,6 +69,25 @@ class MagSafeUiTests(unittest.TestCase):
         section = next(attrs for tag, attrs in parsed.elements if tag == "section")
         cfg = json.loads(section["data-magsafe-config"] or "{}")
         self.assertEqual(cfg["curves"]["schema"], "render.curve/1")
+
+    def test_controlled_pose_is_the_same_ring_without_a_second_model(self) -> None:
+        base, controlled = _Parser(), _Parser()
+        base.feed(magsafe_ui_html())
+        controlled.feed(magsafe_pose_html(label="角度 <位置>", offset_mm=-30, angle_deg=90, offset_limit_mm=30))
+        # Exact same target and movable geometry; only the parent's pose projection changes.
+        for key in ("ms-ring-outer", "ms-ring-inner", "ms-align-target", "ms-magnet-outer", "ms-magnet-inner", "ms-align-bar"):
+            self.assertEqual([a for _, a in base.elements if a.get("class") == key],
+                             [a for _, a in controlled.elements if a.get("class") == key])
+        shape = next(a for _, a in controlled.elements if "data-magsafe-movable" in a)
+        self.assertEqual(shape["transform"], "translate(-30 0) rotate(-90)")
+        svg = next(a for tag, a in controlled.elements if tag == "svg")
+        self.assertEqual(svg["aria-label"], "角度 <位置>")
+        self.assertEqual(svg["viewbox"], "-64.5 -43.5 129 87")
+        self.assertTrue(all(tag not in {"script", "input", "button"} for tag, _ in controlled.elements))
+        self.assertTrue(all("data-magsafe-root" not in a and "data-magsafe-state" not in a for _, a in controlled.elements))
+        for r, angle, limit in ((31, 0, 30), (0, float("nan"), 30), (0, 0, 0), (True, 0, 30), (0, 0, float("inf")), (0, 0, 1e308), (10**400, 0, 30)):
+            with self.subTest(r=r, angle=angle, limit=limit), self.assertRaises(ValueError):
+                magsafe_pose_html(label="位置", offset_mm=r, angle_deg=angle, offset_limit_mm=limit)
 
     def test_invalid_inputs_rejected(self) -> None:
         with self.assertRaises(ValueError):
