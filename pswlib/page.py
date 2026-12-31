@@ -20,7 +20,7 @@ from urllib.parse import urlencode, urlsplit
 
 from pswlib import chrome as chromelib
 from pswlib.assets import asset_text
-from pswlib.shared import entry_binder
+from pswlib.shared import PROSE_BLOCK_FIELDS, _blocks, entry_binder, prose_block_html
 
 _ENTRY_NAMES = (
     "AUTO_THEME", "CANDIDATE_THEMES", "COMPONENTS", "EMBEDDED_UI_JS", "HOME_MANIFEST", "MODE_PANELS", "THEMES",
@@ -781,7 +781,7 @@ def _page_mode_panels_block(block: Mapping[str, Any], *, depth: int, static_only
 _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
     kind: frozenset(fields) | {"type"}
     for kind, fields in {
-        "heading": {"text", "level"}, "text": {"text", "muted"}, "output": {"text", "theme"}, "table": {"headers", "rows", "caption"},
+        "heading": {"text", "level"}, "output": {"text", "theme"},
         "card": {"title", "text", "note", "action", "href", "look", "blocks"}, "links": {"items", "look"}, "image": {"src", "alt", "width", "height"},
         "kv": {"rows"}, "badges": {"items"}, "section": {"title", "look", "blocks", "_feature_source"}, "tabs": {"tabs", "id", "look"},
         "runbook": {"books", "choice", "id", "env", "notice", "layout"},
@@ -807,23 +807,7 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
                         "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
                         "html", "target", "key", "options", "list_html", "action_label", "selected_label"},
     }.items()
-}
-
-
-@_from_entry
-def _page_table_block(block: dict[str, Any]) -> str:
-    headers, rows = block.get("headers"), block.get("rows")
-    if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
-        raise ValueError("table has headers and up to 2000 rows")
-    headers = [_spec_text(h, "table header", limit=200) for h in headers]
-    rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c), "table cell", limit=2000) for c in r]
-            if isinstance(r, list) else _raise("a table row is a list") for r in rows]
-    caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
-    # ↔️ in its own sideways scroll box, as a Markdown table is, so a wide table never widens a phone's page
-    shown = table(headers, rows, caption=caption) if _INLINE.get() is None else table(
-        [_words(h) for h in headers], [[_words(c) for c in r] for r in rows], caption=caption, trusted_html=True, trusted_headers=True)
-    return scroll_html(shown, label=caption or "表", kind="table")
-
+} | PROSE_BLOCK_FIELDS
 
 @_from_entry
 def _page_links_block(block: dict[str, Any]) -> str:
@@ -904,9 +888,8 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
             raise ValueError("heading level is 1..6")
         classes = ' class="ui-title"' if level == 1 else ""
         return f'<h{level}{classes}>{_words(_spec_text(block.get("text"), "heading", limit=300, required=True))}</h{level}>'
-    if kind == "text":
-        classes = ' class="ui-muted"' if block.get("muted") is True else ""
-        return "".join(f"<p{classes}>{_words(line)}</p>" for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
+    if kind in PROSE_BLOCK_FIELDS:
+        return prose_block_html(block, words=_words)
     if kind == "output":
         theme = _spec_text(block.get("theme", "auto"), "output theme", limit=16)
         if theme != "auto" and theme not in output_palettes():
@@ -924,8 +907,6 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
         if pattern not in TOOL_SCREEN_PATTERNS:
             raise ValueError(f"tool-screen pattern is one of {', '.join(TOOL_SCREEN_PATTERNS)}")
         return tool_screen_html(pattern, {k: v for k, v in block.items() if k not in ("type", "pattern")})
-    if kind == "table":
-        return _page_table_block(block)
     if kind == "card":
         inner = "".join(_page_block(b, depth=depth + 1, static_only=static_only) for b in _blocks(block.get("blocks", []), depth))
         body = f"<p>{_words(_spec_text(block['text'], 'card text'))}</p>" if "text" in block else ""
@@ -1345,20 +1326,6 @@ def page_fragment_css(fragment: str) -> str:
     if "data-ui-trackpad" in fragment:
         css += css_source("trackpad.css")
     return _css_once(css)
-
-
-@_from_entry
-def _raise(message: str) -> Any:
-    raise ValueError(message)
-
-
-@_from_entry
-def _blocks(value: Any, depth: int) -> list:
-    if depth >= 4:
-        raise ValueError("blocks nest at most 4 deep")
-    if not isinstance(value, list) or len(value) > 500:
-        raise ValueError("blocks is a list of at most 500 entries")
-    return value
 
 
 @_from_entry

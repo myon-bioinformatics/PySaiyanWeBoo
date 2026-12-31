@@ -184,7 +184,7 @@ print(json.dumps(scene, ensure_ascii=False))
     def test_observed_comparison_card(self):
         """Fixed display fixture; the renderer does not obtain CI timings or infer improvement."""
         code = r'''
-import base64, json, sys
+import json, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 root, staged = map(Path, sys.argv[1:])
@@ -204,9 +204,11 @@ for theme in ("github-like", "terminal"):
     doc = market.render_document(note, markdown=md, dragowing=dw, theme=theme,
         cards=[("Python 3.15・JUnit テスト工程", chart + "\n\n" + stats)])
     tree = HtmlTree(doc)
-    image, = tree.css("main .ui-card figure.dragowing-figure img")
-    svg = ET.fromstring(base64.b64decode(image.attributes["src"].split(",", 1)[1], validate=True))
-    labels = {"".join(node.itertext()) for node in svg.iter() if node.tag.endswith("}text")}
+    image, = tree.css("main .ui-card figure.dragowing-figure svg")
+    assert image.attributes["role"] == "img" and image.attributes["aria-label"]
+    svg, = map(ET.fromstring, re.findall(r'<figure class="dragowing-figure">(<svg\b.*?</svg>)', doc, re.S))
+    assert svg.tag == "svg" and svg.get("viewBox")
+    labels = {"".join(node.itertext()) for node in svg.iter("text")}
     assert {"416 秒", "369 秒"} <= labels, labels
     assert [n.text() for n in tree.css("main .ui-stat-value")] == ["−47 秒", "11.3%"]
     assert note in tree.css_first("main").text()
@@ -383,7 +385,7 @@ source = "\n\n".join((
                        orientation="h", value_suffix=" ms"),
 ))
 chart = market.render_document(source, markdown=md, dragowing=dw)
-assert len(bp.HtmlTree(chart).css("figure.dragowing-figure img")) == 2
+assert len(bp.HtmlTree(chart).css("figure.dragowing-figure svg[role=img][aria-label]")) == 2
 print(json.dumps({"schema": "pswb-asset-observation/1",
                   "python": ".".join(map(str, sys.version_info[:2])),
                   "provider_sha256": {m.__name__: digest(Path(m.__file__).read_bytes())
@@ -415,7 +417,7 @@ print(json.dumps({"schema": "pswb-asset-observation/1",
     def test_taxonomy_topology_comparison(self):
         """Produce real topology summaries and render the same original edges."""
         code = r'''
-import base64, hashlib, json, os, sys
+import hashlib, json, os, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -455,7 +457,7 @@ fixtures = (
      [("A", "B"), ("B", "D"), ("D", "A")],
      {"A": [0, 1], "B": [-1, 0], "D": [0, -1]}, True),
 )
-cards, contract = [], []
+cards, contract, raw_figures = [], [], []
 margin = {"l": 128, "r": 48, "t": 96, "b": 80}
 for heading, nodes, edges, positions, expect_cycle in fixtures:
     graph = {"nodes": [{"id": node} for node in nodes],
@@ -488,6 +490,7 @@ for heading, nodes, edges, positions, expect_cycle in fixtures:
         f"E={row['edges']} / V={row['incident_nodes']} / "
         f"C={row['weakly_connected_components']['count']} / β₁={row['independent_cycles']}"))
     cards.append((heading, source))
+    raw_figures.append(ET.fromstring(dw.figure_svg(spec)))
     contract.append({"graph": graph, "hierarchy": row, "status": status, "color": color,
                      "margin": spec["layout"]["margin"]})
 
@@ -506,33 +509,38 @@ for theme in ("modern", "github-like"):
     tree = blueprobe.HtmlTree(page)
     assert len(tree.css("main .ui-grid")) == 1
     articles = tree.css("main .ui-grid article.ui-card")
-    images = tree.css("main .ui-grid article.ui-card figure.dragowing-figure img")
-    assert len(articles) == len(images) == 2
-    for article, image, record in zip(articles, images, contract):
+    images = tree.css("main .ui-grid article.ui-card figure.dragowing-figure svg")
+    svgs = list(map(ET.fromstring, re.findall(r'<figure class="dragowing-figure">(<svg\b.*?</svg>)', page, re.S)))
+    assert len(articles) == len(images) == len(svgs) == 2
+    for article, image, svg, raw, record in zip(articles, images, svgs, raw_figures, contract):
         assert record["status"] in article.text()
-        kind, payload = image.attributes["src"].split(",", 1)
-        assert kind == "data:image/svg+xml;base64"
-        svg = ET.fromstring(base64.b64decode(payload, validate=True))
-        assert svg.tag == ns + "svg"
-        texts = {"".join(node.itertext()) for node in svg.iter(ns + "text")}
+        assert svg.tag == "svg" and image.attributes["role"] == "img" and image.attributes["aria-label"]
+        texts = {"".join(node.itertext()) for node in svg.iter("text")}
         assert {node["id"] for node in record["graph"]["nodes"]} == texts
-        # Observe the real fenced SVG: margins survive Markdown delegation,
-        # edge paths stay clipped, and labels/markers can use the paper margin.
-        rect = svg.find(ns + "clipPath/" + ns + "rect")
+        # DRAgoWing now uses an ID-free polygon clip in the inline theme-aware SVG.
+        # Compare its exact corners and shape geometry to the canonical static drawing.
+        rect = raw.find(ns + "clipPath/" + ns + "rect")
         assert rect is not None and record["margin"] == margin
         assert {key: float(rect.get(key)) for key in ("x", "y", "width", "height")} == {
             "x": margin["l"], "y": margin["t"],
             "width": float(svg.get("width")) - margin["l"] - margin["r"],
             "height": float(svg.get("height")) - margin["t"] - margin["b"],
         }
-        clipped = [node for node in svg.iter() if node.get("clip-path")]
-        assert clipped and all(not list(node.iter(ns + "text"))
-                               and not list(node.iter(ns + "circle")) for node in clipped), \
-            "graph labels and markers must not inherit axis clipping"
-        assert sum(len(list(node.iter(ns + "path"))) for node in clipped) == 2*record["hierarchy"]["edges"]
+        l,t,w,h = (float(rect.get(key)) for key in ("x","y","width","height"))
+        corners = ",".join(f"{x:g}px {y:g}px" for x,y in ((l,t),(l+w,t),(l+w,t+h),(l,t+h)))
+        clipped = [node for node in svg.iter() if "clip-path:" in node.get("style","")]
+        assert clipped and all("clip-path:polygon("+corners+") view-box" in node.get("style") and
+                               not list(node.iter("text")) and not list(node.iter("circle")) for node in clipped)
+        paths = [path for node in clipped for path in node.iter("path")]
+        assert len(paths) == 2*record["hierarchy"]["edges"]
+        assert [p.get("d") for p in paths] == [p.get("d") for p in raw.iter(ns+"path")]
+        assert [(n.get("cx"),n.get("cy"),n.get("r")) for n in svg.iter("circle")] == [
+            (n.get("cx"),n.get("cy"),n.get("r")) for n in raw.iter(ns+"circle")]
         color = record["color"]
-        assert sum(n.get("fill") == color for n in svg.iter(ns + "circle")) == record["hierarchy"]["incident_nodes"]
-        assert sum(n.get("stroke") == color for n in svg.iter(ns + "path")) == 2*record["hierarchy"]["edges"]
+        assert sum(n.get("fill") == color for n in svg.iter("circle")) == record["hierarchy"]["incident_nodes"]
+        assert all(n.get("stroke") == color or color in n.get("style","") for n in paths)
+        assert all(n.get("fill") == "currentColor" for n in svg.iter("text"))
+        assert not list(svg.iter("clipPath")) and not any(n.get("id") for n in svg.iter())
     assert len(tree.css("main math msub")) == 1
     assert [n.text() for n in tree.css("main math mi")] == ["β", "E", "V", "C"]
     assert [n.text() for n in tree.css("main math mo")] == ["=", "−", "+"]
@@ -571,7 +579,7 @@ print(json.dumps({
 
     def test_existing_renderers_and_verified_temporary_cache(self):
         code = '''
-import base64, hashlib, json, os, sys, tempfile
+import hashlib, json, os, re, sys, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -1032,19 +1040,14 @@ def observe_static(page):
     assert [n.attributes["data-duration-us"] for n in tree.css("[data-track=video] .ui-media-clip")] == ["200000", "300000", "500000"]
     assert not tree.css("script")
     assert "架空データ" in tree.css_first("main").text()
-    images = tree.css("figure.dragowing-figure img")
+    images = tree.css("figure.dragowing-figure svg")
     assert len(images) == 5
-    svgs = []
-    for image in images:
-        src = image.attributes["src"]
-        assert src.startswith("data:image/svg+xml;base64,")
-        svg = base64.b64decode(src.split(",", 1)[1], validate=True)
-        # XML well-formedness belongs to the standard XML parser, not HTML.
-        assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
-        svgs.append(svg)
+    assert all(node.attributes.get("role") == "img" and node.attributes.get("aria-label") for node in images)
+    svgs = list(map(ET.fromstring, re.findall(r'<figure class="dragowing-figure">(?:(?!</figure>).)*?(<svg\\b.*?</svg>)', page, re.S)))
+    assert len(svgs) == 5 and all(svg.tag == "svg" and svg.get("viewBox") for svg in svgs), [(svg.tag, svg.attrib) for svg in svgs]
     # Exact text nodes, not substrings that could match unrelated SVG coordinates.
     def labels(svg):
-        return {node.text for node in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")}
+        return {node.text for node in svg.iter("text")}
     assert {"12.8 秒", "3.2 秒"} <= labels(svgs[0])
     assert {"12 件", "9 件", "6 件", "4 件", "3 件", "2 件"} <= labels(svgs[1])
     assert {"CCCC", "可逆変換", "完全性検証", "Markdown", "Web・文書"} <= labels(svgs[2])
@@ -1243,7 +1246,12 @@ with tempfile.TemporaryDirectory() as directory:
         "added": [{"source": "task", "target": "attempt-2", "label": "観測履歴"}],
         "removed": [], "changed": [],
         "unchanged": [{"source": "task", "target": "attempt-1", "label": "観測履歴"}]}
-    assert changes["layout_changed"] and not changes["figure_fields_changed"]
+    # An added node is not a move of the existing nodes (provider's placement contract).
+    assert not changes["layout_changed"] and not changes["figure_fields_changed"], changes
+    moved = json.loads(json.dumps(restored[2]))
+    moved["data"]["rows"] = [list(reversed(row)) for row in reversed(moved["data"]["rows"])]
+    moved_changes = aa.diagram_diff(restored[2], moved)
+    assert moved_changes["layout_changed"] and not moved_changes["nodes"]["changed"] and not moved_changes["edges"]["changed"], moved_changes
     assert not aa.diagram_diff(restored[2], restored[2])["layout_changed"]
     comparison = aa.compare_diagram_figures(restored[1], restored[2],
         title="同一タスクの履歴差分", before_label="再試行前", after_label="再試行後")
@@ -1289,7 +1297,7 @@ def mount_figure(spec, *, div_id):
 
 interactive = render(sample_markdown(interactive=True), figure_renderer=mount_figure)
 interactive_tree = HtmlTree(interactive)
-assert not interactive_tree.css("figure.dragowing-figure img")
+assert not interactive_tree.css("figure.dragowing-figure img") and not interactive_tree.css("figure.dragowing-figure svg")
 for n in range(1, 7):
     assert len(interactive_tree.css(f"#market-figure-{n}")) == 1
 scripts = interactive_tree.css("script")
@@ -1321,7 +1329,7 @@ assert streamed.stdout.strip() == hashlib.sha256(expected.encode()).hexdigest()
 tree = HtmlTree(expected)
 main = tree.css("main.ui-page")
 assert len(main) == 1 and "架空データ" in main[0].text()
-assert len(tree.css("main figure.dragowing-figure img")) == 5
+assert len(tree.css("main figure.dragowing-figure svg[role=img][aria-label]")) == 5
 assert len(tree.css("main figure.ui-flow")) == 1
 assert len(tree.css("main figure.ascii-artist-axis svg")) == 1
 assert len(tree.css("main figure.ascii-artist-grid rect")) == 27

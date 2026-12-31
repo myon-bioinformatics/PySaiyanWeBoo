@@ -214,6 +214,69 @@ def _spec_text(value: Any, label: str, *, limit: int = 4000, required: bool = Fa
         raise ValueError(f"invalid {label}")
     return value
 
+
+def _table_markup(headers, rows, *, header_text, cell, caption=None, id=None,
+                  row_attributes=None, row_headers=False):
+    """Common table assembly for authored prose and the full table provider."""
+    head = "".join(f'<th scope="col">{header_text(h)}</th>' for h in headers)
+    body = []
+    for index, row in enumerate(rows):
+        if len(row) != len(headers):
+            raise ValueError(f"row {index} has {len(row)} cells, expected {len(headers)}")
+        attrs = row_attributes(index) if row_attributes else ""
+        body.append(f"<tr{attrs}>" + "".join(cell(v, row_headers and i == 0)
+                                             for i, v in enumerate(row)) + "</tr>")
+    attrs = f' id="{_element_id(id)}"' if id else ""
+    return (f'<table class="ui-table"{attrs}>' + (f"<caption>{escape(caption)}</caption>" if caption else "")
+            + f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
+
+
+PROSE_BLOCK_FIELDS = {"text": frozenset({"type", "text", "muted"}),
+                      "table": frozenset({"type", "headers", "rows", "caption"})}
+
+
+def _blocks(value, depth):
+    if depth >= 4:
+        raise ValueError("blocks nest at most 4 deep")
+    if not isinstance(value, list) or len(value) > 500:
+        raise ValueError("blocks is a list of at most 500 entries")
+    return value
+
+
+def prose_block_html(block, *, words=escape):
+    """Only authored text and tables, sharing one validation and HTML path.
+
+    words is a caller's trusted inline Markdown renderer, or the text escape
+    function; it never receives arbitrary HTML fields, attributes or programs.
+    """
+    kind = block.get("type") if isinstance(block, dict) else None
+    if not isinstance(kind, str) or kind not in PROSE_BLOCK_FIELDS:
+        raise ValueError("live prose blocks allow only text and table")
+    if block.keys() - PROSE_BLOCK_FIELDS[kind]:
+        raise ValueError(f"{kind}: unknown field {sorted(block.keys() - PROSE_BLOCK_FIELDS[kind])}")
+    if kind == "text":
+        classes = ' class="ui-muted"' if block.get("muted") is True else ""
+        return "".join(f"<p{classes}>{words(line)}</p>"
+                       for line in _spec_text(block.get("text"), "text", required=True).split("\n\n"))
+    headers, rows = block.get("headers"), block.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list) or len(rows) > 2000:
+        raise ValueError("table has headers and up to 2000 rows")
+    headers = [_spec_text(h, "table header", limit=200) for h in headers]
+    if any(not isinstance(row, list) for row in rows):
+        raise ValueError("a table row is a list")
+    rows = [[_spec_text("" if c is None else (str(c) if isinstance(c, (int, float)) else c),
+                        "table cell", limit=2000) for c in row] for row in rows]
+    caption = _spec_text(block["caption"], "caption", limit=300) if "caption" in block else None
+    shown = _table_markup(headers, rows, header_text=words, cell=lambda value, _: f"<td>{words(value)}</td>",
+                          caption=caption)
+    return scroll_html(shown, label=caption or "表", kind="table")
+
+
+def prose_blocks_html(blocks, *, words=escape):
+    """A bounded list of static document text/table blocks, no page host."""
+    return "".join(prose_block_html(block, words=words) for block in _blocks(blocks, 0))
+
+
 def _spec_href(value: Any) -> str:
     """A link from a consumer's spec: a path relative to the generated page, or HTTPS without credentials."""
     value = _spec_text(value, "link href", limit=2048, required=True)

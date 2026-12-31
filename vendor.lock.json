@@ -238,11 +238,11 @@
     {
       "repository": "myon-bioinformatics/BlueProbe",
       "ref": "main",
-      "commit": "513383a4971e30780797483129589f05a0aa479e",
+      "commit": "5089bc05c60466ffdd1d996b01b7a1af7c010bd5",
       "source": "blueprobe.py",
       "destination": "vendor/blueprobe.py",
-      "blob_sha": "c957b4feaa532154dc86fce3a51afbeaddb124e9",
-      "sha256": "8b9c227244e01a3a6c8e9c2d3409260cbd3fe8a0cb48d7cbfcec41fea3fbde66"
+      "blob_sha": "34e084195cb0b2d4731e37d4c2c69611ba71c804",
+      "sha256": "dd5ca2da7b12b53c11d4fd2f51f848fd036d284423034ff7f81774e8a34999c6"
     },
     {
       "repository": "myon-bioinformatics/BlueProbe",

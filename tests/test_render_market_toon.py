@@ -223,6 +223,55 @@ class ToonBoundaryTests(unittest.TestCase):
             with self.subTest(patch=patch), self.assertRaises((TypeError, ValueError)):
                 market.document_block(value | {"appearance": patch})
 
+    def test_prose_blocks_mode_shares_native_table_and_rejects_page_operations(self):
+        from html import escape
+        from pswlib import shared
+        def dispatch(codec, *, text_renderers, value_renderers, plain_renderer):
+            self.assertFalse(text_renderers)
+            return value_renderers["blocks"]
+        inline = Mock(side_effect=lambda text, **_: escape(text))
+        md = SimpleNamespace(toon_fence_renderer=dispatch, markdown_inline_to_html=inline)
+        selected = market.fence_renderers(markdown=md, toon=object(), blocks="prose")
+        self.assertEqual(set(selected), {"mathml", "toon"})
+        blocks = [
+            {"type": "text", "text": "本文<iframe>"},
+            {"type": "table", "headers": ["量", "値"], "caption": "結果",
+             "rows": [["圧力", 101325], ["周波数", None], ["<img src=x onerror=x>", "0.5 s"]]},
+        ]
+        shown = selected["toon"](blocks)
+        self.assertEqual(shown, pagelib.page_fragment(blocks))
+        self.assertIn('<div class="ui-shell-scroll" data-ui-scroll="table"', shown)
+        self.assertEqual(market.scroll_markdown_tables(shown), shown)
+        self.assertEqual(shown.count('data-ui-scroll="table"'), 1)
+        self.assertIn('@media print{', market.table_scroll_css())
+        self.assertIn('{overflow:visible}', market.table_scroll_css())
+        self.assertIn("<td>101325</td>", shown)
+        self.assertIn("&lt;iframe&gt;", shown)
+        self.assertIn("&lt;img src=x onerror=x&gt;", shown)
+        self.assertNotIn("<iframe", shown)
+        self.assertNotIn("<img", shown)
+        self.assertTrue(all(call.kwargs["links"] is False for call in inline.call_args_list))
+        for bad in (
+            {"type": "search", "action": "/"},
+            {"type": "tool-screen", "html": "<iframe>"},
+            {"type": "screen", "blocks": []},
+            {"type": "params", "buttons": []},
+            {"type": "image", "src": "https://example.invalid/x.png"},
+            {"type": "card", "blocks": blocks},
+            {"type": "text", "text": "x", "html": "<iframe>"},
+            {"type": "text", "text": "x", "onclick": "evil()"},
+            {"type": "table", "headers": ["量"], "rows": [[1, 2]]},
+            {"type": "table", "headers": ["量"], "rows": [{"html": "x"}]},
+            {"type": "table", "headers": ["量"], "rows": [[{"html": "x"}]]},
+            {"type": []}, {"type": "text", "text": "x\x00y"},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                selected["toon"]([blocks[0], bad])
+        with self.assertRaises(ValueError):
+            shared.prose_blocks_html([blocks[0]] * 501)
+        with self.assertRaises(ValueError):
+            market.fence_renderers(markdown=md, toon=object(), blocks="prose", kinds={"blocks": print})
+
     def test_lightweight_selection_never_imports_the_page_host(self):
         code = r'''
 import sys
@@ -230,6 +279,15 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from pswlib import render_market as market
 assert set(market.fence_renderers(blocks=False)) == {"mathml"}
+from html import escape
+def prose_dispatch(codec, *, text_renderers, value_renderers, plain_renderer):
+    assert not text_renderers
+    return value_renderers["blocks"]
+from types import SimpleNamespace
+render = market.fence_renderers(markdown=SimpleNamespace(toon_fence_renderer=prose_dispatch,
+    markdown_inline_to_html=lambda text, **options: escape(text)), blocks="prose", toon=object())["toon"]
+assert "<td>0.5 s</td>" in render([{"type": "table", "headers": ["値"], "rows": [["0.5 s"]]}])
+assert "pswlib.page" not in sys.modules and "pswlib.parts" not in sys.modules
 assert "<mfrac>" in market.mathml_block_html(market.formula({"frac": ["x", 2]}))
 from types import SimpleNamespace
 def dispatch(codec, *, text_renderers, value_renderers, plain_renderer):
@@ -254,8 +312,10 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pswlib"
             target.mkdir()
-            for name in ("render_market.py", "interactive_preview.py"):
+            for name in ("render_market.py", "interactive_preview.py", "shared.py", "assets.py"):
                 (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
+            (target / "assets").mkdir()
+            shutil.copyfile(ROOT / "pswlib/assets/page-words.json", target / "assets/page-words.json")
             held = Path(directory) / "ironlib"                    # 🏷 Ironmate's modules, under their own names beside pswlib
             held.mkdir()
             # 📖 mathml.py reads TaxOntOy's table of written forms (math-notation.toon) with Ironmate's TOON reader
@@ -743,7 +803,7 @@ for theme in ("modern", "github-like"):
     tree = bp.HtmlTree(page)
     assert [node.text() for node in tree.css("main .ui-stat-value")] == ["3", "0"]
     assert len(tree.css("main figure.ui-flow")) == 1
-    assert len(tree.css("main figure.dragowing-figure img")) == 1
+    assert len(tree.css("main figure.dragowing-figure svg[role=img][aria-label]")) == 1
     assert not tree.css("script") and not tree.css("main pre")
 
     # TOON and native chart fences must share one sequence, including cards.
@@ -759,7 +819,7 @@ for theme in ("modern", "github-like"):
     tree = bp.HtmlTree(page)
     ids = [node.attributes.get("id") for node in tree.css("main div.ui-panel")]
     assert ids == ["market-figure-1", "market-figure-2", "market-figure-3"], ids
-    assert not tree.css("figure.dragowing-figure img")
+    assert not tree.css("figure.dragowing-figure img") and not tree.css("figure.dragowing-figure svg")
     scripts = tree.css("script")
     assert len(scripts) == 3
     assert all(node.attributes.get("type") == "module" and
@@ -1049,7 +1109,7 @@ assert len(tree.css(".ui-preview-screen [data-frame][hidden]")) == 2
 assert len(tree.css("section.ui-preview")) == 1
 assert len(tree.css(".ui-preview-controls input[type=range]")) == 1
 assert len(tree.css(".ui-preview-controls select option")) == 3
-assert page.count("image/svg+xml;base64,") == 3
+assert len(tree.css(".ui-preview-screen figure.dragowing-figure svg[role=img][aria-label]")) == 3
 for frame in spec["frames"]:
     record = frame["screen"]
     actual = dw.figure_fence_html(json.dumps({"kind": "spatial", "args": record["spatial"]}))
