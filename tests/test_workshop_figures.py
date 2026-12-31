@@ -28,8 +28,31 @@ AIRY = {
 }
 
 
-def test_kinds_are_the_workshop_five():
-    assert WORKSHOP_FIGURE_KINDS == ("chart", "table", "formula", "flow", "dashboard")
+def test_kinds_are_the_workshop_seven():
+    assert WORKSHOP_FIGURE_KINDS == ("chart", "table", "formula", "flow", "dashboard", "code", "box")
+
+
+def test_code_lines_reuse_code_block_and_escape():
+    html = workshop_figure_html({
+        "kind": "code", "title": "判定", "text": "vertical_clipping",
+        "lines": ["if height == 0:", "    return '<空>'"], "tone": "warning",
+    })
+    assert 'data-ui-workshop="code"' in html and 'data-tone="warning"' in html
+    assert "vertical_clipping" in html and "if height == 0:" in html
+    assert "&lt;空&gt;" in html and "data-ui-copy" in html
+
+
+def test_box_keeps_true_size_and_empty_scroll_port():
+    html = workshop_figure_html({
+        "kind": "box", "title": "実寸比",
+        "items": [{"label": "通常", "width": 160, "height": 80},
+                  {"label": "空スクロールポート", "width": 160, "height": 0,
+                   "note": "判定コード参照", "tone": "danger"}],
+    })
+    assert 'data-ui-workshop="box"' in html
+    assert "通常 160×80" in html and "空スクロールポート 160×0" in html
+    assert "判定コード参照" in html and "data-empty" in html
+    assert "width:100.0%" in html and "height:4.00rem" in html
 
 
 def test_chart_without_a_drawer_keeps_every_value_readable():
@@ -136,6 +159,12 @@ def test_validate_copies_and_refuses_bad_specs():
         {"kind": "dashboard", "stats": [{"label": "a"}]},
         {"kind": "dashboard", "stats": [["a", True]]},
         {"kind": "flow", "steps": [{"label": "a"}], "extra": 1},
+        {"kind": "code", "lines": []},
+        {"kind": "code", "lines": ["x" * 73]},
+        {"kind": "code", "lines": ["ok"], "tone": "pink"},
+        {"kind": "box", "items": [{"label": "a", "width": 0, "height": 0}]},
+        {"kind": "box", "items": [{"label": "a", "width": -1, "height": 1}]},
+        {"kind": "box", "items": [{"label": "a", "width": 1}]},
     ]
     for spec in bad:
         with pytest.raises(ValueError):

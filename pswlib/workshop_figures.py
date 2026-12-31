@@ -4,9 +4,11 @@ Responsibility (RFP): a workshop page (Airy transmittance, Lennard-Jones + Coulo
 abnormal/normal comparison, BTK flow, dashboard, ancestor graph, Pythagorean scatter)
 arrives as plain structured data -- the same vocabulary ascii_artist's ui-mock parts
 use (``series[{label, points, note}]``, ``threshold``, ``diagonal``, ``marks``,
-formula ``items``, flow ``mark``/``note``, table ``foot``) -- and this module only
+formula ``items``, flow ``mark``/``note``, table ``foot``, code ``lines``,
+box ``items[{label, width, height, note, tone}]``) -- and this module only
 assembles it into HTML from parts PSWB already owns: ``pswlib.parts.table_html`` /
-``table`` (numeric columns, foot row), ``pswlib.tool_screens.dashboard_html``
+``table`` (numeric columns, foot row), ``pswlib.parts.code_block`` (code lines),
+``pswlib.tool_screens.dashboard_html``
 (dashboard cards), Ironmate's ``formula_line`` (held in vendor/ironlib) and a small
 flow-box list. Chart geometry is not drawn here (plotting engines are DRAgoWing's,
 see AGENTS.md): pass ``chart_html`` -- a callable taking the validated chart spec
@@ -29,10 +31,13 @@ __all__ = [
     "workshop_figures_html",
 ]
 
-WORKSHOP_FIGURE_KINDS = ("chart", "table", "formula", "flow", "dashboard")
+WORKSHOP_FIGURE_KINDS = ("chart", "table", "formula", "flow", "dashboard", "code", "box")
 
 _CHART_LOOKS = ("line", "scatter")
 _FLOW_MARKS = ("✓", "×")
+# ascii_artist ui-mock tone vocabulary (its _BOARD_SOLID keys), same colours.
+_TONES = {"neutral": "#617083", "accent": "#9165c4", "info": "#318ca8",
+          "success": "#27865e", "warning": "#b87c2d", "danger": "#c44747"}
 
 # Scoped to the figure classes below; included once per rendered figure that needs
 # it (the wizard in tool_screens does the same), so a fragment works on its own.
@@ -44,8 +49,19 @@ _STYLE = (
     ".ui-workshop-box small{display:block}"
     ".ui-workshop-foot{font-weight:700}"
     ".ui-workshop-legend{margin:.25rem 0;padding-left:1.25rem}"
+    ".ui-workshop-boxes{display:flex;flex-direction:column;gap:.45rem;list-style:none;margin:0;padding:0}"
+    ".ui-workshop-boxes i{display:block;min-width:2px;border:2px solid var(--ui-workshop-tone,#617083);"
+    "border-radius:.25rem;background:color-mix(in srgb,var(--ui-workshop-tone,#617083) 18%,transparent)}"
+    ".ui-workshop-boxes i[data-empty]{border-style:dashed;background:transparent}"
     "</style>"
 )
+
+
+def _tone(spec: dict[str, Any]) -> str:
+    tone = spec.get("tone", "neutral")
+    if tone not in _TONES:
+        raise ValueError(f"a workshop tone is one of {', '.join(_TONES)}")
+    return tone
 
 
 def _fields(spec: Any, allowed: set[str], kind: str) -> dict[str, Any]:
@@ -191,13 +207,51 @@ def _validate_dashboard(spec: Any) -> dict[str, Any]:
             "stats": checked, "note": _text(spec, "note")}
 
 
+def _validate_code(spec: Any) -> dict[str, Any]:
+    # ascii_artist ui-mock code: lines 1..8, each at most 72 characters, text/tone.
+    spec = _fields(spec, {"kind", "title", "text", "lines", "tone", "note"}, "code")
+    lines = spec.get("lines")
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 8 or any(
+            not isinstance(line, str) or not line or len(line) > 72 for line in lines):
+        raise ValueError("a code figure has 1..8 lines of at most 72 characters")
+    return {"kind": "code", "title": _text(spec, "title", limit=120),
+            "text": _text(spec, "text", limit=120),
+            "lines": [_spec_text(line, "a code line", limit=72, required=True) for line in lines],
+            "tone": _tone(spec), "note": _text(spec, "note")}
+
+
+def _validate_box(spec: Any) -> dict[str, Any]:
+    # ascii_artist ui-mock box: items 1..4 of {label, width, height, note, tone};
+    # a zero side is the empty scroll port (160x0), both zero is refused.
+    spec = _fields(spec, {"kind", "title", "text", "items", "note"}, "box")
+    items = spec.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 4:
+        raise ValueError("a box figure has 1..4 items")
+    checked = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) - {"label", "width", "height", "note", "tone"} \
+                or not {"label", "width", "height"} <= set(item):
+            raise ValueError("a box item is {label, width, height, note, tone}")
+        width = _number(item["width"], "a box width")
+        height = _number(item["height"], "a box height")
+        if not 0 <= width <= 1e6 or not 0 <= height <= 1e6 or not width + height:
+            raise ValueError("a box width and height are 0..1e6 and not both 0")
+        checked.append({"label": _text(item, "label", limit=120, required=True),
+                        "width": width, "height": height,
+                        "note": _text(item, "note"), "tone": _tone(item)})
+    return {"kind": "box", "title": _text(spec, "title", limit=120),
+            "text": _text(spec, "text", limit=120), "items": checked,
+            "note": _text(spec, "note")}
+
+
 _VALIDATORS = {"chart": _validate_chart, "table": _validate_table, "formula": _validate_formula,
-               "flow": _validate_flow, "dashboard": _validate_dashboard}
+               "flow": _validate_flow, "dashboard": _validate_dashboard,
+               "code": _validate_code, "box": _validate_box}
 
 
 def workshop_figure_validate(spec: Any) -> dict[str, Any]:
-    """Checked copy of one workshop figure: ``kind`` is chart, table, formula, flow or
-    dashboard, with the fields each kind documents in ``workshop_figure_html``.
+    """Checked copy of one workshop figure: ``kind`` is chart, table, formula, flow,
+    dashboard, code or box, with the fields each kind documents in ``workshop_figure_html``.
     Unknown fields, non-finite numbers and oversized lists are refused; the input
     is not mutated."""
     if not isinstance(spec, dict) or spec.get("kind") not in _VALIDATORS:
@@ -272,6 +326,32 @@ def _dashboard_html(spec: dict[str, Any]) -> str:
     return dashboard_html(stats, label=spec["title"] or "ダッシュボード")
 
 
+def _code_html(spec: dict[str, Any]) -> str:
+    from pswlib.parts import code_block
+
+    head = f"<p><b>{escape(spec['text'])}</b></p>" if spec["text"] else ""
+    return (f'<div data-tone="{spec["tone"]}">{head}'
+            + code_block("\n".join(spec["lines"])) + "</div>")
+
+
+def _box_html(spec: dict[str, Any]) -> str:
+    # Same projection as ascii_artist ui-mock box: width as a share of the widest,
+    # height capped at 4rem for the tallest; the label keeps the true W×H readable.
+    widest = max(item["width"] for item in spec["items"]) or 1
+    tallest = max(item["height"] for item in spec["items"]) or 1
+    rows = []
+    for item in spec["items"]:
+        empty = ' data-empty=""' if not item["width"] or not item["height"] else ""
+        note = f"（{escape(item['note'])}）" if item["note"] else ""
+        rows.append(
+            f"<li>{escape(item['label'])} {format(item['width'], 'g')}×{format(item['height'], 'g')}{note}"
+            f'<i aria-hidden="true"{empty} style="--ui-workshop-tone:{_TONES[item["tone"]]};'
+            f'width:{max(item["width"] / widest * 100, 1):.1f}%;'
+            f'height:{max(item["height"] / tallest * 4, .08):.2f}rem"></i></li>')
+    head = f"<p><b>{escape(spec['text'])}</b></p>" if spec["text"] else ""
+    return head + f'<ul class="ui-workshop-boxes">{"".join(rows)}</ul>'
+
+
 def workshop_figure_html(spec: Any, *, chart_html: Callable[[dict[str, Any]], str] | None = None,
                          id: str | None = None) -> str:
     """One workshop figure as an HTML ``<figure>`` from TOON-like structured data.
@@ -292,6 +372,12 @@ def workshop_figure_html(spec: Any, *, chart_html: Callable[[dict[str, Any]], st
       arrow-joined boxes (declaration → evidence → proposition, BTK stages).
     - dashboard: ``{kind, title?, stats: [{label, value, hint?}], note?}`` --
       ``pswlib.tool_screens.dashboard_html`` cards.
+    - code: ``{kind, title?, text?, lines: [str, ...] (1..8, each <=72 chars),
+      tone?, note?}`` -- ``pswlib.parts.code_block`` (copy button, selectable
+      without JS), the ascii_artist ui-mock code vocabulary.
+    - box: ``{kind, title?, text?, items: [{label, width, height, note?,
+      tone?}] (1..4), note?}`` -- true-size-ratio boxes (a zero side is the
+      empty scroll port), label keeps the exact ``width×height``.
 
     Everything from the spec is escaped; only ``chart_html``'s return is trusted.
     """
@@ -303,8 +389,10 @@ def workshop_figure_html(spec: Any, *, chart_html: Callable[[dict[str, Any]], st
             "table": lambda: _table_html(checked),
             "formula": lambda: _formula_html(checked),
             "flow": lambda: _flow_html(checked),
-            "dashboard": lambda: _dashboard_html(checked)}[kind]()
-    style = _STYLE if kind in ("chart", "flow") or checked.get("foot") is not None else ""
+            "dashboard": lambda: _dashboard_html(checked),
+            "code": lambda: _code_html(checked),
+            "box": lambda: _box_html(checked)}[kind]()
+    style = _STYLE if kind in ("chart", "flow", "box") or checked.get("foot") is not None else ""
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     caption = ""
     if checked["title"] and kind != "dashboard":
