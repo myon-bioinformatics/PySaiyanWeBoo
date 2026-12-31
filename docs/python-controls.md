@@ -101,11 +101,11 @@ Place these parts using the existing page composition API. Give their IDs a uniq
 
 
 ### Local camera lifetime and tracked input
-`camera-session.js` exports `cameraSession({root,view,visible,video,facing,active,changed})`.
+`camera-session.js` exports `cameraSession({root,view,facing,width,height,active,changed})`.
 Start only from an explicit control; stop on the same control, route departure,
-hidden document/root, revoked permission or ended track. The non-display
-default creates a detached hidden video and never draws, records, uploads or
-stores a frame; the prior visible camera backdrop uses this same lifetime.
+hidden document/root, revoked permission or ended track. The camera only creates a detached hidden video and never draws, records, uploads or
+stores a frame. QR code recognition uses this same lifetime and displays only its
+confirmation status and decoded candidate. There is no live video backdrop.
 A late grant belongs to its old request and all its tracks are stopped. There
 is one active owner per document; the consumer supplies its own visible status,
 `changed`, and calls `dispose()` when no longer mounted. A trusted local

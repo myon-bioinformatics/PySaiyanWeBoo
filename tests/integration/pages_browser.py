@@ -12875,9 +12875,8 @@ document.body.dataset.designReady='';
                     browser.close()
 
 class CameraSessionBrowserTests(unittest.TestCase):
-    def test_shared_camera_lifecycle_hidden_and_visible_with_synthetic_stream(self):
+    def test_shared_camera_lifecycle_hidden_only_with_synthetic_stream(self):
         """No real camera, no model, no raw frame display in the tracking mode."""
-        from pswlib.camera_backdrop import camera_backdrop_html
         from pswlib.sources import js_source
         with sync_playwright() as p:
             browser=p.chromium.launch()
@@ -12945,16 +12944,17 @@ class CameraSessionBrowserTests(unittest.TestCase):
                 page.wait_for_function("camera.state==='unavailable'")
                 self.assertTrue(page.evaluate("camera.source===null"))
                 begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
-                part=camera_backdrop_html(stage_html='<p>stage</p>')
-                page.locator("body").evaluate("(el,part)=>el.insertAdjacentHTML('beforeend',part)",part)
-                page.add_script_tag(content=re.findall(r"<script>(.*?)</script>",part,re.S)[0])
-                page.click("#camera-backdrop button");ended()
-                page.evaluate("grant()")
-                expect(page.locator("#camera-backdrop video")).to_be_visible()
-                page.click("#camera-backdrop button")
-                expect(page.locator("#camera-backdrop video")).to_be_hidden()
-                ended()
-                page.evaluate("camera.dispose()")
+                # A second explicit hidden owner still stops the earlier one; no visible mode.
+                page.evaluate("""()=>{
+                  const root=document.createElement('section'),button=document.createElement('button');button.id='second-start';button.textContent='Second';
+                  root.append(button);document.body.append(root);
+                  window.second=cameraSession({root});button.onclick=()=>second.start();
+                }""")
+                page.click("#second-start");ended()
+                page.evaluate("grant()");page.wait_for_function("second.state==='live'")
+                self.assertTrue(page.evaluate("second.source.hidden&&!second.source.isConnected&&document.querySelectorAll('video').length===0"))
+                page.evaluate("second.stop()");ended()
+                page.evaluate("second.dispose();camera.dispose()")
                 self.assertEqual(requests,[])
             finally:
                 browser.close()

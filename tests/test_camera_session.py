@@ -1,55 +1,38 @@
-"""📷 The camera backdrop: host stage over a local-only camera, WebXR probed, never entered."""
-import re
+"""The shared camera is detached and hidden; no live video rendering."""
 import unittest
 
-from pswlib.camera_backdrop import camera_backdrop_html
 from pswlib.sources import js_source
 from support import node26, node_js
 
 
-def script_of(page):
-    scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
-    assert len(scripts) == 1
-    return scripts[0]
-
-
-class CameraBackdropTests(unittest.TestCase):
-    def test_stage_video_and_toggle_are_drawn(self):
-        page = camera_backdrop_html(stage_html='<div id="model-view"></div>',
-                                    words={"on": "📷 <カメラ>"})
-        self.assertIn('id="camera-backdrop"', page)
-        self.assertIn("<video muted autoplay playsinline hidden", page)
-        self.assertLess(page.index("<video"), page.index('id="model-view"'))   # video behind the host stage
-        self.assertIn('aria-pressed="false">📷 &lt;カメラ&gt;</button>', page)
-        self.assertIn('role="status" aria-live="polite"', page)
-        self.assertIn("object-fit:cover", page)
-
-    def test_script_stays_local_and_only_probes_webxr(self):
-        script = script_of(camera_backdrop_html(facing="user"))
-        source = js_source("camera-session.js")
-        self.assertIn(source.replace("export function cameraSession", "function cameraSession", 1), script)
-        self.assertEqual(script.count("getUserMedia({"), 1)
-        self.assertIn('getUserMedia({audio:false,video:{facingMode:{ideal:facing}', source)
-        self.assertIn('"user"', script)
-        self.assertIn("track.stop()", source)
-        for event in ("pagehide","visibilitychange","ui-view-loading","ui-chrome-view","ended"):
-            self.assertIn(f'"{event}"', source)
-        self.assertIn('video.hidden=!visible',source)
-        self.assertIn('mine!==token',source)
+class CameraSessionTests(unittest.TestCase):
+    def test_script_is_shared_and_keeps_raw_camera_out_of_dom(self):
+        source=js_source("camera-session.js")
         chrome=js_source("chrome.js")
+        self.assertIn(source.replace("export function cameraSession","function cameraSession",1).split("\n",1)[1].strip(),chrome)
         self.assertEqual(chrome.count("getUserMedia({"),1)
+        self.assertIn('getUserMedia({audio:false,video:{facingMode:{ideal:facing}',source)
+        self.assertIn('video.hidden=true',source)
+        self.assertIn('!video.isConnected',source)
+        self.assertIn("track.stop()",source)
+        for event in ("pagehide","visibilitychange","ui-view-loading","ui-chrome-view","ended"):
+            self.assertIn(f'"{event}"',source)
+        self.assertIn('mine!==token',source)
         self.assertIn("cameraSession({root:spell",chrome)
         self.assertNotIn("spellShow(spell,video)",chrome)
         self.assertIn("canvas.width=0;canvas.height=0",chrome)
-        self.assertIn('isSessionSupported?.("immersive-ar")', script)
-        for forbidden in ("requestSession", "fetch(", "MediaRecorder", "localStorage", "sendBeacon", "drawImage", "getImageData", "WebSocket"):
-            self.assertNotIn(forbidden, script)
+        for forbidden in ("requestSession","fetch(","MediaRecorder","localStorage","sendBeacon","drawImage","getImageData","WebSocket","appendChild(","prepend("):
+            self.assertNotIn(forbidden,source)
+        self.assertNotIn("video.hidden=false",source)
 
-    @unittest.skipUnless(node26(), "Node 26 for the script syntax check")
-    def test_script_is_valid_javascript(self):
-        # The IIFE touches document at once, so syntax-check it without running it.
-        script = script_of(camera_backdrop_html())
-        node_js(f"new Function({script!r}); console.log('ok')")
+    @unittest.skipUnless(node26(),"Node 26 for syntax and invalid options")
+    def test_refuses_visible_camera_and_invalid_options(self):
+        script=js_source("camera-session.js").replace("export function","function",1)
+        node_js(script+"""
+const assert=require('node:assert/strict'),root={ownerDocument:{}};
+for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{root,width:0},{root,changed:0}])
+ assert.throws(()=>cameraSession(value),TypeError);
+""")
 
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_tracker_adapter_uses_the_existing_hand_transaction(self):
@@ -83,11 +66,6 @@ assert.throws(()=>trackedHand(one,{project:p=>p,maximumJump:0}),TypeError);
 """
         node_js(code)
 
-    def test_refuses_broken_specs(self):
-        for kwargs in ({"element_id": "x<style>"}, {"element_id": ""}, {"facing": "sideways"},
-                       {"words": {"nope": "x"}}, {"words": {"on": "  "}}, {"stage_html": 3}):
-            with self.assertRaises(ValueError, msg=repr(kwargs)):
-                camera_backdrop_html(**kwargs)
 
 
 if __name__ == "__main__":

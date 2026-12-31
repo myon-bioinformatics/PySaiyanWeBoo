@@ -1,13 +1,16 @@
 /* One explicit camera owner per document. No frame extraction, renderer, storage or network. */
-export function cameraSession({root,view,video:backdrop,facing="user",visible=false,width,height,active=()=>true,changed=()=>{}}){
-  if(!root?.ownerDocument||!["user","environment"].includes(facing)||visible!==Boolean(backdrop)||![width,height].every(n=>n===undefined||(Number.isInteger(n)&&n>0&&n<=4096)))throw TypeError("camera session options");
+export function cameraSession(options){
+  const {root,view,facing="user",width,height,active=()=>true,changed=()=>{}}=options;
+  if(!root?.ownerDocument||!["user","environment"].includes(facing)||typeof active!=="function"||typeof changed!=="function"||
+     Object.keys(options).some(k=>!["root","view","facing","width","height","active","changed"].includes(k))||
+     ![width,height].every(n=>n===undefined||(Number.isInteger(n)&&n>0&&n<=4096)))throw TypeError("camera session options");
   const doc=root.ownerDocument, win=doc.defaultView, owner={};
-  const video=backdrop??doc.createElement("video");
+  const video=doc.createElement("video");
   video.muted=true;video.playsInline=true;video.autoplay=true;video.hidden=true;
   video.setAttribute("aria-hidden","true");
   const events=new AbortController();
   let stream=null, token=0, state="idle", disposed=false, ends, watched, permission;
-  const allowed=()=>!disposed&&root.isConnected&&!doc.hidden&&!root.closest("[hidden]")&&active()&&(!visible?!video.isConnected:true);
+  const allowed=()=>!disposed&&root.isConnected&&!doc.hidden&&!root.closest("[hidden]")&&active()&&!video.isConnected;
   const say=next=>{state=next;try{changed(next);}catch{}};
   const release=got=>{for(const track of got?.getTracks()??[])track.stop();};
   const stop=(reason="idle")=>{
@@ -40,7 +43,7 @@ export function cameraSession({root,view,video:backdrop,facing="user",visible=fa
       }).catch(()=>{});
       video.srcObject=stream;await video.play();
       if(mine!==token||!allowed()){if(mine===token)stop();return false;}
-      video.hidden=!visible;say("live");return true;
+      say("live");return true;
     }catch{
       if(mine===token)stop("unavailable");return false;
     }
