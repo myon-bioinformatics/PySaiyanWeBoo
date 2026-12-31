@@ -4369,6 +4369,112 @@ export async function speak([runs], {skip}) {
  return {wav: new Uint8Array(wav.buffer), skipped: text.includes('一部') ? 1 : 0};
 }"""
 
+    def test_read_aloud_device_voice_preference_is_local_and_next_sentence_only(self):
+        """Gear voice choice uses actual local voice identities, no playback until explicit read, no new reader."""
+        head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs'}}})
+        body = '<main class="ui-page"><p>一文です。</p><p>二文です。</p><p>三文です。</p><p lang="en">English sentence.</p></main>'
+        html = pagelib.add_part(pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css()).replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
+        fixture = r"""
+        const state=window.voiceFixture={all:[],spoken:[],stops:0,paused:false,active:null};
+        const synth=new EventTarget();
+        synth.getVoices=()=>state.all;
+        Object.defineProperty(synth,'paused',{get:()=>state.paused});
+        synth.speak=utter=>{
+          if(!utter.voice?.localService)throw Error('not a device voice');
+          if(!utter.text)return;
+          state.spoken.push([utter.text,utter.voice.voiceURI,utter.lang]);
+          state.active=utter;queueMicrotask(()=>utter.onstart?.());
+        };
+        synth.cancel=()=>{state.stops++;state.active=null;state.paused=false};
+        synth.pause=()=>{state.paused=true};synth.resume=()=>{state.paused=false};
+        state.finish=()=>{const a=state.active;state.active=null;a?.onend?.()};
+        state.set=rows=>{state.all=rows;synth.dispatchEvent(new Event('voiceschanged'))};
+        Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
+        Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text}},configurable:true});
+        """
+        voices = [
+            {'voiceURI': 'remote-ja', 'name': 'Remote Japanese', 'lang': 'ja-JP', 'localService': False},
+            {'voiceURI': 'ja-1', 'name': 'Device Japanese A', 'lang': 'ja-JP', 'localService': True},
+            {'voiceURI': 'ja-2', 'name': 'Device Japanese B', 'lang': 'ja-JP', 'localService': True},
+            {'voiceURI': 'en-1', 'name': 'Device English', 'lang': 'en-US', 'localService': True},
+            {'voiceURI': 'remote-en', 'name': 'Remote English', 'lang': 'en-US', 'localService': False},
+        ]
+        with serve_pages({'read.html': html, 'voice.mjs': self.READ_VOICE}) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for width in (320,1280):
+                    for theme in ('modern','github-like'):
+                        with self.subTest(width=width,theme=theme):
+                            context=browser.new_context(viewport={'width':width,'height':844})
+                            page=context.new_page();page.add_init_script(fixture)
+                            errors=[];asked=[]
+                            page.on('pageerror',lambda error:errors.append(str(error)))
+                            page.on('request',lambda request:asked.append(request.url))
+                            page.goto(origin+'/read.html')
+                            panel=page.locator('[data-ui-read]')
+                            gear=page.locator('[data-ui-chrome] [data-menu="settings"] > summary')
+                            select=page.locator('[data-ui-read-voice]')
+                            status=page.locator('[data-ui-read-voice-status]')
+                            gear.click()
+                            page.locator('[data-ui-theme-switch]').select_option(theme)
+                            expect(select.locator('option')).to_have_count(1)
+                            expect(status).to_contain_text('追加ボイスはありません')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            # The list can genuinely arrive well after the old 1-second snapshot.
+                            page.wait_for_timeout(1250)
+                            page.evaluate('rows=>voiceFixture.set(rows)',voices)
+                            expect(select.locator('option')).to_have_count(4)
+                            self.assertEqual(select.locator('option').evaluate_all('rows=>rows.map(o=>o.value)'),['','ja-1','ja-2','en-1'])
+                            select.select_option('ja-2')
+                            self.assertEqual(page.evaluate("localStorage.getItem('pswb-read-voice')"),'ja-2')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            gear.click()
+                            page.locator('[data-ui-read-start]').click()
+                            expect(panel).to_have_attribute('data-state','reading')
+                            page.wait_for_function('voiceFixture.spoken.length===1')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[0]'),['一文です。','ja-2','ja-JP'])
+                            gear.click();select.select_option('ja-1');gear.click()
+                            self.assertEqual(page.evaluate('voiceFixture.spoken.length'),1)
+                            page.evaluate('voiceFixture.finish()')
+                            page.wait_for_function('voiceFixture.spoken.length===2')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[1]'),['二文です。','ja-1','ja-JP'])
+                            panel.locator('[data-read=play]').click()
+                            expect(panel).to_have_attribute('data-state','held')
+                            self.assertTrue(page.evaluate('voiceFixture.paused'))
+                            panel.locator('[data-read=play]').click()
+                            expect(panel).to_have_attribute('data-state','reading')
+                            panel.locator('[data-read=back]').click()
+                            page.wait_for_function('voiceFixture.spoken.length===3')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[2][0]'),'一文です。')
+                            panel.locator('[data-read=next]').click()
+                            page.wait_for_function('voiceFixture.spoken.length===4')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[3][0]'),'二文です。')
+                            panel.locator('[data-read=stop]').click()
+                            expect(panel).to_have_attribute('data-state','off')
+                            # Reload keeps the chosen URI, and waits for the real device list.
+                            page.reload();gear.click()
+                            expect(status).to_contain_text('保存した声は利用できません')
+                            expect(select).to_have_value('')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            page.evaluate('rows=>voiceFixture.set(rows)',voices)
+                            expect(select).to_have_value('ja-1')
+                            page.evaluate('rows=>voiceFixture.set(rows)',[v for v in voices if v['voiceURI']!='ja-1'])
+                            expect(select).to_have_value('')
+                            expect(status).to_contain_text('自動で読みます')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            gear.click();page.locator('[data-ui-read-start]').click()
+                            # Japanese automatic still uses the registered local bundled voice.
+                            page.wait_for_function('globalThis.given?.length>0')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            page.evaluate("document.dispatchEvent(new CustomEvent('ui-view'))")
+                            expect(panel).to_have_attribute('data-state','off')
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'),0)
+                            self.assertEqual(errors,[])
+                            self.assertFalse([url for url in asked if url.startswith(('http://','https://')) and not url.startswith(origin+'/')])
+                            context.close()
+            finally:
+                browser.close()
+
     def test_the_page_is_read_aloud_from_one_press_and_fetches_no_voice_before_it(self):
         """🔊 #chrome read: nothing is asked for before the press; what is read is what is shown, a <ruby> with its reading; ⏸ ⏭ ⏮ ⏹ work, a text the
         voice refuses is passed over and counted, and a voice that does not load says so and is tried again."""

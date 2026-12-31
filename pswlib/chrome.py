@@ -438,9 +438,9 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
 
 # 🔊 The page read aloud. One press on the emoji reads from the first text on the screen: each box of text the page shows, as it is written, its
 # <ruby> with the reading (so what the eye sees and what the voice says is one text). Japanese is the voice's (``speak``, fetched on that press);
-# a page in another language is the browser's own speechSynthesis, with a voice on the device only, so no text leaves it.
+# an explicitly chosen compatible device voice can replace it; other languages use a local speechSynthesis voice only.
 READ_ALOUD_CSS = """@layer components{.ui-read:popover-open{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;position:fixed;inset:auto 0 calc(72px + env(safe-area-inset-bottom)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 16px);box-sizing:border-box;padding:8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);color:var(--ui-fg);box-shadow:0 8px 24px rgb(0 0 0/.25)}
-.ui-read .ui-button{min-width:48px;min-height:48px;padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}[data-ui-read-start][aria-pressed=true]{outline:2px solid var(--ui-accent);outline-offset:-2px}}"""
+.ui-read .ui-button{min-width:48px;min-height:48px;padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}[data-ui-read-start][aria-pressed=true]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
 READ_ALOUD_JS = r"""
 /** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each sentence of each box that holds text
  *  (a sentence is quick to make, so the first word comes soon and the page is not held while the next is made). */
@@ -462,23 +462,54 @@ export function readAloudBlocks(root){
    all.at(-1).push([part,reading]);if(!reading&&/(?:[\u3002\uff01\uff1f]|[.!?]\s)$/.test(part))all.push([])}return all};
  return[...found].flatMap(([el,box])=>sentences(box).map(runs=>({el,runs,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
   .filter(b=>/[\p{L}\p{N}]/u.test(b.text))}
+// One preference beside the existing reader, never a second speech engine.
+// The voice list comes from the device, may arrive late, and may change at any time.
+function readVoiceChoice(chrome,synth){
+ const select=chrome?.querySelector('[data-ui-read-voice]'),status=chrome?.querySelector('[data-ui-read-voice-status]'),
+  word=key=>chromeWord(chrome?.lang||'ja',key),key='pswb-read-voice',[saved,keep]=keeper(key),watchers=new Set(),
+  language=value=>String(value||'').toLowerCase().split(/[-_]/)[0];
+ let wanted=saved()||'',signature='';
+ const voices=()=>{try{const found=new Map();for(const v of (synth?.getVoices()||[]))
+   if(typeof globalThis.SpeechSynthesisUtterance==='function'&&v.localService===true&&typeof v.voiceURI==='string'&&v.voiceURI&&language(v.lang)&&!found.has(v.voiceURI))found.set(v.voiceURI,v);
+   return[...found.values()]}catch{return[]}},
+  matching=(lang,allowAutomatic)=>{const list=voices().filter(v=>language(v.lang)===language(lang));
+   return list.find(v=>v.voiceURI===wanted)||(allowAutomatic?list[0]:null)},
+  refresh=()=>{const list=voices(),found=list.some(v=>v.voiceURI===wanted),stamp=JSON.stringify([wanted,...list.map(v=>[v.voiceURI,v.lang,v.name])]);
+   if(select){const options=[new Option(word('read-voice-auto'),'')];for(const v of list)options.push(new Option((v.name||v.voiceURI)+' ('+v.lang+')',v.voiceURI));
+    select.replaceChildren(...options);select.value=found?wanted:'';status.textContent=wanted&&!found?word('read-voice-missing'):!list.length?word('read-voice-none'):word('read-voice-note')}
+   if(signature&&signature!==stamp)for(const listener of watchers)listener();signature=stamp},
+  wait=()=>new Promise(resolve=>{if(!synth?.addEventListener||voices().length)return resolve();
+   let timer;const end=()=>{clearTimeout(timer);synth.removeEventListener('voiceschanged',ready);resolve()},ready=()=>{if(voices().length)end()};
+   synth.addEventListener('voiceschanged',ready);timer=setTimeout(end,1000);ready()});
+ select?.addEventListener('change',()=>{wanted=voices().some(v=>v.voiceURI===select.value)?select.value:'';keep(wanted||null);refresh()});
+ synth?.addEventListener?.('voiceschanged',refresh);
+ document.addEventListener('ui-lang',refresh);
+ addEventListener('storage',event=>{if(event.key===null||event.key===key){wanted=saved()||'';refresh()}});
+ refresh();
+ return {watch:fn=>watchers.add(fn),matching,voice:async(lang,allowAutomatic)=>{
+  if(!allowAutomatic&&!wanted)return null;if(!voices().length)await wait();return matching(lang,allowAutomatic)},
+  available:utter=>voices().find(v=>v.voiceURI===utter.voice?.voiceURI&&language(v.lang)===language(utter.lang))};
+}
 /** Bind the 🔊 panels: the emoji starts and stops, 📍 reads on from the first text on the screen, ⏮ ⏭ move by one sentence, ▶️ pauses and goes on, ⏹ stops. A voice that does not load says so, and ▶️ tries again. */
 export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const chrome=el.closest('[data-ui-chrome]'),button=el.previousElementSibling,act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
-  word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis;
+  word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis,choice=readVoiceChoice(chrome,synth);
  let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null;
  const show=(glyph='')=>{button.setAttribute('aria-pressed',on);if(on)el.togglePopover(true);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
    for(const name of['back','next'])act(name).disabled=!on;
    where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
   quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
-  stop=(why='')=>{quiet();drop(now);ahead?.part.then(drop,()=>{});now=ahead=marked=null;on=held=failed=false;said.textContent=why;show();el.togglePopover(!!why)},
-  fail=why=>{console.warn('read aloud:',why);quiet();failed=true;ahead=null;said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
-  voices=synth?new Promise(done=>{const end=()=>done(synth.getVoices());if(synth.getVoices().length)end();else{synth.addEventListener('voiceschanged',end,{once:true});setTimeout(end,1000)}}):[],
-  // One text as sound: {url} from the voice, {utter} from the browser, {} for one neither can read.
+  clearAhead=()=>{ahead?.part.then(drop,()=>{});ahead=null},
+  stop=(why='')=>{quiet();drop(now);clearAhead();now=marked=null;on=held=failed=false;said.textContent=why;show();el.togglePopover(!!why)},
+  fail=why=>{console.warn('read aloud:',why);quiet();failed=true;clearAhead();said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
+  // One text as sound: {url} from the existing local voice, {utter} from a device voice, {} for one neither can read.
+  japanese=({lang,text})=>lang.startsWith('ja')||/[\u3040-\u30ff]/.test(text),
   make=async({runs,text,lang})=>{
-   if(!lang.startsWith('ja')&&!/[\u3040-\u30ff]/.test(text)){const own=(await voices).find(v=>v.localService&&v.lang.toLowerCase().startsWith(lang.slice(0,2)));if(!own)return{};
-    const utter=new SpeechSynthesisUtterance(text);utter.voice=own;utter.lang=own.lang;return{utter}}
+   const ja=japanese({lang,text}),own=await choice.voice(ja?'ja':lang,!ja);
+   if(own){const spoken=ja?runs.map(([words,reading])=>reading&&/^[\u3040-\u30ff]+$/.test(reading)?reading:words).join('').trim():text;
+    const utter=new SpeechSynthesisUtterance(spoken);utter.voice=own;utter.lang=own.lang;return{utter}}
+   if(!ja)return{};
    voice??=import(new URL(el.dataset.uiRead,document.baseURI)+(tries?'?again='+tries:'')).catch(error=>{voice=null;tries++;throw error});
    const spoken=await(await voice).speak([runs],{skip:true});
    return spoken.refused?{}:{url:URL.createObjectURL(new Blob([spoken.wav],{type:'audio/wav'})),skipped:spoken.skipped}},
@@ -488,9 +519,14 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    box.setAttribute('data-ui-reading','');   // the page follows the voice, unless the reader has moved elsewhere
    if(box!==marked&&(asked||!marked||shown(marked))&&!shown(box,144))box.scrollIntoView({block:box.offsetHeight>innerHeight-288?'start':'center'});marked=box;
    show('\ud83d\udd04');
-   let part;const ready=ahead?.i===i?ahead.part:(ahead?.part.then(drop,()=>{}),make(list[i]));ahead=null;
-   try{part=await ready}catch(error){if(mine===turn)fail(error);return}
+   let part;const ready=ahead?.i===i?ahead.part:(clearAhead(),make(list[i]));ahead=null;
+   try{
+    part=await ready;
+    // A prefetched device voice may have disappeared before this sentence.
+    if(mine===turn&&part.utter&&!choice.available(part.utter))part=await make(list[i]);
+   }catch(error){if(mine===turn)fail(error);return}
    if(mine!==turn)return drop(part);
+   if(part.utter){const own=choice.available(part.utter);if(!own)part={};else part.utter.voice=own}
    now=part;lost+=part.url||part.utter?part.skipped||0:1;
    if(!part.url&&!part.utter)return read(i+1);
    heard++;
@@ -504,8 +540,10 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    audio.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';audio.play().catch(()=>{});
    const page=document.querySelector('[data-ui-view]:not([hidden])')||document.querySelector('main')||document.body;
    list=readAloudBlocks(page);lost=heard=0;
-   if(synth&&list.some(b=>!b.lang.startsWith('ja')))synth.speak(new SpeechSynthesisUtterance(''));
+   const own=list.map(b=>choice.matching(japanese(b)?'ja':b.lang,!japanese(b))).find(Boolean);
+   if(own){const empty=new SpeechSynthesisUtterance('');empty.voice=own;empty.lang=own.lang;try{synth.speak(empty)}catch{}}
    on=true;held=false;read(first())};
+ choice.watch(clearAhead);   // only the next sentence changes; the current audio/utterance continues
  button.addEventListener('click',()=>on?stop():start());
  act('here').addEventListener('click',()=>{if(!on)return start();held=false;read(first())});
  act('play').addEventListener('click',()=>{if(!on)return start();if(failed)return read(at);held=!held;
@@ -993,6 +1031,10 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                   '</span> <select data-ui-table-spacing-switch data-default="' + chrome["table_spacing"] + '" ' + _chrome_said("table-spacing") + '>' +
                   "".join(f'<option value="{value}"{" selected" if value == chrome["table_spacing"] else ""}{_chrome_texts("table-spacing-" + value, chrome["lang"])}</option>'
                           for value in ("narrow", "normal", "wide")) + '</select></label>') if chrome.get("table_spacing") else "") +
+                ((f'<label class="ui-world-lang ui-read-voice"><span' + _chrome_texts("read-voice", chrome["lang"]) +
+                  '</span><select data-ui-read-voice ' + _chrome_said("read-voice") + '>' +
+                  f'<option value=""{_chrome_texts("read-voice-auto", chrome["lang"])}</option></select>' +
+                  '<small data-ui-read-voice-status aria-live="polite"></small></label>') if any("read" in tool for tool in tools.values()) else "") +
                 (_chrome_face_parts_html(chrome["id"], chrome["lang"]) if not chrome.get("face_preference") else "") +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
