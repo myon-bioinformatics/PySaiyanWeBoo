@@ -202,6 +202,10 @@ def _finite_number(value: Any) -> bool:
     except OverflowError:
         return False
 
+def _finite_number_text(value: int | float) -> str:
+    """Display an already validated finite number without losing integer or float precision."""
+    return str(value).removesuffix(".0")
+
 _PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 _SLUG40 = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
