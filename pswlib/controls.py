@@ -12,7 +12,6 @@ import re
 from html import escape
 from typing import Any
 
-from pswlib.assets import asset_text
 from pswlib.shared import entry_binder
 
 _ENTRY_NAMES = (
@@ -105,14 +104,11 @@ def rows_html(items: Any, *, label: str, delete: bool = True, reorder: bool = Tr
             '<p class="ui-rows-news" role="status" aria-live="polite" data-ui-rows-news></p></div>')
 
 
-STAGE_CSS = asset_text("stage-css.css")
-
-
 @_from_entry
 def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9), pin: bool = True, id: str | None = None) -> str:
     """🖼️ A fixed display area around trusted HTML (a slide's SVG, a canvas, a photo): it keeps ``ratio`` (width, height), is never taller than
     ``--ui-stage-room`` (64dvh; on a phone on its side, the whole height) and, with ``pin``, stays at the top while what is under it scrolls.
-    svg / img / canvas / video children (or ``data-ui-fill``) fill it; other children are overlays the page places. STAGE_CSS only: no module.
+    svg / img / canvas / video children (or ``data-ui-fill``) fill it; other children are overlays the page places. ``css_source("stage.css")`` only: no module.
     16:9 is the stylesheet's own default, so it carries no ``style`` attribute (a page whose CSP forbids inline styles can use it)."""
     w, h = ratio
     if type(w) is not int or type(h) is not int or w <= 0 or h <= 0:
@@ -125,15 +121,12 @@ def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9
             f'{shape}{identity}>{trusted_html}</div>')
 
 
-STATUS_CSS = asset_text("status-css.css")
-
-
 @_from_entry
 def status_html(text: str = "", *, tone: str = "info", id: str | None = None) -> str:
     """📣 One line that says what the page just did (pinned, copied, saved) or what went wrong: a polite live region
     (``role="status"``), or with ``tone="error"`` an alert (``role="alert"``, the danger colour). The text is data, never
     markup, and the line keeps its height while empty so the page does not jump. A page writes later messages with
-    ``textContent`` on ``[data-ui-status-line]`` (ui.js ``setText`` takes a selector). STATUS_CSS only: no module.
+    ``textContent`` on ``[data-ui-status-line]`` (ui.js ``setText`` takes a selector). ``css_source("status.css")`` only: no module.
     Pages used to each name their own (``map-status`` and the like); this is that line, generalised."""
     if not isinstance(text, str):
         raise ValueError("a status line's text is a string")
@@ -336,9 +329,6 @@ def pager_html(count: int, *, variant: str = "arrows", index: int = 0, label: st
     identity = f' id="{_element_id(id)}"' if id is not None else ""
     return (f'<div class="ui-pager" role="group" aria-label="{escape(label, quote=True)}" data-ui-pager="{variant}" data-ui-pager-index="{index}" '
             f'data-ui-pager-count="{count}"{flags}{identity}>' + "".join(part(*row) for row in PAGER_PARTS) + "</div>")
-
-
-PAGER_CSS = asset_text("pager-css.css")
 
 
 CAROUSEL_WORDS = {"prev": "Previous slide", "next": "Next slide", "slide": "Slide", "slides": "Slides"}

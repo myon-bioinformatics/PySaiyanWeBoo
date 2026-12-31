@@ -330,8 +330,6 @@ _CSS["notice.css"] = asset_text("notice.css")
 
 
 
-PAGER_JS = asset_text("pager-js.js")
-
 _CSS["stage.css"] = asset_text("stage.css")
 
 _CSS["status.css"] = asset_text("status.css")
