@@ -1,0 +1,11 @@
+# Vendor copies are pinned by digest in vendor.lock.json: never let a Windows
+# checkout rewrite their line endings (CRLF would break the digest check).
+vendor/** -text
+pswlib/makimono_pyodide.py -text
+pswlib/cacherecycle.py -text
+pswlib/rgba.py -text
+pswlib/ascii_artist.py -text
+tests/fixtures/curl_request_cases.toon -text
+docs/evidence/alpine-code-dom.json -text
+docs/evidence/deno-doc-dom.json -text
+AGENTS.md -text
