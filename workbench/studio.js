@@ -823,8 +823,38 @@ function bindOperationBar(element,{hiddenWhenIdle=false}={}){
  if(!element||typeof element.showPopover!=="function"||typeof element.hidePopover!=="function"){if(element&&hiddenWhenIdle)element.hidden=true;return()=>false}
  const key="__pswbOperationBar",ownerKey="__pswbOperationBarOwner";
  if(element.hasAttribute("popover")&&!hiddenWhenIdle&&!element[key])return()=>false;
- if(!once("operation-bar",element))return element[key]??(()=>false);
  const doc=element.ownerDocument,view=doc.defaultView,pin=element.querySelector?.("[data-ui-operation-pin]");
+ // A framed bar is fixed to its own viewport, which may extend beyond the host viewport.
+ // Only a directly accessible host can safely supply its visible geometry; otherwise stay inline.
+ const framed=!!view?.parent&&view.parent!==view;
+ const frame=(()=>{try{return view?.frameElement||null}catch{return null}})(),host=frame?.ownerDocument.defaultView,viewport=host?.visualViewport;
+ if(framed&&(!host||host.parent!==host)){if(hiddenWhenIdle)element.hidden=true;return()=>false}
+ if(!once("operation-bar",element))return element[key]??(()=>false);
+ const clearFit=()=>{if(frame){element.style.removeProperty("--ui-operation-clip-top");element.style.removeProperty("--ui-operation-clip-bottom")}};
+ const fit=()=>{
+  if(!frame||!host)return true;
+  if(!frame.isConnected||frame.closest("[hidden],[inert],[aria-hidden=true]")||host.getComputedStyle(frame).visibility!=="visible")return false;
+  const rect=frame.getBoundingClientRect(),origin=rect.top+frame.clientTop;
+  let top=viewport?.offsetTop??0,bottom=top+(viewport?.height??host.innerHeight);
+  let left=viewport?.offsetLeft??0,right=left+(viewport?.width??host.innerWidth);
+  // CSS-pixel positioning cannot safely represent a transformed or horizontally clipped host.
+  if(Math.abs(rect.width-frame.offsetWidth)>1||Math.abs(rect.height-frame.offsetHeight)>1)return false;
+  for(let node=frame;node&&node!==host.document.documentElement;node=node.parentElement){
+   const style=host.getComputedStyle(node);
+   if(style.transform!=="none"||style.rotate&&style.rotate!=="none"||style.scale&&style.scale!=="none"||style.translate&&style.translate!=="none")return false;
+   if(node===frame)continue;
+   const box=node.getBoundingClientRect(),x=box.left+node.clientLeft,y=box.top+node.clientTop;
+   if(style.overflowX!=="visible"){left=Math.max(left,x);right=Math.min(right,x+node.clientWidth)}
+   if(style.overflowY!=="visible"){top=Math.max(top,y);bottom=Math.min(bottom,y+node.clientHeight)}
+  }
+  if(rect.left<left-1||rect.right>right+1)return false;
+  const clipTop=Math.max(0,top-origin),clipBottom=Math.max(0,origin+view.innerHeight-bottom);
+  element.style.setProperty("--ui-operation-clip-top",clipTop+"px");
+  element.style.setProperty("--ui-operation-clip-bottom",clipBottom+"px");
+  // The 88px inset/padding allowance plus one 48px touch control must still fit.
+  return frame.isConnected&&rect.width>0&&view.innerHeight-clipTop-clipBottom>=136
+ };
+ const refit=()=>{if(!fit())depart()};
  if(hiddenWhenIdle)element.setAttribute("popover","manual");
  let open=false;
  const pressed=()=>pin?.setAttribute("aria-pressed",String(open));
@@ -835,21 +865,26 @@ function bindOperationBar(element,{hiddenWhenIdle=false}={}){
   const method=on?"addEventListener":"removeEventListener";
   doc[method]("ui-view-loading",depart);doc[method]("ui-view",check);doc[method]("ui-chrome-view",check);
   doc[method]("visibilitychange",check);view?.[method]("pagehide",depart);element[method]("toggle",toggled);
+  host?.[method]("scroll",refit,true);host?.[method]("resize",refit);if(host)view?.[method]("resize",refit);
+  viewport?.[method]("scroll",refit);viewport?.[method]("resize",refit);
+  frame?.ownerDocument[method]("ui-view-loading",depart);frame?.ownerDocument[method]("ui-chrome-view",refit);
+  host?.[method]("pagehide",depart);
  };
  const close=restoreFocus=>{
   if(!open)return false;
   const focus=focused();open=false;pressed();listen(false);if(doc[ownerKey]===depart)delete doc[ownerKey];
   try{element.hidePopover()}catch{}
-  if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,restoreFocus);return false
+  if(!hiddenWhenIdle)element.removeAttribute("popover");clearFit();restore(focus,restoreFocus);return false
  };
  const depart=()=>close(false),check=()=>{if(doc.hidden||!visible())depart()},toggled=event=>{if(event.newState==="closed")close(true)};
  const set=(active,onlyIfFree=false)=>{
   if(!active)return close(true);
   if(open)return true;
   if(doc.hidden||!visible()||(onlyIfFree&&doc[ownerKey]))return false;
+  if(!fit()){clearFit();return false}
   const focus=focused();
   try{element.setAttribute("popover","manual");element.showPopover();open=true;doc[ownerKey]?.();doc[ownerKey]=depart;pressed();listen(true);restore(focus,true);return true}
-  catch{if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,true);return false}
+  catch{if(!hiddenWhenIdle)element.removeAttribute("popover");clearFit();restore(focus,true);return false}
  };
  if(pin){pin.hidden=false;pressed();pin.addEventListener("click",()=>set(!open))}
  element[key]=set;return set
