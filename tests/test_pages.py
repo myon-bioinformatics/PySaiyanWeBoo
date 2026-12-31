@@ -3014,6 +3014,9 @@ def test_chrome_read_aloud_is_preserved_by_the_component_owner():
     assert "data-ui-read" in with_read["html"]
     assert "data-ui-read-voice" in with_read["html"] and "data-ui-read-voice-status" in with_read["html"]
     assert "pswb-read-voice" in with_read["js"]
+    assert "ui-read ui-operation-bar" in with_read["html"] and "aria-describedby=" in with_read["html"]
+    assert with_read["js"].count("function bindOperationBar(") == 1
+    assert ".ui-operation-bar:popover-open" in with_read["css"] and ".ui-read:popover-open" not in with_read["css"]
     assert READ_ALOUD_CSS in with_read["css"]
     assert READ_ALOUD_JS in with_read["js"] and "bindReadAloud();" in with_read["js"]
     without_read = componentslib.component_parts("chrome", {"tools": {}})

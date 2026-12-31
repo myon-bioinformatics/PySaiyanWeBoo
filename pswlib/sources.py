@@ -534,6 +534,8 @@ _CSS["notice.css"] = asset_text("notice.css")
 
 _CSS["stage.css"] = asset_text("stage.css")
 
+_CSS["operation-bar.css"] = asset_text("operation-bar.css")
+
 _CSS["status.css"] = asset_text("status.css")
 
 _CSS["pager.css"] = asset_text("pager.css")

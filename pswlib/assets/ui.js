@@ -33,6 +33,44 @@ export function bindCopy(root=document){
  }
  return buttons;
 }
+/** Float the existing controls during an owner's operation; no player, timer or copied buttons.
+ *  Without manual popovers they remain inline. The owner still starts/stops its own work.
+ *  Returning inline preserves focus if it was within the controls and the view is still visible. */
+export function bindOperationBar(element,{hiddenWhenIdle=false}={}){
+ if(!element||typeof element.showPopover!=="function"||typeof element.hidePopover!=="function"){if(element&&hiddenWhenIdle)element.hidden=true;return()=>false}
+ const key="__pswbOperationBar",ownerKey="__pswbOperationBarOwner";
+ if(element.hasAttribute("popover")&&!hiddenWhenIdle&&!element[key])return()=>false;
+ if(!once("operation-bar",element))return element[key]??(()=>false);
+ const doc=element.ownerDocument,view=doc.defaultView,pin=element.querySelector?.("[data-ui-operation-pin]");
+ if(hiddenWhenIdle)element.setAttribute("popover","manual");
+ let open=false;
+ const pressed=()=>pin?.setAttribute("aria-pressed",String(open));
+ const visible=()=>element.isConnected&&!element.closest("[hidden],[inert],[aria-hidden=true]")&&!doc.documentElement?.hasAttribute("data-ui-view-loading");
+ const restore=(focus,allowed)=>{if(allowed&&focus&&!doc.hidden&&visible()&&doc.activeElement!==focus&&!focus.disabled)focus.focus({preventScroll:true})};
+ const focused=()=>element.contains(doc.activeElement)?doc.activeElement:null;
+ const listen=on=>{
+  const method=on?"addEventListener":"removeEventListener";
+  doc[method]("ui-view-loading",depart);doc[method]("ui-view",check);doc[method]("ui-chrome-view",check);
+  doc[method]("visibilitychange",check);view?.[method]("pagehide",depart);element[method]("toggle",toggled);
+ };
+ const close=restoreFocus=>{
+  if(!open)return false;
+  const focus=focused();open=false;pressed();listen(false);if(doc[ownerKey]===depart)delete doc[ownerKey];
+  try{element.hidePopover()}catch{}
+  if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,restoreFocus);return false
+ };
+ const depart=()=>close(false),check=()=>{if(doc.hidden||!visible())depart()},toggled=event=>{if(event.newState==="closed")close(true)};
+ const set=(active,onlyIfFree=false)=>{
+  if(!active)return close(true);
+  if(open)return true;
+  if(doc.hidden||!visible()||(onlyIfFree&&doc[ownerKey]))return false;
+  const focus=focused();
+  try{element.setAttribute("popover","manual");element.showPopover();open=true;doc[ownerKey]?.();doc[ownerKey]=depart;pressed();listen(true);restore(focus,true);return true}
+  catch{if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,true);return false}
+ };
+ if(pin){pin.hidden=false;pressed();pin.addEventListener("click",()=>set(!open))}
+ element[key]=set;return set
+}
 /** Buttons with data-ui-toggle flip aria-pressed on click (memory only: nothing is saved); data-label-on / data-label-off, when present, rename the button. */
 export function bindToggles(root=document){return[...root.querySelectorAll("[data-ui-toggle]")].map(b=>{const sync=()=>{const label=b.getAttribute("aria-pressed")==="true"?b.dataset.labelOn:b.dataset.labelOff;if(label){b.setAttribute("aria-label",label);b.title=label}};b.addEventListener("click",()=>{b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));sync()});sync();return b})}
 /** Switch data-ui-theme on <body> with no reload: controls are <select data-ui-theme-switch> or radios named ui-theme. The choice is remembered (keeper: this browser, best effort) and marked on <body> as data-ui-theme-chosen. An empty-valued option means "the page's own theme" (data-ui-theme-page, by default the theme at bind time; see pageTheme): choosing it forgets the choice. Returns the theme in effect. */
