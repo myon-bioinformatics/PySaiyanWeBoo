@@ -194,7 +194,13 @@ def installed_commit() -> str | None:
         return None
 
 def _finite_number(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    """Numbers representable as finite floats for native UI rendering."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 _PART_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
