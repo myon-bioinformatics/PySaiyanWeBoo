@@ -213,3 +213,33 @@ def skeleton_html(*, lines: int = 3, media: bool = False, label: str = "読み�
     block = '<span class="ui-skeleton-media" aria-hidden="true"></span>' if media else ""
     return (f'<div class="ui-skeleton" aria-busy="true"{identity}><span class="ui-visually-hidden">{escape(label)}</span>{block}'
             + '<span class="ui-skeleton-line" aria-hidden="true"></span>' * lines + '</div>')
+
+def handwriting_panel_html(*, mode: str = "text") -> str:
+    """One provider-neutral ink/candidate panel; owner supplies recognition and selection identity.
+
+    Number mode retains the existing calculator markup; text mode is one
+    character at a time and may be opened/closed by the consumer. Neither
+    mode fetches a model or commits a selected object by itself.
+    """
+    if mode not in ("number", "text"):
+        raise ValueError("handwriting mode must be number or text")
+    number = mode == "number"
+    kind = "数字" if number else "文字"
+    panel = 'data-unit-handwriting' if number else 'data-handwriting-panel'
+    target_id = ' id="unit-hand-target"' if number else ''
+    instruction = ('置き換える文字を選んでから数字を書く。候補は確定するまで式に入りません。' if number else
+                   '置き換える文字を選んでから1文字を書く。候補は確定するまで入力欄に入りません。')
+    select_all = '式全体を選択' if number else '入力全体を選択'
+    inputmode = 'decimal' if number else 'text'
+    example = '例: 12.5' if number else '例: あ'
+    close = '' if number else '<button type="button" class="ui-button" data-hand-close>閉じる</button>'
+    return (f'<section {panel} aria-label="手書き{kind}入力"><h2>✍️ 手書き{kind}を認識</h2>'
+            f'<p>{instruction}</p>'
+            f'<div{target_id} data-hand-target></div><button type="button" class="ui-button" data-hand-all>{select_all}</button>'
+            '<p data-hand-selection role="status"></p>'
+            f'<canvas width="320" height="128" data-hand-pad aria-label="手書き{kind}"></canvas>'
+            '<div class="ui-studio-row"><button type="button" class="ui-button" data-hand-clear>書き直す</button>'
+            '<button type="button" class="ui-button" data-hand-read>認識</button>'
+            f'<label>認識した文字 <input type="text" class="ui-input" data-hand-draft inputmode="{inputmode}" autocomplete="off" placeholder="{example}"></label>'
+            '<button type="button" class="ui-button" data-hand-confirm disabled>確定</button>'
+            f'{close}</div><p data-hand-status role="status"></p></section>')

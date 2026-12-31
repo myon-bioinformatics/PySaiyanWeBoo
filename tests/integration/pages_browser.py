@@ -552,6 +552,72 @@ window.handReady=true;
                 expect(field).to_have_value("20 J")
                 page.close()
 
+    def test_handwriting_text_owner_guard_rejects_same_value_layer_switch_and_disposed_work(self):
+        """Selection identity and cancellation matter even when two layers have identical text."""
+        with sync_playwright() as playwright, gif_recorder.launch_chromium(
+                playwright, extra=("--disable-gpu", "--disable-dev-shm-usage")) as browser:
+            for width in (320, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 700})
+                page.set_content('<textarea id="source" maxlength="3">甲同乙</textarea>'
+                                 + formslib.handwriting_panel_html(mode="text")
+                                 + '<style>[data-hand-pad]{max-width:100%;touch-action:none}</style>')
+                page.add_script_tag(type="module", content=sourceslib.js_source("handwriting.js") + r"""
+const field=document.querySelector('#source'), panel=document.querySelector('[data-handwriting-panel]');
+window.owner='first';
+window.bound=bindHandwriting(panel,field,()=>new Promise(resolve=>window.finishRecognition=resolve),
+    {isCurrent:()=>window.owner==='first'&&field.isConnected});
+window.handReady=true;
+""")
+                page.wait_for_function("window.handReady")
+                field = page.locator("#source")
+                draft, confirm = page.locator("[data-hand-draft]"), page.locator("[data-hand-confirm]")
+                target = page.locator('[data-hand-target] button[data-start="1"]')
+                pad = page.locator("[data-hand-pad]")
+
+                def draw():
+                    target.click()
+                    box = pad.bounding_box()
+                    page.mouse.move(box["x"] + 20, box["y"] + 15)
+                    page.mouse.down()
+                    page.mouse.move(box["x"] + 50, box["y"] + 65, steps=10)
+                    page.mouse.up()
+                    page.locator("[data-hand-read]").click()
+                    page.wait_for_function("typeof window.finishRecognition==='function'")
+
+                draw()
+                page.evaluate("window.owner='second';window.bound.invalidate();window.owner='first';window.finishRecognition({text:'旧'});")
+                expect(page.locator("[data-hand-read]")).to_be_enabled()
+                expect(draft).to_have_value("")
+                expect(confirm).to_be_disabled()
+                expect(field).to_have_value("甲同乙")
+
+                draw()
+                page.evaluate("window.finishRecognition({text:'口'})")
+                expect(draft).to_have_value("口")
+                page.evaluate("window.owner='second'")
+                confirm.click()
+                expect(field).to_have_value("甲同乙")   # Same value, different selected object.
+                page.evaluate("window.bound.invalidate();window.owner='first'")
+
+                draw()
+                page.evaluate("window.finishRecognition({text:'口'})")
+                expect(draft).to_have_value("口")
+                draft.fill("二字")
+                confirm.click()
+                expect(field).to_have_value("甲同乙")   # maxLength remains enforced.
+                draft.fill("国")
+                confirm.click()
+                expect(field).to_have_value("甲国乙")
+
+                draw()
+                page.evaluate("window.bound.dispose();window.finishRecognition({text:'旧'})")
+                expect(page.locator("[data-hand-read]")).to_be_enabled()
+                expect(confirm).to_be_disabled()
+                expect(field).to_have_value("甲国乙")
+                field.fill("別")
+                expect(page.locator("[data-hand-target] button")).to_have_count(0)
+                page.close()
+
     def test_media_position_selects_every_lane_and_clears_without_a_clock(self):
         tracks = [studylib.media_frame_track([200, 300, 500]),
                   studylib.media_audio_track([{"note": "C4", "start_us": 200000, "duration_us": 300000}]),
