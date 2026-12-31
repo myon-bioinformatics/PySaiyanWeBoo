@@ -6,7 +6,7 @@ icon: ./icon.png
 favicon: ./favicon.png
 blocks[3]:
   - type: badges
-    items[4]: 📄 単一ファイル（pysaiyanweboo.py）,🧰 標準ライブラリのみ,🐍 Python 3.12+,🟩 Node は py_launch.cjs 経由
+    items[3]: 🧰 標準ライブラリのみ,🐍 Python 3.12+,🟩 Node は py_launch.cjs 経由
   - type: tabs
     id: guide
     tabs[4]:
@@ -15,26 +15,26 @@ blocks[3]:
           - type: section
             title: 📥 取得
             blocks[2]{type,text}:
-              text,uv の git 依存に commit を固定して入れます（1 ファイルなので、置くだけでも動きます）。
-              output,"uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\"\ncurl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/PySaiyanWeBoo/main/pysaiyanweboo.py"
+              text,uv の git 依存に commit を固定して入れます。
+              output,"uv add \"pysaiyanweboo @ git+https://github.com/myon-bioinformatics/PySaiyanWeBoo@<commit>\""
           - type: section
             title: ▶️ 実行
             blocks[6]:
               - type: card
                 title: 📄 ページを描く
-                text: pswb-page/1（データだけの JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。 バイト数は作例の値です。手元では demo.html をブラウザで開き、入力に書いた見出しが読めるかを確かめます。ファイルに中身があることと、意図した画面になったことは別々に確認できます。
+                text: pswb-page/1（データだけの TOON か JSON）から 1 枚の HTML。各リポジトリの利用ガイドもこれ。 バイト数は作例の値です。手元では demo.html をブラウザで開き、入力に書いた見出しが読めるかを確かめます。ファイルに中身があることと、意図した画面になったことは別々に確認できます。
                 blocks[1]{type,text}:
                   output,"$ python -S pysaiyanweboo.py --page demo.page.json > demo.html\n$ wc -c < demo.html\n6273"
               - type: card
                 title: 🧩 機能一覧に全部を足す
                 text: CLI の全コマンドと公開名をコードから読み、🧩 機能一覧 タブの先頭に（--features、繰り返し可。手書きの見どころはその下）。
                 blocks[1]{type,text}:
-                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.json --features xprobe.py > index.html
+                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --features xprobe.py > index.html
               - type: card
                 title: 📲 ホーム画面のアイコン
                 text: spec の icon から icon-180/192/512.png と manifest.webmanifest を書きます（--home-screen DIR）。
                 blocks[1]{type,text}:
-                  output,$ python -S pysaiyanweboo.py --page guide.page.json --home-screen _site > _site/index.html
+                  output,$ python -S pysaiyanweboo.py --page docs/guide.page.toon --home-screen _site > _site/index.html
               - type: card
                 title: 🧩 部品を 1 つ
                 text: 部品ごとに HTML・CSS・JS・JSON を取り出せます（--part）。
@@ -47,9 +47,9 @@ blocks[3]:
                   output,"$ python -S pysaiyanweboo.py --example layout-presets\n{\n  \"schema\": \"pswb-layout-presets/1\",\n  \"default\": \"grid8\",\n  …"
               - type: card
                 title: 🌐 サイト一式
-                text: 表紙・見本・ブラウザ用モジュール（js/ 28 本）を DIR に書きます。
+                text: 表紙・見本・ブラウザ用モジュール（js/）を DIR に書きます。
                 blocks[1]{type,text}:
-                  output,"$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  index.html  js"
+                  output,"$ python -S pysaiyanweboo.py --site site\n$ ls site\ncontract  docs  examples  js  ui.html"
           - type: section
             title: 🎛️ 表紙
             blocks[2]:
@@ -101,70 +101,50 @@ blocks[3]:
                       expect: <title>👋</title>
                       expect_stdout_contains: <title>👋</title>
       - label: 🎞 GIF デモ
-        blocks[13]:
+        blocks[2]:
           - type: text
             text: 🎞 PySaiyanWeBoo の部品とページを、ブラウザテストが動かした様子（tests/integration の GIF）。
             muted: true
-          - type: card
-            title: 🔬 手順（runbook）
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/component-steps.gif,🔬 手順（runbook）
-          - type: card
-            title: 📊 表
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/component-table.gif,📊 表
-          - type: card
-            title: 🧰 操作の部品
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/component-operations.gif,🧰 操作の部品
-          - type: card
-            title: 🎬 ステージとページ送り
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/component-stage-pager.gif,🎬 ステージとページ送り
-          - type: card
-            title: 💬 チャット
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/component-chat.gif,💬 チャット
-          - type: card
-            title: 💬 チャットの共有
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/component-chat-share.gif,💬 チャットの共有
-          - type: card
-            title: 🧭 ヘッダー・フッター
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/component-chrome.gif,🧭 ヘッダー・フッター
-          - type: card
-            title: 🌐 サイトの枠
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/site-chrome.gif,🌐 サイトの枠
-          - type: card
-            title: 🌐 言語の切り替え
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/site-chrome-languages.gif,🌐 言語の切り替え
-          - type: card
-            title: 🔬 検証結果と手元での再現
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/page-verify-guide.gif,🔬 検証結果と手元での再現
-          - type: card
-            title: 🎞 GIF 工房のページ
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/demo/page-gif-maker.gif,🎞 GIF 工房のページ
-          - type: card
-            title: 🌐 ブラウザでの確認
-            text: ""
-            blocks[1]{type,src,alt}:
-              image,./docs/evidence/browser.gif,🌐 ブラウザでの確認
+          - type: gallery
+            label: 🎞 GIF（横に送れます）
+            look: wide
+            items[12]:
+              - title: 🔬 手順（runbook）
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/component-steps.gif,🔬 手順（runbook）
+              - title: 📊 表
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/component-table.gif,📊 表
+              - title: 🧰 操作の部品
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/component-operations.gif,🧰 操作の部品
+              - title: 🎬 ステージとページ送り
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/component-stage-pager.gif,🎬 ステージとページ送り
+              - title: 💬 チャット
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/component-chat.gif,💬 チャット
+              - title: 💬 チャットの共有
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/component-chat-share.gif,💬 チャットの共有
+              - title: 🧭 ヘッダー・フッター
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/component-chrome.gif,🧭 ヘッダー・フッター
+              - title: 🌐 サイトの枠
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/site-chrome.gif,🌐 サイトの枠
+              - title: 🌐 言語の切り替え
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/site-chrome-languages.gif,🌐 言語の切り替え
+              - title: 🔬 検証結果と手元での再現
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/page-verify-guide.gif,🔬 検証結果と手元での再現
+              - title: 🎞 GIF 工房のページ
+                blocks[1]{type,src,alt}:
+                  image,./docs/demo/page-gif-maker.gif,🎞 GIF 工房のページ
+              - title: 🌐 ブラウザでの確認
+                blocks[1]{type,src,alt}:
+                  image,./docs/evidence/browser.gif,🌐 ブラウザでの確認
       - label: 🧱 動く部品
         blocks[8]:
           - type: text
