@@ -124,16 +124,10 @@ def _validate_table(spec: Any) -> dict[str, Any]:
 
     spec = _fields(spec, {"kind", "title", "columns", "rows", "caption", "foot",
                           "row_headers", "missing", "note"}, "table")
-    base = table_validate({k: spec[k] for k in ("columns", "rows", "caption", "row_headers", "missing")
+    base = table_validate({k: spec[k] for k in ("columns", "rows", "caption", "row_headers", "missing", "foot")
                            if k in spec})
-    foot = spec.get("foot")
-    if foot is not None:
-        if not isinstance(foot, list) or len(foot) != len(base["columns"]) or any(
-                not (cell is None or _finite_number(cell)
-                     or isinstance(cell, str) and len(cell) <= 1000) for cell in foot):
-            raise ValueError("a table foot is one text, finite-number or null cell per column")
     return {"kind": "table", "title": _text(spec, "title", limit=120), **base,
-            "foot": foot, "note": _text(spec, "note")}
+            "foot": base.get("foot"), "note": _text(spec, "note")}
 
 
 def _validate_formula(spec: Any) -> dict[str, Any]:
@@ -211,10 +205,6 @@ def workshop_figure_validate(spec: Any) -> dict[str, Any]:
     return _VALIDATORS[spec["kind"]](spec)
 
 
-def _num_cell(value: Any) -> Any:
-    return {"text": format(value, "g"), "num": True} if _finite_number(value) else value
-
-
 def _chart_html(spec: dict[str, Any], chart_html: Callable[[dict[str, Any]], str] | None) -> str:
     from pswlib.parts import table_html
 
@@ -242,17 +232,10 @@ def _chart_html(spec: dict[str, Any], chart_html: Callable[[dict[str, Any]], str
 
 
 def _table_html(spec: dict[str, Any]) -> str:
-    from pswlib.parts import table, table_html
+    from pswlib.parts import table_html
 
-    if spec["foot"] is None:
-        return table_html({k: spec[k] for k in ("columns", "rows", "caption", "row_headers", "missing")})
-    rows = [[_num_cell(c) if not isinstance(c, dict) else c for c in row] for row in spec["rows"]]
-    rows.append([_num_cell(c) for c in spec["foot"]])
-    return ('<div class="ui-shell-scroll">'
-            + table(spec["columns"], rows, caption=spec["caption"] or None,
-                    row_headers=spec["row_headers"], missing=spec["missing"],
-                    row_classes=[None] * (len(rows) - 1) + ["ui-workshop-foot"])
-            + "</div>")
+    return table_html({k: spec[k] for k in ("columns", "rows", "caption", "row_headers", "missing", "foot")},
+                      foot_class="ui-workshop-foot")
 
 
 def _formula_html(spec: dict[str, Any]) -> str:
