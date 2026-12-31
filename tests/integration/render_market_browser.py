@@ -1189,6 +1189,125 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+    def test_round_face_header_preference_is_local_and_validated(self):
+        from pswlib.components import component_parts
+        from pswlib.round_face import round_face_editor_html
+        from ironlib.json_structure import dump_toon, parse_toon
+
+        scope, origin = "test-face", "http://face.test"
+        slot = "pswb-header-face:" + scope
+        parts = component_parts("chrome", {"home": "/home", "favicon": "/favicon.svg",
+                                            "face_preference": scope})
+
+        def convert(op, value):
+            try:
+                return {"value": dump_toon(value) if op == "dump" else parse_toon(value)}
+            except ValueError as exc:
+                return {"error": str(exc)}
+
+        for width in (320, 1280):
+            for theme in ("github-like", "terminal"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors, unexpected = [], []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    try:
+                        page.expose_function("convertFaceToon", convert)
+                        page.add_init_script("""document.addEventListener('ui-toon', event => {
+                          event.preventDefault();
+                          const {op,input,resolve,reject}=event.detail;
+                          window.convertFaceToon(op,input).then(result =>
+                            'error' in result ? reject(Error(result.error)) : resolve(result.value),reject);
+                        })""")
+                        html = (f'<html><head><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><style>{parts["css"]}</style></head><body data-ui-theme="{theme}">'
+                                + parts["html"] + round_face_editor_html(preference_scope=scope)
+                                + '<script type="module">' + parts["js"] + '</script></body></html>')
+
+                        def reply(route):
+                            if route.request.url in (origin + "/", origin + "/home"):
+                                route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                            elif route.request.url == origin + "/favicon.svg":
+                                route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>')
+                            else:
+                                unexpected.append(route.request.url)
+                                route.abort()
+
+                        page.route("**/*", reply)
+                        page.goto(origin + "/")
+                        home = page.locator("a.ui-world-home")
+                        icon = home.locator("img.ui-world-favicon")
+                        face = home.locator("svg[data-header-face]")
+                        expect(home).to_have_attribute("href", "/home")
+                        expect(home).to_have_attribute("aria-label", "ホーム")
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
+                        self.assertEqual(round(icon.bounding_box()["width"]), 24)
+                        toon, copy = page.locator("[data-face-toon]"), page.locator("[data-face-copy]")
+                        notice = page.locator("[data-face-error]")
+                        label = page.locator('[data-face-edit="label"]')
+                        label.fill("非公開ラベル")
+                        expect(copy).to_be_enabled()
+                        expect(face).to_be_hidden()
+                        expected = {"type": "face", "expression": "wink", "shape": "blob",
+                                    "wear": ["glasses"], "colors": {"head": "#1565c0"}}
+                        toon.fill(dump_toon({"blocks": [{**expected, "label": "非公開ラベル", "size": 128}]}))
+                        expect(face.locator('[fill="#1565c0"]')).to_be_visible()
+                        expect(icon).to_be_hidden()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(round(face.bounding_box()["width"]), 24)
+                        self.assertEqual(round(face.bounding_box()["height"]), 24)
+                        self.assertEqual(face.inner_html(), page.locator("[data-face-preview] svg").inner_html())
+                        self.assertEqual(page.evaluate("(slot) => JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [expected]})
+                        color = page.locator('[data-face-color="head"]')
+                        color.fill("#aabbcc")
+                        expect(face.locator('[fill="#aabbcc"]')).to_be_visible()
+                        color.fill("#1565c0")
+                        expect(face.locator('[fill="#1565c0"]')).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        before = face.inner_html()
+                        toon.fill(dump_toon({"blocks": [{"type": "face", "colors": {"head": '"><script>'}}]}))
+                        expect(notice).to_contain_text("TOONを読めません")
+                        self.assertEqual(face.inner_html(), before)
+                        # The same validator protects direct events and stored JSON, not just the editor.
+                        for value in ({"type": "face", "wear": ["unknown"]},
+                                      {"type": "face", "label": "private"},
+                                      {"type": "face", "colors": {"head": "red"}}):
+                            page.evaluate("""([scope,block])=>document.dispatchEvent(new CustomEvent('ui-header-face',
+                              {detail:{scope,data:{blocks:[block]}}}))""", [scope, value])
+                            self.assertEqual(face.inner_html(), before)
+                        page.evaluate("""() => document.dispatchEvent(new CustomEvent('ui-header-face',
+                          {detail:{scope:'other-scope',data:null}}))""")
+                        self.assertEqual(face.inner_html(), before)
+                        page.reload()
+                        expect(face.locator('[fill="#1565c0"]')).to_be_visible()
+                        expect(label).to_have_value("")
+                        expect(page.locator('[data-face-color="head"]')).to_have_value("#1565c0")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(parse_toon(toon.input_value()), {"blocks": [expected]})
+                        home.click()
+                        expect(page).to_have_url(origin + "/home")
+                        expect(face.locator('[fill="#1565c0"]')).to_be_visible()
+                        page.locator("[data-face-preference-reset]").click()
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
+                        self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
+                        page.evaluate("(slot)=>localStorage.setItem(slot, '{bad')", slot)
+                        page.reload()
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
+                        page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}})")
+                        page.reload()
+                        expect(icon).to_be_visible()
+                        page.locator('[data-face-color="head"]').fill("#aabbcc")
+                        expect(face.locator('[fill="#aabbcc"]')).to_be_visible()
+                        page.locator("[data-face-preference-reset]").click()
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
+                        self.assertEqual((errors, unexpected), ([], []))
+                    finally:
+                        page.close()
+
     def test_round_face_editor_uses_strict_toon_host(self):
         from pswlib.round_face import round_face_editor_html, round_face_parts, round_face_toon
         from ironlib.json_structure import dump_toon, parse_toon

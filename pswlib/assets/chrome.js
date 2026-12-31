@@ -68,6 +68,33 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
  const words=JSON.stringify(Object.fromEntries(Object.entries(CHROME_TEXT).map(([k,row])=>[row[0],chromeWord(lang,k)])));
  for(const d of document.querySelectorAll('[data-ui-door]'))if(mine(d)){d.dataset.lang=lang;d.dataset.here=chromeWord(lang,'current');d.dataset.words=words;d.dispatchEvent(new CustomEvent('ui-lang'))}
  document.dispatchEvent(new CustomEvent('ui-lang',{detail:{lang,word:(key,...a)=>chromeWord(lang,key,...a)}}))}
+/* __PSWB_ROUND_FACE_MODEL__ */
+// The optional home-face reads only validated appearance data, never SVG markup or personal labels.
+function bindHeaderFace(el) {
+ const scope=el.dataset.facePreference,svg=el.querySelector('[data-header-face]'),favicon=svg?.previousElementSibling;
+ if(!scope||!svg||!favicon)return;
+ const tables=JSON.parse(svg.dataset.faceTables),key='pswb-header-face:'+scope,[read,write]=keeper(key);
+ const appearance=data=>{
+  const face=validateRoundFace(data,tables);
+  if(Object.hasOwn(data.blocks[0],'label')||Object.hasOwn(data.blocks[0],'size'))throw Error('appearance only');
+  return roundFaceShapes(face,tables);
+ };
+ let current=null;
+ const show=(data,shapes)=>{current=data;svg.innerHTML=shapes??'';svg.toggleAttribute('hidden',shapes==null);favicon.toggleAttribute('hidden',shapes!=null)};
+ const load=()=>{try{const data=JSON.parse(read());show(data,data==null?null:appearance(data))}catch{show(null,null)}};
+ load();
+ document.addEventListener('ui-header-face',event=>{
+  const detail=event.detail;
+  if(detail?.scope!==scope)return;
+  if(detail.data===null){write(null);show(null,null);return}
+  try{const shapes=appearance(detail.data),data=JSON.parse(JSON.stringify(detail.data));write(JSON.stringify(data));show(data,shapes)}catch{}
+ });
+ document.addEventListener('ui-header-face-read',event=>{
+  if(event.detail?.scope===scope&&typeof event.detail.accept==='function')event.detail.accept(current);
+ });
+ document.dispatchEvent(new CustomEvent('ui-header-face-ready',{detail:{scope}}));
+ globalThis.addEventListener?.('storage',event=>{if(event.key===key||event.key===null)load()});
+}
 // 🎨 ⚙️'s 🫧 parts: OBJECT_PART_COLORS_JS's bindObjectPartColors
 function bindObjectPartColors(scope, parts, {root = document, paint, saved = {}, onChange} = {}) {
   const $ = suffix => root.querySelector(`[id="${scope}-${suffix}"]`);
@@ -226,6 +253,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    for(const a of el.querySelectorAll('[data-head]')){const h=document.getElementById(a.dataset.head);if(h)a.lastChild.textContent=h.textContent.trim().slice(0,40)}   // 🗒️ says the sections as they read now
    sayAround(to,mine)};
  bindTheme(el);   // 🎨 its controls are in ⚙️
+ bindHeaderFace(el);
  // 🫧 One style for the origin's header face; flat is the default, colors stay in their existing part picker.
  const faceStyle=el.querySelector('[data-chrome-face-style]');
  if(faceStyle){const [readStyle,writeStyle]=keeper('pswb-face-style'),
