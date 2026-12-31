@@ -18,7 +18,9 @@ from __future__ import annotations
 import re
 from html import escape
 
-from pswlib.shared import _attr_json, _door_href, _element_id
+from pswlib.shared import _attr_json, _door_href, _element_id, classic_script
+
+__all__ = ["alarm_html", "format_countdown"]
 
 _DATA_IMAGE = re.compile(r"data:image/(?:gif|png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}")
 _MAX_IMAGE_CHARS = 2_000_000
@@ -153,7 +155,7 @@ def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
     config = {"snoozeMinutes": snooze_minutes, "title": title, "message": message, "imageSrc": src}
     sound_html = ('<label><input type="checkbox" data-alarm-sound> 音を鳴らす</label>' if sound else "")
     notify_html = ('<label><input type="checkbox" data-alarm-notify> 通知も出す</label>' if notify else "")
-    image_html = (f'<img data-alarm-image alt="{escape(image_alt, quote=True)}" style="max-width:100%">'
+    image_html = (f'<img class="ui-alarm-image" data-alarm-image alt="{escape(image_alt, quote=True)}">'
                   if src else "")
     return (
         f'<section class="ui-alarm" id="{key}" data-ui-alarm="{_attr_json(config)}">'
@@ -169,8 +171,8 @@ def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
         '<form method="dialog"><button class="ui-button" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
         f'<div class="ui-sheet-body"><p>{escape(message)}</p>{image_html}'
         f'<p><button type="button" class="ui-button" data-alarm-snooze>💤 {snooze_minutes}分スヌーズ</button> '
-        '<form method="dialog" style="display:inline"><button class="ui-button">OK</button></form></p>'
+        '<form method="dialog"><button class="ui-button">OK</button></form></p>'
         "</div></dialog>"
-        f"<script>{_SCRIPT}</script>"
-        "</section>"
+        + classic_script(_SCRIPT)
+        + "</section>"
     )
