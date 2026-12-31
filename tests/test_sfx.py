@@ -233,7 +233,7 @@ def test_waveform_codec_stores_binary_and_only_transports_base64():
         const buffer={numberOfChannels:2,length:64,sampleRate:24000,
           getChannelData:c=>Float32Array.from({length:64},(_,n)=>((n+c)%8-4)/8)};
         const raw=new Uint8Array(await m.wavBlob(buffer).arrayBuffer()),sha=await digest(raw),calls=[];
-        let original, badPack=false, badRestore=false;
+        let original, badPack=false, badRestore=false, rangeMutation=null;
         const provider=async([module,name],...args)=>{
           if(module!=='talkcompress')throw Error('provider');
           calls.push(name);
@@ -247,10 +247,12 @@ def test_waveform_codec_stores_binary_and_only_transports_base64():
           if(name!=='restore_waveform_json'||JSON.stringify(args[0])!==original)throw Error('transport changed');
           const options=args[1];
           if(options.expected_source_sha256!==sha)throw Error('identity');
-          if(Object.hasOwn(options,'start')){
-            const pcm=raw.slice(44+4*options.start,44+4*options.stop);
-            return {pcm_b64:b64(pcm),source_sha256:sha,slice_sha256:badRestore?'0'.repeat(64):await digest(pcm),
-              source_sha256_verified:true,encoded_sha256_verified:true,start:options.start,stop:options.stop};
+          if(Object.hasOwn(options,'start')||Object.hasOwn(options,'stop')){
+            const start=options.start??0,stop=options.stop??64;
+            const pcm=raw.slice(44+4*start,44+4*stop);
+            const receipt={pcm_b64:b64(pcm),source_sha256:sha,slice_sha256:badRestore?'0'.repeat(64):await digest(pcm),
+              source_sha256_verified:true,encoded_sha256_verified:true,start,stop,frames:64,channels:2,sample_width:2};
+            return rangeMutation?await rangeMutation(receipt,pcm):receipt;
           }
           return {raw_b64:b64(raw),source_sha256:sha,source_sha256_verified:true,encoded_sha256_verified:true};
         };
@@ -263,13 +265,45 @@ def test_waveform_codec_stores_binary_and_only_transports_base64():
         const refused=[];
         badPack=true;try{await codec.pack(raw)}catch(error){refused.push(error.message)}
         badRestore=true;try{await codec.restore(packed.storage,{start:2,stop:5,expected_source_sha256:sha})}catch(error){refused.push(error.message)}
+        const originalCalls=calls.slice();
+        badRestore=false;
+        const request={start:2,stop:5,expected_source_sha256:sha};
+        const mutants=[
+          [r=>({...r,start:4,stop:7}),request],
+          [r=>({...r,source_sha256_verified:false}),{...request,verify_source:true}],
+          [async(r,p)=>({...r,pcm_b64:b64(p.slice(0,8)),slice_sha256:await digest(p.slice(0,8))}),request],
+          [r=>({...r,frames:undefined}),request],
+          [r=>({...r,sample_width:true}),request],
+          [r=>({...r,channels:-2}),request],
+          [r=>({...r,start:5,stop:2}),request],
+          [r=>({...r,source_sha256_verified:false}),{stop:null,expected_source_sha256:sha}],
+          [r=>({...r,stop:5}),{start:2,expected_source_sha256:sha}],
+          [r=>({...r,start:2}),{stop:5,expected_source_sha256:sha}]
+        ];
+        const rejected=[];
+        for(const [mutate,opts] of mutants){
+          rangeMutation=mutate;
+          try{await codec.restore(packed.storage,opts);rejected.push(false)}
+          catch(e){rejected.push(e.message==='waveform PCM range receipt mismatch')}
+        }
+        rangeMutation=null;
+        const valid=[];
+        for(const opts of [request,{start:2},{stop:5},{start:2,stop:null},{start:5,stop:5},{stop:null}]){
+          const result=await codec.restore(packed.storage,{...opts,expected_source_sha256:sha});
+          valid.push(result.pcm.byteLength===4*((opts.stop??64)-(opts.start??0)));
+        }
+        rangeMutation=r=>({...r,source_sha256_verified:false});
+        const partial=await codec.restore(packed.storage,request);
+        valid.push(partial.source_sha256_verified===false&&partial.sliceSha256Verified===true);
         return {before,storageOnly,whole:packed.sourceSha256Verified&&b64(whole.raw)===b64(raw),range:range.sliceSha256Verified&&b64(range.pcm)===b64(raw.slice(52,64)),
-          calls,refused};
+          calls:originalCalls,refused,rejected,valid};
     })()""")
     assert result["before"] == 0 and result["storageOnly"] and result["whole"] and result["range"]
     assert result["calls"] == ["pack_waveform_json", "restore_waveform_json", "restore_waveform_json",
                                "pack_waveform_json", "restore_waveform_json"]
     assert result["refused"] == ["waveform source receipt mismatch", "waveform slice receipt mismatch"]
+    assert result["rejected"] == [True] * 10
+    assert result["valid"] == [True] * 7
 
 
 def test_native_opaque_waveform_uses_same_verified_identity():
