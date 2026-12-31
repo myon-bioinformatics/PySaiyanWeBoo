@@ -824,7 +824,7 @@ def scroll_markdown_tables(fragment):
     idempotent for a table already wrapped by parts.scroll_html. The portable
     Markdown and terminal outputs and the provider-owned table remain intact.
     """
-    from pswlib.parts import scroll_html
+    from pswlib.shared import scroll_html
     return _MARKDOWN_TABLE.sub(
         lambda match: match[0] if match["literal"] or match["wrapped"] else scroll_html(match["table"], kind="table", label="表"),
         fragment,

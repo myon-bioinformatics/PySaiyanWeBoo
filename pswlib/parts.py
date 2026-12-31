@@ -22,6 +22,7 @@ from pswlib import forms as formslib  # 📝 #710: form controls live in pswlib/
 from pswlib import controls as controlslib  # 🎛️ #710: page controls live in pswlib/controls.py
 from pswlib import theme as themelib  # 🎨 #710: themes live in pswlib/theme.py
 from pswlib import shared as sharedlib  # 🧩 #710: shared helpers live in pswlib/shared.py
+from pswlib.shared import scroll_html  # pure markup also used in lightweight RenderMarket rooms
 from pswlib.theme import THEMES, PARTS_THEMES, REGISTERED_THEMES
 
 def highlight_html(text: str, phrases: Sequence[str] = (), *, tone: str = "accent", shape: str = "marker") -> str:
@@ -840,17 +841,6 @@ def table_html(spec: Any) -> str:
     rows = [[{"text": format(c, "g"), "num": True} if isinstance(c, (int, float)) and not isinstance(c, bool) else c for c in row] for row in t["rows"]]
     return ('<div class="ui-shell-scroll">' + table(t["columns"], rows, caption=t["caption"] or None, row_headers=t["row_headers"], missing=t["missing"])
             + "</div>")
-
-def scroll_html(trusted_html: str, *, label: str, kind: str = "row", id: str | None = None) -> str:
-    """A scroll region around trusted HTML: ``kind`` "row" (buttons, chips: one line that scrolls sideways) or "table" (a wide table, with a
-    second scrollbar on top). scroll.js adds the ‹ › buttons and edge fades when the content is wider than its place; without it the region
-    still scrolls. ``label`` names the region for screen readers and the buttons."""
-    if kind not in ("row", "table"):
-        raise ValueError('a scroll region is a "row" or a "table"')
-    if not isinstance(label, str) or not label.strip():
-        raise ValueError("a scroll region needs a label")
-    identity = f' id="{sharedlib._element_id(id)}"' if id is not None else ""
-    return f'<div class="ui-shell-scroll" data-ui-scroll="{kind}" data-scroll-label="{escape(label, quote=True)}"{identity}>{trusted_html}</div>'
 
 def toast_html(*, label: str = "通知", close: str = "閉じる", id: str | None = None) -> str:
     """🍞 The place for transient notices (#269 07): one per page, near the end of ``<body>``. toast.js shows a notice with

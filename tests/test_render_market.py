@@ -109,6 +109,16 @@ class RenderMarketTests(unittest.TestCase):
         self.assertNotIn(stylesheet, market.render_document("`<mark>`", markdown=md))
         md.span_stylesheet.assert_called_once_with()
 
+    def test_native_table_scroll_needs_no_full_page_host(self):
+        from pswlib import shared as sharedlib
+        from unittest.mock import patch
+        import sys
+        table = '<table>\n<thead>\n<tr><th>数</th></tr>\n</thead>\n<tbody>\n<tr><td>101325</td></tr>\n</tbody>\n</table>'
+        # The Pyodide manuscript room has shared.py but not parts or page.
+        self.assertIs(partslib.scroll_html, sharedlib.scroll_html)
+        with patch.dict(sys.modules, {"pswlib.parts": None, "pswlib.page": None, "pysaiyanweboo": None}):
+            self.assertEqual(market.scroll_markdown_tables(table), sharedlib.scroll_html(table, kind="table", label="表"))
+
     def test_markdown_table_scroll_preserves_generated_markup_and_existing_regions(self):
         table = '<table>\n<thead>\n<tr><th>量</th></tr>\n</thead>\n<tbody>\n<tr><td>101325 Pa</td></tr>\n</tbody>\n</table>'
         captioned = table.replace('<table>\n', '<table>\n<caption>観測</caption>\n')
