@@ -341,7 +341,8 @@ def _place(angle: float, radius: float) -> tuple[float, float]:
 
 
 def rotary_dial_html(*, element_id: str = "rotary-dial", symbols: str = "1234567890",
-                     value: str = "", words: Mapping[str, str] | None = None) -> str:
+                     value: str = "", words: Mapping[str, str] | None = None,
+                     include_style: bool = True) -> str:
     """☎️ A finger-hole rotary dial committing symbols into a text field; it never dials.
 
     Drag a hole clockwise to the stopper and release to commit that symbol
@@ -351,7 +352,12 @@ def rotary_dial_html(*, element_id: str = "rotary-dial", symbols: str = "1234567
     fires a bubbling ``ui-rotary-dial`` event with ``detail {symbol,
     value}`` on the root. ``words`` overrides any label/status text;
     unknown keys are refused so a typo cannot silently keep the default.
+    A retained multi-dial document can emit the identical sheet once: only
+    subsequent instances set ``include_style=False``. Standalone instances
+    include the sheet by default.
     """
+    if type(include_style) is not bool:
+        raise ValueError("include_style must be bool")
     if not isinstance(element_id, str) or not _ID.fullmatch(element_id):
         raise ValueError("rotary dial element_id is a plain HTML id")
     dial = RotaryDial(symbols, value)   # validates symbols and value together
@@ -376,9 +382,10 @@ def rotary_dial_html(*, element_id: str = "rotary-dial", symbols: str = "1234567
         "tolerance": STOPPER_TOLERANCE,
     }
     key = escape(element_id, quote=True)
+    style = f"<style>{_CSS}</style>" if include_style else ""
     return (
         f'<section class="ui-rotary-dial" id="{key}" aria-label="{escape(merged["label"], quote=True)}">'
-        f"<style>{_CSS}</style>"
+        f"{style}"
         f'<div class="ui-rotary-dial-plate" role="group" aria-label="{escape(merged["hint"], quote=True)}">'
         f'<div class="ui-rotary-dial-rotor" data-rotary-rotor>{"".join(holes)}</div>'
         f'<span class="ui-rotary-dial-stopper" aria-hidden="true"'

@@ -120,6 +120,18 @@ class RotaryDialHtmlTests(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", page)
         self.assertIn('inputmode="text"', rotary_dial_html(symbols="ABCDEF"))
 
+    def test_shared_retained_dials_emit_sheet_once(self):
+        phone = rotary_dial_html(element_id="phone")
+        safe = rotary_dial_html(element_id="safe", symbols="ABCDEF")
+        shared = rotary_dial_html(element_id="safe", symbols="ABCDEF", include_style=False)
+        start, end = safe.index("<style>"), safe.index("</style>") + len("</style>")
+        self.assertEqual(shared, safe[:start] + safe[end:])
+        self.assertEqual((phone + shared).count("<style>"), 1)
+        self.assertEqual(script_of(shared), script_of(safe))
+        for value in (None, 0, "false"):
+            with self.assertRaises(ValueError):
+                rotary_dial_html(include_style=value)
+
     def test_script_commits_on_release_and_never_dials(self):
         script = script_of(rotary_dial_html())
         self.assertIn('addEventListener("pointerup"', script)
