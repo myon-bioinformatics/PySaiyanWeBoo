@@ -66,16 +66,24 @@ def test_header_face_preference_is_explicit_scoped_and_keeps_home():
     spec = {"home": "/home", "favicon": "/favicon.svg"}
     plain = chrome_html(spec)
     assert "data-header-face" not in plain and "data-face-preference" not in plain
+    assert "data-chrome-face-style" in plain  # unscoped sites do not have a canonical editor
     scoped = chrome_html({**spec, "face_preference": "myon-portfolio"})
     assert '<a class="ui-world-home" href="/home"' in scoped
     assert '<img class="ui-world-favicon" src="/favicon.svg" width="24" height="24" alt="">' in scoped
     assert 'data-header-face hidden aria-hidden="true" focusable="false"' in scoped
     assert 'data-face-preference="myon-portfolio"' in scoped
+    assert 'data-chrome-face-style' not in scoped and 'data-chrome-face ' not in scoped
+    assert scoped.index('<a class="ui-world-home"') < scoped.index('<nav class="ui-world-tools">')
+    assert scoped.count('<a class="ui-world-home"') == 1
     page = page_document({"schema": "pswb-page/1", "title": "Scoped", "blocks": [{"type": "heading", "text": "Scope"}]})
     framed = add_site_chrome(page, [{"label": "Home", "href": "/home"}],
                              site={**spec, "face_preference": "myon-portfolio"})
     assert framed.count('data-face-preference="myon-portfolio"') == 1
     assert framed.count('<svg class="ui-world-favicon" data-header-face') == 1
+    assert '<button type="button" class="ui-gaze"' not in framed
+    assert "document.querySelectorAll('.ui-gaze')" not in framed
+    assert 'data-t="blink"' not in framed
+    assert '<select data-chrome-face-style' not in framed and '<div class="ui-world-lang" data-chrome-face ' not in framed
     assert "data-face-preference-reset" not in round_face_editor_html().split("<script>", 1)[0]
     assert "data-face-preference-reset" in round_face_editor_html(preference_scope="myon-portfolio").split("<script>", 1)[0]
     for invalid in ("", "../test", 'a" onclick="x', True, "x" * 41):

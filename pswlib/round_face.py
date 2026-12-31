@@ -620,8 +620,7 @@ def round_face_editor_tables() -> dict[str, Any]:
 def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True, preference_scope: str | None = None) -> str:
     """🙂 丸顔編集工房: edit the round face with controls and its TOON, kept in step both ways.
 
-    A dedicated studio surface, not the common header: the header's ⚙️ keeps the quick part colors and style for
-    every page, while this editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
+    A dedicated studio surface, not the common header: a scoped home face uses this editor as its only appearance source. The editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
     needs room for a preview and the TOON text. The TOON is the source of truth a page author copies into a
     document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
     preview redraws flat, solid or kaomoji from the same Python tables and shaded-head geometry the static drawing uses.
