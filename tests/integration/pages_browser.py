@@ -3971,8 +3971,13 @@ export function drawQR(parts){const bytes=new TextEncoder().encode(parts.map(([t
  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 106" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h106v106H0z"/><path fill="#000" fill-rule="evenodd" d="M4 4h98v98H4zM5 5v96h96V5z"/><path fill="#000" d="${d}"/></svg>`}
 export function readQR({data,width,height}){const dark=(x,y)=>data[(y*width+x)*4]<128;let x0=width,y0=height,x1=-1,y1=-1;
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(dark(x,y)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
- const cell=(x1-x0+1)/98;if(cell<1.5)return null;const bit=i=>dark(Math.floor(x0+(i%N+1.5)*cell),Math.floor(y0+((i/N|0)+1.5)*cell))?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);
- return new TextDecoder().decode(Uint8Array.from({length:byte(0)*256+byte(1)},(_,i)=>byte(i+2)))}
+ const cell=(x1-x0+1)/98;if(cell<1.5||Math.abs((y1-y0+1)-(x1-x0+1))>cell)return null;
+ // This synthetic code has a solid square frame; a photographed UI label is not its bit grid.
+ const at=(x,y)=>dark(Math.floor(x0+(x+.5)*cell),Math.floor(y0+(y+.5)*cell));
+ for(let i=0;i<98;i++)if(!at(0,i)||!at(97,i)||!at(i,0)||!at(i,97))return null;
+ const bit=i=>at(i%N+1,(i/N|0)+1)?1:0,byte=n=>[...Array(8)].reduce((v,_,i)=>v*2+bit(n*8+i),0);
+ const len=byte(0)*256+byte(1);if(len<1||len>1150)return null;
+ return new TextDecoder().decode(Uint8Array.from({length:len},(_,i)=>byte(i+2)))}
 """
 
 
@@ -8676,13 +8681,19 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     seer.evaluate(lens, base64.b64encode(code).decode())
                     unfold(seer)
                     self.assertIsNone(seer.evaluate('window.asked ?? null'))                              # only a press starts it
+                    before_camera=seer.evaluate(stored)
                     seer.click(root + '[data-spell="camera"]')
                     expect(seer.locator(root + '[data-spell-said]')).to_contain_text('🔎 🎨 設定 · 📝 下書き · 3', timeout=15000)
+                    self.assertEqual(seer.evaluate(stored),before_camera)
+                    expect(seer.locator(root + '[data-spell-dialog] video')).to_have_count(0)
                     expect(seer.locator(root + '[data-spell-dialog]')).to_be_hidden()
                     self.assertEqual(seer.evaluate("[asked.video.facingMode.ideal, asked.audio, ...stream.getTracks().map(t => t.readyState)]"), ['environment', False, 'ended'])
                     seer.evaluate("window.show = false")
                     seer.click(root + '[data-spell="camera"]')
-                    expect(seer.locator(root + '[data-spell-dialog] video')).to_be_visible()
+                    expect(seer.locator(root + '[data-spell-dialog]')).to_be_visible()
+                    expect(seer.locator(root + '[data-spell-dialog] video')).to_have_count(0)
+                    expect(seer.locator(root + '[data-spell-dialog] canvas')).to_have_count(0)
+                    expect(seer.locator(root + '[data-spell-view] [role=status]')).to_be_visible()
                     seer.click(root + '[data-spell-dialog] button')
                     seer.wait_for_function("stream.getTracks().every(t => t.readyState === 'ended')")
                     seer.evaluate("Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {getUserMedia: async () => {throw new DOMException('no', 'NotAllowedError')}}})")

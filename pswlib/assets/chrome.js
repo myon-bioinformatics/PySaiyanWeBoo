@@ -131,6 +131,7 @@ function once(kind,el){
  const seen=(globalThis[Symbol.for("pysaiyanweboo.once")]??={})[kind]??=new WeakSet();
  return!seen.has(el)&&!!seen.add(el)}
 // 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines
+/* __PSWB_CAMERA_SESSION__ */
 /* __PSWB_SPELL_CODEC__ */
 // 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // 🗒️ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -347,7 +348,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   spellSay=(spell,text)=>{spell.querySelector('[data-spell-said]').textContent=text},
   spellName=name=>sayWord(lang,name)??name,
   // What a QR code, a photo, a file or an address brought: into the box, said, and nothing changes until 🔮.
-  spellOffer=async(spell,text)=>{const entries=await spellRead(spell,text).catch(()=>null);if(!entries)return false;
+  spellOffer=async(spell,text,still=()=>true)=>{const entries=await spellRead(spell,text).catch(()=>null);if(!entries||!still())return false;
    const at=text.trimStart().startsWith('{')?-1:text.indexOf('#spell='),names=spellConfig(spell).groups.filter(([name,keys])=>name&&entries.some(([key])=>spellHas(keys,key))).map(([name])=>spellName(name));
    spell.querySelector('[data-spell-text]').value=at<0?text.trim():text.slice(at+7);
    spellSay(spell,'🔎 '+[...names,String(entries.length)].join(' · ')+' → 🔮 '+chromeWord(lang,'spell-ready'));return true},
@@ -377,14 +378,22 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     if(fit.length){const view=document.createElement('div');view.innerHTML=qr;view.className='ui-chrome-spell-code';
      view.setAttribute('role','img');view.setAttribute('aria-label',chromeWord(lang,'spell-qr'));
      spellShow(spell,view,[fit.map(([name])=>spellName(name)).filter(Boolean).join(' · '),'⚠️ '+chromeWord(lang,'spell-inside'),left].filter(Boolean).join('\n'))}}
-   else if(act==='camera'){const video=document.createElement('video');video.muted=true;video.playsInline=true;let stream=null;
-    const box=spellShow(spell,video);
-    try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
-     const kit=await spellKit(config),canvas=document.createElement('canvas');video.srcObject=stream;await video.play();
-     while(box.open&&active()){if(video.videoWidth){const text=kit.readQR(spellPixels(video,video.videoWidth,video.videoHeight,canvas));   // each frame stays on this page
-       if(text!==null){if(await spellOffer(spell,text))break;box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
-      await new Promise(resolve=>setTimeout(resolve,80))}
-    }catch{tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'))}finally{for(const track of stream?.getTracks()??[])track.stop();video.srcObject=null;if(box.open)box.close()}}
+   else if(act==='camera'){
+    // A detached camera source: only the decoded code, never the raw image, reaches the dialog.
+    const label=document.createElement('p');label.textContent='🔎 '+chromeWord(lang,'spell-camera');label.setAttribute('role','status');
+    const box=spellShow(spell,label),cameraActive=()=>box.open&&active()&&epoch===spellEpoch;
+    let endScan;const stopped=new Promise(resolve=>{endScan=()=>resolve(false)});
+    const camera=cameraSession({root:spell,view:globalThis.uiViews?.current,facing:'environment',width:1920,height:1080,active:cameraActive,
+      changed:state=>{if(state==='idle'||state==='unavailable')endScan()}});
+    const stop=()=>{camera.stop();endScan()},canvas=document.createElement('canvas');
+    box.addEventListener('close',stop,{once:true});
+    try{if(!await Promise.race([camera.start(),stopped])){if(cameraActive()&&camera.state==='unavailable')tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'));return}
+     const kit=await spellKit(config);
+     while(cameraActive()&&camera.state==='live'){const video=camera.source;if(!video)break;
+      if(video.videoWidth){const text=kit.readQR(spellPixels(video,video.videoWidth,video.videoHeight,canvas));
+       if(text!==null){if(await spellOffer(spell,text,cameraActive))break;if(cameraActive())box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
+      await Promise.race([new Promise(resolve=>setTimeout(resolve,80)),stopped])}
+    }catch{if(cameraActive())tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'))}finally{camera.dispose();canvas.width=0;canvas.height=0;box.removeEventListener('close',stop);if(box.open)box.close()}}
    else{const entries=await spellRead(spell,box.value);if(active()&&spellPut(entries,text=>tell('🔮 '+text)))location.reload()}
   }catch{tell('⚠️ '+chromeWord(lang,act==='cast'?'spell-wrong':'spell-off'))}finally{spellBusy=false}});
  // 🖼️ A photo or a screenshot of the code, read here at a few sizes, or 💾's file.

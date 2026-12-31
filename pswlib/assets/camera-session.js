@@ -1,7 +1,7 @@
 /* One explicit camera owner per document. No frame extraction, renderer, storage or network. */
-export function cameraSession({root,view,video:backdrop,facing="user",visible=false,active=()=>true,changed=()=>{}}){
-  if(!root?.ownerDocument||!["user","environment"].includes(facing)||visible!==Boolean(backdrop))throw TypeError("camera session options");
-  const doc=root.ownerDocument, win=doc.defaultView, owner=Symbol.for("pswb.camera-owner");
+export function cameraSession({root,view,video:backdrop,facing="user",visible=false,width,height,active=()=>true,changed=()=>{}}){
+  if(!root?.ownerDocument||!["user","environment"].includes(facing)||visible!==Boolean(backdrop)||![width,height].every(n=>n===undefined||(Number.isInteger(n)&&n>0&&n<=4096)))throw TypeError("camera session options");
+  const doc=root.ownerDocument, win=doc.defaultView, owner={};
   const video=backdrop??doc.createElement("video");
   video.muted=true;video.playsInline=true;video.autoplay=true;video.hidden=true;
   video.setAttribute("aria-hidden","true");
@@ -12,7 +12,6 @@ export function cameraSession({root,view,video:backdrop,facing="user",visible=fa
   const release=got=>{for(const track of got?.getTracks()??[])track.stop();};
   const stop=(reason="idle")=>{
     token++;
-    if(doc[owner]===stop)delete doc[owner];
     ends?.abort();ends=undefined;permission=undefined;watched?.disconnect();watched=undefined;
     release(stream);stream=null;video.pause();video.srcObject=null;video.hidden=true;
     if(state!==reason)say(reason);
@@ -20,13 +19,15 @@ export function cameraSession({root,view,video:backdrop,facing="user",visible=fa
   async function start(){
     if(state==="requesting"||state==="live")return false;
     if(!allowed()||!win.navigator.mediaDevices?.getUserMedia){say("unavailable");return false;}
-    doc[owner]?.();doc[owner]=stop;
     const mine=++token;say("requesting");
+    // Same-document ownership is a transient event, not a second registry.
+    doc.dispatchEvent(new win.CustomEvent("ui-camera-owner",{detail:owner}));
+    if(mine!==token||!allowed()){if(mine===token)stop();return false;}
     // Only the camera's root/ancestors, not the whole document subtree.
     watched=new MutationObserver(()=>{if(!allowed())stop();});
     for(let node=root;node;node=node.parentElement)watched.observe(node,{attributes:true,attributeFilter:["hidden"],childList:true});
     try{
-      const got=await win.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing}}});
+      const got=await win.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},...(width?{width:{ideal:width}}:{}),...(height?{height:{ideal:height}}:{})}});
       if(mine!==token||!allowed()){release(got);if(mine===token)stop();return false;}
       if(!got.getVideoTracks().length||got.getAudioTracks().length){release(got);stop("unavailable");return false;}
       stream=got;ends=new AbortController();
@@ -46,11 +47,12 @@ export function cameraSession({root,view,video:backdrop,facing="user",visible=fa
   }
   const departure=event=>{if(!allowed()||(view&&event.detail?.name&&event.detail.name!==view))stop();};
   const on=(target,type,handler)=>target.addEventListener(type,handler,{signal:events.signal});
+  on(doc,"ui-camera-owner",event=>{if(event.detail!==owner&&(state==="requesting"||state==="live"))stop();});
   on(doc,"visibilitychange",()=>{if(doc.hidden)stop();});
   on(doc,"ui-view-loading",departure);on(doc,"ui-chrome-view",departure);
   on(win,"pagehide",()=>stop());
   return {start,stop,get state(){return state;},
     // Detached, hidden source for a trusted on-device detector; not a picture.
-    get source(){return state==="live"&&allowed()?video:null;},
+    get source(){if(state!=="live")return null;if(!allowed()){stop();return null;}return video;},
     dispose(){if(!disposed){disposed=true;stop();events.abort();}}};
 }
