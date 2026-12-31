@@ -2,7 +2,7 @@
 import unittest
 
 from pswlib.object_state import (
-    Shape, Transform, WorkspaceObject, WorkspaceState, apply_command, parse_command,
+    Shape, Transform, WorkspaceObject, WorkspaceState, apply_command, apply_pointer, parse_command,
 )
 
 CUBE = Shape(
@@ -143,3 +143,51 @@ class UndoRedoAlignTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PointerDispatchTests(unittest.TestCase):
+    """#891: Pointer Events と文字命令が同一状態へ入る統合面。"""
+
+    def test_pointer_and_text_share_one_state_and_history(self):
+        state = make_state()
+        apply_pointer(state, "drag", "cube", (1, 0, 0))
+        self.assertEqual(state.get("cube").transform.position, (2.0, 2.0, 3.0))
+        apply_command(state, "place 5 5 5", selected_id="cube")
+        self.assertEqual(state.get("cube").transform.position, (5.0, 5.0, 5.0))
+        self.assertTrue(state.undo())  # 文字操作を戻す
+        self.assertEqual(state.get("cube").transform.position, (2.0, 2.0, 3.0))
+        self.assertTrue(state.undo())  # 手操作も同じ履歴
+        self.assertEqual(state.get("cube").transform.position, (1.0, 2.0, 3.0))
+        self.assertIs(state.get("cube").shape, CUBE)
+
+    def test_fling_off_stashes_and_direct_tap_recalls_same_object(self):
+        state = make_state()
+        apply_pointer(state, "fling-off", "cube")
+        self.assertTrue(state.get("cube").stashed)
+        reloaded = WorkspaceState.from_json(state.to_json())
+        self.assertTrue(reloaded.get("cube").stashed)
+        # 音声非対応でも直接タップで同一物体が戻る
+        recalled = apply_pointer(reloaded, "tap-stashed", "cube")
+        self.assertFalse(recalled.stashed)
+        self.assertEqual(recalled.transform.position, (1.0, 2.0, 3.0))
+        self.assertEqual(recalled.shape.vertices, CUBE.vertices)
+
+    def test_unknown_gesture_or_object_leaves_state_unchanged(self):
+        state = make_state()
+        before = state.to_json()
+        self.assertIsNone(apply_pointer(state, "teleport", "cube", (9, 9, 9)))
+        self.assertIsNone(apply_pointer(state, "drag", "missing", (1, 0, 0)))
+        self.assertIsNone(apply_pointer(state, "drag", "cube"))
+        self.assertEqual(state.to_json(), before)
+        self.assertFalse(state.undo())  # 履歴も増えていない
+
+    def test_state_and_dial_modules_request_no_camera_or_mic(self):
+        # 受け入れ条件: 初期化時にカメラ・マイク権限を要求しない。
+        # 状態/ダイヤル正本はデバイスAPI参照自体を持たない。
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parent.parent / "pswlib"
+        for name in ("object_state.py", "rotary_dial.py"):
+            source = (root / name).read_text(encoding="utf-8")
+            for token in ("getUserMedia", "mediaDevices", "SpeechRecognition",
+                          "MediaRecorder"):
+                self.assertNotIn(token, source, f"{name}: {token}")

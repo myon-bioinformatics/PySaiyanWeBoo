@@ -344,3 +344,34 @@ def apply_command(state: WorkspaceState, text: str, *, selected_id: str | None =
     if args[0] is None:
         return None  # 対象未選択では推測で動かさない
     return getattr(state, verb)(*args)
+
+
+# --- Pointer Events（指・マウス）→ 同じ状態への操作 ---
+# 組み立て側は Pointer Events を粗いジェスチャ名へ写すだけ。
+# 座標変換・当たり判定は呼び出し側、状態遷移はここが正本。
+# テキスト命令（apply_command）と同一の WorkspaceState 操作へ入る。
+_POINTER_GESTURES = {
+    "drag": "move",        # 掴んで動かす（delta）
+    "place": "place",      # 置く（position）
+    "rotate": "rotate",    # 回す（rotation_deg）
+    "pinch": "rescale",    # 広げる/つまむ（scale）
+    "fling-off": "stash",  # 画面外へ放って退避（削除ではない）
+    "tap-stashed": "recall",  # 退避中表示への直接タップで呼び戻し
+}
+
+
+def apply_pointer(state: WorkspaceState, gesture: str, object_id: str,
+                  value=None):
+    """手操作を単一状態へ適用。未知ジェスチャは None で状態不変。
+
+    音声非対応端末でも tap-stashed で退避物を直接戻せる。
+    カメラ・マイクはここでも要求しない。
+    """
+    verb = _POINTER_GESTURES.get(gesture)
+    if verb is None or object_id not in state._objects:
+        return None
+    if verb in {"stash", "recall"}:
+        return getattr(state, verb)(object_id)
+    if value is None:
+        return None
+    return getattr(state, verb)(object_id, value)
