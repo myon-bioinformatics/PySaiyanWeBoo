@@ -523,10 +523,13 @@ function holdWaveformStorage(storage) {
     if(body.byteLength!==metadata.stored_bytes)throw Error("waveform stored byte size");
     objects[sha]={...metadata,body};
   }
-  const held={schema:storage.schema,receipt,parts:storage.parts,objects};
+  return measureWaveformStorage({schema:storage.schema,receipt,parts:storage.parts,objects},waveformJsonBytes(storage));
+}
+function measureWaveformStorage(held,transportBytes) {
+  const {receipt,objects}=held;
   const metadata={...held,receipt:null,objects:Object.fromEntries(Object.entries(objects).map(([sha,row])=>[sha,{...row,body:null}]))};
   return {storage:held,storedBytes:waveformJsonBytes(metadata)+receipt.byteLength+Object.values(objects).reduce((n,row)=>n+row.body.byteLength,0),
-    transportBytes:waveformJsonBytes(storage)};
+    transportBytes};
 }
 function waveformTransport(storage) {
   return {schema:storage.schema,receipt_b64:waveformBase64(storage.receipt),parts:storage.parts,
@@ -573,6 +576,121 @@ export function waveformCodec(invoke) {
       const raw=waveformBytes(raw_b64);
       if(await waveformDigest(raw)!==decoded.source_sha256)throw Error("waveform original digest mismatch");
       return {...receipt,raw};
+    }
+  };
+}
+
+// TalkCompress waveform/1 opaque identity only, using the existing typed transport
+// shape. A generated voice already supplies original bytes; no WAV/PCM recognition,
+// predictor, range decoding or second clock belongs here.
+// Load the records stream primitive only when a voice byte pack/restore asks
+// for it. Standalone sound effects keep their existing load and gesture path.
+const nativeThrough=async (bytes,stream,limit)=>(await import("./records.js")).through(bytes,stream,limit);
+const RAW_WAVE_MAX=16*1024*1024-8192;
+const rawWaveMeta=()=>({format:"opaque",sample_width:null,channels:null,sample_rate:null,signed:null,frames:null,period_frames:null});
+const typedByteLength=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype),"byteLength").get;
+const waveLength=value=>typedByteLength.call(value);
+const waveSha=value=>typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
+const waveKeys=(value,keys)=>value&&typeof value==="object"&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+function rawWaveReceipt(size,sha) {
+  // This exact compact field order is the existing Python packet_json receipt.
+  return new TextEncoder().encode(JSON.stringify({schema:"talkcompress-waveform/1",method:"identity",bytes:size,
+    sha256:sha,parts:{source:sha},meta:rawWaveMeta(),numeric:null}));
+}
+function nativeTransportBytes(held) {
+  const b64size=n=>4*Math.ceil(n/3);
+  const objects=Object.fromEntries(Object.entries(held.objects).map(([sha,row])=>{
+    const {body,...metadata}=row;return [sha,{...metadata,b64:""}];
+  }));
+  return waveformJsonBytes({schema:held.schema,receipt_b64:"",parts:held.parts,objects})
+    +b64size(held.receipt.byteLength)+Object.values(held.objects).reduce((n,row)=>n+b64size(row.body.byteLength),0);
+}
+let nativeDeflateCheck;
+// A platform lacking strict single-zlib-member handling must use the existing
+// provider. Test truncation, trailing bytes and a second member once per module.
+// Never try to implement or parse the deflate bitstream ourselves.
+function strictNativeDeflate() {
+  return nativeDeflateCheck??=(async()=>{
+    if(typeof CompressionStream!=="function"||typeof DecompressionStream!=="function")return false;
+    try {
+      const source=new Uint8Array([41,42,43]),valid=await nativeThrough(source,new CompressionStream("deflate"),64);
+      const empty=await nativeThrough(new Uint8Array(),new CompressionStream("deflate"),64);
+      const decode=(body,limit=source.length)=>nativeThrough(body,new DecompressionStream("deflate"),limit);
+      if(await waveformDigest(await decode(valid))!==await waveformDigest(source))return false;
+      for(const [bad,limit] of [[valid.slice(0,-1),source.length],[new Uint8Array([...valid,1]),source.length],
+        [new Uint8Array([...valid,...empty]),source.length],[new Uint8Array([...valid,...valid]),2*source.length]]) {
+        try{await decode(bad,limit);return false}catch{}
+      }
+      return true;
+    } catch {return false}
+  })();
+}
+/** Native full opaque restoration of the existing TalkCompress identity object.
+ * This opt-in lane is for generated voice bytes with caller-owned playback metadata.
+ * It is not a replacement for waveformCodec's provider/range or PCM parsing path.
+ * A caller can skip retention when storedBytes is not below sourceBytes.
+ */
+export function nativeOpaqueWaveformCodec() {
+  return {
+    async pack(raw) {
+      if(!(raw instanceof Uint8Array))throw TypeError("waveform source bytes");
+      const length=waveLength(raw);
+      if(!length||length>RAW_WAVE_MAX)throw TypeError("waveform source bytes");
+      const source=new Uint8Array(raw),sourceSha256=await waveformDigest(source),receipt=rawWaveReceipt(source.byteLength,sourceSha256);
+      function candidate(body,encoding,storedSha256) {
+        const storage={schema:"talkcompress-waveform-json/1",receipt,parts:{source:sourceSha256},objects:{
+          [sourceSha256]:{encoding,bytes:source.byteLength,stored_bytes:body.byteLength,stored_sha256:storedSha256,body}
+        }};
+        return measureWaveformStorage(storage,nativeTransportBytes(storage));
+      }
+      let selected=candidate(source,"raw",sourceSha256);
+      const identityTransportBytes=selected.transportBytes,identityStoredBytes=selected.storedBytes;
+      if(await strictNativeDeflate()) {
+        const packed=await nativeThrough(source,new CompressionStream("deflate"),16*1024*1024);
+        const compressed=candidate(packed,"deflate",await waveformDigest(packed));
+        // Complete logical binary-at-rest cost, not just the compressed body.
+        if(compressed.storedBytes<selected.storedBytes){
+          const restored=await nativeThrough(packed,new DecompressionStream("deflate"),source.byteLength);
+          if(restored.byteLength!==source.byteLength||await waveformDigest(restored)!==sourceSha256)
+            throw Error("native waveform compression roundtrip mismatch");
+          selected=compressed;
+        }
+      }
+      return {...selected,identityTransportBytes,identityStoredBytes,sourceBytes:source.byteLength,
+        sourceSha256,sourceSha256Verified:true,meta:rawWaveMeta(),method:"identity"};
+    },
+    async restore(storage,options={}) {
+      if(!waveKeys(options,["expected_source_sha256"]))throw Error("opaque waveform needs expected source SHA");
+      const sha=options.expected_source_sha256;
+      if(!waveSha(sha))throw Error("opaque waveform needs expected source SHA");
+      if(!waveKeys(storage,["schema","receipt","parts","objects"]))throw Error("opaque waveform storage");
+      const {schema,receipt,parts,objects}=storage;
+      if(schema!=="talkcompress-waveform-json/1"||!(receipt instanceof Uint8Array)||
+         !waveKeys(parts,["source"])||parts.source!==sha||!waveKeys(objects,[sha]))throw Error("opaque waveform storage");
+      const row=objects[sha];
+      if(!waveKeys(row,["encoding","bytes","stored_bytes","stored_sha256","body"]))throw Error("opaque waveform object");
+      // Capture metadata once before validating it. Accessors and later
+      // mutations must not change the verified receipt or restoration bounds.
+      const {encoding,bytes:size,stored_bytes:storedSize,stored_sha256:digest,body:rawBody}=row;
+      if(!["raw","deflate"].includes(encoding)||!Number.isSafeInteger(size)||size<1||size>RAW_WAVE_MAX||
+         !Number.isSafeInteger(storedSize)||storedSize<1||storedSize>16*1024*1024||
+         !waveSha(digest)||!(rawBody instanceof Uint8Array)||waveLength(rawBody)!==storedSize)
+        throw Error("opaque waveform object");
+      const expectedReceipt=rawWaveReceipt(size,sha);
+      if(waveLength(receipt)!==expectedReceipt.byteLength||
+         !new Uint8Array(receipt).every((value,n)=>value===expectedReceipt[n]))throw Error("opaque waveform receipt mismatch");
+      // Snapshot input before await: verified bytes cannot be mutated while a
+      // digest or native stream is in progress.
+      const body=new Uint8Array(rawBody);
+      if(await waveformDigest(body)!==digest)throw Error("opaque waveform encoded digest mismatch");
+      let raw;
+      if(encoding==="raw")raw=body;
+      else {
+        if(!await strictNativeDeflate())throw Error("strict native deflate unavailable");
+        raw=await nativeThrough(body,new DecompressionStream("deflate"),size);
+      }
+      if(raw.byteLength!==size||await waveformDigest(raw)!==sha)throw Error("opaque waveform source digest mismatch");
+      return {raw,source_sha256:sha,source_sha256_verified:true,encoded_sha256_verified:true,meta:rawWaveMeta()};
     }
   };
 }
