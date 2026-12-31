@@ -525,11 +525,50 @@ function holdWaveformStorage(storage) {
   }
   return measureWaveformStorage({schema:storage.schema,receipt,parts:storage.parts,objects},waveformJsonBytes(storage));
 }
+/** Exact logical byte budget of a typed held waveform, without decoding or
+ * hashing the source. Validate its bounded transport shape and actual retained
+ * body lengths. This is not integrity verification; restore still owns that.
+ */
+export function waveformStoredBytes(held) {
+  if(!waveKeys(held,["schema","receipt","parts","objects"]))throw Error("waveform storage");
+  const {schema,receipt,parts,objects}=held;
+  if(schema!=="talkcompress-waveform-json/1"||!(receipt instanceof Uint8Array)||
+     !parts||typeof parts!=="object"||Array.isArray(parts)||!objects||typeof objects!=="object"||Array.isArray(objects))throw Error("waveform storage");
+  const receiptSize=waveLength(receipt),roleNames=Object.keys(parts),objectNames=Object.keys(objects);
+  const max=16*1024*1024;
+  if(receiptSize<1||receiptSize>8192||!roleNames.length||roleNames.length>8||
+     !objectNames.length||objectNames.length>8)throw Error("waveform storage bounds");
+  const roleRows=Object.create(null),objectRows=Object.create(null);
+  for(const role of roleNames){
+    const sha=parts[role];
+    if(!role||!waveSha(sha))throw Error("waveform storage role");
+    roleRows[role]=sha;
+  }
+  const referenced=new Set(Object.values(roleRows));
+  if(waveformJsonBytes(roleRows)>8192||referenced.size!==objectNames.length||
+     objectNames.some(sha=>!referenced.has(sha)))throw Error("waveform storage roles");
+  let stored=0,logical=0;
+  for(const sha of objectNames){
+    const row=objects[sha];
+    if(!waveKeys(row,["encoding","bytes","stored_bytes","stored_sha256","body"]))throw Error("waveform storage object");
+    const {encoding,bytes,stored_bytes,stored_sha256,body}=row;
+    if(!["raw","deflate"].includes(encoding)||!Number.isSafeInteger(bytes)||bytes<0||bytes>max||
+       !Number.isSafeInteger(stored_bytes)||stored_bytes<0||stored_bytes>max||
+       !waveSha(stored_sha256)||!(body instanceof Uint8Array)||waveLength(body)!==stored_bytes||
+       (encoding==="raw"&&bytes!==stored_bytes)||(encoding==="deflate"&&stored_bytes<8))
+      throw Error("waveform stored byte size");
+    stored+=stored_bytes;logical+=bytes;
+    if(stored+receiptSize>max||logical+receiptSize>max)throw Error("waveform storage bounds");
+    objectRows[sha]={encoding,bytes,stored_bytes,stored_sha256,body:null};
+  }
+  // One encoded object may serve several receipt roles, but logical restoration
+  // still counts every role's uncompressed bytes as the canonical provider does.
+  if(Object.values(roleRows).reduce((n,sha)=>n+objectRows[sha].bytes,0)>max)
+    throw Error("waveform logical parts exceed bounds");
+  return waveformJsonBytes({schema,receipt:null,parts:roleRows,objects:objectRows})+receiptSize+stored;
+}
 function measureWaveformStorage(held,transportBytes) {
-  const {receipt,objects}=held;
-  const metadata={...held,receipt:null,objects:Object.fromEntries(Object.entries(objects).map(([sha,row])=>[sha,{...row,body:null}]))};
-  return {storage:held,storedBytes:waveformJsonBytes(metadata)+receipt.byteLength+Object.values(objects).reduce((n,row)=>n+row.body.byteLength,0),
-    transportBytes};
+  return {storage:held,storedBytes:waveformStoredBytes(held),transportBytes};
 }
 function waveformTransport(storage) {
   return {schema:storage.schema,receipt_b64:waveformBase64(storage.receipt),parts:storage.parts,
@@ -591,7 +630,7 @@ const rawWaveMeta=()=>({format:"opaque",sample_width:null,channels:null,sample_r
 const typedByteLength=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype),"byteLength").get;
 const waveLength=value=>typedByteLength.call(value);
 const waveSha=value=>typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
-const waveKeys=(value,keys)=>value&&typeof value==="object"&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+const waveKeys=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 function rawWaveReceipt(size,sha) {
   // This exact compact field order is the existing Python packet_json receipt.
   return new TextEncoder().encode(JSON.stringify({schema:"talkcompress-waveform/1",method:"identity",bytes:size,

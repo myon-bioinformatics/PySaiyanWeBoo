@@ -517,31 +517,6 @@ class UiHelpersBrowserTests(unittest.TestCase):
         '</script>'
     )
 
-    def test_native_opaque_waveform_receipt(self):
-        """Use each existing engine's actual standards-based deflate implementation."""
-        from test_sfx import NATIVE_OPAQUE_PROBE
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            write_js(root)
-            (root/"index.html").write_text("<!doctype html><meta charset=utf-8><title>wave receipt</title>", encoding="utf-8")
-            with serve_static(root) as origin, sync_playwright() as playwright:
-                browser=browser_engine(playwright).launch()
-                try:
-                    page=browser.new_page()
-                    page.goto(origin+"/index.html")
-                    result=page.evaluate("async()=>("+NATIVE_OPAQUE_PROBE+")(await import('./js/sfx.js'))")
-                    assert all(result[key] for key in ("exact","receipt","rawFallback","transportExact","oversize","lyingOversize")), result
-                    # A nonconforming engine falls back to raw identity, never
-                    # to unverified deflate. Formal evidence records which.
-                    print("native strict deflate",os.environ.get("PSWB_BROWSER","chromium"),result["compressed"])
-                    assert result["rejected"] == [True]*(14 if result["compressed"] else 9), result
-                    if result["compressed"]:
-                        assert result["size"]<result["identity"]
-                    else:
-                        assert result["size"]==result["identity"]
-                finally:
-                    browser.close()
-
     def test_handwriting_candidate_replaces_only_confirmed_range(self):
         """The UI is provider-neutral; a controlled recognizer isolates editing behavior."""
         with sync_playwright() as playwright, gif_recorder.launch_chromium(
@@ -4156,6 +4131,32 @@ class PartsBrowserTests(unittest.TestCase):
     keys on a PC. In WebKit the phone is Playwright's iPhone 13 profile (Firefox has no mobile emulation, so there it is a touch screen of that width).
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
+
+    def test_native_opaque_waveform_receipt(self):
+        """Use each existing engine's actual standards-based deflate implementation."""
+        from support import NATIVE_OPAQUE_PROBE
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            write_js(root)
+            (root/"index.html").write_text("<!doctype html><meta charset=utf-8><title>wave receipt</title>", encoding="utf-8")
+            with serve_static(root) as origin, sync_playwright() as playwright:
+                browser=browser_engine(playwright).launch()
+                try:
+                    page=browser.new_page()
+                    page.goto(origin+"/index.html")
+                    result=page.evaluate("async()=>("+NATIVE_OPAQUE_PROBE+")(await import('./js/sfx.js'))")
+                    assert all(result[key] for key in ("exact","receipt","rawFallback","transportExact","oversize","lyingOversize")), result
+                    # A nonconforming engine falls back to raw identity, never
+                    # to unverified deflate. Formal evidence records which.
+                    print("native strict deflate",os.environ.get("PSWB_BROWSER","chromium"),result["compressed"])
+                    assert result["rejected"] == [True]*(14 if result["compressed"] else 9), result
+                    assert result["badSizes"] == [True]*10 and result["sameObjects"], result
+                    if result["compressed"]:
+                        assert result["size"]<result["identity"]
+                    else:
+                        assert result["size"]==result["identity"]
+                finally:
+                    browser.close()
 
     def test_a_finger_and_a_mouse_take_what_is_under_them_and_leave_the_rest(self):
         """✋ hand.js on a surface that has its own mouse and touch listeners (as a 3D view does): what is under the finger is taken and the surface
