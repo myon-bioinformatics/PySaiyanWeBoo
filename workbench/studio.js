@@ -990,19 +990,119 @@ function render() {
     Object.assign(box.style, { left: pct(l.x, s.width), top: pct(l.y, s.height), width: pct(l.w, s.width), height: pct(l.h, s.height),
       transform: `rotate(${l.rotation}deg)` });
   layerList(s);
+  renderTabs();
   pageList();
   const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
     off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
     forward: top, front: top, backward: bottom, back: bottom,
     delete: !l, undo: !past.length, "undo-2": past.length < 2, redo: !future.length, "redo-2": future.length < 2,
     restore: heldState === null,
-    "slide-delete": deck.slides.length < 2, smaller: level === 0, bigger: level === scales.length - 1, reset: level === plain };
+    "slide-delete": deck.slides.length < 2, "slide-up": active === 0, "slide-down": active === deck.slides.length - 1, smaller: level === 0, bigger: level === scales.length - 1, reset: level === plain };
   for (const [act, disabled] of Object.entries(off)) document.querySelector(`[data-act="${act}"]`).disabled = disabled;
   for (const act of ["undo", "undo-2", "redo", "redo-2", "hold", "restore"]) {
     const button = document.querySelector(`[data-act="${act}"]`);
     if (button.dataset.chromeHistory !== act) button.dataset.chromeHistory = act;
   }
 }
+const tabs = $("slides-tabs"), addTab = $("slides-tab-add"), listTab = $("slides-tab-list");
+let tabDrag = null;
+function selectPage(index) {
+  if (busy || drag || !Number.isInteger(index) || index < 0 || index >= deck.slides.length) {
+    PySaiyanWeBoo.pagerSet(pages, active, deck.slides.length);
+    return;
+  }
+  finishEdit();
+  if (index !== active) {
+    active = index;
+    selected = null;
+    keep();
+  }
+  render();
+}
+function renderTabs() {
+  const key = `${active} ${deck.slides.length}`;
+  // A tab is only a projection of the deck, not another copy of a scene or history.
+  if (tabs.dataset.key !== key) {
+    tabs.dataset.key = key;
+    while (tabs.children.length > deck.slides.length) tabs.lastElementChild.remove();
+    while (tabs.children.length < deck.slides.length) {
+      const cell = document.createElement("div"), b = document.createElement("button"), close = document.createElement("button");
+      const index = tabs.children.length;
+      cell.className = "slides-tab";
+      b.type = close.type = "button";
+      b.dataset.slideTab = index;
+      b.draggable = true;
+      b.textContent = String(index + 1);
+      b.setAttribute("aria-label", `スライド ${index + 1}`);
+      close.textContent = "×";
+      close.dataset.slideClose = index;
+      close.setAttribute("aria-label", `スライド ${index + 1} を削除`);
+      cell.append(b, close);
+      tabs.append(cell);
+    }
+    [...tabs.children].forEach((cell, i) => {
+      const [b, close] = cell.children, current = i === active;
+      cell.toggleAttribute("data-active", current);
+      if (current) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+      close.hidden = !current || deck.slides.length < 2;
+    });
+    const cell = tabs.children[active], rect = cell.getBoundingClientRect(), rail = tabs.getBoundingClientRect();
+    if (rect.left < rail.left) tabs.scrollLeft += rect.left - rail.left;
+    else if (rect.right > rail.right) tabs.scrollLeft += rect.right - rail.right;
+  }
+  addTab.disabled = deck.slides.length >= 20;
+  listTab.setAttribute("aria-expanded", String(pagesOpen));
+}
+tabs.addEventListener("click", e => {
+  const page = e.target.closest("[data-slide-tab]"), close = e.target.closest("[data-slide-close]");
+  if (page) selectPage(Number(page.dataset.slideTab));
+  else if (close && Number(close.dataset.slideClose) === active && !busy && !drag) {
+    press("slide-delete");
+    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
+  }
+});
+tabs.addEventListener("keydown", e => {
+  if (!e.target.closest("[data-slide-tab]") || e.altKey || e.ctrlKey || e.metaKey) return;
+  const action = {ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last"}[e.key];
+  if (!action) return;
+  e.preventDefault(); // the shared pager must not handle the same key twice
+  selectPage(PySaiyanWeBoo.pagerIndex(active, deck.slides.length, action, true));
+  tabs.children[active]?.firstElementChild.focus({preventScroll:true});
+});
+addTab.addEventListener("click", () => press("slide-add"));
+listTab.addEventListener("click", () => press("pages"));
+function clearTabDrag() {
+  tabDrag = null;
+  for (const cell of tabs.children) cell.removeAttribute("data-drop");
+}
+tabs.addEventListener("dragstart", e => {
+  const b = e.target.closest("[data-slide-tab]");
+  if (!b || busy || drag || !e.dataTransfer) { e.preventDefault(); return; }
+  tabDrag = {index: Number(b.dataset.slideTab), saves};
+  e.dataTransfer.setData("text/plain", b.textContent);
+  e.dataTransfer.effectAllowed = "move";
+});
+tabs.addEventListener("dragover", e => {
+  const b = e.target.closest("[data-slide-tab]");
+  if (!b || !tabDrag || tabDrag.saves !== saves) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  for (const cell of tabs.children) cell.toggleAttribute("data-drop", cell === b.parentElement);
+});
+tabs.addEventListener("drop", e => {
+  const b = e.target.closest("[data-slide-tab]"), from = tabDrag;
+  if (!b || !from || from.saves !== saves) { clearTabDrag(); return; }
+  e.preventDefault();
+  clearTabDrag();
+  const to = Number(b.dataset.slideTab);
+  if (from.index !== to && !busy && !drag) {
+    finishEdit();
+    run(() => movePage(from.index, to));
+    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
+  }
+});
+tabs.addEventListener("dragend", clearTabDrag);
 let pagesOpen = false,
   saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
 function pageList() {
@@ -1026,11 +1126,9 @@ function pageList() {
     if (i === active) b.setAttribute("aria-current", "step");
     b.addEventListener("pointerdown", (e) => e.preventDefault());
     b.addEventListener("click", () => {
-      finishEdit();
-      active = i;
-      selected = null;
-      keep();
-      render();
+      pagesOpen = false;
+      selectPage(i);
+      tabs.children[active]?.firstElementChild.focus({preventScroll:true});
     });
     return b;
   }));
@@ -1063,11 +1161,7 @@ function renderGrid() {
     });
     button.append(drawing.host);
     button.addEventListener("click", () => {
-      finishEdit();
-      active = index;
-      selected = null;
-      keep();
-      render();
+      selectPage(index);
       stage.focus({ preventScroll: true });
     });
     slot.append(button);
@@ -1284,8 +1378,10 @@ function hit(p) {
   }
   return null;
 }
+let pageSwipe = null;
 stage.addEventListener("pointerdown", (e) => {
-  if (drag || !e.isPrimary || e.button !== 0 || e.target === edit) return;
+  if (pageSwipe && e.pointerType === "touch" && !e.isPrimary) { pageSwipe = null; return; }
+  if (busy || pageSwipe || drag || !e.isPrimary || e.button !== 0 || e.target === edit) return;
   const p = point(e),
     grip = !!e.target.closest("[data-grip]"),
     l = grip ? picked() : hit(p),
@@ -1297,6 +1393,9 @@ stage.addEventListener("pointerdown", (e) => {
     drag = { pointerId: e.pointerId, id: l.id, grip, again, before, start: p, x: l.x, y: l.y, w: l.w, h: l.h, moved: false };
     stage.setPointerCapture(e.pointerId);
     e.preventDefault();
+  } else if (e.pointerType === "touch") {
+    pageSwipe = {id: e.pointerId, x: e.clientX, y: e.clientY};
+    stage.setPointerCapture(e.pointerId);
   }
   render();
 });
@@ -1320,6 +1419,13 @@ stage.addEventListener("pointermove", (e) => {
   later();
 });
 stage.addEventListener("pointerup", (e) => {
+  if (pageSwipe?.id === e.pointerId) {
+    const dx = e.clientX - pageSwipe.x, dy = e.clientY - pageSwipe.y;
+    pageSwipe = null;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > 1.5 * Math.abs(dy))
+      selectPage(PySaiyanWeBoo.pagerIndex(active, deck.slides.length, dx < 0 ? "next" : "prev", true));
+    return;
+  }
   if (drag?.pointerId !== e.pointerId) return;
   const d = drag;
   drag = null;
@@ -1327,7 +1433,11 @@ stage.addEventListener("pointerup", (e) => {
   else if (d.again && ["text", "clock"].includes(picked()?.kind)) startEdit();
   render();
 });
+stage.addEventListener("lostpointercapture", e => {
+  if (pageSwipe?.id === e.pointerId) pageSwipe = null;
+});
 stage.addEventListener("pointercancel", (e) => {
+  if (pageSwipe?.id === e.pointerId) pageSwipe = null;
   if (drag?.pointerId !== e.pointerId) return;
   if (drag.moved) record(drag.before);
   drag = null;
@@ -1402,13 +1512,7 @@ function scaleText(next) {
     level = next;
   });
 }
-pages.addEventListener("ui-pager", (e) => {
-  finishEdit();
-  active = e.detail.index;
-  selected = null;
-  keep();
-  render();
-});
+pages.addEventListener("ui-pager", e => selectPage(e.detail.index));
 // Standard Markdown arrives as a .md file or a typed clipboard data URL. Do not guess from arbitrary raw Base64.
 const markdownData = /^data:text\/markdown(?:;charset=utf-8)?;base64,/i;
 function readMarkdownData(value) {
@@ -1476,6 +1580,20 @@ const turn = (action) => change(() => { // 📄 Ironmate's page operations (at m
   ({ deck, active } = D.edit(deck, action, active));
   if (action !== "duplicate" && deck.slides.length !== pages) selected = null;
 });
+function movePage(from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 ||
+      from >= deck.slides.length || to >= deck.slides.length || from === to) return;
+  change(() => {
+    let result = {deck, active: from};
+    const direction = from < to ? "down" : "up";
+    // Ironmate owns slide order. A drop is one undoable edit even across multiple tabs.
+    for (let step = 0; step < Math.abs(to - from); step++)
+      result = D.edit(result.deck, direction, result.active);
+    if (result.active !== to) throw Error("スライドの移動先が不正です。");
+    ({deck, active} = result);
+    selected = null;
+  });
+}
 const acts = {
   text() {
     const size = textSize * textFactor,
@@ -1552,6 +1670,8 @@ const acts = {
   "slide-add": () => turn("add"),
   "slide-copy": () => turn("duplicate"),
   "slide-delete": () => turn("delete"),
+  "slide-up": () => movePage(active, active - 1),
+  "slide-down": () => movePage(active, active + 1),
   new: () => change(() => {
     deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] };
     active = 0;
@@ -1712,7 +1832,7 @@ stage.addEventListener("drop", (e) => {
 window.addEventListener("pagehide", () => { heldState = null; });
 window.addEventListener("pageshow", event => { if (event.persisted) render(); });
 document.addEventListener("keydown", (e) => {
-  if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys
+  if (e.defaultPrevented || editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys
   if ((e.key === "Delete" || e.key === "Backspace") && selected) run(acts.delete);
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") run(e.shiftKey ? acts.redo : acts.undo);
 });

@@ -356,12 +356,17 @@ assert.deepEqual(["data:image/gif;base64,R0lGODlh", "data:image/png,abc", "!!!",
   assert.deepEqual(await clip("iVBORw0KGgoAAAAN"), ["clipboard-invalid-image", "入れられません"]);
   const asked = [], D = {edit: (deck, action, active) => {
     asked.push([action, active]);
+    if (action === "up" || action === "down") {
+      const slides = [...deck.slides], to = active + (action === "up" ? -1 : 1);
+      [slides[active], slides[to]] = [slides[to], slides[active]];
+      return {deck: {...deck, slides}, active: to};
+    }
     if (deck.slides.length >= 3 && action !== "delete") throw Error("スライドは最大20枚です。");
     const slides = action === "delete" ? deck.slides.slice(1) : [...deck.slides, action];
     return {deck: {...deck, slides}, active: slides.length - 1};
   }};
-  const page = new Function("D", 'let deck = {slides: ["a"]}, active = 0, selected = "layer"; const change = fn => fn();' + TURN
-    + ' return {acts, turn, get state() { return [deck.slides, active, selected]; }};')(D);
+  const page = new Function("D", 'let deck = {slides: ["a"]}, active = 0, selected = "layer"; let changes = 0; const change = fn => { changes++; fn(); };' + TURN
+    + ' return {acts, turn, movePage, get changes() { return changes; }, get state() { return [deck.slides, active, selected]; }};')(D);
   page.acts["slide-copy"]();
   assert.deepEqual(page.state, [["a", "duplicate"], 1, "layer"]);   // the copy keeps the selection
   page.acts["slide-add"]();
@@ -369,6 +374,17 @@ assert.deepEqual(["data:image/gif;base64,R0lGODlh", "data:image/png,abc", "!!!",
   assert.throws(() => page.acts["slide-add"](), /最大20枚/);
   page.acts["slide-delete"]();
   assert.deepEqual([page.state, asked.length], [[["duplicate", "add"], 1, null], 4]);
+  page.acts["slide-up"]();
+  assert.deepEqual(page.state, [["add", "duplicate"], 0, null]);
+  page.acts["slide-up"](); // already first
+  page.movePage(0, 0); page.movePage(-1, 0); page.movePage(0, 99);
+  assert.deepEqual([page.state, asked.length, page.changes], [[["add", "duplicate"], 0, null], 5, 5]);
+  page.acts["slide-add"]();
+  const changeCount = page.changes;
+  page.movePage(0, 2);
+  assert.deepEqual(page.state, [["duplicate", "add", "add"], 2, null]);
+  assert.equal(page.changes, changeCount + 1); // a many-tab drop is a single edit
+  assert.deepEqual(asked.slice(-2), [["down", 0], ["down", 1]]);
   const files = [], toon = new Function("save", "toonViaHost", ORIGINAL + " return {saveOriginal, readOriginal};"),
     keep = (name, data) => files.push([name, data]);
   const host = toon(keep, async (op, value) => op === "dump" ? "a: 1" : {a: 1}), alone = toon(keep, async () => { throw Error("no TOON host"); });
