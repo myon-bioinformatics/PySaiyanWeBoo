@@ -4596,9 +4596,8 @@ export async function speak([runs], {skip}) {
                             self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
                             pin.click()
                             expect(pin).to_have_attribute('aria-pressed','true')
-                            page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading'))")
+                            page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:'other',root:document.createElement('section')}}))")
                             expect(pin).to_have_attribute('aria-pressed','false')
-                            page.evaluate("document.dispatchEvent(new CustomEvent('ui-view'))")
                             expect(panel).to_have_attribute('data-state','off')
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'),0)
                             self.assertEqual(errors,[])
@@ -4606,6 +4605,119 @@ export async function speak([runs], {skip}) {
                             context.close()
             finally:
                 browser.close()
+
+    def test_generated_read_aloud_caches_only_beneficial_session_phrases(self):
+        """The existing reader restores exact generated audio on demand; ahead, stop and native-device paths remain separate."""
+        head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs', 'read_cache': './cache.mjs'}}})
+        body = ('<section id="home" data-ui-view><main class="ui-page">' + ''.join(f'<p id="p{i}">文{i}です。</p>' for i in range(19)) +
+                '</main></section><section id="other" data-ui-view hidden><template data-src="./other.html"></template></section>' +
+                '<script type="module" src="./js/views.js"></script>')
+        html = pagelib.add_part(pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css()).replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
+        voice = r"""export async function speak([runs]){const text=runs.map(r=>r[0]).join(''),i=Number(text.match(/\d+/)[0]);
+          probe.synth.push(i);if(probe.block)await new Promise(r=>probe.unblock=r);
+          const wav=new Uint8Array(i===18?1048577:probe.large?900000:64000);wav.fill(i);
+          if(probe.large){let x=i+1;for(let k=1;k<450000;k++){x^=x<<13;x^=x>>>17;x^=x<<5;wav[k]=x}}
+          probe.done++;return {wav,skipped:0}}"""
+        adapter = """import {nativeOpaqueWaveformCodec as real} from './js/sfx.js';
+          export function nativeOpaqueWaveformCodec(){const c=real();return{
+            pack:async raw=>{let p=await c.pack(raw);probe.packs.push([raw[0],p.storedBytes,p.sourceBytes]);return p},
+            restore:async(...args)=>{let p=await c.restore(...args);probe.restores.push(p.raw[0]);return p}}}"""
+        fixture = """window.probe={synth:[],packs:[],restores:[],plays:[],urls:[],revokes:[],block:false,done:0};
+          const original=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);
+          URL.createObjectURL=b=>{const u=original(b);probe.urls.push(u);return u};
+          URL.revokeObjectURL=u=>{probe.revokes.push(u);revoke(u)};
+          Object.defineProperty(window,'speechSynthesis',{value:Object.assign(new EventTarget(),{getVoices:()=>[],cancel(){},resume(){}})});
+          window.Audio=class{pause(){}play(){probe.plays.push(this.src);this.onplaying?.();return Promise.resolve()}removeAttribute(){this.src=''}load(){}}"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            write_js(root)
+            for name,value in {'read.html':html,'voice.mjs':voice,'cache.mjs':adapter,'other.html':'<main><p>別の画面。</p></main>'}.items():
+                (root/name).write_text(value,encoding='utf-8')
+            with serve_static(root) as origin, sync_playwright() as playwright:
+                browser=browser_engine(playwright).launch()
+                try:
+                    for width in (320,1280):
+                        with self.subTest(width=width):
+                            context=browser.new_context(viewport={'width':width,'height':800})
+                            page=context.new_page()
+                            errors=[];requests=[]
+                            page.on('pageerror',lambda error:errors.append(str(error)))
+                            page.on('request',lambda request:requests.append(request.url))
+                            page.add_init_script(fixture);page.goto(origin+'/read.html')
+                            page.wait_for_function('globalThis.uiViews?.current==="home"')
+                            panel=page.locator('[data-ui-read]');start=page.locator('[data-ui-read-start]')
+                            press=lambda action:panel.locator('[data-read='+action+']').click()
+                            assert page.evaluate('probe.synth.length')==0
+                            assert not any(r.endswith(('voice.mjs','cache.mjs','sfx.js')) for r in requests)
+                            start.click()
+                            page.wait_for_function('probe.plays.length>=2&&probe.packs.length>=2')
+                            compressed=page.evaluate('probe.packs[0][1]<probe.packs[0][2]')
+                            if compressed:
+                                assert page.evaluate('probe.restores')==[0]
+                                assert page.evaluate('probe.urls.length')==1 # encoded lookahead does not make a raw Blob
+                            press('next');page.wait_for_function('probe.plays.length>=3')
+                            press('back');page.wait_for_function('probe.plays.length>=4')
+                            if compressed:
+                                assert page.evaluate('probe.restores.slice(0,3)')==[0,1,0]
+                                assert page.evaluate('probe.synth.filter(i=>i===0).length')==1
+                            # Read far enough to force the sixteen-entry eviction, then return.
+                            n=page.evaluate('probe.plays.length')
+                            for i in range(1,19):
+                                press('next')
+                                page.wait_for_function('n=>probe.plays.length>=n',arg=n+i)
+                            assert 18 not in page.evaluate('probe.packs.map(p=>p[0])')
+                            for i in reversed(range(18)):
+                                press('back')
+                                page.wait_for_function('i=>document.querySelector("[data-read-at]").textContent.includes((i+1)+"/19")&&document.querySelector("[data-ui-read]").dataset.state==="reading"',arg=i)
+                            assert page.evaluate('probe.synth.filter(i=>i===0).length')>=2
+                            press('stop')
+                            page.wait_for_function('probe.urls.every(u=>probe.revokes.includes(u))')
+                            page.evaluate('probe.block=true');start.click()
+                            page.wait_for_function('probe.unblock!==undefined')
+                            done=page.evaluate('probe.done');urls=page.evaluate('probe.urls.length')
+                            page.evaluate('location.hash="#p0"')
+                            page.wait_for_function('location.hash==="#p0"&&globalThis.uiViews.current==="home"')
+                            expect(panel).to_have_attribute('data-state','loading')
+                            page.evaluate('location.hash="#other"')
+                            page.wait_for_function('globalThis.uiViews.current==="other"')
+                            page.evaluate('probe.block=false;probe.unblock()')
+                            page.wait_for_function('done=>probe.done>done',arg=done)
+                            assert page.evaluate('probe.urls.length')==urls
+                            expect(panel).to_have_attribute('data-state','off')
+                            page.wait_for_function('probe.urls.every(u=>probe.revokes.includes(u))')
+                            assert not any('pyodide' in r or not r.startswith(origin) for r in requests)
+                            assert errors==[],errors
+                            # Before reaching sixteen entries, distinct compressed medium phrases
+                            # must also evict by complete binary cost, not compressed body alone.
+                            if compressed:
+                                page.evaluate('location.hash="#home"');page.wait_for_function('globalThis.uiViews.current==="home"');page.reload();page.wait_for_function('globalThis.uiViews?.current==="home"');page.evaluate('probe.large=true');start.click()
+                                page.wait_for_function('probe.plays.length>=2')
+                                for i in range(1,13):
+                                    press('next')
+                                    page.wait_for_function('n=>probe.plays.length>=n',arg=i+2)
+                                costs=page.evaluate('probe.packs.slice(0,13).map(p=>p[1])')
+                                assert len(costs)==13 and sum(costs)>4194304 and all(c<1048576 for c in costs),costs
+                                for i in reversed(range(12)):
+                                    press('back')
+                                    page.wait_for_function('i=>document.querySelector("[data-read-at]").textContent.includes((i+1)+"/19")&&document.querySelector("[data-ui-read]").dataset.state==="reading"',arg=i)
+                                assert page.evaluate('probe.synth.filter(i=>i===0).length')>=2
+                                press('stop');page.wait_for_function('probe.urls.every(u=>probe.revokes.includes(u))')
+                            # Missing saved device voice waits up to a second; departure must
+                            # prevent even starting fresh generated synthesis after that wait.
+                            page.evaluate("localStorage.setItem('pswb-read-voice','missing');location.hash='#home'")
+                            page.wait_for_function('globalThis.uiViews.current==="home"')
+                            page.reload();page.wait_for_function('globalThis.uiViews?.current==="home"')
+                            requests.clear();start.click()
+                            expect(panel).to_have_attribute('data-state','loading')
+                            page.evaluate('location.hash="#other"')
+                            page.wait_for_function('globalThis.uiViews.current==="other"')
+                            expect(panel).to_have_attribute('data-state','off')
+                            page.wait_for_timeout(1100)
+                            assert page.evaluate('probe.synth')==[]
+                            assert not any(r.endswith(('voice.mjs','cache.mjs')) for r in requests)
+                            context.close()
+                finally:
+                    browser.close()
 
     def test_the_page_is_read_aloud_from_one_press_and_fetches_no_voice_before_it(self):
         """🔊 #chrome read: nothing is asked for before the press; what is read is what is shown, a <ruby> with its reading; ⏸ ⏭ ⏮ ⏹ work, a text the

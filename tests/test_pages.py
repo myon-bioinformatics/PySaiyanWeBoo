@@ -3019,6 +3019,14 @@ def test_chrome_read_aloud_is_preserved_by_the_component_owner():
     assert ".ui-operation-bar:popover-open" in with_read["css"] and ".ui-read:popover-open" not in with_read["css"]
     assert READ_ALOUD_CSS in with_read["css"]
     assert READ_ALOUD_JS in with_read["js"] and "bindReadAloud();" in with_read["js"]
+    cached_read = componentslib.component_parts("chrome", {"tools": {"🔊": {"label": "読み上げ", "read": "./voice.mjs", "read_cache": "./js/sfx.js"}}})
+    assert 'data-ui-read-cache="./js/sfx.js"' in cached_read["html"]
+    assert "data-ui-read-cache=" not in with_read["html"]
+    for path in ("https://example.com/mod.js", "#bad", "//bad/path"):
+        with unittest.TestCase().assertRaises(ValueError):
+            componentslib.component_parts("chrome", {"tools": {"🔊": {"read": "./voice.mjs", "read_cache": path}}})
+    with unittest.TestCase().assertRaisesRegex(ValueError, "read_cache requires read"):
+        componentslib.component_parts("chrome", {"tools": {"🔊": {"href": "./home", "read_cache": "./sfx.js"}}})
     without_read = componentslib.component_parts("chrome", {"tools": {}})
     assert "data-ui-read" not in without_read["html"]
     assert "data-ui-read-voice" not in without_read["html"] and "pswb-read-voice" not in without_read["js"]
