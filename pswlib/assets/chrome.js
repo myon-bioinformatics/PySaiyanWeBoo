@@ -71,7 +71,7 @@ export function sayAround(lang,mine=()=>true){for(const f of document.querySelec
 /* __PSWB_ROUND_FACE_MODEL__ */
 // The optional home-face reads only validated appearance data, never SVG markup or personal labels.
 function bindHeaderFace(el) {
- const scope=el.dataset.facePreference,svg=el.querySelector('[data-header-face]'),favicon=svg?.previousElementSibling;
+ const scope=el.dataset.facePreference,svg=el.querySelector('[data-header-face]'),favicon=svg?.previousElementSibling,glyph=el.querySelector('[data-header-glyph]');
  if(!scope||!svg||!favicon)return;
  const tables=JSON.parse(svg.dataset.faceTables),key='pswb-header-face:'+scope,[read,write]=keeper(key);
  const appearance=data=>{
@@ -79,8 +79,12 @@ function bindHeaderFace(el) {
   if(Object.hasOwn(data.blocks[0],'label')||Object.hasOwn(data.blocks[0],'size'))throw Error('appearance only');
   return roundFaceShapes(face,tables);
  };
- let current=null;
- const show=(data,shapes)=>{current=data;svg.innerHTML=shapes??'';svg.toggleAttribute('hidden',shapes==null);favicon.toggleAttribute('hidden',shapes!=null)};
+ let current=null,drawn=null,context=null;
+ const display=()=>{const contextual=glyph&&context!==null;
+  svg.toggleAttribute('hidden',contextual||drawn==null);favicon.toggleAttribute('hidden',contextual||drawn!=null);
+  if(glyph){glyph.textContent=context??'';glyph.toggleAttribute('hidden',!contextual)}
+ };
+ const show=(data,shapes)=>{current=data;drawn=shapes;svg.innerHTML=shapes??'';display()};
  const load=()=>{try{const data=JSON.parse(read());show(data,data==null?null:appearance(data))}catch{show(null,null)}};
  load();
  document.addEventListener('ui-header-face',event=>{
@@ -88,6 +92,12 @@ function bindHeaderFace(el) {
   if(detail?.scope!==scope)return;
   if(detail.data===null){write(null);show(null,null);return}
   try{const shapes=appearance(detail.data),data=JSON.parse(JSON.stringify(detail.data));write(JSON.stringify(data));show(data,shapes)}catch{}
+ });
+ document.addEventListener('ui-header-face-context',event=>{
+  const detail=event.detail;if(detail?.scope!==scope||!glyph)return;
+  const value=detail.glyph;
+  if(value!==null&&(typeof value!=='string'||value.length>24||!/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\uFE0F|\u200D)+$/u.test(value)))return;
+  context=value;display();
  });
  document.addEventListener('ui-header-face-read',event=>{
   if(event.detail?.scope===scope&&typeof event.detail.accept==='function')event.detail.accept(current);

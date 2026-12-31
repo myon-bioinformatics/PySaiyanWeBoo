@@ -1227,14 +1227,13 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
 
 
     def test_round_face_header_preference_is_local_and_validated(self):
-        from pswlib.components import component_parts
+        from pswlib.chrome import add_site_chrome
         from pswlib.round_face import round_face_editor_html, round_face_kaomoji
         from ironlib.json_structure import dump_toon, parse_toon
 
         scope, origin = "test-face", "http://face.test"
         slot = "pswb-header-face:" + scope
-        parts = component_parts("chrome", {"home": "/home", "favicon": "/favicon.svg",
-                                            "face_preference": scope})
+        site = {"home": "/home", "favicon": "/favicon.svg", "face_preference": scope}
 
         def convert(op, value):
             try:
@@ -1242,7 +1241,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
             except ValueError as exc:
                 return {"error": str(exc)}
 
-        for width in (320, 1280):
+        for width in (320, 390, 1280):
             for theme in ("github-like", "terminal"):
                 with self.subTest(width=width, theme=theme):
                     page = browser.new_page(viewport={"width": width, "height": 900})
@@ -1250,7 +1249,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     try:
                         page.expose_function("convertFaceToon", convert)
-                        page.add_init_script("""document.addEventListener('ui-toon', event => {
+                        page.add_init_script("""try{localStorage.setItem('pswb-face', '{"head":"#7c3aed"}');localStorage.setItem('pswb-face-style','solid')}catch{}
+                        document.addEventListener('ui-toon', event => {
                           event.preventDefault();
                           const {op,input,resolve,reject}=event.detail;
                           const convert = () => window.convertFaceToon(op,input).then(result =>
@@ -1258,9 +1258,9 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                           if (window.deferFaceParse && op === 'parse') window.releaseFaceParse = convert;
                           else convert();
                         })""")
-                        html = (f'<html><head><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><style>{parts["css"]}</style></head><body data-ui-theme="{theme}">'
-                                + parts["html"] + round_face_editor_html(preference_scope=scope)
-                                + '<script type="module">' + parts["js"] + '</script></body></html>')
+                        shell = (f'<html lang="ja"><head><meta charset="utf-8"><title>丸顔編集工房</title><meta name="description" content="丸顔編集工房の説明です。"><link rel="icon" href="/favicon.svg"></head><body data-ui-theme="{theme}">'
+                                 + round_face_editor_html(preference_scope=scope) + '</body></html>')
+                        html = add_site_chrome(shell, [{"label":"🏠 ホーム", "href":"/home"}], site=site)
 
                         def reply(route):
                             if route.request.url in (origin + "/", origin + "/home"):
@@ -1276,11 +1276,16 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         home = page.locator("a.ui-world-home")
                         icon = home.locator("img.ui-world-favicon")
                         face = home.locator("svg[data-header-face]")
+                        expect(page.locator('.ui-chrome .ui-gaze, .ui-chrome [data-chrome-face], .ui-chrome [data-chrome-face-style]')).to_have_count(0)
+                        self.assertFalse(page.evaluate("document.documentElement.hasAttribute('data-ui-face-style')"))
+                        expect(home).to_have_count(1)
+                        self.assertTrue(home.evaluate("e=>e.parentElement.classList.contains('ui-chrome')"))
+                        self.assertTrue(home.evaluate("e=>e.getBoundingClientRect().left < e.parentElement.querySelector('.ui-world-tools').getBoundingClientRect().left"))
                         expect(home).to_have_attribute("href", "/home")
                         expect(home).to_have_attribute("aria-label", "ホーム")
                         expect(icon).to_be_visible()
                         expect(face).to_be_hidden()
-                        self.assertEqual(round(icon.bounding_box()["width"]), 24)
+                        self.assertEqual(round(icon.bounding_box()["width"]), 32)
                         toon, copy = page.locator("[data-face-toon]"), page.locator("[data-face-copy]")
                         notice = page.locator("[data-face-error]")
                         label = page.locator('[data-face-edit="label"]')
@@ -1296,9 +1301,28 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertEqual(face.inner_html(), preview.inner_html())
                         self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
                                          {"blocks": [{"type": "face", "style": "solid"}]})
+                        # Context changes what is visible, never the scoped appearance or its home link.
+                        glyph = home.locator('[data-header-glyph]')
+                        def context(value, sent_scope=scope):
+                            page.evaluate("([scope,glyph])=>document.dispatchEvent(new CustomEvent('ui-header-face-context',{detail:{scope,glyph}}))", [sent_scope,value])
+                        for symbol in ("🧊", "📍", "🎵", "⚛️"):
+                            context(symbol)
+                            expect(glyph).to_have_text(symbol)
+                            expect(glyph).to_be_visible()
+                            expect(face).to_be_hidden()
+                            expect(icon).to_be_hidden()
+                            expect(home).to_have_attribute("href", "/home")
+                            self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot), {"blocks":[{"type":"face","style":"solid"}]})
+                        context("<script>")
+                        context("🧩", "other-scope")
+                        expect(glyph).to_have_text("⚛️")
+                        context(None)
+                        expect(glyph).to_be_hidden()
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
                         self.assertNotEqual(face.locator(".ui-face-head").evaluate("n=>getComputedStyle(n).fill"),
                                             face.locator(".ui-face-light > :first-child").evaluate("n=>getComputedStyle(n).fill"))
-                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (24, 24))
+                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (40, 40))
                         page.reload()
                         expect(face.locator(".ui-face-shadow")).to_be_visible()
                         expect(style).to_have_value("solid")
@@ -1308,6 +1332,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(icon).to_be_visible()
                         expect(face).to_be_hidden()
                         self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
+                        self.assertEqual(page.evaluate("localStorage.getItem('pswb-face')"), '{"head":"#7c3aed"}')
+                        self.assertEqual(page.evaluate("localStorage.getItem('pswb-face-style')"), 'solid')
                         # Explicit TOON re-entry of the same exact appearance after reset must republish.
                         snippet = ("blocks[1]{type,expression,eyes,mouth,cheeks,shape,style}:\n"
                                    "  face,sleepy,x,wavy,round,square,solid")
@@ -1392,8 +1418,8 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(face.locator('[fill="#1565c0"]')).to_be_visible()
                         expect(icon).to_be_hidden()
                         expect(copy).to_be_enabled()
-                        self.assertEqual(round(face.bounding_box()["width"]), 24)
-                        self.assertEqual(round(face.bounding_box()["height"]), 24)
+                        self.assertEqual(round(face.bounding_box()["width"]), 40)
+                        self.assertEqual(round(face.bounding_box()["height"]), 40)
                         self.assertEqual(face.inner_html(), page.locator("[data-face-preview] svg").inner_html())
                         self.assertEqual(page.evaluate("(slot) => JSON.parse(localStorage.getItem(slot))", slot),
                                          {"blocks": [expected]})
@@ -1426,7 +1452,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(glyphs).to_have_text(round_face_kaomoji(expression="wink", wear=["glasses"]))
                         expect(copy).to_be_enabled()
                         self.assertEqual(face.inner_html(), preview.inner_html())
-                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (24, 24))
+                        self.assertEqual((round(face.bounding_box()["width"]), round(face.bounding_box()["height"])), (40, 40))
                         page.reload()
                         expect(glyphs).to_have_text(round_face_kaomoji(expression="wink", wear=["glasses"]))
                         expect(style).to_have_value("kaomoji")

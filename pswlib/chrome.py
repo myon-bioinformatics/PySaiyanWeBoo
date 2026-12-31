@@ -110,18 +110,22 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell", "favicon", "face_preference", "table_spacing") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
-    face, head = component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0]), component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons)
-    face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
+    head = component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons)
+    # A scoped round-face editor owns the home identity; it needs no second blinking face or independent controls.
+    face = None if spec.get("face_preference") else component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0])
+    if face:
+        face["html"] = face["html"].replace(' aria-label="', ' data-t="blink" aria-label="', 1)
     tools_nav = '<nav class="ui-world-tools">'
     guide_nav = tools_nav
     if _back_nav:
         test = f' data-testid="{escape(_spec_text(_test_id, "test id", limit=80, required=True), quote=True)}"' if _test_id is not None else ""
         guide_nav = f'<nav class="ui-world-tools" aria-label="{_CHROME_WORDS["links"][0]}" data-t="links" data-ui-back{test}>'
-    head["html"] = head["html"].replace(tools_nav, face["html"] + guide_nav, 1)                   # 🫧 after the board
+    head["html"] = head["html"].replace(tools_nav, (face["html"] if face else "") + guide_nav, 1)                   # 🫧 after the board
     linked = re.search(r'<link rel="stylesheet" href="[^"]*bundle\.css"', page)   # 🎨 a page on PySaiyanWeBoo's bundle (write_bundle_css) has them
     themes = "" if linked else ("" if 'body[data-ui-theme="green"]' in page else _token_theme_css()) + ("" if 'body[data-ui-theme="github-like"]' in page else
               _unlayer(_CSS["themes/github-like.css"]))
-    page = add_part(page, {"css": face["css"] + ".ui-world-head .ui-gaze{flex:none;margin:0 4px}" + themes, "js": face["js"]})
+    page = add_part(page, {"css": (face["css"] + ".ui-world-head .ui-gaze{flex:none;margin:0 4px}" if face else "") + themes,
+                           "js": face["js"] if face else ""})
     page = add_part(page, head, at="top")
     if lang == "ja":                                                       # render_document says en; a page in Japanese says so
         page = re.sub(r'<html lang="en"', '<html lang="ja"', page, count=1)
@@ -236,7 +240,8 @@ def _chrome_favicon(path: str, face_preference: str | None = None) -> str:
     if face_preference:
         from pswlib.round_face import round_face_editor_tables
         mark += ('<svg class="ui-world-favicon" data-header-face hidden aria-hidden="true" focusable="false"'
-                 f' viewBox="0 0 260 260" data-face-tables="{_attr_json(round_face_editor_tables())}" width="24" height="24"></svg>')
+                 f' viewBox="0 0 260 260" data-face-tables="{_attr_json(round_face_editor_tables())}" width="24" height="24"></svg>'
+                 '<span data-header-glyph class="ui-world-favicon ui-world-home-glyph" hidden aria-hidden="true"></span>')
     return mark
 
 
@@ -618,7 +623,7 @@ def chrome_validate(spec: Any = None) -> dict[str, Any]:
     ``home``    where 🏠 leads (left out: no 🏠): an address, or 1..8 ``{label, href, labels?}`` (the first is the top), which 🏠 then offers
                 as a menu of its own: the top, then the other useful places (the portfolio's 🧰 tools, its projects)
     ``favicon`` a same-site ./ ../ or / image path for the home control only; the default remains its emoji or SVG.
-    ``face_preference`` opts that home control into the local appearance shared by a round-face editor of the same scope.
+    ``face_preference`` opts that home control into the local appearance shared by a round-face editor of the same scope. It replaces the separate blinking face and its gear settings.
     ``table_spacing`` opts the site into shared native table spacing, with a declared narrow | normal | wide default.
     ``doors``   🚪 in the side: up to 32 ``{label, href}``, where the page points outside itself (the papers and OSS it cites);
                 ``add_site_chrome`` reads them from the page (``page_doors``), so a link added to the page is a door
@@ -988,7 +993,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                   '</span> <select data-ui-table-spacing-switch data-default="' + chrome["table_spacing"] + '" ' + _chrome_said("table-spacing") + '>' +
                   "".join(f'<option value="{value}"{" selected" if value == chrome["table_spacing"] else ""}{_chrome_texts("table-spacing-" + value, chrome["lang"])}</option>'
                           for value in ("narrow", "normal", "wide")) + '</select></label>') if chrome.get("table_spacing") else "") +
-                _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
+                (_chrome_face_parts_html(chrome["id"], chrome["lang"]) if not chrome.get("face_preference") else "") +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
@@ -1006,11 +1011,13 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
     leads = [*(linked["links"] if linked else []), *({"label": f"{e} {own.pop(e)['label']}", "href": t["href"]} for e, t in list(own.items()) if "href" in t)]
     links_said = _chrome_said("", {"ja": linked["label"], "en": linked["label_en"], **linked.get("labels", {})}) if linked else _chrome_said("links")
     home = _chrome_home_html(chrome, svg_icons=svg_icons)
+    # One scoped identity at the old left face position, not a duplicated right-hand home action.
+    scoped_home = home if chrome.get("face_preference") else ""
     head = ((menu(chrome["id"], "links", "🔗", links_said, _chrome_rows_html(leads)) if leads else "") +
             "".join(_chrome_tool(e, t, chrome["id"], svg_icons=svg_icons) for e, t in own.items()) +
             menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True) +   # what is only on or off; it shows while it has a switch
-            menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
+            menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + ("" if scoped_home else home))
     history_rows = ('<ul class="ui-world-rows" data-chrome-history-controls>' +
                     "".join(f'<li><button type="button" data-chrome-history-act="{act}" disabled '
                             f'{_chrome_said("history-" + act)}><span{_chrome_texts("history-" + act, chrome["lang"])}</span></button></li>'
@@ -1024,7 +1031,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
             menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
             menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
             menu(chrome["id"], "more", "⋮", _chrome_said("screen"), history_rows + move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
-    shown = _chrome_board_html(board)
+    shown = _chrome_board_html(board) + scoped_home
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{_attr_json(every)}"' if every else ""
     face_preference = f' data-face-preference="{chrome["face_preference"]}"' if chrome.get("face_preference") else ""
