@@ -255,8 +255,12 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  bindTheme(el);   // 🎨 its controls are in ⚙️
  // The screen font is a single presentation preference, independent of theme, authored text and code.
  const font=el.querySelector('[data-ui-font-switch]'),[readFont,writeFont]=keeper('pswb-ui-font'),
-  applyFont=value=>{const chosen=font&&[...font.options].some(o=>o.value===value)?value:'';if(font)font.value=chosen;
-   if(chosen)document.documentElement.dataset.uiFont=chosen;else delete document.documentElement.dataset.uiFont;return chosen};
+  fontMedia=window.matchMedia('screen'),fontPrint={active:false},fontStacks={gothic:'"Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Noto Sans JP",sans-serif',
+   mincho:'"Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP","MS Mincho",serif'},
+  applyFontTo=(root,value)=>{const chosen=Object.hasOwn(fontStacks,value)?value:'';
+   if(chosen)root.dataset.uiFont=chosen;else delete root.dataset.uiFont;
+   if(chosen&&fontMedia.matches&&!fontPrint.active)root.style.setProperty('--ui-font',fontStacks[chosen]);else root.style.removeProperty('--ui-font');return chosen},
+  applyFont=value=>{const chosen=applyFontTo(document.documentElement,value);if(font)font.value=chosen;return chosen};
  if(font)applyFont(readFont());
  bindHeaderFace(el);
  // 🫧 One style for the origin's header face; flat is the default, colors stay in their existing part picker.
@@ -392,8 +396,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  const hostFormats=(el.dataset.pageFormats??'markdown,html,json').split(',').filter(Boolean);
  let view=null,shownName=null,activeFormats=hostFormats,artifactMode=el.hasAttribute('data-page-formats')||!!el.querySelector('[data-artifact-spell-root]');
  const tint=()=>{const doc=view&&(view.ownerDocument||view),b=doc&&doc!==document&&doc.body,top=document.body;if(!b)return;   // 🎨 into a framed view
-  const font=document.documentElement.dataset.uiFont,frame=doc.documentElement;
-  if(font)frame.dataset.uiFont=font;else delete frame.dataset.uiFont;
+  applyFontTo(doc.documentElement,document.documentElement.dataset.uiFont);
   if(b.dataset.uiThemePage===undefined)b.dataset.uiThemePage=b.dataset.uiTheme||'';
   if(top.dataset.uiThemeChosen!==undefined){b.dataset.uiThemeChosen=top.dataset.uiThemeChosen;b.dataset.uiTheme=top.dataset.uiThemeChosen}else{delete b.dataset.uiThemeChosen;b.dataset.uiTheme=b.dataset.uiThemePage}},
   // Adopt opt-in PSWB guide openers, not their contents or behavior.
@@ -520,6 +523,10 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  el.querySelector('[data-ui-theme-switch]')?.addEventListener('change',tint);
  font?.addEventListener('change',()=>{const picked=applyFont(font.value);writeFont(picked||null);tint()});
  if(font)window.addEventListener('storage',e=>{if(e.key===null||e.key==='pswb-ui-font'){applyFont(readFont());tint()}});
+ if(font){const paintFont=()=>{applyFont(font.value);tint()};
+  fontMedia.addEventListener('change',paintFont);
+  window.addEventListener('beforeprint',()=>{fontPrint.active=true;paintFont()});
+  window.addEventListener('afterprint',()=>{fontPrint.active=false;paintFont()})}
  // 💾 This page as a file, made here and sent nowhere: 📝 what the view shows as Markdown (pageMarkdown), 🌐 the page itself as HTML,
  // 🧾 both the Markdown and what the site keeps in this browser (the spell's registered keys, of the groups ticked in ⚙️'s 📜) as JSON,
  // which 📂 (the menu beside it: what the page takes in) takes back. A row the page declared with the same key stands in for the chrome's.

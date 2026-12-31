@@ -978,7 +978,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                 '</span> <select data-ui-font-switch ' + _chrome_said("font-ui") + '>' +
                 "".join(f'<option value="{value}"{_chrome_texts(key, chrome["lang"])}</option>'
                         for value, key in (("", "font-default"), ("gothic", "font-gothic"), ("mincho", "font-mincho"))) +
-                '</select> <span data-ui-font-sample aria-hidden="true">あいう ABC 123</span></label>' + _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
+                '</select> <span class="ui-font-sample" data-ui-font-sample aria-hidden="true">あいう ABC 123</span></label>' + _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))
