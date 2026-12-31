@@ -20,7 +20,7 @@ AUDIT_PIN = (
 LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market.py", "pswlib/interactive_preview.py", "pswlib/sfx.py",
                  "pswlib/browser.py", "pswlib/sensory_face.py", "pswlib/etch_sketch_ui.py", "pswlib/pyramid_sort_wave.py", "pswlib/tetris_board.py",
                  "pswlib/object_part_colors.py", "pswlib/element_appearance.py", "pswlib/studio_data.py", "pswlib/studio.py", "pswlib/workbench.py", "pswlib/pixel_grid.py", "pswlib/round_face.py", "pswlib/journal.py", "pswlib/chat.py", "pswlib/quiz.py", "pswlib/showcase.py", "pswlib/coordinates.py", "pswlib/play.py", "pswlib/html_import.py", "pswlib/doors.py", "pswlib/pylab.py",
-                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py", "pswlib/magsafe_ui.py",
+                 "pswlib/cacherecycle.py", "pswlib/rgba.py", "pswlib/ascii_artist.py", "pswlib/coordinate_route.py", "pswlib/rotor_replay.py", "pswlib/magsafe_ui.py", "pswlib/camera_backdrop.py",
                  "pswlib/chrome_icons.py", "pswlib/makimono_pyodide.py", "pswlib/workshop_figures.py",
                  "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/parts.py", "pswlib/bundles.py", "pswlib/gif.py", "pswlib/diagnostics.py", "pswlib/btk_adapters.py", "pswlib/components.py", "pswlib/counter_orbs.py", "pswlib/site.py", "pswlib/slide_deck.py", "pswlib/assets.py", "pswlib/assets/round-face-model.js", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
@@ -165,7 +165,7 @@ assert rgba.metrics(pixel, rgba.tile(*pixel, 1, 1))["exact_rgba_pixels"] == 1
 for name in ("cacherecycle", "rgba"):
     assert Path(sys.modules["pswlib." + name].__file__).resolve() == base / "pswlib" / (name + ".py")
 assert "btklib" not in sys.modules and "PIL" not in sys.modules
-from pswlib import chrome_icons, coordinate_route, rotor_replay, render_market as market
+from pswlib import camera_backdrop, chrome_icons, coordinate_route, rotor_replay, render_market as market
 from pswlib import coordinates as coordlib   # 📍 #710: the coordinate tool lives in pswlib/coordinates.py
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib import html_structure as html_authoring, mathml
@@ -180,6 +180,7 @@ for module, relative in (
     (market, "pswlib/render_market.py"),
     (coordinate_route, "pswlib/coordinate_route.py"),
     (rotor_replay, "pswlib/rotor_replay.py"),
+    (camera_backdrop, "pswlib/camera_backdrop.py"),
     (chrome_icons, "pswlib/chrome_icons.py"),
     (mathml, held + "/mathml.py"),
     (html_authoring, held + "/html_structure.py"),
