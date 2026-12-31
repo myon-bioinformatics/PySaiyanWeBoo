@@ -124,7 +124,19 @@ function portableNumber(_,value){
  return value
 }
 
-async function through(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
+/** Apply one browser-native stream. With a limit, bound retained output and cancel on overflow. */
+export function through(bytes,stream,limit){return (async()=>{
+ if(limit!==undefined&&(!Number.isSafeInteger(limit)||limit<0))throw TypeError("stream output limit");
+ const output=new Blob([bytes]).stream().pipeThrough(stream);
+ if(limit===undefined)return new Uint8Array(await new Response(output).arrayBuffer());
+ const reader=output.getReader(),parts=[];let size=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;
+  size+=value.byteLength;if(size>limit){await reader.cancel();throw Error("stream output exceeds limit")}parts.push(value)}}
+ finally{reader.releaseLock()}
+ const result=new Uint8Array(size);let at=0;for(const part of parts){result.set(part,at);at+=part.byteLength}
+ return result;
+ })();
+}
 /** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (10, 64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. zip ({zlibSync, unzlibSync, dictionary}: MAKIMONO's qr) deflates with a preset dictionary, which saveState then needs too. */
 export function saveText(state,kinds,zip){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
  if(kinds)return (async()=>{const raw=bytes(),plain=zip?.zlibSync?zip.zlibSync(raw,{level:9}):await through(raw,new CompressionStream("deflate"));let body=raw,form=0;

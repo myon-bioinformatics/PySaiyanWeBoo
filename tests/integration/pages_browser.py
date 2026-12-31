@@ -517,6 +517,31 @@ class UiHelpersBrowserTests(unittest.TestCase):
         '</script>'
     )
 
+    def test_native_opaque_waveform_receipt(self):
+        """Use each existing engine's actual standards-based deflate implementation."""
+        from test_sfx import NATIVE_OPAQUE_PROBE
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            write_js(root)
+            (root/"index.html").write_text("<!doctype html><meta charset=utf-8><title>wave receipt</title>", encoding="utf-8")
+            with serve_static(root) as origin, sync_playwright() as playwright:
+                browser=browser_engine(playwright).launch()
+                try:
+                    page=browser.new_page()
+                    page.goto(origin+"/index.html")
+                    result=page.evaluate("async()=>("+NATIVE_OPAQUE_PROBE+")(await import('./js/sfx.js'))")
+                    assert all(result[key] for key in ("exact","receipt","rawFallback","transportExact","oversize","lyingOversize")), result
+                    # A nonconforming engine falls back to raw identity, never
+                    # to unverified deflate. Formal evidence records which.
+                    print("native strict deflate",os.environ.get("PSWB_BROWSER","chromium"),result["compressed"])
+                    assert result["rejected"] == [True]*(14 if result["compressed"] else 9), result
+                    if result["compressed"]:
+                        assert result["size"]<result["identity"]
+                    else:
+                        assert result["size"]==result["identity"]
+                finally:
+                    browser.close()
+
     def test_handwriting_candidate_replaces_only_confirmed_range(self):
         """The UI is provider-neutral; a controlled recognizer isolates editing behavior."""
         with sync_playwright() as playwright, gif_recorder.launch_chromium(
