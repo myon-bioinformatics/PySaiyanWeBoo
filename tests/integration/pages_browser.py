@@ -261,6 +261,21 @@ class ControlsBrowserTests(unittest.TestCase):
                             self.assertEqual(field.input_value(), "123")
                             button.click()
                             self.assertEqual(field.input_value(), "12")
+                            # A retained pair can share one sheet even when its
+                            # owning first dial is hidden. Compare the visible
+                            # second dial to the same standalone instance.
+                            safe = rotary_dial_html(element_id="safe", symbols="ABCDEF")
+                            page.set_content(pagelib.render_document(css=sourceslib.bundled_css(), theme=theme, trusted_html=safe))
+                            geometry = "el => [el.clientWidth, el.clientHeight, getComputedStyle(el).backgroundColor, getComputedStyle(el).borderRadius]"
+                            standalone = page.locator("#safe .ui-rotary-dial-plate").evaluate(geometry)
+                            pair = '<div hidden>' + rotary_dial_html(element_id="phone") + '</div>' + rotary_dial_html(element_id="safe", symbols="ABCDEF", include_style=False)
+                            page.set_content(pagelib.render_document(css=sourceslib.bundled_css(), theme=theme, trusted_html=pair))
+                            expect(page.locator("#phone")).to_be_hidden()
+                            self.assertEqual(page.locator("#safe .ui-rotary-dial-plate").evaluate(geometry), standalone)
+                            self.assertEqual(page.locator("style").evaluate_all("els => els.filter(e => e.textContent.includes('.ui-rotary-dial{')).length"), 1)
+                            page.locator('#safe [data-rotary-hole="C"]').focus()
+                            page.keyboard.press("Space")
+                            expect(page.locator("#safe [data-rotary-value]")).to_have_value("C")
                             self.assertEqual(errors, [])
                             page.close()
             finally:
