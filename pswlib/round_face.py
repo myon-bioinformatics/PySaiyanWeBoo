@@ -577,7 +577,7 @@ def parse_round_face_toon(text: str) -> dict[str, Any]:
     return spec
 
 
-def round_face_editor_html(*, label: str = "丸顔編集") -> str:
+def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True) -> str:
     """🙂 丸顔編集工房: edit the round face with controls and its TOON, kept in step both ways.
 
     A dedicated studio surface, not the common header: the header's ⚙️ keeps the quick part colors and style for
@@ -585,7 +585,8 @@ def round_face_editor_html(*, label: str = "丸顔編集") -> str:
     needs room for a preview and the TOON text. The TOON is the source of truth a page author copies into a
     document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
     preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses.
-    TOON editing requires the existing ui-toon host; unavailable conversion reports an error."""
+    TOON editing requires the existing ui-toon host; unavailable conversion reports an error. A host page whose own
+    heading names the editor leaves its title out (``show_title``)."""
     looks, worn = round_face_looks(), _round_face_wear_by_id()
     tables = {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
               "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
@@ -596,25 +597,26 @@ def round_face_editor_html(*, label: str = "丸顔編集") -> str:
     def select(key: str, names: Sequence[str], chosen: str = "") -> str:
         options = "".join(f'<option value="{escape(name, quote=True)}"{" selected" if name == chosen else ""}>'
                           f"{escape(name)}</option>" for name in names)
-        return f'<label>{key} <select data-face-edit="{key}">{options}</select></label>'
+        return f'<label>{key} <select class="ui-input" data-face-edit="{key}">{options}</select></label>'
 
     controls = "".join([select("expression", ["", *round_face_expressions()]), select("eyes", ["", *looks["eyes"]]),
                         select("mouth", ["", *looks["mouth"]]), select("cheeks", ["", *looks["cheeks"]]),
                         select("shape", list(round_face_heads()), "round"), select("style", ["flat", "solid", "kaomoji"], "flat")])
     wear_boxes = "".join(f'<label><input type="checkbox" data-face-wear="{item}"> {worn[item]["label"]} {item}</label>'
                          for item in worn)
-    color_inputs = "".join(f'<label>{part["id"]} <input type="color" data-face-color="{part["id"]}" '
+    color_inputs = "".join(f'<label>{part["id"]} <input class="ui-input" type="color" data-face-color="{part["id"]}" '
                            f'value="{part["default"]}"></label>' for part in round_face_parts())
     return (f'<section class="ui-face-editor" aria-label="{escape(label, quote=True)}" data-tables="{_attr_json(tables)}">'
-            f"<h2>🙂 {escape(label)}</h2>"
+            + (f"<h2>{escape(label)}</h2>" if show_title else "") +
             f'<div data-face-preview role="img" aria-label="{escape(label, quote=True)}">'
             f'<svg viewBox="0 0 260 260" width="200" height="200">{round_face_shapes()}</svg></div>'
-            f"<div>{controls}</div><fieldset><legend>wear</legend>{wear_boxes}</fieldset>"
-            f"<div>{color_inputs}"
-            '<label>size <input type="number" data-face-edit="size" min="32" max="256" placeholder="96"></label>'
-            '<label>label <input type="text" data-face-edit="label" maxlength="100"></label></div>'
-            f'<label>TOON <textarea data-face-toon rows="10" cols="48">{escape(round_face_toon())}</textarea></label>'
-            '<button type="button" data-face-copy>TOONをコピー</button>'
+            f'<div class="ui-studio-row">{controls}</div>'
+            f'<fieldset class="ui-field"><legend>wear</legend><div class="ui-studio-row">{wear_boxes}</div></fieldset>'
+            f'<div class="ui-studio-row">{color_inputs}'
+            '<label>size <input class="ui-input" type="number" data-face-edit="size" min="32" max="256" placeholder="96"></label>'
+            '<label>label <input class="ui-input" type="text" data-face-edit="label" maxlength="100"></label></div>'
+            f'<label class="ui-field">TOON <textarea class="ui-input" data-face-toon rows="10" cols="48">{escape(round_face_toon())}</textarea></label>'
+            '<button type="button" class="ui-button" data-face-copy>TOONをコピー</button>'
             '<p data-face-error aria-live="polite"></p>'
             f"<script>{ROUND_FACE_EDITOR_JS}</script></section>")
 
