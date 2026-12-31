@@ -863,7 +863,8 @@ let deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] },
   frame = 0,
   serial = 0,
   past = [],
-  future = [];
+  future = [],
+  heldState = null; // one RAM-only checkpoint, never written to storage or exports
 const slide = () => deck.slides[active],
   picked = () => slide().layers.find((l) => l.id === selected),
   uid = (kind) => `${kind}-${Date.now().toString(36)}-${++serial}`,
@@ -993,9 +994,14 @@ function render() {
   const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
     off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
     forward: top, front: top, backward: bottom, back: bottom,
-    delete: !l, undo: !past.length, "undo-2": !past.length, redo: !future.length, "redo-2": !future.length,
+    delete: !l, undo: !past.length, "undo-2": past.length < 2, redo: !future.length, "redo-2": future.length < 2,
+    restore: heldState === null,
     "slide-delete": deck.slides.length < 2, smaller: level === 0, bigger: level === scales.length - 1, reset: level === plain };
   for (const [act, disabled] of Object.entries(off)) document.querySelector(`[data-act="${act}"]`).disabled = disabled;
+  for (const act of ["undo", "undo-2", "redo", "redo-2", "hold", "restore"]) {
+    const button = document.querySelector(`[data-act="${act}"]`);
+    if (button.dataset.chromeHistory !== act) button.dataset.chromeHistory = act;
+  }
 }
 let pagesOpen = false,
   saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
@@ -1321,9 +1327,9 @@ function order(to) {
   });
 }
 function travel(from, to, steps) {
-  // ↩️ ↪️ ひとつ、⏪ ⏩ ふたつ（端で止まる）
-  if (!from.length) return;
-  for (let n = 0; n < steps && from.length; n++) {
+  // One or exactly two steps: an insufficient history is not an enabled action.
+  if (from.length < steps) return;
+  for (let n = 0; n < steps; n++) {
     to.push(state());
     restore(from.pop());
   }
@@ -1482,6 +1488,15 @@ const acts = {
   "undo-2": () => travel(past, future, 2),
   redo: () => travel(future, past, 1),
   "redo-2": () => travel(future, past, 2),
+  hold: () => { heldState = state(); note("今の状態を一時保持しました（この画面を閉じるまで）"); },
+  restore: () => {
+    if (heldState === null) return;
+    const before = state();
+    restore(heldState);
+    selected = null;
+    record(before); // a normal edit; Undo restores the state before the checkpoint return
+    note("一時保持した状態に戻しました");
+  },
   smaller: () => scaleText(level - 1),
   reset: () => scaleText(plain),
   bigger: () => scaleText(level + 1),
@@ -1645,6 +1660,8 @@ stage.addEventListener("drop", (e) => {
   e.preventDefault();
   press(/json/i.test(file.type) || /\.(?:json|toon)$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
 });
+window.addEventListener("pagehide", () => { heldState = null; });
+window.addEventListener("pageshow", event => { if (event.persisted) render(); });
 document.addEventListener("keydown", (e) => {
   if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys
   if ((e.key === "Delete" || e.key === "Backspace") && selected) run(acts.delete);

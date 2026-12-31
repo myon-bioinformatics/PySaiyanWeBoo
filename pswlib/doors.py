@@ -187,7 +187,7 @@ def door_html(spec: Any, *, compact: bool = False, foot: bool = False, links: An
     data = _attr_json({"pages": door["pages"], "k": door["k"], "seed": door["seed"], "current": door["current"]})
     if compact:
         return ('<div class="ui-door ui-door-compact" id="door" data-ui-door data-door-draws="0" data-door="' + data + '">'
-                f'<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">{_chrome_icon("🚪", svg_icons)}</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
+                f'<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">{_chrome_icon("≡", svg_icons)}</span><span class="ui-visually-hidden">Door-to-Door</span></label>'
                 f'{_chrome_icon_notice(svg_icons)}<select class="ui-input" id="door-select" data-door-select>{options}</select></div>')
     return ('<section class="ui-panel ui-door" id="door" data-ui-door data-door-draws="0" data-door="' + data + '"><h2>Door-to-Door</h2>'
             '<p class="ui-muted">Jump to another tool without going Home first. Some entries are drawn at random; the same seed draws the same ones in Python and here.</p>'

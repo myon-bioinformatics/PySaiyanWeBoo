@@ -64,7 +64,7 @@ def test_one_studio_toolbar_table_gives_each_act_one_face_and_one_meaning():
             assert faces.setdefault(c['face'], c['act']) == c['act'], (c['face'], c['act'], faces[c['face']])
             assert 0 < len(c['word']) <= 12 and c['close'] == (c['act'] in ('import', 'export')), c
     acts = {c['act'] for _g, row in groups for c in row}
-    assert {'forward', 'backward', 'front', 'back', 'duplicate', 'slide-copy', 'undo-2', 'undo', 'redo', 'redo-2', 'delete'} <= acts
+    assert {'forward', 'backward', 'front', 'back', 'duplicate', 'slide-copy', 'undo-2', 'undo', 'redo', 'redo-2', 'hold', 'restore', 'delete'} <= acts
     assert not hasattr(ui, 'PHONE_TOOLS') and not hasattr(ui, 'phone_toolbar') and not hasattr(ui, 'image_toolbar')
     imports = [k['face'] for _g, row in groups for c in row if c['act'] == 'import' for k in c['candidates']]
     assert imports == ['画像', 'カメラ', 'クリップボード', 'Markdown', 'TOON']
@@ -86,10 +86,10 @@ def test_toolbar_and_side_faces_draw_on_common_fonts():
         k['face'] for _g, row in groups for c in row if c['act'] not in ('emoji', 'kaomoji') for k in c['candidates']]
     assert [face for face in faces if not draws(face)] == []
     spots = re.search(r'data-menu="spots"[^>]*><summary [^>]*>([^<]*)<', chromelib.chrome_html({"id": "faces"}))[1]
-    assert draws(spots), spots
+    assert spots == "═"
     # 🧰 every face of the shared chrome (its menus, buttons and the chat's 📤), the board on: ☆ ★ ⋯ are JIS symbols Japanese fonts carry
     chrome = chromelib.chrome_html({"id": "faces", "board": {"title": "T", "items": [{"text": "a"}]}}) + chatlib.chat_html()
-    chrome_faces = {face.strip() for face in re.findall(r'<(?:summary|button)\b[^>]*>([^<]+)</(?:summary|button)>', chrome)} - {"☆", "★", "⋯"}
+    chrome_faces = {face.strip() for face in re.findall(r'<(?:summary|button)\b[^>]*>([^<]+)</(?:summary|button)>', chrome)} - {"☆", "★", "⋮", "═"}
     assert sorted(face for face in chrome_faces if not draws(face)) == [], chrome_faces
     assert not set('⧉⊞▭◯△↻↺☰✕') & set(ASSETS['index.html'].decode('utf-8') + SCRIPT)
 

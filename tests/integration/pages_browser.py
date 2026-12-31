@@ -9018,6 +9018,74 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                 finally:
                     browser.close()
 
+    def test_shared_history_only_acts_on_current_studio(self):
+        """Real DOM, same-origin framed native controls, route changes, touch and keys."""
+        from html import escape
+        studio = ('<!doctype html><button type="button" data-chrome-history="undo">undo</button>'
+                  '<button type="button" data-chrome-history="undo-2" disabled>undo 2</button>'
+                  '<button type="button" data-chrome-history="hold">hold</button>'
+                  '<button type="button" data-chrome-history="restore" disabled>restore</button>'
+                  '<script>document.body.dataset.count=0;for(const b of document.querySelectorAll("button"))b.onclick=()=>{'
+                  'document.body.dataset.count=+document.body.dataset.count+1;'
+                  'if(b.dataset.chromeHistory==="hold")document.querySelector("[data-chrome-history=restore]").disabled=false;'
+                  'if(b.dataset.chromeHistory==="undo")document.querySelector("[data-chrome-history=undo-2]").disabled=false;}</script>')
+        body = ('<main class="ui-page"><h1>History</h1><section id="studio" hidden><iframe srcdoc="' + escape(studio) +
+                '"></iframe></section><section id="notes"><h2>Notes</h2></section></main>'
+                '<script>const show=n=>{for(const s of document.querySelectorAll("main>section"))s.hidden=s.id!==n;'
+                'const p=document.getElementById(n),f=p.querySelector("iframe");'
+                'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:n,root:f?f.contentDocument:p}}));}</script>')
+        built = pagelib.render_document(trusted_html=body, title='History', css=sourceslib.bundled_css())
+        with serve_pages({'history.html': pagelib.add_part(built, componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')}) as origin:
+            with sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        for scheme in ('light', 'dark'):
+                            with self.subTest(width=width, scheme=scheme):
+                                page = browser.new_page(viewport={'width':width,'height':800}, color_scheme=scheme, has_touch=width==320)
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + '/history.html')
+                                page.wait_for_selector('.ui-chrome[data-js]')
+                                frame = page.frame_locator('#studio iframe')
+                                page.evaluate("show('studio')")
+                                menu = page.locator('[data-menu=more]')
+                                choice = lambda key: menu.locator('[data-chrome-history-act="'+key+'"]')
+                                expect(frame.locator('[data-chrome-history="undo"]')).to_be_hidden()
+                                menu.locator('summary').press('Enter')
+                                expect(choice('undo')).to_be_enabled()
+                                expect(choice('undo-2')).to_be_disabled()
+                                expect(choice('restore')).to_be_disabled()
+                                history = menu.locator('[data-chrome-history-controls]')
+                                panel = menu.locator('.ui-world-panel')
+                                self.assertLessEqual(abs(history.bounding_box()['width'] - panel.evaluate('n => n.clientWidth - parseFloat(getComputedStyle(n).paddingLeft) - parseFloat(getComputedStyle(n).paddingRight)')), 2)
+                                self.assertLessEqual(menu.locator('[data-scroll="top"]').bounding_box()['height'], 56)
+                                self.assertEqual(choice('undo').evaluate('n=>getComputedStyle(n).opacity'), '1')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).opacity'), '0.45')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).cursor'), 'not-allowed')
+                                if width == 320:
+                                    choice('undo').tap()
+                                else:
+                                    choice('undo').press('Enter')
+                                expect(frame.locator('body')).to_have_attribute('data-count','1')
+                                expect(choice('undo-2')).to_be_enabled()
+                                choice('hold').click()
+                                expect(choice('restore')).to_be_enabled()
+                                choice('restore').click()
+                                expect(frame.locator('body')).to_have_attribute('data-count','3')
+                                page.evaluate("show('notes')")
+                                if menu.get_attribute('open') is None:
+                                    menu.locator('summary').click()
+                                for k in ('undo','undo-2','redo','redo-2','hold','restore'):
+                                    expect(choice(k)).to_be_disabled()
+                                page.evaluate("show('studio')")
+                                expect(choice('undo')).to_be_enabled()
+                                expect(frame.locator('body')).to_have_attribute('data-count','3')
+                                assert not errors, errors
+                                page.close()
+                finally:
+                    browser.close()
+
     def test_each_view_of_a_screen_brings_its_rows_and_its_keys_go_to_it(self):
         """🧰 A screen of two views: a panel of its own and a framed app. Each declares its rows (chrome_rows_script); the chrome places
         the shown one's in ⚙️ and ⋯ (chrome_hosting), sends its keys to that view (the frame's document for the app), and hides what

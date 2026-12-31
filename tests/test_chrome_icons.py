@@ -61,7 +61,7 @@ def test_icon_scope_names_and_original_door_options():
     assert Probe(default_foot).icons == [] and ">🔗</a>" in default_foot
     assert default_foot == doorlib.door_html(door, foot=True, links=links, svg_icons=False)
     foot = doorlib.door_html(door, foot=True, links=links, svg_icons=True)
-    assert Probe(foot).icons == ["log-out", "link"]
+    assert Probe(foot).icons == ["menu", "link"]
     assert Probe(doorlib.door_html(door)).icons == []
     assert '<option value="/#world">🐉 World</option>' in foot
     assert 'Copyright (c) 2026 UV Foundry LLC' in foot
@@ -71,8 +71,8 @@ def test_icon_scope_names_and_original_door_options():
 # 📌 Expected emoji → icon-name pairs, written out here rather than read from icons._MARKS, so a changed mapping fails.
 PINNED_MARKS = {
     "🔗": "link", "🏠": "home", "⭐": "star", "🔘": "toggle-left", "⚙": "settings",
-    "🗒": "sticky-note", "📂": "folder-open", "💾": "save", "📋": "clipboard", "🚪": "log-out",
-    "❓": "help-circle", "💡": "lightbulb", "⋯": "more", "💬": "message", "📚": "book-open",
+    "🗒": "sticky-note", "═": "menu-two", "📂": "folder-open", "💾": "save", "📋": "clipboard", "🚪": "log-out",
+    "❓": "help-circle", "💡": "lightbulb", "⋯": "more", "⋮": "more-vertical", "💬": "message", "📚": "book-open",
     "🔔": "bell", "🔍": "search", "📌": "pin", "📷": "camera", "🖼": "image",
     "🎨": "palette", "⬇": "download", "⬆": "upload", "📝": "edit", "🌐": "globe",
     "≡": "menu", "📍": "map-pin", "ℹ": "info-circle",
@@ -111,10 +111,14 @@ def test_chrome_settings_and_every_common_menu_use_pinned_names():
     chrome = chromelib.chrome_html({"home": "/"}, svg_icons=True)
     assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
     assert '<span hidden aria-hidden="true">⚙️</span>' in _summary(chrome, "settings")
-    for kind, name in (("favorites", "star"), ("switches", "toggle-left"), ("spots", "sticky-note"), ("open", "folder-open"),
-                       ("save", "save"), ("clip", "clipboard"), ("help", "help-circle"), ("hint", "lightbulb"), ("more", "more")):
+    for kind, name in (("favorites", "star"), ("switches", "toggle-left"), ("spots", "menu-two"), ("open", "folder-open"),
+                       ("save", "save"), ("clip", "clipboard"), ("help", "help-circle"), ("hint", "lightbulb"), ("more", "more-vertical")):
         assert f'data-ui-chrome-icon="{name}" ' in _summary(chrome, kind), kind
     assert _names(chrome).count("home") == 1
+    assert 'M11 5' in _summary(chrome, "more") and 'M11 12' in _summary(chrome, "more") and 'M11 19' in _summary(chrome, "more")
+    assert 'M3.75 5.75h16.5' in _summary(chrome, "spots") and 'M3.75 18.25h16.5' in _summary(chrome, "spots")
+    door = chromelib.chrome_html({"doors": [{"label": "Source", "href": "https://example.com/"}]}, svg_icons=True)
+    assert 'data-ui-chrome-icon="log-out" ' in _summary(door, "door")
 
 
 def test_header_custom_tools_and_chat_menu_get_svg():
@@ -149,7 +153,7 @@ def test_footer_card_button_and_doorless_footer_notice():
     assert NOTICE not in plain and ">⭐</button>" in plain
     # with a pull-down the compact door carries the notice, still once
     with_door = doorlib.door_html(DOOR, foot=True, links=[CARD, LINK], svg_icons=True)
-    assert with_door.count(NOTICE) == 1 and _names(with_door) == ["log-out", "star", "link"]
+    assert with_door.count(NOTICE) == 1 and _names(with_door) == ["menu", "star", "link"]
 
 
 def test_add_site_chrome_passes_svg_icons_to_chrome_and_door():
@@ -165,9 +169,9 @@ def test_add_site_chrome_passes_svg_icons_to_chrome_and_door():
     assert plain == chromelib.add_site_chrome(page, links, site=site, svg_icons=False)
     assert _names(plain) == []
     chrome, foot = parts(chromelib.add_site_chrome(page, links, site=site, svg_icons=True))
-    assert {"settings", "star", "home", "sticky-note"} <= set(_names(chrome))
+    assert {"settings", "star", "home", "menu-two"} <= set(_names(chrome))
     assert 'data-ui-chrome-icon="settings" ' in _summary(chrome, "settings")
-    assert _names(foot) == ["log-out", "star", "link"]
+    assert _names(foot) == ["menu", "star", "link"]
     assert foot.count(NOTICE) == 1 and chrome.count(NOTICE) == 1
     # a site without a door: the foot has no pull-down, and still gets its SVG and notice
     chrome, foot = parts(chromelib.add_site_chrome(page, links, site={"foot": [CARD, LINK]}, svg_icons=True))
@@ -327,7 +331,7 @@ def test_site_favicon_rejects_external_and_unsafe_paths():
 
 def test_chrome_taken_is_the_public_reserved_emoji_list():
     """🧰 CHROME_TAKEN is canonical for consumers: every reserved emoji is refused as a page tool, others pass."""
-    assert chromelib.CHROME_TAKEN == ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')
+    assert chromelib.CHROME_TAKEN == ('🏠', '⭐', '🎒', '⚙', '🌐', '═', '❓', '💡', '⋮', '≡', '🚪', '🖼', '📷', '🧹')
     assert not hasattr(chromelib, "_CHROME_TAKEN")
     for emoji in chromelib.CHROME_TAKEN:
         try:
