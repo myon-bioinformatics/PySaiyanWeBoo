@@ -142,6 +142,7 @@ function once(kind,el){
  return!seen.has(el)&&!!seen.add(el)}
 // 📜 ⚙️'s spell: records.js's saveText / saveState and what they stand on, the same lines
 /* __PSWB_CAMERA_SESSION__ */
+/* __PSWB_FRAME_PIXELS__ */
 /* __PSWB_SPELL_CODEC__ */
 // 🧰 The chrome of a tool page: the board, the menus and 🌐 of a world's shell, with no map.
 // 🗒️ is this page — on a screen of views, the view that shows: itself (📍), its sections (the h2 of <main>) and the rows it gave, each with a ☆. ⭐ lists the starred places of
@@ -363,9 +364,8 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
    spell.querySelector('[data-spell-text]').value=at<0?text.trim():text.slice(at+7);
    spellSay(spell,'🔎 '+[...names,String(entries.length)].join(' · ')+' → 🔮 '+chromeWord(lang,'spell-ready'));return true},
   spellShow=(spell,node,note='')=>{const box=spell.querySelector('[data-spell-dialog]');
-   box.querySelector('[data-spell-view]').replaceChildren(node);box.querySelector('[data-spell-note]').textContent=note;if(!box.open)box.showModal();return box},
-  spellPixels=(source,width,height,canvas=document.createElement('canvas'))=>{canvas.width=Math.round(width);canvas.height=Math.round(height);const ctx=canvas.getContext('2d',{willReadFrequently:true});
-   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0,canvas.width,canvas.height);return ctx.getImageData(0,0,canvas.width,canvas.height)};
+   box.querySelector('[data-spell-view]').replaceChildren(node);box.querySelector('[data-spell-note]').textContent=note;if(!box.open)box.showModal();return box};
+
  el.addEventListener('click',async e=>{const b=e.target.closest('[data-spell]'),spell=b?.closest('[data-spell-config]');
   if(!spell||spellBusy||spell.hidden)return;
   const config=spellConfig(spell),box=spell.querySelector('[data-spell-text]'),kinds=spell.querySelector('[data-spell-kinds]'),epoch=spellEpoch,act=b.dataset.spell,
@@ -401,7 +401,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     try{if(!await Promise.race([camera.start(),stopped])){if(cameraActive()&&camera.state==='unavailable')tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'));return}
      const kit=await Promise.race([spellKit(config),stopped]);if(!scanLive())return;
      while(scanLive()){const video=camera.source;if(!video)break;
-      if(video.videoWidth){const text=kit.readQR(spellPixels(video,video.videoWidth,video.videoHeight,canvas));
+      if(video.videoWidth){const text=kit.readQR(framePixels(video,video.videoWidth,video.videoHeight,canvas));
        // A decoded candidate is valid only while this very camera is still live.
        if(text!==null){if(await Promise.race([spellOffer(spell,text,scanLive),stopped]))break;if(scanLive())box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
       await Promise.race([new Promise(resolve=>setTimeout(resolve,80)),stopped])}
@@ -412,7 +412,7 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
  el.querySelector('[data-spell-file]')?.addEventListener('change',async e=>{const file=e.target.files[0],spell=siteSpell;e.target.value='';if(!file||spellBusy)return;spellBusy=true;spellSay(spell,'');
   try{let text=null;
    if(file.type.startsWith('image/')){const kit=await spellKit(spellConfig(spell)),image=await createImageBitmap(file),most=Math.max(image.width,image.height);
-    for(const scale of new Set([1600,960,2400,640].map(side=>Math.min(most<800?2:1,side/most)))){text=kit.readQR(spellPixels(image,image.width*scale,image.height*scale));if(text!==null)break}
+    for(const scale of new Set([1600,960,2400,640].map(side=>Math.min(most<800?2:1,side/most)))){text=kit.readQR(framePixels(image,image.width*scale,image.height*scale));if(text!==null)break}
     image.close();if(text===null){spellSay(spell,'🖼️ ⚠️ '+chromeWord(lang,'spell-none'));return}}
    else text=await file.text();
    if(!await spellOffer(spell,text))spellSay(spell,'⚠️ '+chromeWord(lang,'spell-wrong'))
