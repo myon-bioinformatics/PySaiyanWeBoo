@@ -1029,8 +1029,10 @@ function clockSet(l, text) {
   const m = /^\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*$/.exec(text);
   if (m && +m[1] < 24 && +m[2] < 60) [l.hour, l.minute] = [+m[1], +m[2]];
 }
-const handScope = document.querySelector("[data-slide-handwriting]"), handOpen = $("slides-hand-open"),
-  handHost = $("slides-hand-host"), handTemplate = $("slides-hand-template");
+const handScope = document.querySelector("[data-slide-handwriting]"),
+  handOpen = handScope?.querySelector("#slides-hand-open"),
+  handHost = handScope?.querySelector("#slides-hand-host"),
+  handTemplate = handScope?.querySelector("#slides-hand-template");
 let handTicket = 0, handBinding = null;
 function closeSlideHandwriting() {
   ++handTicket;

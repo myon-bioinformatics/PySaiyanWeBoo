@@ -698,6 +698,9 @@ def test_workbench_handwriting_is_an_explicit_local_text_input_opt_in():
     assert b"'unsafe-eval'" not in optional
     assert b"data-hand-confirm disabled" in optional
     assert b"data-hand-close" in optional
+    for name in (b"slides-hand-open", b"slides-hand-host", b"slides-hand-template"):
+        identity = b'id="' + name + b'"'
+        assert normal.count(identity) == 0 and optional.count(identity) == 1
     for invalid in ("https://example.invalid/handwriting.mjs", "//example.invalid/handwriting.mjs",
                     "javascript:alert(1)", "handwriting.js", 1):
         with pytest.raises(ValueError):
