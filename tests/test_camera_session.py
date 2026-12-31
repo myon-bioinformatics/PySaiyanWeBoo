@@ -34,6 +34,17 @@ for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{r
  assert.throws(()=>cameraSession(value),TypeError);
 """)
 
+    def test_marker_sampler_reuses_camera_owner_and_qr_frame_extraction(self):
+        source=js_source("marker-camera.js")
+        chrome=js_source("chrome.js")
+        self.assertIn('import {cameraSession} from "./camera-session.js"', source)
+        self.assertIn(source[source.index("export function framePixels"):source.index("// The trusted")].strip().replace("export ", "", 1), chrome)
+        self.assertNotIn("spellPixels", chrome)
+        self.assertIn("canvas.width=0;canvas.height=0", source)
+        self.assertIn("locate(framePixels", source)
+        for forbidden in ("getUserMedia(", "fetch(", "sendBeacon", "localStorage", "MediaRecorder", "appendChild", "prepend("):
+            self.assertNotIn(forbidden, source)
+
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_tracker_adapter_uses_the_existing_hand_transaction(self):
         code = js_source("hand.js").replace("export ", "") + r"""
@@ -66,6 +77,56 @@ assert.throws(()=>trackedHand(one,{project:p=>p,maximumJump:0}),TypeError);
 """
         node_js(code)
 
+    @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
+    def test_armed_open_sweep_uses_one_reversible_action_and_rejects_noise(self):
+        code = js_source("hand.js").replace("export ", "") + r"""
+const assert=require("node:assert/strict");
+const absent=()=>{throw Error("open sweep must not grab/drop")};
+const one=hand({grab:absent,move:absent,drop:absent,cancel:absent});
+for(const size of [320,1280]){
+ let selected=true,stowed=false,count=0;
+ const api=trackedHand(one,{project:p=>({x:p.x*size,y:p.y*size})});
+ const arm=()=>api.armSweep({hit:p=>Math.hypot(p.x/size-.3,p.y/size-.5)<.07,
+   active:()=>selected&&!stowed,complete:()=>{stowed=true;count++}});
+ const send=(t,x=.3,y=.5,confidence=1,holding=false)=>api.sample({timestamp:t,x,y,confidence,holding});
+ const begin=()=>{api.start();stowed=false;selected=true;assert(arm());assert(api.sweepArmed)};
+ const dwell=()=>{send(1);send(45,.31);send(95)};
+ const right=()=>{send(150,.40);send(210,.53);send(270,.60)};
+ assert.equal(arm(),false);api.start(); selected=false;assert.equal(arm(),false);
+ api.start();selected=true;dwell();right();assert.equal(count,0);
+ begin();dwell();right();assert.equal(count,1);assert(stowed);assert(!api.sweepArmed);
+ send(330,.8);send(390,.9);assert.equal(count,1); // one shot
+ begin();dwell();send(150,.20);send(210,.09);send(270,.04);assert.equal(count,2);
+ begin();dwell();send(150,.3,.39);send(210,.3,.27);send(270,.3,.20);assert.equal(count,3);
+ const baseline=count;
+ // No dwell, wrong target, small jitter, slow move, reversal, loss, jumps, selected target changes.
+ begin();send(1,.1);send(45,.3);send(95,.4);send(155,.55);send(215,.7);
+ begin();send(1,.1);send(95,.1);send(155,.12);send(215,.24);
+ begin();dwell();send(150,.32);send(210,.28);send(270,.31);
+ begin();dwell();send(250,.38);send(450,.45);send(640,.55);send(700,.59);
+ begin();dwell();send(150,.43);send(210,.31);send(270,.47);send(330,.59);
+ begin();dwell();send(150,.40,.5,.1);right();
+ begin();dwell();api.tick(500);send(501,.45);send(560,.6);
+ begin();dwell();send(150,.8);send(210,.9);
+ begin();dwell();send(95,.42);send(210,.53);send(270,.6);
+ begin();dwell();selected=false;right();selected=true;
+ begin();dwell();send(150,.4,.5,1,true);send(210,.53);send(270,.6);
+ begin();dwell();api.stop();right();
+ begin();dwell();api.disarmSweep();right();assert(!api.sweepArmed);
+ begin();selected=false;assert.equal(arm(),false);assert(!api.sweepArmed);
+ begin();assert(api.armSweep({hit:()=>{throw Error("stale")},active:()=>true,complete:absent}));send(1);assert(!api.sweepArmed);
+ assert.equal(count,baseline);
+ // Exact paired-marker geometry is not a fabricated landmark probability; ordinary samples without confidence still reject.
+ begin();api.sampleMarker(1,{x:.3,y:.5});api.sampleMarker(95,{x:.3,y:.5});
+ api.sampleMarker(150,{x:.4,y:.5});api.sampleMarker(210,{x:.53,y:.5});
+ api.sampleMarker(270,{x:.6,y:.5});assert.equal(count,baseline+1);
+ begin();api.sampleMarker(1,{x:.3,y:.5});api.sampleMarker(95,{x:.3,y:.5});api.sampleMarker(150,null);
+ api.sampleMarker(210,{x:.53,y:.5});api.sampleMarker(270,{x:.6,y:.5});assert.equal(count,baseline+1);
+ begin();api.sample({timestamp:1,holding:false,x:.3,y:.5});
+ assert(!api.sweepArmed);
+}
+"""
+        node_js(code)
 
 
 if __name__ == "__main__":

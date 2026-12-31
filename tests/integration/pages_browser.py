@@ -12999,6 +12999,62 @@ document.body.dataset.designReady='';
                     browser.close()
 
 class CameraSessionBrowserTests(unittest.TestCase):
+    def test_paired_marker_samples_hidden_frames_and_stops_without_late_points(self):
+        from pswlib.sources import js_source
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page()
+                requests=[];page.on("request",lambda r:requests.append(r.url))
+                page.set_content('<main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main>')
+                page.evaluate("""()=>{
+                  window.asks=[];window.pending=[];window.streams=[];window.points=[];
+                  const original=document.createElement.bind(document);window.detached=[];
+                  document.createElement=(tag,...args)=>{const out=original(tag,...args);if(tag==='canvas')detached.push(out);return out;};
+                  window.makeStream=()=>{
+                    const source=original('canvas');source.width=1280;source.height=960;
+                    const ctx=source.getContext('2d');
+                    const paint=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,source.width,source.height);};
+                    paint('red');const stream=source.captureStream(20);
+                    const track=stream.getVideoTracks()[0],stop=track.stop.bind(track);track.stops=0;
+                    track.stop=()=>{track.stops++;stop()};streams.push(stream);
+                    window.paint=paint;return stream;
+                  };
+                  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:asked=>{
+                    asks.push(asked);return new Promise((resolve,reject)=>pending.push({resolve,reject}));
+                  }}});
+                  window.grant=()=>pending.shift().resolve(makeStream());
+                }""")
+                page.add_script_tag(content=js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
+                marker=js_source("marker-camera.js").replace('import {cameraSession} from "./camera-session.js";','').replace("export function ","function ")
+                page.add_script_tag(content=marker)
+                page.evaluate("""()=>{
+                  const root=document.querySelector('#tracking');
+                  window.capture=markerCamera({root,view:'tracking',locate:image=>{
+                    if(image.width!==640||image.height!==480)throw Error('size');
+                    return image.data[0]>200&&image.data[1]<50?{x:.25,y:.5,ignored:'not forwarded'}:null;
+                  },point:(t,where)=>points.push({t,where}),changed:s=>root.dataset.state=s});
+                  root.querySelector('#start').onclick=()=>capture.start();
+                  root.querySelector('#stop').onclick=()=>capture.stop();
+                }""")
+                self.assertEqual(page.evaluate("asks.length"),0)
+                page.click("#start");page.wait_for_function("capture.state==='requesting'")
+                page.evaluate("grant()");page.wait_for_function("points.some(p=>p.where?.x===.25)")
+                self.assertEqual(page.evaluate("asks[0]"),{"audio":False,"video":{"facingMode":{"ideal":"environment"},"width":{"ideal":640},"height":{"ideal":480}}})
+                self.assertTrue(page.evaluate("points.filter(p=>p.where).every(p=>Object.keys(p.where).sort().join(',')==='x,y')"))
+                self.assertTrue(page.evaluate("!document.querySelector('video,canvas')&&detached.every(c=>c.width===0&&c.height===0)"))
+                page.evaluate("paint('white')");page.wait_for_function("points.at(-1).where===null")
+                page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:'other'}}))")
+                page.wait_for_function("capture.state==='idle'&&streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                count=page.evaluate("points.length");page.wait_for_timeout(200);self.assertEqual(page.evaluate("points.length"),count)
+                page.click("#start");page.wait_for_function("capture.state==='requesting'")
+                page.click("#stop");page.evaluate("grant()")
+                page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                self.assertEqual(page.evaluate("points.length"),count)
+                page.evaluate("capture.dispose()");self.assertEqual(requests,[])
+            finally:
+                browser.close()
+
     def test_shared_camera_lifecycle_hidden_only_with_synthetic_stream(self):
         """No real camera, no model, no raw frame display in the tracking mode."""
         from pswlib.sources import js_source

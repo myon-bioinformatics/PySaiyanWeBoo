@@ -1179,10 +1179,39 @@ function clockSet(l, text) {
   const m = /^\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*$/.exec(text);
   if (m && +m[1] < 24 && +m[2] < 60) [l.hour, l.minute] = [+m[1], +m[2]];
 }
+const handScope = document.querySelector("[data-slide-handwriting]"),
+  handOpen = handScope?.querySelector("#slides-hand-open"),
+  handHost = handScope?.querySelector("#slides-hand-host"),
+  handTemplate = handScope?.querySelector("#slides-hand-template");
+let handTicket = 0, handBinding = null;
+function closeSlideHandwriting() {
+  ++handTicket;
+  handBinding?.dispose();
+  handBinding = null;
+  handHost?.replaceChildren();
+}
+handOpen?.addEventListener("click", async () => {
+  closeSlideHandwriting();
+  const ticket = handTicket, owner = editing, scene = slide(), layer = picked();
+  if (!owner || layer?.kind !== "text" || layer.id !== owner) return;
+  try {
+    const {bindJapaneseHandwriting} = await import(handScope.dataset.slideHandwriting);
+    const current = () => ticket === handTicket && slide() === scene && editing === owner && picked() === layer && !edit.hidden;
+    if (!current()) return;
+    const panel = handTemplate.content.firstElementChild.cloneNode(true);
+    handHost.append(panel);
+    handBinding = bindJapaneseHandwriting(panel, edit, {isCurrent: current});
+    panel.querySelector("[data-hand-close]").onclick = () => {edit.focus();closeSlideHandwriting()};
+  } catch {
+    if (ticket === handTicket) {closeSlideHandwriting();note("手書き入力を準備できませんでした", true)}
+  }
+});
 function startEdit(before = state()) {
   const l = picked();
   if (!l || !["text", "clock"].includes(l.kind)) return;
+  closeSlideHandwriting();
   editing = l.id;
+  if (handOpen) handOpen.hidden = l.kind !== "text";
   editBefore = before;
   edit.value = l.kind === "clock" ? clockText(l) : l.text;
   edit.hidden = false; // ⌨️ 固定したスライドのすぐ下で打つ（16 px なのでスマホが拡大しない）
@@ -1195,6 +1224,8 @@ function finishEdit() {
   const s = slide(),
     l = s.layers.find((x) => x.id === editing);
   editing = null;
+  closeSlideHandwriting();
+  if (handOpen) handOpen.hidden = true;
   edit.hidden = true;
   if (l?.kind === "clock") clockSet(l, edit.value);
   else if (l) {
@@ -1218,7 +1249,25 @@ edit.addEventListener("input", () => {
   }
   later();
 });
-edit.addEventListener("blur", finishEdit);
+edit.addEventListener("blur", event => {
+  if (!handScope || (event.relatedTarget && !handScope.contains(event.relatedTarget))) finishEdit();
+});
+if (handScope) {
+  // A Read button disables while busy, which may produce focusout with no relatedTarget.
+  // Only actual outside focus/pointer or window loss finishes an opted-in text session.
+  const finishOutside = event => {if (editing && !handScope.contains(event.target)) finishEdit()};
+  document.addEventListener("focusin", finishOutside);
+  document.addEventListener("pointerdown", finishOutside, {capture: true});
+  window.addEventListener("blur", finishEdit);
+  window.addEventListener("pagehide", finishEdit);
+  // The opted-in same-origin host changes views by hash; closing also invalidates a delayed candidate.
+  try {
+    if (window.parent !== window) {
+      window.parent.addEventListener("hashchange", finishEdit);
+      window.addEventListener("pagehide", () => window.parent.removeEventListener("hashchange", finishEdit), {once:true});
+    }
+  } catch { /* a cross-origin host cannot be observed; no cross-origin access is needed */ }
+}
 new ResizeObserver(() => stage.style.setProperty("--k", stage.clientWidth / slide().width)).observe(stage);
 
 /* 👆 選ぶ・動かす・↘ で大きさ。選んだ文字をもう一度タップすると編集（後からいつでも直せる） */
