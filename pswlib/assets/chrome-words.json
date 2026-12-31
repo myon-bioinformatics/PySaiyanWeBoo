@@ -1311,5 +1311,83 @@
 "Lebar",
 "Weit",
 "Pana"
+],
+"history-undo": [
+"1つ戻す",
+"Undo one",
+"Annuler une action",
+"Deshacer una acción",
+"Desfazer uma ação",
+"تراجع خطوة واحدة",
+"撤销一步",
+"Отменить один шаг",
+"Urungkan satu langkah",
+"Einen Schritt zurück",
+"Tendua hatua moja"
+],
+"history-undo-2": [
+"2つ戻す",
+"Undo two",
+"Annuler deux actions",
+"Deshacer dos acciones",
+"Desfazer duas ações",
+"تراجع خطوتين",
+"撤销两步",
+"Отменить два шага",
+"Urungkan dua langkah",
+"Zwei Schritte zurück",
+"Tendua hatua mbili"
+],
+"history-redo": [
+"1つ進める",
+"Redo one",
+"Rétablir une action",
+"Rehacer una acción",
+"Refazer uma ação",
+"إعادة خطوة واحدة",
+"重做一步",
+"Повторить один шаг",
+"Ulangi satu langkah",
+"Einen Schritt vor",
+"Rudia hatua moja"
+],
+"history-redo-2": [
+"2つ進める",
+"Redo two",
+"Rétablir deux actions",
+"Rehacer dos acciones",
+"Refazer duas ações",
+"إعادة خطوتين",
+"重做两步",
+"Повторить два шага",
+"Ulangi dua langkah",
+"Zwei Schritte vor",
+"Rudia hatua mbili"
+],
+"history-hold": [
+"今の状態を一時保持",
+"Hold current state temporarily",
+"Garder temporairement cet état",
+"Mantener temporalmente este estado",
+"Manter temporariamente este estado",
+"حفظ الحالة مؤقتًا",
+"暂存当前状态",
+"Временно сохранить состояние",
+"Simpan keadaan sementara",
+"Aktuellen Zustand vorübergehend halten",
+"Hifadhi hali kwa muda"
+],
+"history-restore": [
+"一時保持した状態に戻す",
+"Restore held state",
+"Rétablir l’état gardé",
+"Restaurar el estado guardado",
+"Restaurar estado temporário",
+"استعادة الحالة المحفوظة",
+"恢复暂存状态",
+"Восстановить сохранённое состояние",
+"Pulihkan keadaan sementara",
+"Gehaltenen Zustand wiederherstellen",
+"Rejesha hali iliyohifadhiwa"
 ]
 }

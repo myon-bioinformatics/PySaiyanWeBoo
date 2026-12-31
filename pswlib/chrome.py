@@ -188,7 +188,7 @@ def _chrome_labels(value: Any, label: str, limit: int, codes: Sequence[str]) -> 
 # 🧰 The emoji the chrome or a world uses itself; a tool of your own takes another. Public and canonical: a site's own
 # icon registry (the portfolio's docs/icons.md) reads this instead of copying the reserved list, and keeps only its
 # concept assignments (id, scope, label, hidden_when) on its side.
-CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')
+CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '═', '❓', '💡', '⋮', '≡', '🚪', '🖼', '📷', '🧹')
 
 
 _CHROME_TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
@@ -1011,7 +1011,11 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
             menu(chrome["id"], "favorites", "⭐", _chrome_said("favorites"), '<p class="ui-world-empty" data-fav-empty><span aria-hidden="true">☆</span> <span' + _chrome_texts("fav-empty", chrome["lang"]) + '</span></p><ul class="ui-world-rows ui-world-favs"></ul>', hidden=True) +
             menu(chrome["id"], "switches", "🔘", _chrome_said("switches"), _chrome_switches_html(chrome["settings"]), hidden=True) +   # what is only on or off; it shows while it has a switch
             menu(chrome["id"], "settings", "⚙️", _chrome_said("settings"), settings, hidden=True) + home)
-    side = (menu(chrome["id"], "spots", "🗒️", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
+    history_rows = ('<ul class="ui-world-rows" data-chrome-history-controls>' +
+                    "".join(f'<li><button type="button" data-chrome-history-act="{act}" disabled '
+                            f'{_chrome_said("history-" + act)}><span{_chrome_texts("history-" + act, chrome["lang"])}</span></button></li>'
+                            for act in ("undo", "undo-2", "redo", "redo-2", "hold", "restore")) + '</ul>')
+    side = (menu(chrome["id"], "spots", "═", _chrome_said("places"), f'<ul class="ui-world-rows ui-world-spots">{rows}</ul>', hidden=not rows) +
             "".join(_chrome_tool(e, t, chrome["id"], svg_icons=svg_icons) for e, t in tools.items() if t["slot"] == "side" and not (e == "💾" and "links" in t)) +
             menu(chrome["id"], "open", "📂", _chrome_said("open"), _chrome_open_html(chrome["spell"] if "json" in available else None, any(r.get("key") == "json" for r in saves), chrome["open"]) + _chrome_artifact_spell(chrome, "cast", root=True), hidden=True) +
             menu(chrome["id"], "save", "💾", _chrome_said("save"), _chrome_save_html(saves, chrome["spell"], available) + _chrome_artifact_spell(chrome, "write", root=True), hidden=True) +
@@ -1019,7 +1023,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
             (menu(chrome["id"], "door", "🚪", _chrome_said("doors"), _chrome_rows_html(chrome["doors"])) if chrome["doors"] else "") +
             menu(chrome["id"], "help", "❓", _chrome_said("help"), "", hidden=True) +
             menu(chrome["id"], "hint", "💡", _chrome_said("hint"), "", hidden=True) +
-            menu(chrome["id"], "more", "⋯", _chrome_said("screen"), move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
+            menu(chrome["id"], "more", "⋮", _chrome_said("screen"), history_rows + move + share_panel + _chrome_rows_html(chrome["screen"]), hidden=True))
     shown = _chrome_board_html(board)
     every = {**chrome["words"], **{ja: row for view in chrome["views"].values() for ja, row in view["words"].items()}}
     words = f' data-words="{_attr_json(every)}"' if every else ""

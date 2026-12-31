@@ -30,6 +30,7 @@ _WORKBENCH_CSS = """.slides-deck>.library-picker{flex:1 0 100%;margin:0}.library
 #pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
 #pixel-editor button{white-space:nowrap}
 #pixel-editor input[type=color]{box-sizing:border-box;inline-size:48px;block-size:48px;padding:4px}
+#slides-toolbar [data-ui-group="adjust"]:has(>button[data-chrome-history-adopted]):not(:has(>button:not([data-chrome-history-adopted]))){display:none!important}
 #slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 #slides-inspector label:not([hidden]){display:flex;align-items:center;gap:6px}
 #slides-inspector input:not([type=checkbox]),#slides-inspector select{min-width:0;width:100%;font-size:16px}
@@ -69,6 +70,8 @@ _WORKBENCH_TOOLS = {
     "undo": ("↩️", "戻す", "戻す"),
     "redo": ("↪️", "やり直す", "やり直す"),
     "redo-2": ("⏩", "2つやり直す", "2つやり直す"),
+    "hold": ("📌", "一時保持", "今の状態を一時保持"),
+    "restore": ("🔙", "一時保持から戻す", "一時保持した状態に戻す"),
     "edit": ("✏️", "編集", "選んだ文字・時計を編集（選んだものをもう一度タップしても編集。時計は 14:30 のように）"),
     "look": ("🎨", "見た目", "選んだものの見た目（塗り・線の色・不透明度・太字・等幅）", "🎨 🖌 🌗 🅱️ 🔠", "fill stroke fade bold font",
              "塗りを次の色へ|線を次の色へ|不透明度（1 → ¾ → ½ → ¼）|太字|等幅 ⇄ ふつう"),
@@ -102,7 +105,7 @@ _WORKBENCH_CHOOSERS = {
     "markdown": ".md,.markdown,text/markdown",
 }
 _WORKBENCH_ROWS = (
-    ("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2"),
+    ("create", "text shape emoji kaomoji clock"), ("adjust", "undo-2 undo redo redo-2 hold restore"),
     ("update", "edit look turn duplicate delete"), ("order", "forward backward front back"),
     ("pages", "slide-add slide-copy slide-delete pages"), ("file", "new import export"),
     ("detail", "smaller reset bigger inspect grid"),
@@ -699,7 +702,8 @@ let deck = { schema: D.SCHEMA, title: "Ironmate", slides: [blank()] },
   frame = 0,
   serial = 0,
   past = [],
-  future = [];
+  future = [],
+  heldState = null; // one RAM-only checkpoint, never written to storage or exports
 const slide = () => deck.slides[active],
   picked = () => slide().layers.find((l) => l.id === selected),
   uid = (kind) => `${kind}-${Date.now().toString(36)}-${++serial}`,
@@ -829,9 +833,14 @@ function render() {
   const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
     off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
     forward: top, front: top, backward: bottom, back: bottom,
-    delete: !l, undo: !past.length, "undo-2": !past.length, redo: !future.length, "redo-2": !future.length,
+    delete: !l, undo: !past.length, "undo-2": past.length < 2, redo: !future.length, "redo-2": future.length < 2,
+    restore: heldState === null,
     "slide-delete": deck.slides.length < 2, smaller: level === 0, bigger: level === scales.length - 1, reset: level === plain };
   for (const [act, disabled] of Object.entries(off)) document.querySelector(`[data-act="${act}"]`).disabled = disabled;
+  for (const act of ["undo", "undo-2", "redo", "redo-2", "hold", "restore"]) {
+    const button = document.querySelector(`[data-act="${act}"]`);
+    if (button.dataset.chromeHistory !== act) button.dataset.chromeHistory = act;
+  }
 }
 let pagesOpen = false,
   saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
@@ -1157,9 +1166,9 @@ function order(to) {
   });
 }
 function travel(from, to, steps) {
-  // ↩️ ↪️ ひとつ、⏪ ⏩ ふたつ（端で止まる）
-  if (!from.length) return;
-  for (let n = 0; n < steps && from.length; n++) {
+  // One or exactly two steps: an insufficient history is not an enabled action.
+  if (from.length < steps) return;
+  for (let n = 0; n < steps; n++) {
     to.push(state());
     restore(from.pop());
   }
@@ -1318,6 +1327,15 @@ const acts = {
   "undo-2": () => travel(past, future, 2),
   redo: () => travel(future, past, 1),
   "redo-2": () => travel(future, past, 2),
+  hold: () => { heldState = state(); note("今の状態を一時保持しました（この画面を閉じるまで）"); },
+  restore: () => {
+    if (heldState === null) return;
+    const before = state();
+    restore(heldState);
+    selected = null;
+    record(before); // a normal edit; Undo restores the state before the checkpoint return
+    note("一時保持した状態に戻しました");
+  },
   smaller: () => scaleText(level - 1),
   reset: () => scaleText(plain),
   bigger: () => scaleText(level + 1),
@@ -1481,6 +1499,8 @@ stage.addEventListener("drop", (e) => {
   e.preventDefault();
   press(/json/i.test(file.type) || /\.(?:json|toon)$/i.test(file.name) ? "open" : /\.(?:md|markdown)$/i.test(file.name) ? "markdown" : "image", file);
 });
+window.addEventListener("pagehide", () => { heldState = null; });
+window.addEventListener("pageshow", event => { if (event.persisted) render(); });
 document.addEventListener("keydown", (e) => {
   if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; // ← → Home End: the pager's own keys
   if ((e.key === "Delete" || e.key === "Backspace") && selected) run(acts.delete);

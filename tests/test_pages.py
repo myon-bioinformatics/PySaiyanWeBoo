@@ -1149,7 +1149,7 @@ class DoorTests(unittest.TestCase):
         self.assertEqual(data.search(row)[1], data.search(panel)[1])
         self.assertEqual(options.search(row)[1], options.search(panel)[1])
         self.assertEqual(row.count("selected disabled"), 1)
-        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">🚪</span><span class="ui-visually-hidden">Door-to-Door</span></label>', row)
+        self.assertIn('<label for="door-select" title="Door-to-Door" data-t="door"><span aria-hidden="true">≡</span><span class="ui-visually-hidden">Door-to-Door</span></label>', row)
         for panel_only in ("<h2", "<h3", "<p", "data-door-draw>", "data-door-status", "data-door-notation", "data-door-path", "ui-panel"):
             self.assertIn(panel_only, panel)
             self.assertNotIn(panel_only, row)
@@ -3343,7 +3343,7 @@ def test_the_chrome_is_a_header_and_a_side_for_a_page_that_is_not_a_world():
     head, side = html.split('<div class="ui-world-side">')
     assert head.index(">🗼<") < head.index(">⭐<") < head.index(">⚙️<") < head.index(">🏠<") and "🗒️" not in head   # 🏠 last: 🔗 ⭐ ⚙️ 🏠
     assert 'data-menu="share"' not in html and all(f'data-menu="{kind}"' not in head for kind in ("open", "save", "clip"))
-    assert side.index(">🗒️<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋯<")   # 📤 is inside ⋯
+    assert side.index(">═<") < side.index(">🧭<") < side.index(">📂<") < side.index(">💾<") < side.index(">📋<") < side.index(">⋮<")   # 📤 is inside ⋯
     assert side.index('data-save-rows') < side.index('data-menu="clip"') < side.index('data-clip-held') < side.index('data-menu="more"') < side.index('data-share-quote')
     assert '<a class="ui-world-tool" href="https://myon-bioinformatics.github.io/myon-bioinformatics/"' in side
     assert '<li><a href="../maps/tokyo.html">🗼 パラレル東京</a></li>' in head
@@ -4379,9 +4379,9 @@ def test_the_chrome_takes_actions_and_rows_for_settings_and_this_screen():
     assert 'role="button"' not in html and "'role','button'" not in module and "href='#'" not in module
     assert not re.search(r'href="#"[^>]*role="button"', chromelib.chrome_html({"id": "every", "page_formats": ["markdown", "html", "json"], **spec}))
     assert not re.search(r'href="#"[^>]*role="button"', (ROOT / "ui.html").read_text(encoding="utf-8"))
-    settings = html[html.index("⚙️"):html.index("🗒️")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
+    settings = html[html.index("⚙️"):html.index("═")]                     # the page's rows follow the chrome's own in ⚙️, and ⬆️ ⬇️ in ⋯
     assert settings.index("data-lang") < settings.index('<a href="./phone/">📱 スマホ版</a>')
-    more = html[html.index("⋯"):]
+    more = html[html.index("⋮"):]
     assert more.index('data-scroll="bottom"') < more.index('data-chrome-action="shelf"')
     plain = chromelib.chrome_validate({})
     assert (plain["settings"], plain["screen"]) == ([], []) and "data-chrome-action" not in re.sub(r"<template\b.*?</template>", "", chromelib.chrome_html({}), flags=re.S)
@@ -4576,7 +4576,7 @@ def test_a_settings_row_can_be_a_switch_that_the_header_keeps_and_says_on_the_ro
     spec = {"settings": [{"label": "📱 スマホ版", "href": "./phone/"}, si, {"label": "途中式", "key": "steps", "on": False}]}
     assert chromelib.chrome_validate(spec)["settings"][1] == si
     html = chromelib.chrome_html(spec)
-    settings, panel = html[html.index("⚙️"):html.index("🗒️")], html[html.index('data-menu="switches"'):html.index("⚙️")]
+    settings, panel = html[html.index("⚙️"):html.index("═")], html[html.index('data-menu="switches"'):html.index("⚙️")]
     assert html.index("⭐") < html.index('data-menu="switches"') < html.index('data-menu="settings"') and 'aria-label="オン・オフ"' in panel and "🔘" in panel
     assert "data-chrome-switch" not in settings and '<a href="./phone/">' in settings and '<a href="./phone/">' not in panel   # ⚙️ keeps the rest
     drawn = ('<label class="ui-world-lang ui-world-switch">🧭 <input type="checkbox" role="switch" data-chrome-switch="si" '
@@ -4629,7 +4629,7 @@ def test_settings_ends_with_the_restore_spell_in_eleven_languages():
             chromelib.chrome_validate({"spell": bad})
     html = chromelib.chrome_html({"settings": [{"label": "📱 スマホ版", "href": "./phone/"}], "spell": spell})
     assert 'data-spell-config="{&quot;scope&quot;:&quot;world-test&quot;,' in html
-    settings = html[html.index("⚙️"):html.index("🗒️")]
+    settings = html[html.index("⚙️"):html.index("═")]
     assert settings.index('<a href="./phone/">') < settings.index('class="ui-chrome-spell"') and settings.count("data-spell=") == 2
     assert '<option value="64">ひらがな</option><option value="kana">ひらがな＋カタカナ</option><option value="128">ひらがな＋カタカナ＋英字</option><option value="4096">all（＋漢字）</option>' in settings
     assert all(len(chromelib._CHROME_WORDS[k]) == len(chromelib.CHROME_LANGS) for k in ("spell", "spell-write", "spell-cast", "spell-kinds", "spell-wrong", "spell-failed", "spell-partial"))
@@ -8906,3 +8906,34 @@ def test_common_svg_chrome_is_explicit_and_keeps_original_faces():
     assert icon_html("🔗") + '</summary>' in new
     assert '>🎲</a>' in old and '>🎲</a>' in new
     assert new.count("Copyright (c) 2026 UV Foundry LLC") == 1
+
+def test_chrome_history_adopts_only_unique_native_controls_and_routes():
+    source = (ROOT / "pswlib/assets/chrome.js").read_text(encoding="utf-8")
+    part = source[source.index("export function bindChromeHistory"):source.index("export function bindChrome(root")]
+    js = part.replace("export function", "function", 1) + r"""
+import assert from 'node:assert/strict';
+const keys=['undo','undo-2','redo','redo-2','hold','restore'];
+function button(key,disabled=false){
+ const handlers={};const css=new Map([['display',['inline-block','']]]);
+ return {dataset:{chromeHistory:key,chromeHistoryAct:key},disabled,hidden:false,count:0,
+ style:{getPropertyValue:k=>css.get(k)?.[0]??'',getPropertyPriority:k=>css.get(k)?.[1]??'',
+ setProperty:(k,v,p)=>css.set(k,[v,p]),removeProperty:k=>css.delete(k)},
+ closest(){return this.hidden?this:null},addEventListener:(k,f)=>handlers[k]=f,
+ click(){if(!this.disabled){this.count++;handlers.click?.({preventDefault(){},stopPropagation(){}})}}};
+}
+const rows=keys.map(k=>button(k,true)),chrome={ownerDocument:{},contains:()=>false,querySelector:()=>null,querySelectorAll:()=>rows};
+let callback;globalThis.MutationObserver=class{constructor(fn){callback=fn}observe(){}disconnect(){}};
+const first=button('undo'),second=button('undo-2',true),hold=button('hold'),restore=button('restore',true);
+let list=[first,second,hold,restore],root={isConnected:true,querySelectorAll:()=>list};
+const activate=bindChromeHistory(chrome);activate(root);
+assert.deepEqual(rows.map(r=>r.disabled),[false,true,true,true,false,true]);
+assert.equal(first.style.getPropertyValue('display'),'none');rows[0].click();assert.equal(first.count,1);rows[1].click();assert.equal(second.count,0);
+second.disabled=false;callback([{target:second}]);rows[1].click();assert.equal(second.count,1);
+list.push(button('undo'));callback([{target:first}]);assert.equal(rows[0].disabled,true);assert.equal(first.style.getPropertyValue('display'),'inline-block');
+list.pop();first.hidden=true;callback([{target:first}]);assert.equal(rows[0].disabled,true);
+first.hidden=false;activate(root,true);assert.ok(rows.every(r=>r.disabled));assert.equal(second.style.getPropertyValue('display'),'inline-block');
+const replacement=button('undo');activate({isConnected:true,querySelectorAll:()=>[replacement]});rows[0].click();assert.equal(replacement.count,1);assert.equal(first.count,1);
+activate(root);rows[0].click();assert.equal(first.count,2);assert.equal(replacement.style.getPropertyValue('display'),'inline-block');
+console.log('ok');
+"""
+    assert node_js(js).stdout.strip() == "ok"

@@ -169,6 +169,7 @@ body[data-ui-theme="github-like"] .ui-tag{
 #pixel-editor :is(button,select,input[type=number]){box-sizing:border-box;block-size:48px}
 #pixel-editor button{white-space:nowrap}
 #pixel-editor input[type=color]{box-sizing:border-box;inline-size:48px;block-size:48px;padding:4px}
+#slides-toolbar [data-ui-group="adjust"]:has(>button[data-chrome-history-adopted]):not(:has(>button:not([data-chrome-history-adopted]))){display:none!important}
 #slides-inspector:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
 #slides-inspector label:not([hidden]){display:flex;align-items:center;gap:6px}
 #slides-inspector input:not([type=checkbox]),#slides-inspector select{min-width:0;width:100%;font-size:16px}
