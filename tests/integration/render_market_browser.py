@@ -1216,8 +1216,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page.add_init_script("""document.addEventListener('ui-toon', event => {
                           event.preventDefault();
                           const {op,input,resolve,reject}=event.detail;
-                          window.convertFaceToon(op,input).then(result =>
+                          const convert = () => window.convertFaceToon(op,input).then(result =>
                             'error' in result ? reject(Error(result.error)) : resolve(result.value),reject);
+                          if (window.deferFaceParse && op === 'parse') window.releaseFaceParse = convert;
+                          else convert();
                         })""")
                         html = (f'<html><head><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><style>{parts["css"]}</style></head><body data-ui-theme="{theme}">'
                                 + parts["html"] + round_face_editor_html(preference_scope=scope)
@@ -1269,6 +1271,70 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(icon).to_be_visible()
                         expect(face).to_be_hidden()
                         self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
+                        # Explicit TOON re-entry of the same exact appearance after reset must republish.
+                        snippet = ("blocks[1]{type,expression,eyes,mouth,cheeks,shape,style}:\n"
+                                   "  face,sleepy,x,wavy,round,square,solid")
+                        chosen = {"type": "face", "expression": "sleepy", "eyes": "x", "mouth": "wavy",
+                                  "cheeks": "round", "shape": "square", "style": "solid"}
+                        toon.fill(snippet)
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [chosen]})
+                        page.reload()
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(page.locator('[data-face-edit="shape"]')).to_have_value("square")
+                        expect(copy).to_be_enabled()
+                        page.locator("[data-face-preference-reset]").click()
+                        expect(icon).to_be_visible()
+                        # No header reappearance from unchanged controls or manuscript-only changes.
+                        size = page.locator('[data-face-edit="size"]')
+                        label.fill("private manuscript")
+                        expect(copy).to_be_enabled()
+                        size.fill("128")
+                        expect(copy).to_be_enabled()
+                        expect(face).to_be_hidden()
+                        toon.fill(dump_toon({"blocks": [{**chosen, "label": "other private manuscript", "size": 128}]}))
+                        expect(copy).to_be_enabled()
+                        expect(face).to_be_hidden()
+                        self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
+                        label.fill("")
+                        expect(copy).to_be_enabled()
+                        size.fill("")
+                        expect(copy).to_be_enabled()
+                        expect(face).to_be_hidden()
+                        # Reset while parsing must still win over the outstanding input.
+                        page.evaluate("window.deferFaceParse = true")
+                        toon.fill(snippet)
+                        page.wait_for_function("typeof window.releaseFaceParse === 'function'")
+                        page.locator("[data-face-preference-reset]").click()
+                        page.evaluate("window.deferFaceParse = false; window.releaseFaceParse()")
+                        expect(copy).to_be_enabled()
+                        expect(face).to_be_hidden()
+                        self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
+                        # Genuine repaste (input event), not an unchanged-control event.
+                        toon.fill("")
+                        expect(notice).to_contain_text("TOONを読めません")
+                        toon.fill(snippet)
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        expect(icon).to_be_hidden()
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
+                                         {"blocks": [chosen]})
+                        toon.fill("not_a_face: true")
+                        expect(notice).to_contain_text("TOONを読めません")
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        home.click()
+                        expect(page).to_have_url(origin + "/home")
+                        expect(face.locator(".ui-face-shadow")).to_be_visible()
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(parse_toon(toon.input_value()), {"blocks": [chosen]})
+                        self.assertEqual(face.inner_html(), preview.inner_html())
+                        page.locator("[data-face-preference-reset]").click()
+                        expect(icon).to_be_visible()
+                        expect(face).to_be_hidden()
                         expected = {"type": "face", "expression": "wink", "shape": "blob",
                                     "wear": ["glasses"], "colors": {"head": "#1565c0"}}
                         toon.fill(dump_toon({"blocks": [{**expected, "label": "非公開ラベル", "size": 128}]}))
