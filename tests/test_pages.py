@@ -5452,6 +5452,16 @@ def test_progress_bar_is_a_labelled_native_progress_written_as_given():
                          (("x",), {"id": "x", "value": -1}), (("x",), {"id": "x", "value": 2, "maximum": 1}), (("x",), {"id": "x", "value": "1"})):
         with pytest.raises(ValueError):
             controlslib.progress_html(*args, **kwargs)
+    tinted = controlslib.progress_html("コピー", id="copy", value=3, maximum=10, color="#228466")   # typed attr(): data-color, no inline style
+    assert 'data-ui-progress data-color="#228466"><label for="copy">' in tinted and 'value="3">3 / 10<' in tinted and "style=" not in tinted
+    assert 'data-ui-progress-shape="ring" data-color="#abc"' in controlslib.progress_html("x", id="x", value=1, shape="ring", color="#abc")
+    assert 'data-color="#22846680"' in controlslib.waffle_html("x", id="x", value=1, color="#22846680")
+    for bad in ("red", "#12", "#12345", "#1234567", "228466", "#gggggg", 1, ""):
+        with pytest.raises(ValueError, match="color"):
+            controlslib.progress_html("x", id="x", color=bad)
+    sheet = sourceslib.css_source("busy.css")   # colour and filled share read from attributes; unsupported browsers keep the native fill
+    assert "--ui-progress-color:var(--ui-accent);--ui-progress-color:attr(data-color type(<color>),var(--ui-accent))" in sheet
+    assert "calc(attr(value type(<number>),0)/attr(max type(<number>),1)*100%)" in sheet and ".ui-progress-bar[value]{" in sheet
     assert "export function setProgress(" in sourceslib.js_source("busy.js") and ".ui-progress-bar:indeterminate{" in sourceslib.css_source("busy.css")
     assert componentslib.COMPONENTS["progress"] == {"html": "progress_html", "css": ("busy.css",), "js": ("busy.js",)}
 
@@ -5532,7 +5542,7 @@ def test_progress_ticks_tank_and_waffle_are_still_ratios_with_the_same_numbers()
     for word in ("transition", "@keyframes", ":hover", "wave"):
         assert word not in sheet and word not in module, word
     assert "animation" not in sheet.replace("animation:none", "")
-    assert ".ui-progress-dot[data-on]{background:var(--ui-accent)" in sheet and "grid-template-columns:repeat(10,14px)" in sheet
+    assert ".ui-progress-dot[data-on]{background:var(--ui-progress-color)" in sheet and "grid-template-columns:repeat(10,14px)" in sheet
     assert ".ui-progress-dot{forced-color-adjust:none;border-color:CanvasText;background:Canvas}" in sheet
     assert "function paintDots(" in module and "function paintTank(" in module and "function paint(box){paintRing(box);paintDots(box);paintTank(box)}" in module
     assert componentslib.COMPONENTS["waffle"] == {"html": "waffle_html", "css": ("busy.css",), "js": ("busy.js",)}
