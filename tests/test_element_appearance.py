@@ -210,7 +210,7 @@ class InheritedAppearanceTests(unittest.TestCase):
         self.assertIn(".ui-studio-row input[type=color]{flex:none;inline-size:48px;block-size:48px", studio)
         self.assertIn(".ui-studio-row :is(.ui-button,.ui-input,select){min-height:48px", studio)
         self.assertTrue(all(int(px) % 8 == 0 for px in re.findall(r"(\d+)px", studio)), "pixel sizes are multiples of 8")
-        self.assertIn("padding:8px;border-radius:var(--ui-radius)}.ui-button,.ui-elements button{cursor:pointer}", sourceslib._CSS["components.css"])
+        self.assertIn("padding:8px;border-radius:var(--ui-radius)}textarea.ui-input,.ui-elements textarea{field-sizing:content;inline-size:100%;min-inline-size:0;box-sizing:border-box;min-block-size:calc(2lh + 18px);max-block-size:32rem;overflow-y:auto;resize:vertical}.ui-button,.ui-elements button{cursor:pointer}", sourceslib._CSS["components.css"])
 
     def test_track_appearance_row_shows_only_the_fields_a_track_overrides(self):
         """🎨 A track row leaves inherited font and size blank, with the inherited value as the placeholder, and leaves inherited bold
