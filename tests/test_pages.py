@@ -5449,7 +5449,7 @@ def test_the_dial_is_a_registered_component():
 
 
 def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
-    """🖼️ stage_html: a ratio and a label, pinned by default; STAGE_CSS fills svg/img/canvas/video and leaves the rest as overlays. No module."""
+    """🖼️ stage_html: a ratio and a label, pinned by default; stage.css fills svg/img/canvas/video and leaves the rest as overlays. No module."""
     assert controlslib.stage_html("<svg></svg>", label='Slide "1"', ratio=(4, 3), id="s") == (
         '<div class="ui-stage" role="region" aria-label="Slide &quot;1&quot;" data-ui-stage="pinned" style="--ui-stage-w:4;--ui-stage-h:3" id="s"><svg></svg></div>')
     assert controlslib.stage_html("<p></p>", label="Photo", pin=False) == '<div class="ui-stage" role="region" aria-label="Photo" data-ui-stage="free"><p></p></div>'  # 16:9: no style attribute
@@ -5457,7 +5457,7 @@ def test_the_stage_keeps_its_ratio_and_pins_with_css_alone():
         with pytest.raises(ValueError):
             controlslib.stage_html("<p></p>", **{"label": "x", **bad})
     sheet = sourceslib.css_source("stage.css")
-    assert sheet == "@layer components{" + controlslib.STAGE_CSS + "}" and sheet in sourceslib.bundled_css() and componentslib.COMPONENTS["stage"]["js"] == ()
+    assert sheet.startswith("@layer components{") and sourceslib.bundled_css().count(sheet) == 1 and componentslib.COMPONENTS["stage"]["js"] == ()
     assert "position:sticky" in sheet and "aspect-ratio:var(--ui-stage-w)/var(--ui-stage-h)" in sheet and "#" not in sheet   # colours are tokens only
 
 
@@ -5491,7 +5491,7 @@ def test_the_status_line_is_a_live_region_that_keeps_its_height():
     with pytest.raises(ValueError):
         controlslib.status_html(1)
     sheet = sourceslib.css_source("status.css")
-    assert sheet == "@layer components{" + controlslib.STATUS_CSS + "}" and sheet in sourceslib.bundled_css() and componentslib.COMPONENTS["status"]["js"] == ()
+    assert sheet.startswith("@layer components{") and sourceslib.bundled_css().count(sheet) == 1 and componentslib.COMPONENTS["status"]["js"] == ()
     assert "min-height:1.5em" in sheet and "var(--ui-danger)" in sheet and "#" not in sheet   # colours are tokens only
 
 
@@ -5660,7 +5660,7 @@ def test_every_pager_variant_is_in_the_markup_and_css_shows_one():
         with pytest.raises(ValueError):
             controlslib.pager_html(**{"count": 3, **bad})
     sheet, module = sourceslib.css_source("pager.css"), sourceslib.js_source("pager.js")
-    assert sheet == "@layer components{" + controlslib.PAGER_CSS + "}" and sheet in sourceslib.bundled_css() and "#" not in sheet
+    assert sheet.startswith("@layer components{") and sourceslib.bundled_css().count(sheet) == 1 and "#" not in sheet
     for variant in controlslib.pager_variants():
         assert f".ui-pager[data-ui-pager={variant}]>:not([data-ui-pager-in~={variant}])" in sheet       # each variant hides what it does not show
     assert all(f"export function {name}" in module for name in ("pagerIndex", "pagerSet", "bindPager"))
