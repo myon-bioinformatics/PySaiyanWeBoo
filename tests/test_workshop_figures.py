@@ -192,3 +192,20 @@ def test_table_foot_uses_canonical_renderer(monkeypatch):
             parts.table_validate({**spec, "foot": foot})
         with pytest.raises(ValueError):
             workshop_figure_validate({"kind": "table", **spec, "foot": foot})
+
+
+@pytest.mark.parametrize("value", [[], {}, ["chart"], {"tone": "neutral"}, None, True, 1, "unknown"])
+def test_workshop_discriminators_reject_malformed_types(value):
+    # Both the validation and rendering entry points must reject malformed
+    # JSON-like values as contract errors, not leak unhashable-key TypeError.
+    specs = [
+        {"kind": value},
+        {"kind": "code", "lines": ["ok"], "tone": value},
+        {"kind": "box", "items": [{"label": "a", "width": 1, "height": 1, "tone": value}]},
+    ]
+    before = copy.deepcopy(specs)
+    for spec in specs:
+        for entry in (workshop_figure_validate, workshop_figure_html):
+            with pytest.raises(ValueError):
+                entry(spec)
+    assert specs == before
