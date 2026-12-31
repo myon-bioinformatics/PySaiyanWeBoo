@@ -6475,6 +6475,87 @@ class SiteChromeBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_native_table_spacing_uses_shared_default_and_keeps_artifact_and_print(self):
+        from scripts.pswb_support import cli_args
+        from pswlib import render_market as market
+        # CI stages the immutable Markdown source through the existing provider gate.
+        # Do not accidentally test an ambient PyPI module or a sibling checkout.
+        markdown = cli_args.load_vendored(
+            "site_chrome_table_markdown",
+            Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]) / "markdown/markdown.py",
+        )
+        table = '<table>\n<thead>\n<tr>' + '<th>圧力</th>'*16 + '</tr>\n</thead>\n<tbody>\n<tr>' + '<td><span style="white-space:nowrap">101325 Pa</span></td>'*16 + '</tr>\n</tbody>\n</table>'
+        native = market.scroll_markdown_tables(table)
+        explicit = '<div id="fixed">' + market.scroll_markdown_tables(table).replace('<table>', '<table style="margin:3px 0" data-table-spacing="explicit">', 1) + '</div>'
+        pages={}
+        for theme in ('terminal','github-like'):
+            css = themelib.core_css(theme)+markdown.default_stylesheet()+market.table_scroll_css()
+            pages[f'{theme}-table-frame.html'] = pagelib.render_document(title='Frame',theme=theme,css=css,trusted_html=native)
+            hosted = ('<button id="show-table-frame">Frame</button><iframe title="Table frame" id="table-frame" hidden src="./'+theme+'-table-frame.html"></iframe>'
+                      '<script>document.querySelector("#show-table-frame").addEventListener("click",()=>{const f=document.querySelector("#table-frame");f.hidden=false;'
+                      'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:"table-frame",root:f.contentDocument}}))})</script>')
+            for name in ('one','two'):
+                body = '<main class="ui-page"><div id="native">' + native + '</div>' + explicit + '</main>'+hosted
+                pages[f'{theme}-{name}.html'] = chromelib.add_site_chrome(
+                    pagelib.render_document(title='Table', theme=theme, css=css, trusted_html=body),
+                    [{'label':'Home','href':'/'}],site={'home':'/','table_spacing':'narrow'},svg_icons=True)
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for width in (320,1280):
+                    for theme in ('terminal','github-like'):
+                        with self.subTest(width=width,theme=theme):
+                            page=browser.new_page(viewport={'width':width,'height':900})
+                            page.goto(f'{origin}/{theme}-one.html')
+                            table=page.locator('#native table')
+                            cell=table.locator('td').first
+                            fixed=page.locator('#fixed table')
+                            margin=lambda e:float(e.evaluate('e=>parseFloat(getComputedStyle(e).marginBlockStart)'))
+                            pad=lambda e:float(e.evaluate('e=>parseFloat(getComputedStyle(e).paddingInlineStart)'))
+                            narrow=(margin(table),pad(cell)); fixed_margin=margin(fixed)
+                            menu=page.locator('[data-menu=settings]')
+                            menu.locator('summary').first.click()
+                            control=menu.locator('[data-ui-table-spacing-switch]')
+                            expect(control).to_have_value('narrow')
+                            control.select_option('normal'); normal=(margin(table),pad(cell))
+                            control.select_option('wide'); wide=(margin(table),pad(cell))
+                            self.assertTrue(all(a<b<c for a,b,c in zip(narrow,normal,wide)),(narrow,normal,wide))
+                            self.assertEqual(margin(fixed),fixed_margin)
+                            self.assertEqual(table.locator('td').count(),16)
+                            self.assertEqual(cell.inner_text(),'101325 Pa')
+                            self.assertEqual(cell.locator('span').evaluate('e=>getComputedStyle(e).whiteSpace'),'nowrap')
+                            region=page.locator('#native [data-ui-scroll=table]')
+                            self.assertGreater(region.evaluate('e=>e.scrollWidth'), region.evaluate('e=>e.clientWidth'))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                            menu.locator('summary').first.click()
+                            page.click('#show-table-frame')
+                            frame=page.frame_locator('#table-frame')
+                            expect(frame.locator('html')).to_have_attribute('data-ui-table-spacing','wide')
+                            self.assertEqual((margin(frame.locator('table')),pad(frame.locator('td').first)),wide)
+                            menu.locator('summary').first.click()
+                            control.select_option('normal')
+                            self.assertEqual((margin(frame.locator('table')),pad(frame.locator('td').first)),normal)
+                            control.select_option('wide')
+                            page.emulate_media(media='print'); self.assertEqual((margin(table),pad(cell)),normal)
+                            page.emulate_media(media='screen')
+                            page.goto(f'{origin}/{theme}-two.html')
+                            self.assertEqual((margin(table),pad(cell)),wide)
+                            page.evaluate("localStorage.setItem('pswb-table-spacing','invalid')")
+                            page.reload();self.assertEqual((margin(table),pad(cell)),narrow)
+                            page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}})")
+                            page.reload()
+                            menu.locator('summary').first.click()
+                            control.select_option('wide')
+                            self.assertEqual((margin(table),pad(cell)),wide)
+                            page.reload();self.assertEqual((margin(table),pad(cell)),narrow)
+                            page.close()
+                            static=browser.new_page(viewport={'width':width,'height':900},java_script_enabled=False)
+                            static.goto(f'{origin}/{theme}-one.html')
+                            self.assertEqual((margin(static.locator('#native table')),pad(static.locator('#native td').first)),narrow)
+                            static.close()
+            finally:
+                browser.close()
+
     def test_site_favicon_keeps_home_navigation_at_two_widths_and_themes(self):
         pages = {'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#246"/></svg>'}
         for theme in ('modern', 'github-like'):

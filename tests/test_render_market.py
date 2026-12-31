@@ -136,6 +136,22 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('width:max-content;min-width:100%;max-width:none;table-layout:auto', market.table_scroll_css())
         self.assertIn('@media print{', market.table_scroll_css())
 
+    def test_table_spacing_is_one_validated_opt_in_site_choice(self):
+        from pswlib import chrome
+        for default in ("narrow", "normal", "wide"):
+            shown = chrome.chrome_html({"table_spacing": default})
+            self.assertIn('data-ui-table-spacing-switch data-default="' + default + '"', shown)
+            self.assertIn('value="' + default + '" selected', shown)
+        self.assertNotIn('data-ui-table-spacing-switch', chrome.chrome_html({}))
+        for invalid in ("tight", "", None, 1, []):
+            with self.assertRaises(ValueError):
+                chrome.chrome_validate({"table_spacing": invalid})
+        css = market.table_scroll_css()
+        self.assertIn('margin-block:.5em', css)
+        self.assertIn('margin-block:1.5em', css)
+        self.assertIn(':not([style],[data-table-spacing])', css)
+        self.assertNotIn('padding:', css.split('@media print{', 1)[1])
+
     def test_formulas_inside_sentences_are_drawn_by_ironmate_in_html_and_terminal(self):
         # Markdown finds the $...$; Ironmate draws it. The terminal reads the same formula as one line of text.
         self.assertEqual(market.inline_math_text(r"N = -\frac{1}{2}kx"), m.mathml_text(m.formula_inline("N = -(1)/(2)kx")))
