@@ -4898,7 +4898,7 @@ def test_a_shared_sheet_or_module_is_said_once_on_a_page_and_in_its_views():
     views = [{"source": "tools/#a", "document": tool("a", ("clink", "tone", "glass"))}, {"source": "tools/#b", "document": tool("b")}]
     parts = componentslib.component_parts("views", views)
     templates = re.findall(r"<template>(.*?)</template>", parts["html"], re.S)
-    assert len(templates) == 2 and all('data-ui-sheet>' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
+    assert len(templates) == 2 and all('data-ui-sheet closedby="any">' in t and '<dl class="ui-kv">' in t for t in templates)   # each keeps its own markup
     for t in templates:
         assert sheet_js not in t and ".ui-kv{" not in t and "@layer base,components,theme" not in t and ".ui-sheet{" not in t
     assert templates[0].count("import {Sfx") == 1 and templates[0].count("data-sfx-effect=") == 3               # 💥 three cards, one module
