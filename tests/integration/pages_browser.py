@@ -4132,6 +4132,67 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_framed_operation_bar_keeps_buttons_inside_host_viewport(self):
+        from pswlib.controls import operation_bar_html, pager_html
+        bar = operation_bar_html(pager_html(3, id="pages", label="Pages", keys=True), label="Pages", pin_label="Pin")
+        child = pagelib.render_document(trusted_html=bar, css=sourceslib.bundled_css(), scripts=("frame.js",))
+        host = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;border:0;width:100%;height:calc(100dvh - 72px)}</style><div style="height:224px"></div><iframe src="/frame.html"></iframe><div style="height:80px"></div>'
+        glue = '''
+import {bindOperationBar} from "./ui.js";
+import {pagerSet} from "./pager.js";
+const pager=document.querySelector("#pages");window.seen=[];
+document.addEventListener("ui-pager",e=>{seen.push(e.detail.index);pagerSet(pager,e.detail.index,3)});
+bindOperationBar(pager.closest("[data-ui-operation-bar]"));window.ready=true;
+'''
+        files = {"host.html":host,"frame.html":child,"frame.js":glue,
+                 **{name:sourceslib.js_source(name) for name in ("ui.js","pager.js")}}
+        with serve_pages(files) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for width in (320,1280):
+                    for theme in ("modern","github-like"):
+                        page=browser.new_page(viewport={"width":width,"height":900},has_touch=width==320)
+                        errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
+                        page.goto(origin+"/host.html")
+                        frame=page.locator("iframe").element_handle().content_frame()
+                        frame.wait_for_function("window.ready===true")
+                        frame.evaluate("t=>document.body.dataset.uiTheme=t",theme)
+                        pin=frame.locator("[data-ui-operation-pin]")
+                        bar=frame.locator("[data-ui-operation-bar]")
+                        next_button=frame.locator('[data-ui-pager-part="next"]')
+                        prev_button=frame.locator('[data-ui-pager-part="prev"]')
+                        page.evaluate("scrollTo(0,0)");pin.click()
+                        self.assertTrue(bar.evaluate("e=>e.matches(':popover-open')"))
+                        self.assertGreater(float(bar.evaluate("e=>parseFloat(e.style.getPropertyValue('--ui-operation-clip-bottom'))")),0)
+                        self.assertEqual(page.evaluate("scrollY"),0)
+                        box=next_button.bounding_box()
+                        self.assertGreaterEqual(box["y"],0);self.assertLessEqual(box["y"]+box["height"],900)
+                        next_button.click();prev_button.click();self.assertEqual(frame.evaluate("seen"),[1,0])
+                        page.evaluate("scrollTo(0,document.scrollingElement.scrollHeight)")
+                        frame.wait_for_function("document.querySelector('[data-ui-operation-bar]').style.getPropertyValue('--ui-operation-clip-bottom')==='0px'")
+                        page.set_viewport_size({"width":width,"height":760})
+                        box=next_button.bounding_box();self.assertLessEqual(box["y"]+box["height"],760)
+                        page.locator("iframe").evaluate("e=>{e.hidden=true;document.dispatchEvent(new Event('ui-chrome-view'))}")
+                        self.assertFalse(bar.evaluate("e=>e.matches(':popover-open')"))
+                        page.locator("iframe").evaluate("e=>e.hidden=false")
+                        pin.click();self.assertTrue(bar.evaluate("e=>e.matches(':popover-open')"))
+                        page.evaluate("document.dispatchEvent(new Event('ui-view-loading'))")
+                        self.assertFalse(bar.evaluate("e=>e.matches(':popover-open')"))
+                        self.assertEqual(bar.evaluate("e=>e.style.getPropertyValue('--ui-operation-clip-bottom')"),"")
+                        self.assertEqual(pin.get_attribute("aria-pressed"),"false")
+                        page.evaluate("scrollTo(0,0)")
+                        self.assertEqual(bar.evaluate("e=>e.style.getPropertyValue('--ui-operation-clip-bottom')"),"")
+                        for style in ("transform:scale(.9)", "margin-left:30px", "visibility:hidden"):
+                            page.locator("iframe").evaluate("(e,s)=>e.style.cssText=s",style)
+                            pin.evaluate("e=>e.click()")
+                            self.assertFalse(bar.evaluate("e=>e.matches(':popover-open')"))
+                            self.assertEqual(bar.evaluate("e=>e.style.getPropertyValue('--ui-operation-clip-bottom')"),"")
+                        page.locator("iframe").evaluate("e=>e.style.cssText=''")
+                        self.assertEqual(errors,[])
+                        page.close()
+            finally:
+                browser.close()
+
     def test_native_opaque_waveform_receipt(self):
         """Use each existing engine's actual standards-based deflate implementation."""
         from support import NATIVE_OPAQUE_PROBE

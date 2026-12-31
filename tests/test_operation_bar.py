@@ -24,6 +24,8 @@ class OperationBarTests(unittest.TestCase):
         self.assertIn(".ui-operation-bar:popover-open", css)
         self.assertIn("env(safe-area-inset-bottom)", css)
         self.assertIn("pointer-events:none", css)
+        self.assertIn("var(--ui-operation-clip-bottom,0px)", css)
+        self.assertIn("var(--ui-operation-clip-top,0px)", css)
 
     @unittest.skipUnless(node26(), "Node 26 for the native popover state adapter")
     def test_same_element_lifecycle_and_focus(self):
@@ -46,6 +48,8 @@ Object.assign(bar,{
 Object.defineProperty(bar,"isConnected",{get:()=>connected});
 assert.equal(bindOperationBar(null)(true),false);
 assert.equal(bindOperationBar({})(true),false);
+// An inaccessible/opaque host cannot position its popover relative to the visible viewport.
+view.parent={};const opaque=bindOperationBar(bar);assert.equal(opaque(true),false);assert.equal(pin.hidden,true);delete view.parent;
 const set=bindOperationBar(bar);assert.equal(bindOperationBar(bar),set);assert.equal(pin.hidden,false);
 assert.equal(pinAttrs.get("aria-pressed"),"false");
 doc.activeElement=control;assert.equal(set(true),true);assert.equal(attrs.get("popover"),"manual");assert.equal(doc.activeElement,control);assert.equal(pinAttrs.get("aria-pressed"),"true");

@@ -73,7 +73,7 @@ body[data-ui-labels=words] [data-ui-word]{font-size:0}[data-ui-labels=words] [da
 /* css/notice.css */
 @layer components{.ui-notice{--ui-notice:var(--ui-accent);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;background:color-mix(in srgb,var(--ui-notice) 14%,var(--ui-bg));border:solid var(--ui-notice);border-width:2px 0;padding:.5rem 1rem;margin:1rem 0;overflow-wrap:anywhere}.ui-notice[data-ui-tone=warn]{--ui-notice:var(--ui-danger)}.ui-notice[data-ui-pinned]{position:sticky;bottom:0}.ui-notice-text{flex:1 1 12rem;min-width:0}.ui-notice-link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0 .5rem;font-weight:600}.ui-notice-link:focus-visible{outline:3px solid var(--ui-fg);outline-offset:2px}}
 /* css/operation-bar.css */
-@layer components{.ui-operation-bar:not([popover]){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.ui-operation-bar:popover-open{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;position:fixed;inset:auto 0 calc(72px + env(safe-area-inset-bottom)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 16px);max-height:calc(100dvh - 88px - env(safe-area-inset-bottom));overflow:auto;box-sizing:border-box;padding:8px;border:1px solid var(--ui-border,#8888);border-radius:var(--ui-radius,12px);background:var(--ui-panel,Canvas);color:var(--ui-fg,CanvasText);box-shadow:0 8px 24px rgb(0 0 0/.25)}.ui-operation-bar:popover-open .ui-button{min-width:48px;min-height:48px}.ui-operation-bar::backdrop{background:transparent;pointer-events:none}}
+@layer components{.ui-operation-bar:not([popover]){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.ui-operation-bar:popover-open{--ui-operation-clip-top:0px;--ui-operation-clip-bottom:0px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;position:fixed;inset:auto 0 calc(72px + env(safe-area-inset-bottom) + var(--ui-operation-clip-bottom,0px)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 16px);max-height:calc(100dvh - 88px - env(safe-area-inset-bottom) - var(--ui-operation-clip-top,0px) - var(--ui-operation-clip-bottom,0px));overflow:auto;box-sizing:border-box;padding:8px;border:1px solid var(--ui-border,#8888);border-radius:var(--ui-radius,12px);background:var(--ui-panel,Canvas);color:var(--ui-fg,CanvasText);box-shadow:0 8px 24px rgb(0 0 0/.25)}.ui-operation-bar:popover-open .ui-button{min-width:48px;min-height:48px}.ui-operation-bar::backdrop{background:transparent;pointer-events:none}}
 /* css/output.css */
 @media screen{@layer components{.ui-output[data-ui-ground=dark]{--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-border:#58a6ff;color-scheme:dark}.ui-output[data-ui-ground=light]{--ui-panel:#f6f8fa;--ui-fg:#1f2328;--ui-border:#d0d7de;color-scheme:light}.ui-output[data-ui-ground=green]{--ui-panel:#103d0f;--ui-fg:#adcdac;--ui-border:#365035;color-scheme:dark}.ui-output[data-ui-ground=amber]{--ui-panel:#3d2e0f;--ui-fg:#c9bda6;--ui-border:#504735;color-scheme:dark}.ui-output[data-ui-ground=blue]{--ui-panel:#0f223d;--ui-fg:#9fafc6;--ui-border:#354050;color-scheme:dark}}}
 /* css/pager.css */
@@ -356,8 +356,38 @@ export function bindOperationBar(element,{hiddenWhenIdle=false}={}){
  if(!element||typeof element.showPopover!=="function"||typeof element.hidePopover!=="function"){if(element&&hiddenWhenIdle)element.hidden=true;return()=>false}
  const key="__pswbOperationBar",ownerKey="__pswbOperationBarOwner";
  if(element.hasAttribute("popover")&&!hiddenWhenIdle&&!element[key])return()=>false;
- if(!once("operation-bar",element))return element[key]??(()=>false);
  const doc=element.ownerDocument,view=doc.defaultView,pin=element.querySelector?.("[data-ui-operation-pin]");
+ // A framed bar is fixed to its own viewport, which may extend beyond the host viewport.
+ // Only a directly accessible host can safely supply its visible geometry; otherwise stay inline.
+ const framed=!!view?.parent&&view.parent!==view;
+ const frame=(()=>{try{return view?.frameElement||null}catch{return null}})(),host=frame?.ownerDocument.defaultView,viewport=host?.visualViewport;
+ if(framed&&(!host||host.parent!==host)){if(hiddenWhenIdle)element.hidden=true;return()=>false}
+ if(!once("operation-bar",element))return element[key]??(()=>false);
+ const clearFit=()=>{if(frame){element.style.removeProperty("--ui-operation-clip-top");element.style.removeProperty("--ui-operation-clip-bottom")}};
+ const fit=()=>{
+  if(!frame||!host)return true;
+  if(!frame.isConnected||frame.closest("[hidden],[inert],[aria-hidden=true]")||host.getComputedStyle(frame).visibility!=="visible")return false;
+  const rect=frame.getBoundingClientRect(),origin=rect.top+frame.clientTop;
+  let top=viewport?.offsetTop??0,bottom=top+(viewport?.height??host.innerHeight);
+  let left=viewport?.offsetLeft??0,right=left+(viewport?.width??host.innerWidth);
+  // CSS-pixel positioning cannot safely represent a transformed or horizontally clipped host.
+  if(Math.abs(rect.width-frame.offsetWidth)>1||Math.abs(rect.height-frame.offsetHeight)>1)return false;
+  for(let node=frame;node&&node!==host.document.documentElement;node=node.parentElement){
+   const style=host.getComputedStyle(node);
+   if(style.transform!=="none"||style.rotate&&style.rotate!=="none"||style.scale&&style.scale!=="none"||style.translate&&style.translate!=="none")return false;
+   if(node===frame)continue;
+   const box=node.getBoundingClientRect(),x=box.left+node.clientLeft,y=box.top+node.clientTop;
+   if(style.overflowX!=="visible"){left=Math.max(left,x);right=Math.min(right,x+node.clientWidth)}
+   if(style.overflowY!=="visible"){top=Math.max(top,y);bottom=Math.min(bottom,y+node.clientHeight)}
+  }
+  if(rect.left<left-1||rect.right>right+1)return false;
+  const clipTop=Math.max(0,top-origin),clipBottom=Math.max(0,origin+view.innerHeight-bottom);
+  element.style.setProperty("--ui-operation-clip-top",clipTop+"px");
+  element.style.setProperty("--ui-operation-clip-bottom",clipBottom+"px");
+  // The 88px inset/padding allowance plus one 48px touch control must still fit.
+  return frame.isConnected&&rect.width>0&&view.innerHeight-clipTop-clipBottom>=136
+ };
+ const refit=()=>{if(!fit())depart()};
  if(hiddenWhenIdle)element.setAttribute("popover","manual");
  let open=false;
  const pressed=()=>pin?.setAttribute("aria-pressed",String(open));
@@ -368,21 +398,26 @@ export function bindOperationBar(element,{hiddenWhenIdle=false}={}){
   const method=on?"addEventListener":"removeEventListener";
   doc[method]("ui-view-loading",depart);doc[method]("ui-view",check);doc[method]("ui-chrome-view",check);
   doc[method]("visibilitychange",check);view?.[method]("pagehide",depart);element[method]("toggle",toggled);
+  host?.[method]("scroll",refit,true);host?.[method]("resize",refit);if(host)view?.[method]("resize",refit);
+  viewport?.[method]("scroll",refit);viewport?.[method]("resize",refit);
+  frame?.ownerDocument[method]("ui-view-loading",depart);frame?.ownerDocument[method]("ui-chrome-view",refit);
+  host?.[method]("pagehide",depart);
  };
  const close=restoreFocus=>{
   if(!open)return false;
   const focus=focused();open=false;pressed();listen(false);if(doc[ownerKey]===depart)delete doc[ownerKey];
   try{element.hidePopover()}catch{}
-  if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,restoreFocus);return false
+  if(!hiddenWhenIdle)element.removeAttribute("popover");clearFit();restore(focus,restoreFocus);return false
  };
  const depart=()=>close(false),check=()=>{if(doc.hidden||!visible())depart()},toggled=event=>{if(event.newState==="closed")close(true)};
  const set=(active,onlyIfFree=false)=>{
   if(!active)return close(true);
   if(open)return true;
   if(doc.hidden||!visible()||(onlyIfFree&&doc[ownerKey]))return false;
+  if(!fit()){clearFit();return false}
   const focus=focused();
   try{element.setAttribute("popover","manual");element.showPopover();open=true;doc[ownerKey]?.();doc[ownerKey]=depart;pressed();listen(true);restore(focus,true);return true}
-  catch{if(!hiddenWhenIdle)element.removeAttribute("popover");restore(focus,true);return false}
+  catch{if(!hiddenWhenIdle)element.removeAttribute("popover");clearFit();restore(focus,true);return false}
  };
  if(pin){pin.hidden=false;pressed();pin.addEventListener("click",()=>set(!open))}
  element[key]=set;return set
