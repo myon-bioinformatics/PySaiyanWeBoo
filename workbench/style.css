@@ -119,6 +119,9 @@ body:where([data-page~="slides"]){margin:0;background:var(--ui-bg)}
 @media not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{max-width:calc(100vw - 376px)}}
 @supports(color:contrast-color(red)){:where([data-page~="studio"]) .primary,:where([data-page~="slides"]) .slides-grip{color:contrast-color(var(--ui-accent))}}
 
+@layer components{.ui-field{display:grid;gap:4px;margin:.5rem 0;max-width:100%}.ui-field-error{margin:0;color:var(--ui-danger);overflow-wrap:anywhere}.ui-input[aria-invalid="true"]{border-color:var(--ui-danger)}@media(forced-colors:active){.ui-input[aria-invalid=true]{border-color:Mark}.ui-field-error{color:Mark}}}
+@layer components{[data-handwriting-panel]{border:1px solid var(--ui-border);border-radius:8px;padding:8px;margin-block:8px;max-width:100%}[data-handwriting-panel] canvas{display:block;width:min(100%,320px);height:auto;touch-action:none;background:white;border:1px solid var(--ui-border);border-radius:8px}[data-handwriting-panel] [data-hand-target]{display:flex;flex-wrap:wrap;gap:8px}}
+
 @layer theme{body[data-ui-theme="modern"]{color-scheme:dark;--ui-danger:#f85149}body[data-ui-theme="modern"] .ui-title::before,body[data-ui-theme="modern"] .ui-card>h2::before{content:"> ";color:var(--ui-accent)}body[data-ui-theme="modern"] .ui-panel,body[data-ui-theme="modern"] .ui-card{background:var(--ui-panel);box-shadow:4px 4px 0 rgba(88,166,255,.16)}body[data-ui-theme="modern"] .ui-tag:not(.ui-pass,.ui-fail)::before{content:"#";color:var(--ui-accent)}}
 /* GitHub-like prioritizes familiar light GitHub visual cues while remaining a generic light theme. */
 @layer theme{
@@ -163,6 +166,7 @@ body[data-ui-theme="github-like"] .ui-tag{
     :where([data-page~="slides"]) .object-element-appearance label { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; min-height: 48px; }
     :where([data-page~="slides"]) .object-element-appearance input[type="color"] { box-sizing: border-box; width: 48px; height: 48px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px; }
     
+[data-slide-handwriting]{flex:1 0 100%;min-width:0}
 .slides-deck>.library-picker{flex:1 0 100%;margin:0}.library-picker select{max-width:100%}
 #pixel-editor .workspace{display:block;padding:0}
 #pixel-editor #grid{width:min(100%,320px);height:auto;image-rendering:pixelated;cursor:crosshair}

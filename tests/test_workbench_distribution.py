@@ -684,3 +684,23 @@ console.log("workbench design runtime ok");
     result = subprocess.run([node, str(tmp_path / "check.mjs"), data], check=True,
                             text=True, capture_output=True)
     assert "workbench design runtime ok" in result.stdout
+
+
+def test_workbench_handwriting_is_an_explicit_local_text_input_opt_in():
+    normal = wb.workbench_pages({}, ([], {"grids": {}}))["index.html"]
+    optional = wb.workbench_pages({}, ([], {"grids": {}}),
+                                  handwriting_module="../handwriting-text.mjs")["index.html"]
+    assert b"data-slide-handwriting" not in normal
+    assert b"connect-src 'none'" in normal and b"wasm-unsafe-eval" not in normal
+    assert b'data-slide-handwriting="../handwriting-text.mjs"' in optional
+    assert b"connect-src 'self'" in optional and b"worker-src 'self'" in optional
+    assert b"script-src 'self' 'wasm-unsafe-eval'" in optional
+    assert b"'unsafe-eval'" not in optional
+    assert b"data-hand-confirm disabled" in optional
+    assert b"data-hand-close" in optional
+    for invalid in ("https://example.invalid/handwriting.mjs", "//example.invalid/handwriting.mjs",
+                    "javascript:alert(1)", "handwriting.js", 1):
+        with pytest.raises(ValueError):
+            wb.workbench_pages({}, ([], {"grids": {}}), handwriting_module=invalid)
+    assets = wb.workbench_static_assets()
+    assert assets["style.css"].count(sourceslib.css_source("input.css").strip().encode()) == 1
