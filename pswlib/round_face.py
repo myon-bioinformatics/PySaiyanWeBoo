@@ -419,6 +419,7 @@ def round_face_html(*, wear: Sequence[str] = (), colors: Mapping[str, str] | Non
 # pysaiyanweboo (which imports it back for the gaze-avatar component) asks for its names.
 from pswlib.chrome import _CHROME_WORDS, _chrome_face_parts  # noqa: E402
 from pswlib.shared import _PART_HEX6, _attr_json, _element_id, _spec_text
+from pswlib.assets import asset_text
 
 
 GAZE_AVATAR_CSS = """
@@ -577,7 +578,24 @@ def parse_round_face_toon(text: str) -> dict[str, Any]:
     return spec
 
 
-def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True) -> str:
+def face_preference_scope(scope: Any) -> str:
+    """Local header appearance scope; not a portable manuscript or a QR key."""
+    if not isinstance(scope, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", scope):
+        raise ValueError("face_preference is a lowercase scope token")
+    return scope
+
+
+def round_face_editor_tables() -> dict[str, Any]:
+    """Trusted drawing tables shared by the editor and the opt-in header."""
+    looks, worn = round_face_looks(), _round_face_wear_by_id()
+    return {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
+              "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
+              "wear": {item: {key: worn[item].get(key, "") for key in ("shapes", "right", "eyes", "default")}
+                       for item in worn},
+              "parts": {part["id"]: part["default"] for part in round_face_parts()}}
+
+
+def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True, preference_scope: str | None = None) -> str:
     """🙂 丸顔編集工房: edit the round face with controls and its TOON, kept in step both ways.
 
     A dedicated studio surface, not the common header: the header's ⚙️ keeps the quick part colors and style for
@@ -586,13 +604,11 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
     document; editing it re-reads the controls, and a line the face cannot draw is reported, not dropped. The
     preview redraws the flat face from the same Python tables (heads, looks, wear) the drawing uses.
     TOON editing requires the existing ui-toon host; unavailable conversion reports an error. A host page whose own
-    heading names the editor leaves its title out (``show_title``)."""
+    heading names the editor leaves its title out (``show_title``). If preference_scope is provided, accepted appearance
+    edits also reach that scope's common header. The label and size remain manuscript-only."""
     looks, worn = round_face_looks(), _round_face_wear_by_id()
-    tables = {"expressions": {name: list(look) for name, look in round_face_expressions().items()},
-              "looks": looks, "heads": {name: head["path"] for name, head in round_face_heads().items()},
-              "wear": {item: {key: worn[item].get(key, "") for key in ("shapes", "right", "eyes", "default")}
-                       for item in worn},
-              "parts": {part["id"]: part["default"] for part in round_face_parts()}}
+    tables = round_face_editor_tables()
+    preference = f' data-face-preference="{face_preference_scope(preference_scope)}"' if preference_scope is not None else ""
 
     def select(key: str, names: Sequence[str], chosen: str = "") -> str:
         options = "".join(f'<option value="{escape(name, quote=True)}"{" selected" if name == chosen else ""}>'
@@ -606,7 +622,7 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
                          for item in worn)
     color_inputs = "".join(f'<label>{part["id"]} <input class="ui-input" type="color" data-face-color="{part["id"]}" '
                            f'value="{part["default"]}"></label>' for part in round_face_parts())
-    return (f'<section class="ui-face-editor" aria-label="{escape(label, quote=True)}" data-tables="{_attr_json(tables)}">'
+    return (f'<section class="ui-face-editor" aria-label="{escape(label, quote=True)}" data-tables="{_attr_json(tables)}"{preference}>'
             + (f"<h2>{escape(label)}</h2>" if show_title else "") +
             f'<div data-face-preview role="img" aria-label="{escape(label, quote=True)}">'
             f'<svg viewBox="0 0 260 260" width="200" height="200">{round_face_shapes()}</svg></div>'
@@ -617,11 +633,14 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
             '<label>label <input class="ui-input" type="text" data-face-edit="label" maxlength="100"></label></div>'
             f'<label class="ui-field">TOON <textarea class="ui-input" data-face-toon rows="10" cols="48">{escape(round_face_toon())}</textarea></label>'
             '<button type="button" class="ui-button" data-face-copy>TOONをコピー</button>'
-            '<p data-face-error aria-live="polite"></p>'
+            + ('<button type="button" class="ui-button" data-face-preference-reset>ヘッダを既定に戻す</button>' if preference else "")
+            + '<p data-face-error aria-live="polite"></p>'
             f"<script>{ROUND_FACE_EDITOR_JS}</script></section>")
 
 
-ROUND_FACE_EDITOR_JS = """
+ROUND_FACE_MODEL_JS = asset_text("round-face-model.js")
+
+ROUND_FACE_EDITOR_JS = "{\n" + ROUND_FACE_MODEL_JS + """
 for (const editor of document.querySelectorAll('.ui-face-editor')) {
   if (editor.hasAttribute('data-face-bound')) continue;
   editor.setAttribute('data-face-bound', '');
@@ -650,36 +669,31 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
             wear,
             colors, size: field('size').value, label: field('label').value.trim()};
   }
-  function draw(face) {
-    const look = tables.expressions[face.expression || 'smile'];
-    const eyeLook = face.eyes || look[0], mouthLook = face.mouth || look[1];
-    const color = {...tables.parts, ...face.colors};
-    for (const item of face.wear) color[item] = color[item] || tables.wear[item].default;
-    const eye = (name, x) => name === 'open'
-      ? `<circle cx="${x}" cy="112" r="16" fill="${color.eyes}" stroke="#1f2937" stroke-width="3"/><circle cx="${x}" cy="112" r="7" fill="#111827"/>`
-      : tables.looks.eyes[name].replace(/\\{x([+-]\\d+)?\\}/g, (_, offset) => x + Number(offset || 0)).replaceAll('{e}', color.eyes);
-    const eyes = eyeLook === 'open' ? eye('open', 98) + eye('open', 162)
-      : eyeLook === 'wink' ? eye('open', 98) + eye('happy', 162) : eye(eyeLook, 98) + eye(eyeLook, 162);
-    const mouth = mouthLook === 'smile'
-      ? `<path d="M 98 164 Q 130 184 162 164" fill="none" stroke="${color.mouth}" stroke-width="4" stroke-linecap="round"/>`
-      : mouthLook === 'none' ? '' : tables.looks.mouth[mouthLook].replaceAll('{m}', color.mouth);
-    const cheeks = face.cheeks === 'none' ? ''
-      : [84, 176].map(x => `<circle cx="${x}" cy="148" r="12" fill="${color.cheeks}" opacity="0.25"/>`).join('');
-    const head = face.shape === 'round'
-      ? `<circle cx="130" cy="130" r="88" fill="${color.head}" stroke="#1f2937" stroke-width="4"/>`
-      : `<path d="${tables.heads[face.shape]}" stroke-linejoin="round" fill="${color.head}" stroke="#1f2937" stroke-width="4"/>`;
-    const worn = face.wear.map(item => {
-      const place = tables.wear[item].right ? ` transform="${tables.wear[item].right}"` : '';
-      return `<g${place}>${tables.wear[item].shapes.replaceAll('{c}', color[item])}</g>`;
-    }).join('');
-    preview.innerHTML = head + cheeks + eyes + mouth + worn;
+  const draw = face => { preview.innerHTML = roundFaceShapes(face, tables); };
+  let lastAppearance = JSON.stringify({blocks: [{type: 'face'}]}), resetAt = -1;
+  function appearanceRecord(face) {
+    const data = record(face);
+    delete data.blocks[0].size;
+    delete data.blocks[0].label;
+    return data;
   }
+  function publish(face) {
+    if (!editor.dataset.facePreference || revision <= resetAt) return;
+    const data = appearanceRecord(face), next = JSON.stringify(data);
+    if (next === lastAppearance) return; // Changing a manuscript label or size is not an appearance edit.
+    lastAppearance = next;
+    document.dispatchEvent(new CustomEvent('ui-header-face', {detail: {scope: editor.dataset.facePreference, data}}));
+  }
+  editor.querySelector('[data-face-preference-reset]')?.addEventListener('click', () => {
+    resetAt = revision;
+    document.dispatchEvent(new CustomEvent('ui-header-face', {detail: {scope: editor.dataset.facePreference, data: null}}));
+  });
   // The existing ui-toon host runs Ironmate's pinned codec. No local format parser.
   const ask = (op, input) => new Promise((resolve, reject) => {
     if (document.dispatchEvent(new CustomEvent('ui-toon', {cancelable: true, detail: {op, input, resolve, reject}})))
       reject(Error('TOON host unavailable'));
   });
-  const keys = ['expression', 'eyes', 'mouth', 'cheeks', 'shape', 'style', 'size', 'label'];
+  const keys = FACE_EDITOR_KEYS;
   const copy = editor.querySelector('[data-face-copy]');
   let revision = 0;
   function record(face) {
@@ -693,28 +707,33 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       block.colors = Object.fromEntries(Object.keys(face.colors).sort().map(part => [part, face.colors[part]]));
     return {blocks: [block]};
   }
-  function editorFace(data) {
-    if (!data || Object.keys(data).length !== 1 || !Array.isArray(data.blocks) || data.blocks.length !== 1)
-      throw Error('one face block required');
-    const block = data.blocks[0];
-    if (!block || block.type !== 'face' || Object.keys(block).some(key => !['type', ...keys, 'wear', 'colors'].includes(key)))
-      throw Error('unsupported face field');
-    const face = {expression: '', eyes: '', mouth: '', cheeks: '', shape: 'round', style: 'flat',
-                  wear: [], colors: {}, size: '', label: '', ...block};
-    for (const key of keys) {
-      if (key === 'size') {
-        if ('size' in block && (!Number.isInteger(face.size) || face.size < 32 || face.size > 256))
-          throw Error('size');
-      } else if (typeof face[key] !== 'string' || (key === 'label'
-          ? face.label.length > 100 || /[\\r\\n]/.test(face.label) || face.label !== face.label.trim()
-          : ![...field(key).options].some(option => option.value === face[key]))) throw Error(key);
-    }
-    if (!Array.isArray(face.wear) || face.wear.some(name => typeof name !== 'string' || !Object.hasOwn(tables.wear, name))
-        || new Set(face.wear).size !== face.wear.length) throw Error('wear');
-    if (!face.colors || typeof face.colors !== 'object' || Array.isArray(face.colors)
-        || Object.entries(face.colors).some(([part, value]) => !Object.hasOwn(tables.parts, part)
-            || typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value))) throw Error('colors');
-    return face;
+  const editorFace = data => validateRoundFace(data, tables);
+  function applyFace(face) {
+    draw(face);
+    for (const key of keys) field(key).value = face[key];
+    for (const box of editor.querySelectorAll('[data-face-wear]')) box.checked = face.wear.includes(box.dataset.faceWear);
+    for (const input of editor.querySelectorAll('[data-face-color]'))
+      input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
+    acceptedWear = face.wear; acceptedColors = face.colors;
+  }
+  async function restorePreference(data) {
+    if (data == null || revision !== 0) return;
+    const own = ++revision;
+    copy.disabled = true;
+    try {
+      const face = editorFace(data), text = await ask('dump', data);
+      if (own !== revision || own <= resetAt) return;
+      applyFace(face); toon.value = text;
+      lastAppearance = JSON.stringify(appearanceRecord(face));
+    } catch {} finally { if (own === revision) copy.disabled = false; }
+  }
+  if (editor.dataset.facePreference) {
+    const read = () => document.dispatchEvent(new CustomEvent('ui-header-face-read',
+      {detail: {scope: editor.dataset.facePreference, accept: restorePreference}}));
+    document.addEventListener('ui-header-face-ready', event => {
+      if (event.detail?.scope === editor.dataset.facePreference) read();
+    });
+    read();
   }
   async function sync() {
     const own = ++revision;
@@ -724,7 +743,7 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       editorFace(data);
       const text = await ask('dump', data);
       if (own !== revision) return;
-      draw(face); toon.value = text;
+      draw(face); toon.value = text; publish(face);
       acceptedWear = face.wear; acceptedColors = face.colors;
       error.textContent = ''; copy.disabled = false;
     } catch (bad) { if (own === revision) error.textContent = 'TOONを生成できません: ' + bad.message; }
@@ -736,15 +755,11 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
     try {
       const face = editorFace(await ask('parse', toon.value));
       if (own !== revision) return;
-      draw(face);
-      for (const key of keys) field(key).value = face[key];
-      for (const box of editor.querySelectorAll('[data-face-wear]')) box.checked = face.wear.includes(box.dataset.faceWear);
-      for (const input of editor.querySelectorAll('[data-face-color]'))
-        input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
-      acceptedWear = face.wear; acceptedColors = face.colors;
+      applyFace(face); publish(face);
       error.textContent = ''; copy.disabled = false;
     } catch (bad) { if (own === revision) error.textContent = 'TOONを読めません: ' + bad.message; }
   });
   editor.querySelector('[data-face-copy]').addEventListener('click', () => navigator.clipboard?.writeText(toon.value));
+}
 }
 """
