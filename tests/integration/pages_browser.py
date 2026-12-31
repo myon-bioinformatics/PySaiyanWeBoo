@@ -9056,6 +9056,13 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                                 expect(choice('undo')).to_be_enabled()
                                 expect(choice('undo-2')).to_be_disabled()
                                 expect(choice('restore')).to_be_disabled()
+                                history = menu.locator('[data-chrome-history-controls]')
+                                panel = menu.locator('.ui-world-panel')
+                                self.assertLessEqual(abs(history.bounding_box()['width'] - panel.evaluate('n => n.clientWidth - parseFloat(getComputedStyle(n).paddingLeft) - parseFloat(getComputedStyle(n).paddingRight)')), 2)
+                                self.assertLessEqual(menu.locator('[data-scroll="top"]').bounding_box()['height'], 56)
+                                self.assertEqual(choice('undo').evaluate('n=>getComputedStyle(n).opacity'), '1')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).opacity'), '0.45')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).cursor'), 'not-allowed')
                                 if width == 320:
                                     choice('undo').tap()
                                 else:
