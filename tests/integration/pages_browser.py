@@ -6393,6 +6393,88 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
 
+    def test_screen_font_is_one_shared_choice_and_does_not_change_code_or_print(self):
+        pages = {}
+        body = '<main class="ui-page"><h1>表示の書体</h1><p id="sample">日本語 ABC</p><code id="fixed">abc</code></main>'
+        for theme in ('terminal', 'github-like'):
+            pages[f'{theme}-frame.html'] = pagelib.render_document(title='Frame', theme=theme, css=themelib.core_css(theme), trusted_html=body)
+            hosted = ('<button id="show-frame">Frame</button><iframe title="Frame" id="font-frame" hidden src="./' + theme + '-frame.html"></iframe>'
+                      '<script>document.querySelector("#show-frame").addEventListener("click",()=>{const f=document.querySelector("#font-frame");f.hidden=false;'
+                      'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:"frame",root:f.contentDocument}}))})</script>')
+            for name in ('one', 'two'):
+                pages[f'{theme}-{name}.html'] = chromelib.add_site_chrome(
+                    pagelib.render_document(title='Font', theme=theme, css=themelib.core_css(theme), trusted_html=body + hosted),
+                    [{'label': 'Home', 'href': '/'}], site={'home': '/'}, svg_icons=True)
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ('terminal', 'github-like'):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={'width':width,'height':900})
+                            page.goto(f'{origin}/{theme}-one.html')
+                            sample = page.locator('#sample')
+                            fixed = page.locator('#fixed')
+                            family = lambda node: node.evaluate('e=>getComputedStyle(e).fontFamily')
+                            original, mono = family(sample), family(fixed)
+                            self.assertIn('Meiryo', original)
+                            menu = page.locator('[data-menu=settings]')
+                            menu.locator('summary').first.click()
+                            chooser = menu.locator('[data-ui-font-switch]')
+                            expect(chooser).to_be_visible()
+                            expect(chooser).to_have_value('')
+                            preview = menu.locator('[data-ui-font-sample]')
+                            expect(preview).to_be_visible()
+                            expect(preview).to_have_text('あいう ABC 123')
+                            chooser.select_option('gothic')
+                            self.assertIn('Noto Sans', family(sample))
+                            self.assertEqual(family(fixed), mono)
+                            chooser.select_option('mincho')
+                            self.assertIn('Noto Serif', family(sample))
+                            self.assertEqual(family(fixed), mono)
+                            self.assertIn('Noto Serif', family(preview))
+                            self.assertEqual(page.evaluate("localStorage.getItem('pswb-ui-font')"), 'mincho')
+                            menu.locator('summary').first.click()
+                            page.click('#show-frame')
+                            frame = page.frame_locator('#font-frame')
+                            expect(frame.locator('html')).to_have_attribute('data-ui-font', 'mincho')
+                            self.assertIn('Noto Serif', family(frame.locator('#sample')))
+                            menu.locator('summary').first.click()
+                            chooser.select_option('gothic')
+                            expect(frame.locator('html')).to_have_attribute('data-ui-font', 'gothic')
+                            self.assertIn('Noto Sans', family(frame.locator('#sample')))
+                            chooser.select_option('mincho')
+                            page.evaluate("dispatchEvent(new Event('beforeprint'))")
+                            self.assertEqual(family(sample), original)
+                            page.evaluate("dispatchEvent(new Event('afterprint'))")
+                            self.assertIn('Noto Serif', family(sample))
+                            page.emulate_media(media='print')
+                            expect(sample).to_have_css('font-family', original)
+                            page.emulate_media(media='screen')
+                            page.goto(f'{origin}/{theme}-two.html')
+                            self.assertIn('Noto Serif', family(sample))
+                            menu.locator('summary').first.click()
+                            expect(chooser).to_have_value('mincho')
+                            chooser.select_option('')
+                            self.assertEqual(family(sample), original)
+                            self.assertIsNone(page.evaluate("localStorage.getItem('pswb-ui-font')"))
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                            page.evaluate("localStorage.setItem('pswb-ui-font', 'url(https://invalid.test/font)')")
+                            page.reload()
+                            self.assertEqual(family(sample), original)
+                            menu.locator('summary').first.click()
+                            expect(chooser).to_have_value('')
+                            page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}})")
+                            page.reload()
+                            menu.locator('summary').first.click()
+                            chooser.select_option('mincho')
+                            self.assertIn('Noto Serif', family(sample)) # current screen still works despite storage refusal
+                            page.reload()
+                            self.assertEqual(family(sample), original)
+                            page.close()
+            finally:
+                browser.close()
+
     def test_site_favicon_keeps_home_navigation_at_two_widths_and_themes(self):
         pages = {'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#246"/></svg>'}
         for theme in ('modern', 'github-like'):

@@ -886,7 +886,7 @@ def _chrome_face_parts_html(chrome_id: str, lang: str) -> str:
     """⚙️'s 🫧 row: the round face's parts (``round_face_parts``) on the shared 🎨 picker; ``bindChrome`` paints and keeps them."""
     parts = _chrome_face_parts()   # 🙂 #711 Phase 3: the same parts as pswlib.round_face.round_face_parts, kept here so ⚙️ needs no pswlib
     return (f'<div class="ui-world-lang" data-chrome-face data-parts="{escape(object_part_colors_parts_json(parts), quote=True)}">'
-            '<label>🫧 <select data-chrome-face-style ' + _chrome_said("face-style") +
+            '<label>🫧 <span' + _chrome_texts("face-style", lang) + '</span> <select data-chrome-face-style ' + _chrome_said("face-style") +
             '>' + "".join(f'<option value="{style}"{_chrome_texts("face-style-" + style, lang)}</option>'
                           for style in ("flat", "solid")) + '</select></label>' +
             object_part_color_controls_html(scope=f"{chrome_id}-face", parts=parts, object_label="🫧", label=_CHROME_WORDS["face"][0], compact=True,
@@ -974,7 +974,11 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                 f'</select></label><label class="ui-world-lang">🎨 <select data-ui-theme-switch {_chrome_said("theme")}>'
                 f'<option value="">{_CHROME_WORDS["own"][0]}</option>' +
                 "".join(f'<option value="{name}">{marks.get(name, "🎨")} {_CHROME_WORDS["theme-" + name][0]}</option>' for name in (*THEMES, *CANDIDATE_THEMES)) +
-                '</select></label>' + _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
+                '</select></label><label class="ui-world-lang"><span' + _chrome_texts("font-ui", chrome["lang"]) +
+                '</span> <select data-ui-font-switch ' + _chrome_said("font-ui") + '>' +
+                "".join(f'<option value="{value}"{_chrome_texts(key, chrome["lang"])}</option>'
+                        for value, key in (("", "font-default"), ("gothic", "font-gothic"), ("mincho", "font-mincho"))) +
+                '</select> <span class="ui-font-sample" data-ui-font-sample aria-hidden="true">あいう ABC 123</span></label>' + _chrome_face_parts_html(chrome["id"], chrome["lang"]) +
                 _chrome_rows_html(chrome["settings"]) + (_chrome_spell_html(chrome["spell"]) if chrome["spell"] else ""))
     saves = [*chrome["save"], *_chrome_save_links(tools)]                 # 💾 what goes out; 📂 beside it is what comes in
     available = set(chrome["page_formats"]).union(*(view.get("page_formats", []) for view in chrome["views"].values()))

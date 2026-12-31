@@ -403,17 +403,17 @@
 "Kituo"
 ],
 "face-style": [
-"顔のスタイル",
-"Face style",
-"Style du visage",
-"Estilo de cara",
-"Estilo do rosto",
-"نمط الوجه",
-"面部样式",
-"Стиль лица",
-"Gaya wajah",
-"Gesichtsstil",
-"Mtindo wa uso"
+"まばたき顔のスタイル",
+"Blinking face style",
+"Style du visage animé",
+"Estilo de cara animada",
+"Estilo do rosto animado",
+"نمط الوجه الوامض",
+"眨眼脸样式",
+"Стиль мигающего лица",
+"Gaya wajah berkedip",
+"Stil des blinzelnden Gesichts",
+"Mtindo wa uso unaopepesa"
 ],
 "face-style-flat": [
 "平面",
@@ -442,17 +442,17 @@
 "Yenye ujazo"
 ],
 "face": [
-"🫧 の部位",
-"🫧 parts",
-"🫧 parties",
-"🫧 partes",
-"🫧 partes",
-"🫧 الأجزاء",
-"🫧 部分",
-"🫧 части",
-"🫧 bagian",
-"🫧 Teile",
-"🫧 sehemu"
+"🫧 まばたき顔の部位",
+"🫧 Blinking face parts",
+"🫧 Parties du visage animé",
+"🫧 Partes de cara animada",
+"🫧 Partes do rosto animado",
+"🫧 أجزاء الوجه الوامض",
+"🫧 眨眼脸部分",
+"🫧 Части мигающего лица",
+"🫧 Bagian wajah berkedip",
+"🫧 Teile des blinzelnden Gesichts",
+"🫧 Sehemu za uso unaopepesa"
 ],
 "part": [
 "部位",
@@ -1207,5 +1207,57 @@
 "Baca dari yang terlihat",
 "Ab dem Sichtbaren vorlesen",
 "Soma kuanzia kinachoonekana"
+],
+"font-ui": [
+"表示の書体",
+"Display font",
+"Police d’affichage",
+"Fuente de pantalla",
+"Fonte de exibição",
+"خط العرض",
+"显示字体",
+"Шрифт интерфейса",
+"Font tampilan",
+"Anzeigeschrift",
+"Fonti ya onyesho"
+],
+"font-default": [
+"標準（メイリオ）",
+"Default (Meiryo)",
+"Par défaut (Meiryo)",
+"Predeterminada (Meiryo)",
+"Padrão (Meiryo)",
+"الافتراضي (Meiryo)",
+"默认（Meiryo）",
+"По умолчанию (Meiryo)",
+"Bawaan (Meiryo)",
+"Standard (Meiryo)",
+"Chaguo-msingi (Meiryo)"
+],
+"font-gothic": [
+"ゴシック（端末のサンセリフ）",
+"Gothic (device sans-serif)",
+"Gothique (sans-serif local)",
+"Gótica (sans-serif local)",
+"Gótica (sans-serif local)",
+"قوطي (بلا زوائد من الجهاز)",
+"黑体（设备无衬线）",
+"Готический (системный без засечек)",
+"Gothic (sans-serif perangkat)",
+"Gotisch (lokale Sans-Serif)",
+"Gothic (sans-serif ya kifaa)"
+],
+"font-mincho": [
+"明朝（端末のセリフ）",
+"Mincho (device serif)",
+"Mincho (serif local)",
+"Mincho (serif local)",
+"Mincho (serif local)",
+"مينشو (بزوائد من الجهاز)",
+"明朝（设备衬线）",
+"Минчо (системный с засечками)",
+"Mincho (serif perangkat)",
+"Mincho (lokale Serif)",
+"Mincho (serif ya kifaa)"
 ]
 }
