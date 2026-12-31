@@ -1323,6 +1323,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         self.assertEqual(face.inner_html(), preview.inner_html())
                         self.assertEqual(page.evaluate("(slot)=>JSON.parse(localStorage.getItem(slot))", slot),
                                          {"blocks": [chosen]})
+                        page.evaluate("window.facePublishes = 0; document.addEventListener('ui-header-face', () => window.facePublishes++)")
+                        toon.dispatch_event("input")
+                        expect(copy).to_be_enabled()
+                        self.assertEqual(page.evaluate("window.facePublishes"), 0)
                         toon.fill("not_a_face: true")
                         expect(notice).to_contain_text("TOONを読めません")
                         expect(face.locator(".ui-face-shadow")).to_be_visible()
@@ -1332,9 +1336,19 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         expect(copy).to_be_enabled()
                         self.assertEqual(parse_toon(toon.input_value()), {"blocks": [chosen]})
                         self.assertEqual(face.inner_html(), preview.inner_html())
+                        # Even a different appearance completed after reset cannot be published by a later label edit.
+                        page.evaluate("window.deferFaceParse = true; window.releaseFaceParse = undefined")
+                        toon.fill(snippet.replace("sleepy", "happy"))
+                        page.wait_for_function("typeof window.releaseFaceParse === 'function'")
                         page.locator("[data-face-preference-reset]").click()
+                        page.evaluate("window.deferFaceParse = false; window.releaseFaceParse()")
+                        expect(copy).to_be_enabled()
+                        expect(page.locator('[data-face-edit="expression"]')).to_have_value("happy")
                         expect(icon).to_be_visible()
+                        label.fill("only manuscript")
+                        expect(copy).to_be_enabled()
                         expect(face).to_be_hidden()
+                        self.assertIsNone(page.evaluate("(slot)=>localStorage.getItem(slot)", slot))
                         expected = {"type": "face", "expression": "wink", "shape": "blob",
                                     "wear": ["glasses"], "colors": {"head": "#1565c0"}}
                         toon.fill(dump_toon({"blocks": [{**expected, "label": "非公開ラベル", "size": 128}]}))

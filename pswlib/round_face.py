@@ -700,8 +700,10 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
     return data;
   }
   function publish(face, reapply = false) {
-    if (!editor.dataset.facePreference || revision <= resetAt) return;
+    if (!editor.dataset.facePreference) return;
     const data = appearanceRecord(face), next = JSON.stringify(data);
+    // A reset wins over an in-flight edit: remember the accepted editor appearance without publishing it.
+    if (revision <= resetAt) { lastAppearance = next; return; }
     // An explicit accepted TOON re-entry can restore the reset header, but a manuscript-only edit cannot.
     if (next === lastAppearance && !(reapply && resetAt >= 0)) return;
     lastAppearance = next;
