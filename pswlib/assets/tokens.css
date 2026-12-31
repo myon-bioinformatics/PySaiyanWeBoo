@@ -1,1 +1,3 @@
 :root{--ui-bg:#0d1117;--ui-panel:#101820;--ui-fg:#d1f7c4;--ui-muted:#8b949e;--ui-border:#58a6ff;--ui-accent:#7ee787;--ui-danger:#f85149;--ui-radius:0;--ui-text:16px;--ui-space:1rem;--ui-max:960px;--ui-font:Meiryo,メイリオ,sans-serif;--ui-font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+/* The reader's screen font only; authored print/output font and fixed-cell monospace retain their own tokens. */
+@media screen{:root[data-ui-font=gothic]{--ui-font:"Hiragino Kaku Gothic ProN","Noto Sans CJK JP","Noto Sans JP",system-ui,sans-serif}:root[data-ui-font=mincho]{--ui-font:"Hiragino Mincho ProN","Noto Serif CJK JP","Noto Serif JP","MS Mincho",serif}}
