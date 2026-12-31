@@ -16,11 +16,11 @@ from pswlib.components import COMPONENTS
 from pswlib.bundles import bundle_css
 from pswlib.parts import toolbar_html
 from pswlib.theme import THEMES
-from pswlib.sources import css_source, js_source
+from pswlib.sources import css_source, js_source, _js_take
 from pswlib.shared import script_json
 from pswlib.theme import design_presets_css, labels_switch_html, validate_design_presets  # 🎨 #710: themes and presets live in pswlib/theme.py
 from pswlib.forms import select, handwriting_panel_html  # 📝 #710: form controls and small parts live in pswlib/forms.py
-from pswlib.controls import pager_html, stage_html  # 🎛️ #710: page controls live in pswlib/controls.py
+from pswlib.controls import pager_html, stage_html, artifact_tabs_html, operation_bar_html  # 🎛️ #710: page controls live in pswlib/controls.py
 from pswlib.pixel_grid import PIXEL_GRID_MASKS   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 
 # Ironmate workbench views. The consumer supplies its model, Open XML shell and preset data.
@@ -28,16 +28,6 @@ _WORKBENCH_CSS = """[data-slide-handwriting]{flex:1 0 100%;min-width:0}\n.slides
 body:where([data-page~="slides"]){display:flex;flex-direction:column;height:100dvh}
 :where([data-page~="slides"]) .slides{flex:1;min-height:0;width:100%;height:auto}
 .slides-tabbar{flex:none;position:relative;z-index:2;background:var(--ui-panel);border-bottom:1px solid var(--ui-border)}
-.slides-tabrow{display:flex;align-items:center;gap:4px;min-width:0;padding:4px 8px}
-#slides-tabs{display:flex;flex:1;min-width:0;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:2px}
-.slides-tabbar button{flex:none;min-width:44px;min-height:44px;box-sizing:border-box;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-bg);color:var(--ui-fg);font:inherit;cursor:pointer;touch-action:manipulation}
-.slides-tabbar button:disabled{opacity:.45;cursor:default}
-.slides-tabbar button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-3px}
-.slides-tab{display:flex;flex:none;align-items:center;border-radius:var(--ui-radius)}
-.slides-tab[data-active]{outline:2px solid var(--ui-accent);outline-offset:-2px}
-.slides-tab[data-active]>button{background:var(--ui-panel);border-color:transparent;font-weight:700}
-.slides-tab[data-drop]{box-shadow:inset 0 0 0 2px var(--ui-accent)}
-.slides-tab>button[hidden]{display:none}
 #slides-pages:not([hidden]){position:absolute;inset:100% 0 auto;max-height:40dvh;overflow:auto;box-sizing:border-box;padding:8px;background:var(--ui-panel);border:1px solid var(--ui-border)}
 @media(orientation:landscape) and (max-height:560px),not all and (max-width:960px){:where([data-page~="slides"]) .ui-stage{--ui-stage-room:calc(100dvh - 64px)}}
 #pixel-editor .workspace{display:block;padding:0}
@@ -388,11 +378,10 @@ def workbench_slides_html(parts, *, page_order=None, deck_order=None, design=Non
     return (head + "</head>\n"
             f'  <body class="ui-elements" data-ui-theme="green" data-page="slides" data-text-size="{WORKBENCH_TEXT["size"]}" data-text-scale="{scale}"{body_design}>\n'
             f'    {parts.get("slides-rows", "")}\n'                     # 🧰 its rows for a host's header (studio_rows)
-            '    <nav class="slides-tabbar" aria-label="スライドの管理"><div class="slides-tabrow">'
-            '<div id="slides-tabs" role="group" aria-label="スライドのタブ"></div>'
-            '<button type="button" id="slides-tab-add" aria-label="ページ追加" title="ページ追加">➕</button>'
-            '<button type="button" id="slides-tab-list" aria-label="ページの一覧" title="ページの一覧" aria-expanded="false" aria-controls="slides-pages">🗂️</button>'
-            '</div>' + parts["pages-list"] + '</nav>\n'
+            '    <nav class="slides-tabbar" aria-label="スライドの管理">'
+            + artifact_tabs_html(label="スライドのタブ", rail_id="slides-tabs", add=("slides-tab-add","ページ追加"),
+                                 listing=("slides-tab-list","ページの一覧","slides-pages"))
+            + parts["pages-list"] + '</nav>\n'
             '    <main class="slides">\n'
             + "".join(page_regions[name] for name in _workbench_order(page_order, page_regions))
             + "    </main>\n  </body>\n</html>\n")
@@ -419,8 +408,9 @@ def workbench_parts(*, toolbar_order=None, design=False):
     return {
         "pages-list": page_list,
         "stage": stage_html("{slide}", label="スライド", id="slides-stage"),
-        "pager": pager_html(1, label="ページ移動", words={"first": "最初のページ", "prev": "前のページ",
+        "pager": operation_bar_html(pager_html(1, label="ページ移動", words={"first": "最初のページ", "prev": "前のページ",
                            "next": "次のページ", "last": "最後のページ", "page": "ページ"}, wrap=True, keys=True, id="slides-pager"),
+                           label="ページ移動", pin_label="ページ移動を浮かせる"),
         "slides-toolbar": toolbar_html(groups, label="道具", id="slides-toolbar", candidates_id="slides-candidates",
                                      inside=inside, after=after),
         "slides-rows": chrome_rows_script(workbench_rows(design=design)),
@@ -436,7 +426,7 @@ def workbench_css():
     # otherwise github-like changes the attribute but leaves dark root colours.
     # The standalone green default and the authored white slide stay unchanged.
     themes = tuple(f"themes/{name}.css" for name in (*THEMES, "terminal"))
-    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css", "input.css", *themes)]
+    extra = [css_source(sheet) for sheet in (*sheets, "current-item.css", "studio-pages.css", "input.css", "artifact-tabs.css", "operation-bar.css", *themes)]
     return bundle_css(theme="green", extra_css="\n".join([
         *extra,
         element_appearance_controls_css(host_selector=":where([data-page~=\"slides\"])"),
@@ -582,7 +572,7 @@ def workbench_static_assets(*, design_presets=None):
     from pswlib.element_appearance import element_appearance_client_js, studio_layer_appearance_hooks_js
 
     modules = dict.fromkeys(module for name in _WORKBENCH_COMPONENTS for module in COMPONENTS[name]["js"])
-    controls = "".join(_workbench_classic(name) for name in modules)
+    controls = "".join(_workbench_classic(name) for name in modules) + _js_take("artifact-tabs.js", "bindArtifactTabs")
     extra = ""
     if design_presets is not None:
         design = _workbench_design(design_presets)
@@ -590,7 +580,7 @@ def workbench_static_assets(*, design_presets=None):
         controls += "const bindDesignPresets = (() => {\n" + _workbench_classic("records.js") + "\nreturn bindDesignPresets;})();\n"
         extra = ", bindDesignPresets"
     runtime = ("/* ⬇️ pysaiyanweboo */\n(() => {\n" + controls
-               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar" + extra + " };\n})();\n/* ⬆️ pysaiyanweboo */\n")
+               + "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar, bindArtifactTabs, bindOperationBar" + extra + " };\n})();\n/* ⬆️ pysaiyanweboo */\n")
     pixel_grid = ("const WorkbenchPixelGrid = (() => {\n" + _workbench_classic("pixel-grid.js")
                   + "return {canonical:pixelGridValidate,resize:pixelGridResize,svg:pixelGridSvg,rgba:pixelGridRGBA,base64Length,pngHeader:pixelGridHeader,pngChunk};\n})();\n")
     appearance_boot = (
@@ -864,7 +854,7 @@ function render() {
     Object.assign(box.style, { left: pct(l.x, s.width), top: pct(l.y, s.height), width: pct(l.w, s.width), height: pct(l.h, s.height),
       transform: `rotate(${l.rotation}deg)` });
   layerList(s);
-  renderTabs();
+  artifactTabs.render();
   pageList();
   const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
     off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
@@ -878,8 +868,6 @@ function render() {
     if (button.dataset.chromeHistory !== act) button.dataset.chromeHistory = act;
   }
 }
-const tabs = $("slides-tabs"), addTab = $("slides-tab-add"), listTab = $("slides-tab-list");
-let tabDrag = null;
 function selectPage(index) {
   if (busy || drag || !Number.isInteger(index) || index < 0 || index >= deck.slides.length) {
     PySaiyanWeBoo.pagerSet(pages, active, deck.slides.length);
@@ -893,90 +881,15 @@ function selectPage(index) {
   }
   render();
 }
-function renderTabs() {
-  const key = `${active} ${deck.slides.length}`;
-  // A tab is only a projection of the deck, not another copy of a scene or history.
-  if (tabs.dataset.key !== key) {
-    tabs.dataset.key = key;
-    while (tabs.children.length > deck.slides.length) tabs.lastElementChild.remove();
-    while (tabs.children.length < deck.slides.length) {
-      const cell = document.createElement("div"), b = document.createElement("button"), close = document.createElement("button");
-      const index = tabs.children.length;
-      cell.className = "slides-tab";
-      b.type = close.type = "button";
-      b.dataset.slideTab = index;
-      b.draggable = true;
-      b.textContent = String(index + 1);
-      b.setAttribute("aria-label", `スライド ${index + 1}`);
-      close.textContent = "×";
-      close.dataset.slideClose = index;
-      close.setAttribute("aria-label", `スライド ${index + 1} を削除`);
-      cell.append(b, close);
-      tabs.append(cell);
-    }
-    [...tabs.children].forEach((cell, i) => {
-      const [b, close] = cell.children, current = i === active;
-      cell.toggleAttribute("data-active", current);
-      if (current) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-      close.hidden = !current || deck.slides.length < 2;
-    });
-    const cell = tabs.children[active], rect = cell.getBoundingClientRect(), rail = tabs.getBoundingClientRect();
-    if (rect.left < rail.left) tabs.scrollLeft += rect.left - rail.left;
-    else if (rect.right > rail.right) tabs.scrollLeft += rect.right - rail.right;
-  }
-  addTab.disabled = deck.slides.length >= 20;
-  listTab.setAttribute("aria-expanded", String(pagesOpen));
-}
-tabs.addEventListener("click", e => {
-  const page = e.target.closest("[data-slide-tab]"), close = e.target.closest("[data-slide-close]");
-  if (page) selectPage(Number(page.dataset.slideTab));
-  else if (close && Number(close.dataset.slideClose) === active && !busy && !drag) {
-    press("slide-delete");
-    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-  }
+// The deck has positional pages, not persistent page IDs. A drag is scoped to its own saves revision.
+const artifactTabs = PySaiyanWeBoo.bindArtifactTabs($("slides-tabs").closest("[data-ui-artifact-tabs]"),{
+  read:()=>({items:deck.slides.map((_,i)=>({id:String(i),label:String(i+1),name:`スライド ${i+1}`,
+    closeLabel:deck.slides.length>1?`スライド ${i+1} を削除`:null})),
+    selected:String(active),revision:saves,blocked:busy||!!drag,canAdd:deck.slides.length<20,listOpen:pagesOpen}),
+  select:id=>selectPage(Number(id)),close:()=>press("slide-delete"),add:()=>press("slide-add"),list:()=>press("pages"),
+  move:(from,to)=>{finishEdit();return run(()=>movePage(Number(from),Number(to)))},wrap:true
 });
-tabs.addEventListener("keydown", e => {
-  if (!e.target.closest("[data-slide-tab]") || e.altKey || e.ctrlKey || e.metaKey) return;
-  const action = {ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last"}[e.key];
-  if (!action) return;
-  e.preventDefault(); // the shared pager must not handle the same key twice
-  selectPage(PySaiyanWeBoo.pagerIndex(active, deck.slides.length, action, true));
-  tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-});
-addTab.addEventListener("click", () => press("slide-add"));
-listTab.addEventListener("click", () => press("pages"));
-function clearTabDrag() {
-  tabDrag = null;
-  for (const cell of tabs.children) cell.removeAttribute("data-drop");
-}
-tabs.addEventListener("dragstart", e => {
-  const b = e.target.closest("[data-slide-tab]");
-  if (!b || busy || drag || !e.dataTransfer) { e.preventDefault(); return; }
-  tabDrag = {index: Number(b.dataset.slideTab), saves};
-  e.dataTransfer.setData("text/plain", b.textContent);
-  e.dataTransfer.effectAllowed = "move";
-});
-tabs.addEventListener("dragover", e => {
-  const b = e.target.closest("[data-slide-tab]");
-  if (!b || !tabDrag || tabDrag.saves !== saves) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "move";
-  for (const cell of tabs.children) cell.toggleAttribute("data-drop", cell === b.parentElement);
-});
-tabs.addEventListener("drop", e => {
-  const b = e.target.closest("[data-slide-tab]"), from = tabDrag;
-  if (!b || !from || from.saves !== saves) { clearTabDrag(); return; }
-  e.preventDefault();
-  clearTabDrag();
-  const to = Number(b.dataset.slideTab);
-  if (from.index !== to && !busy && !drag) {
-    finishEdit();
-    run(() => movePage(from.index, to));
-    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-  }
-});
-tabs.addEventListener("dragend", clearTabDrag);
+PySaiyanWeBoo.bindOperationBar(pages.closest("[data-ui-operation-bar]"));
 let pagesOpen = false,
   saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
 function pageList() {
@@ -1002,7 +915,7 @@ function pageList() {
     b.addEventListener("click", () => {
       pagesOpen = false;
       selectPage(i);
-      tabs.children[active]?.firstElementChild.focus({preventScroll:true});
+      artifactTabs.focus();
     });
     return b;
   }));
@@ -1226,7 +1139,7 @@ if (handScope) {
   const finishOutside = event => {
     // Native toolbar/tab actions finish the edit themselves, on activation. Finishing during
     // pointerdown can reflow the button before pointerup on a narrow alternate layout.
-    if (event.type === "pointerdown" && event.target.closest("#slides-toolbar button, #slides-tabs [data-slide-tab], #slides-tab-add, #slides-tab-list")) return;
+    if (event.type === "pointerdown" && event.target.closest("#slides-toolbar button, #slides-tabs [data-ui-artifact-tab], #slides-tab-add, #slides-tab-list")) return;
     if (editing && !handScope.contains(event.target)) finishEdit();
   };
   document.addEventListener("focusin", finishOutside);

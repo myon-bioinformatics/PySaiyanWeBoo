@@ -1,6 +1,6 @@
-"""Page controls: the dial, rows, stage, operation bar, status, busy, progress, notice, pager, carousel and compare slider, split out of pysaiyanweboo.py (#710).
+"""Page controls: the dial, rows, stage, artifact tabs, operation bar, status, busy, progress, notice, pager, carousel and compare slider, split out of pysaiyanweboo.py (#710).
 
-``dial_html``, ``rows_html``, ``stage_html``, ``operation_bar_html``, ``status_html``, ``busy_html``, ``progress_html``, ``waffle_html``,
+``dial_html``, ``rows_html``, ``stage_html``, ``artifact_tabs_html``, ``operation_bar_html``, ``status_html``, ``busy_html``, ``progress_html``, ``waffle_html``,
 ``notice_html``, ``pager_html``, ``carousel_html`` and ``compare_slider_html`` draw those parts.
 ``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.controls``.
 Helpers that still live in ``pysaiyanweboo`` are bound into this module's globals on the first call, so this module
@@ -119,6 +119,28 @@ def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9
     shape = "" if (w, h) == (16, 9) else f' style="--ui-stage-w:{w};--ui-stage-h:{h}"'
     return (f'<div class="ui-stage" role="region" aria-label="{escape(label, quote=True)}" data-ui-stage="{"pinned" if pin else "free"}"'
             f'{shape}{identity}>{trusted_html}</div>')
+
+
+@_from_entry
+def artifact_tabs_html(*, label: str, rail_id: str, rail_label: str | None = None, add: tuple[str, str] | None = None,
+                       listing: tuple[str, str, str] | None = None, wrap_layout: bool = False) -> str:
+    """An empty, named rail for a host's actual output IDs; edit buttons exist only where the host provides them."""
+    if not isinstance(label, str) or not label.strip() or (rail_label is not None and (not isinstance(rail_label, str) or not rail_label.strip())):
+        raise ValueError("artifact tabs need a label")
+    if type(wrap_layout) is not bool:
+        raise ValueError("artifact tab wrap_layout must be bool")
+    attr = lambda value: escape(value, quote=True)
+    def control(spec, kind, glyph):
+        expected = 3 if kind == "list" else 2
+        if not isinstance(spec, tuple) or len(spec) != expected or not all(isinstance(x, str) and x.strip() for x in spec):
+            raise ValueError("artifact tab control needs an ID and label")
+        target = f' aria-expanded="false" aria-controls="{_element_id(spec[2])}"' if kind == "list" else ""
+        return f'<button type="button" id="{_element_id(spec[0])}" data-ui-artifact-{kind} aria-label="{attr(spec[1])}" title="{attr(spec[1])}"{target}>{glyph}</button>'
+    controls = (control(add, "add", "➕") if add is not None else "") + (control(listing, "list", "🗂️") if listing is not None else "")
+    wrap = " data-ui-artifact-wrap" if wrap_layout else ""
+    return (f'<div class="ui-artifact-tabs" data-ui-artifact-tabs{wrap} role="group" aria-label="{attr(label)}">'
+            f'<div class="ui-artifact-rail" data-ui-artifact-rail id="{_element_id(rail_id)}" role="group" aria-label="{attr(rail_label or label)}"></div>'
+            + controls + '</div>')
 
 
 def operation_bar_html(trusted_html: str, *, label: str, pin_label: str | None = None) -> str:

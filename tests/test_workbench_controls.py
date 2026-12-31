@@ -150,7 +150,7 @@ def test_slides_page_is_emoji_only_and_every_control_is_bound():
     region = SCRIPT[SCRIPT.index('/* ⬇️ pysaiyanweboo'):SCRIPT.index('/* ⬆️ pysaiyanweboo */')]
     declared = re.findall(r'^(?:async )?function (\w+)\(', region, re.M)
     assert declared and len(declared) == len(set(declared)), sorted(n for n in declared if declared.count(n) > 1)   # each PSWB file once
-    assert "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar }" in SCRIPT and not re.search(r"^\s*(import|export) ", SCRIPT, re.M)  # a classic script
+    assert "globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar, bindArtifactTabs, bindOperationBar }" in SCRIPT and not re.search(r"^\s*(import|export) ", SCRIPT, re.M)  # a classic script
     script = SCRIPT[SCRIPT.index('/* Slides UI'):]
     opens = set(re.findall(r'data-candidates="[^"]*" data-act="([a-z-]+)"', html))       # bindToolbar opens these itself
     assert opens == {'shape', 'emoji', 'kaomoji', 'look', 'turn', 'import', 'export'}, opens
@@ -264,3 +264,21 @@ def test_workbench_classic_rejects_modules_that_still_need_module_loading(monkey
 def test_workbench_classic_drops_only_the_leading_export_of_declarations(monkeypatch):
     monkeypatch.setattr(wb, "js_source", lambda name: "export async function load() {}\nexport const SIZE = 1;\n")
     assert wb._workbench_classic("dial.js") == "async function load() {}\nconst SIZE = 1;\n"
+
+
+def test_artifact_tabs_named_readonly_and_optional_actions():
+    from pswlib.controls import artifact_tabs_html
+    html = artifact_tabs_html(label='Pages & output', rail_id='result-pages', wrap_layout=True)
+    assert 'data-ui-artifact-wrap' in html and 'aria-label="Pages &amp; output"' in html
+    assert 'id="result-pages"' in html and 'data-ui-artifact-rail' in html
+    assert '<button' not in html
+    editable = artifact_tabs_html(label='Slides', rail_id='slides-list', add=('add-page', 'Add'),
+                                  listing=('list-pages', 'List', 'all-pages'))
+    assert 'data-ui-artifact-wrap' not in editable
+    assert 'id="add-page" data-ui-artifact-add' in editable
+    assert 'aria-controls="all-pages"' in editable
+    for kwargs in ({'label': ''}, {'rail_id': 'bad id'}, {'add': ()}, {'listing': []},
+                   {'rail_label': ' '}, {'wrap_layout': 1}):
+        options = {'label': 'Pages', 'rail_id': 'safe-id', **kwargs}
+        with pytest.raises(ValueError):
+            artifact_tabs_html(**options)

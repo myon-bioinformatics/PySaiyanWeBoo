@@ -721,7 +721,7 @@ let finishes=0;
 const build=editing=>new Function("editing","handScope","finishEdit",source+"\nreturn finishOutside;")(
  editing,{contains:target=>target.inside},()=>finishes++);
 const handler=build(true);
-const selectors=["#slides-toolbar button","#slides-tabs [data-slide-tab]","#slides-tab-add","#slides-tab-list"];
+const selectors=["#slides-toolbar button","#slides-tabs [data-ui-artifact-tab]","#slides-tab-add","#slides-tab-list"];
 const target=(kind,inside=false)=>({inside,closest:selector=>selector.split(", ").includes(kind)?{}:null});
 for(const kind of selectors)handler({type:"pointerdown",target:target(kind)});
 assert.equal(finishes,0);

@@ -1208,6 +1208,12 @@ when the view first opens (load records.js before views.js); the parent's 🛰�
 `stage_html(html, label=, ratio=(16, 9), pin=True)` is a fixed display area 🖼️ (a slide's SVG, a canvas, a photo): it keeps its ratio, is
 never taller than `--ui-stage-room` (64dvh; a phone on its side: the whole height) and, pinned, stays at the top while what is under it scrolls.
 svg, img, canvas and video fill it; other children are overlays the page places. CSS only, no module.
+`artifact_tabs_html(label=, rail_id=, rail_label=None, add=None, listing=None, wrap_layout=False)` is one named rail for completed artifacts.
+Use `artifact-tabs.css` and `bindArtifactTabs(root,{read,select,close?,move?,add?,list?,wrap?})` from `artifact-tabs.js`.
+The host supplies unique string item IDs, labels and its selected ID (or null when empty); optional item name/closeLabel and host edit availability
+remain in the same host. Movable artifacts include a host revision to refuse obsolete drags. Selection and the existing pager call the same host
+operation; the rail keeps no deck, history, or persisted active index. Arrow keys/Home/End navigate; `wrap_layout=True` wraps the rail for fixed-width
+read-only page navigation rather than scrolling horizontally. Optional add/list/close/move controls exist only for hosts that supply those actions.
 `operation_bar_html(html, label=, pin_label=None)` wraps a page's existing controls (one group, no clone). Load `operation-bar.css` and call
 `bindOperationBar(element)` from `ui.js`; its returned function takes the owner's active flag. Active controls float at the bottom safe area in a native
 manual popover; inactive controls return inline with their original listeners and focus. Without popovers they stay inline. Only the latest explicit owner floats; the previous surface returns inline without changing its operation. The owner owns playback,

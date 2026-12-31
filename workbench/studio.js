@@ -870,7 +870,94 @@ function observeLit(targets,{threshold=0.4,root=null}={}){const nodes=typeof tar
 function bindLightbox(root=document){const items=[...root.querySelectorAll("[data-ui-lightbox] a[href]")];if(!items.length||typeof HTMLDialogElement==="undefined")return null;const dialog=document.createElement("dialog");dialog.className="ui-lightbox";dialog.setAttribute("closedby","any");dialog.setAttribute("aria-label","Image viewer");dialog.innerHTML='<img alt=""><p class="ui-muted"></p><div class="ui-lightbox-bar"><button class="ui-button" type="button" data-step="-1" aria-label="Previous">\u2190</button><button class="ui-button" type="button" data-step="1" aria-label="Next">\u2192</button><button class="ui-button" type="button" data-step="0" aria-label="Close">\u00d7</button></div>';const img=dialog.querySelector("img"),note=dialog.querySelector("p");let at=0,x=null;const show=i=>{at=(i+items.length)%items.length;const a=items[at],t=a.querySelector("img");img.src=a.href;img.alt=note.textContent=t?t.alt:""};const open=i=>{show(i);if(!dialog.open)dialog.showModal()};items.forEach((a,i)=>a.addEventListener("click",e=>{e.preventDefault();open(i)}));dialog.addEventListener("click",e=>{const b=e.target.closest("[data-step]");if(b){const s=Number(b.dataset.step);if(s)show(at+s);else dialog.close()}else if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});dialog.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")show(at-1);if(e.key==="ArrowRight")show(at+1)});dialog.addEventListener("pointerdown",e=>{x=e.clientX});dialog.addEventListener("pointerup",e=>{if(x!==null&&Math.abs(e.clientX-x)>=48)show(at+(e.clientX<x?1:-1));x=null});document.body.append(dialog);return{open,close:()=>dialog.close(),dialog}}
 /** One output slot per workshop (studio_html's [data-ui-studio-output]). mount(node) replaces whatever was shown; unmount() empties it. */
 function bindStudioOutput(root=document){const slot=typeof root==="string"?document.querySelector(root):root.querySelector?.("[data-ui-studio-output]")??(root.matches?.("[data-ui-studio-output]")?root:null);if(!slot)return null;return{slot,mount(node){slot.replaceChildren(node);slot.hidden=false;return slot},unmount(){slot.replaceChildren();return slot}}}
-globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar };
+function bindArtifactTabs(root,{read,select,close,move,add,list,wrap=false}={}){
+ const rail=root.querySelector("[data-ui-artifact-rail]"),addButton=root.querySelector("[data-ui-artifact-add]"),listButton=root.querySelector("[data-ui-artifact-list]");
+ if(!rail||typeof read!=="function"||typeof select!=="function")throw Error("artifact tabs need a rail, read and select");
+ const key="__pswbArtifactTabs";
+ if(!once("artifact-tabs",root))return root[key];
+ const doc=root.ownerDocument;
+ let grabbed=null;
+ const snapshot=()=>{
+  const view=read(),items=view?.items;
+  if(!Array.isArray(items)||items.some(x=>typeof x?.id!=="string"||!x.id||typeof x.label!=="string"||!x.label.trim()||
+    (x.name!=null&&(typeof x.name!=="string"||!x.name.trim()))||(x.closeLabel!=null&&(typeof x.closeLabel!=="string"||!x.closeLabel.trim())))||
+    new Set(items.map(x=>x.id)).size!==items.length||(items.length? !items.some(x=>x.id===view.selected):view.selected!==null))
+    throw Error("artifact tabs need unique IDs, labels and a current item");
+  if(move&&view.revision===undefined)throw Error("movable artifact tabs need a host revision");
+  return view
+ };
+ const make=tag=>doc.createElement(tag),button=()=>Object.assign(make("button"),{type:"button"});
+ const focus=()=>rail.querySelector("[aria-current=page]")?.focus({preventScroll:true});
+ const render=()=>{
+  const v=snapshot(),held=new Map([...rail.children].map(el=>[el.dataset.uiArtifactId,el]));
+  v.items.forEach((item,index)=>{
+   let cell=held.get(item.id);held.delete(item.id);
+   if(!cell){cell=make("div");cell.className="ui-artifact-tab";cell.dataset.uiArtifactId=item.id;
+    const b=button();b.dataset.uiArtifactTab=item.id;cell.append(b)}
+   const b=cell.firstElementChild,current=item.id===v.selected;
+   if(b.textContent!==item.label)b.textContent=item.label;
+   b.setAttribute("aria-label",item.name||item.label);b.draggable=!!move&&!v.blocked&&v.movable!==false;
+   b.disabled=!!v.blocked;
+   if(current)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+   cell.toggleAttribute("data-active",current);
+   let x=cell.querySelector("[data-ui-artifact-close]");
+   if(close&&item.closeLabel){
+    if(!x){x=button();x.dataset.uiArtifactClose=item.id;x.textContent="×";cell.append(x)}
+    x.setAttribute("aria-label",item.closeLabel);x.disabled=!!v.blocked;x.hidden=!current
+   }else x?.remove();
+   if(rail.children[index]!==cell)rail.insertBefore(cell,rail.children[index]??null);
+  });
+  for(const el of held.values())el.remove();
+  const current=rail.querySelector("[data-active]");
+  if(current&&!root.hasAttribute("data-ui-artifact-wrap")){const rect=current.getBoundingClientRect(),bounds=rail.getBoundingClientRect();
+   if(rect.left<bounds.left)rail.scrollLeft+=rect.left-bounds.left;
+   else if(rect.right>bounds.right)rail.scrollLeft+=rect.right-bounds.right}
+  if(addButton)addButton.disabled=!add||!v.canAdd||!!v.blocked;
+  if(listButton){listButton.disabled=!list||!v.items.length||!!v.blocked;listButton.setAttribute("aria-expanded",String(!!v.listOpen))}
+  root.hidden=v.items.length===0&&!add;
+ };
+ const act=(fn,id)=>{const v=snapshot();if(v.blocked||!v.items.some(item=>item.id===id))return false;fn(id);render();return true};
+ rail.addEventListener("click",e=>{
+  const b=e.target.closest("[data-ui-artifact-tab]"),x=e.target.closest("[data-ui-artifact-close]");
+  if(b&&rail.contains(b)&&!b.disabled)act(select,b.dataset.uiArtifactTab);
+  else if(x&&rail.contains(x)&&!x.disabled&&close){
+   const v=snapshot(),id=x.dataset.uiArtifactClose,item=v.items.find(row=>row.id===id);
+   if(item?.closeLabel&&id===v.selected&&act(close,id))focus()}
+ });
+ rail.addEventListener("keydown",e=>{
+  if(e.defaultPrevented||!e.target.closest("[data-ui-artifact-tab]")||e.altKey||e.ctrlKey||e.metaKey)return;
+  const action={ArrowLeft:"prev",ArrowRight:"next",Home:"first",End:"last"}[e.key];if(!action)return;
+  e.preventDefault();
+  const v=snapshot(),index=v.items.findIndex(x=>x.id===v.selected);
+  if(index>=0&&act(select,v.items[pagerIndex(index,v.items.length,action,wrap)].id))focus()
+ });
+ addButton?.addEventListener("click",()=>{const v=snapshot();if(add&&v.canAdd&&!v.blocked){add();render()}});
+ listButton?.addEventListener("click",()=>{const v=snapshot();if(list&&v.items.length&&!v.blocked){list();render()}});
+ const clear=()=>{grabbed=null;for(const cell of rail.children)cell.removeAttribute("data-drop")};
+ const moveOK=v=>!!move&&!v.blocked&&v.movable!==false;
+ const dragOK=v=>!!grabbed&&grabbed.revision===v.revision&&moveOK(v)&&v.items.some(x=>x.id===grabbed.id);
+ rail.addEventListener("dragstart",e=>{
+  const b=e.target.closest("[data-ui-artifact-tab]"),v=snapshot();
+  if(!b||!rail.contains(b)||!v.items.some(x=>x.id===b.dataset.uiArtifactTab)||!moveOK(v)||!e.dataTransfer){e.preventDefault();return}
+  grabbed={id:b.dataset.uiArtifactTab,revision:v.revision};
+  e.dataTransfer.setData("text/plain",b.textContent);e.dataTransfer.effectAllowed="move"
+ });
+ rail.addEventListener("dragover",e=>{
+  const b=e.target.closest("[data-ui-artifact-tab]");
+  if(!b||!rail.contains(b)||!e.dataTransfer||!dragOK(snapshot()))return;
+  e.preventDefault();e.dataTransfer.dropEffect="move";
+  for(const cell of rail.children)cell.toggleAttribute("data-drop",cell===b.parentElement)
+ });
+ rail.addEventListener("drop",e=>{
+  const b=e.target.closest("[data-ui-artifact-tab]"),v=snapshot(),from=grabbed;
+  if(!b||!rail.contains(b)||!dragOK(v)){clear();return}
+  e.preventDefault();clear();const to=b.dataset.uiArtifactTab;
+  if(from.id!==to&&v.items.some(x=>x.id===to)){move(from.id,to);render();focus()}
+ });
+ rail.addEventListener("dragend",clear);
+ const api={render,focus};root[key]=api;return api
+}
+globalThis.PySaiyanWeBoo = { pagerSet, pagerIndex, bindLabels, bindToolbar, bindArtifactTabs, bindOperationBar };
 })();
 /* ⬆️ pysaiyanweboo */
 
@@ -1028,7 +1115,7 @@ function render() {
     Object.assign(box.style, { left: pct(l.x, s.width), top: pct(l.y, s.height), width: pct(l.w, s.width), height: pct(l.h, s.height),
       transform: `rotate(${l.rotation}deg)` });
   layerList(s);
-  renderTabs();
+  artifactTabs.render();
   pageList();
   const top = !l || s.layers.at(-1) === l, bottom = !l || s.layers[0] === l,
     off = { edit: !["text", "clock"].includes(l?.kind), look: !l, turn: !l, duplicate: !l || s.layers.length >= 100,
@@ -1042,8 +1129,6 @@ function render() {
     if (button.dataset.chromeHistory !== act) button.dataset.chromeHistory = act;
   }
 }
-const tabs = $("slides-tabs"), addTab = $("slides-tab-add"), listTab = $("slides-tab-list");
-let tabDrag = null;
 function selectPage(index) {
   if (busy || drag || !Number.isInteger(index) || index < 0 || index >= deck.slides.length) {
     PySaiyanWeBoo.pagerSet(pages, active, deck.slides.length);
@@ -1057,90 +1142,15 @@ function selectPage(index) {
   }
   render();
 }
-function renderTabs() {
-  const key = `${active} ${deck.slides.length}`;
-  // A tab is only a projection of the deck, not another copy of a scene or history.
-  if (tabs.dataset.key !== key) {
-    tabs.dataset.key = key;
-    while (tabs.children.length > deck.slides.length) tabs.lastElementChild.remove();
-    while (tabs.children.length < deck.slides.length) {
-      const cell = document.createElement("div"), b = document.createElement("button"), close = document.createElement("button");
-      const index = tabs.children.length;
-      cell.className = "slides-tab";
-      b.type = close.type = "button";
-      b.dataset.slideTab = index;
-      b.draggable = true;
-      b.textContent = String(index + 1);
-      b.setAttribute("aria-label", `スライド ${index + 1}`);
-      close.textContent = "×";
-      close.dataset.slideClose = index;
-      close.setAttribute("aria-label", `スライド ${index + 1} を削除`);
-      cell.append(b, close);
-      tabs.append(cell);
-    }
-    [...tabs.children].forEach((cell, i) => {
-      const [b, close] = cell.children, current = i === active;
-      cell.toggleAttribute("data-active", current);
-      if (current) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-      close.hidden = !current || deck.slides.length < 2;
-    });
-    const cell = tabs.children[active], rect = cell.getBoundingClientRect(), rail = tabs.getBoundingClientRect();
-    if (rect.left < rail.left) tabs.scrollLeft += rect.left - rail.left;
-    else if (rect.right > rail.right) tabs.scrollLeft += rect.right - rail.right;
-  }
-  addTab.disabled = deck.slides.length >= 20;
-  listTab.setAttribute("aria-expanded", String(pagesOpen));
-}
-tabs.addEventListener("click", e => {
-  const page = e.target.closest("[data-slide-tab]"), close = e.target.closest("[data-slide-close]");
-  if (page) selectPage(Number(page.dataset.slideTab));
-  else if (close && Number(close.dataset.slideClose) === active && !busy && !drag) {
-    press("slide-delete");
-    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-  }
+// The deck has positional pages, not persistent page IDs. A drag is scoped to its own saves revision.
+const artifactTabs = PySaiyanWeBoo.bindArtifactTabs($("slides-tabs").closest("[data-ui-artifact-tabs]"),{
+  read:()=>({items:deck.slides.map((_,i)=>({id:String(i),label:String(i+1),name:`スライド ${i+1}`,
+    closeLabel:deck.slides.length>1?`スライド ${i+1} を削除`:null})),
+    selected:String(active),revision:saves,blocked:busy||!!drag,canAdd:deck.slides.length<20,listOpen:pagesOpen}),
+  select:id=>selectPage(Number(id)),close:()=>press("slide-delete"),add:()=>press("slide-add"),list:()=>press("pages"),
+  move:(from,to)=>{finishEdit();return run(()=>movePage(Number(from),Number(to)))},wrap:true
 });
-tabs.addEventListener("keydown", e => {
-  if (!e.target.closest("[data-slide-tab]") || e.altKey || e.ctrlKey || e.metaKey) return;
-  const action = {ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last"}[e.key];
-  if (!action) return;
-  e.preventDefault(); // the shared pager must not handle the same key twice
-  selectPage(PySaiyanWeBoo.pagerIndex(active, deck.slides.length, action, true));
-  tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-});
-addTab.addEventListener("click", () => press("slide-add"));
-listTab.addEventListener("click", () => press("pages"));
-function clearTabDrag() {
-  tabDrag = null;
-  for (const cell of tabs.children) cell.removeAttribute("data-drop");
-}
-tabs.addEventListener("dragstart", e => {
-  const b = e.target.closest("[data-slide-tab]");
-  if (!b || busy || drag || !e.dataTransfer) { e.preventDefault(); return; }
-  tabDrag = {index: Number(b.dataset.slideTab), saves};
-  e.dataTransfer.setData("text/plain", b.textContent);
-  e.dataTransfer.effectAllowed = "move";
-});
-tabs.addEventListener("dragover", e => {
-  const b = e.target.closest("[data-slide-tab]");
-  if (!b || !tabDrag || tabDrag.saves !== saves) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "move";
-  for (const cell of tabs.children) cell.toggleAttribute("data-drop", cell === b.parentElement);
-});
-tabs.addEventListener("drop", e => {
-  const b = e.target.closest("[data-slide-tab]"), from = tabDrag;
-  if (!b || !from || from.saves !== saves) { clearTabDrag(); return; }
-  e.preventDefault();
-  clearTabDrag();
-  const to = Number(b.dataset.slideTab);
-  if (from.index !== to && !busy && !drag) {
-    finishEdit();
-    run(() => movePage(from.index, to));
-    tabs.children[active]?.firstElementChild.focus({preventScroll:true});
-  }
-});
-tabs.addEventListener("dragend", clearTabDrag);
+PySaiyanWeBoo.bindOperationBar(pages.closest("[data-ui-operation-bar]"));
 let pagesOpen = false,
   saves = 0; // 🗂️ 一覧の絵は保存のたびに描き直す（ドラッグ中は描かない）
 function pageList() {
@@ -1166,7 +1176,7 @@ function pageList() {
     b.addEventListener("click", () => {
       pagesOpen = false;
       selectPage(i);
-      tabs.children[active]?.firstElementChild.focus({preventScroll:true});
+      artifactTabs.focus();
     });
     return b;
   }));
@@ -1390,7 +1400,7 @@ if (handScope) {
   const finishOutside = event => {
     // Native toolbar/tab actions finish the edit themselves, on activation. Finishing during
     // pointerdown can reflow the button before pointerup on a narrow alternate layout.
-    if (event.type === "pointerdown" && event.target.closest("#slides-toolbar button, #slides-tabs [data-slide-tab], #slides-tab-add, #slides-tab-list")) return;
+    if (event.type === "pointerdown" && event.target.closest("#slides-toolbar button, #slides-tabs [data-ui-artifact-tab], #slides-tab-add, #slides-tab-list")) return;
     if (editing && !handScope.contains(event.target)) finishEdit();
   };
   document.addEventListener("focusin", finishOutside);
