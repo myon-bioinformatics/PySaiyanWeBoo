@@ -1158,6 +1158,21 @@ def test_vendor_lock_matches_checked_in_bytes() -> None:
         assert hashlib.sha256(data).hexdigest() == entry["sha256"], entry["destination"]
 
 
+def test_every_vendor_locked_destination_is_text_pinned() -> None:
+    # 🪟 A Windows checkout must not CRLF-rewrite a digest-pinned vendor copy:
+    # every vendor.lock.json destination is covered by a `-text` rule, the
+    # eight outside vendor/ included.
+    import fnmatch
+    rules = [line.split() for line in (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+    patterns = [pattern for pattern, *attrs in rules if "-text" in attrs]
+    destinations = [entry["destination"] for entry in _lock_entries()]
+    uncovered = [path for path in destinations
+                 if not any(fnmatch.fnmatch(path, pattern) or fnmatch.fnmatch(path, pattern.removesuffix("/**") + "/*")
+                            for pattern in patterns)]
+    assert uncovered == [], uncovered
+
+
 @pytest.mark.parametrize("name", ["EmbeddedModulesTests", "StaticContractTest", "CatalogTests"])
 def test_documented_stdlib_unittest_recipes_still_run(name):
     # README, TOOLING.md and docs/catalog-pages.md run these classes with `python -S -m unittest` (no pytest installed).
