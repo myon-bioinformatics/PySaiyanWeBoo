@@ -6376,6 +6376,49 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
 
+    def test_site_favicon_keeps_home_navigation_at_two_widths_and_themes(self):
+        pages = {'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#246"/></svg>'}
+        for theme in ('modern', 'github-like'):
+            for case, home, favicon in (
+                ('link', '/', './favicon.svg'),
+                ('menu', [{'label': 'Home', 'href': '/'}, {'label': 'Tools', 'href': '/tools/'}], './favicon.svg'),
+                ('missing', '/', './missing.svg')):
+                site = {'home': home, 'favicon': favicon}
+                pages[f'{theme}-{case}.html'] = chromelib.add_site_chrome(
+                    pagelib.render_document(title='Favicon', theme=theme, trusted_html='<h1>Favicon</h1>'),
+                    [{'label': '🏠 Home', 'href': '/'}], site=site, svg_icons=True)
+        with serve_pages(pages) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ('modern', 'github-like'):
+                        for case in ('link', 'menu', 'missing'):
+                            with self.subTest(width=width, theme=theme, case=case):
+                                page = browser.new_page(viewport={'width': width, 'height': 900},
+                                                        color_scheme='dark' if theme == 'modern' else 'light')
+                                page.goto(f'{origin}/{theme}-{case}.html')
+                                control = page.locator('[data-menu="home"]>summary' if case == 'menu' else 'a.ui-world-home')
+                                expect(control).to_be_visible()
+                                self.assertTrue(control.get_attribute('aria-label'))
+                                icon = control.locator('img.ui-world-favicon')
+                                if case == 'missing':
+                                    expect(icon).to_have_count(0)
+                                    expect(control).to_have_text('🏠')
+                                else:
+                                    expect(icon).to_be_visible()
+                                    expect(icon).to_have_attribute('alt', '')
+                                    self.assertEqual(icon.evaluate('e=>[e.naturalWidth,e.width,e.height]'), [32,24,24])
+                                if case == 'menu':
+                                    control.focus()
+                                    control.press('Enter')
+                                    expect(control.locator('..')).to_have_attribute('open', '')
+                                else:
+                                    expect(control).to_have_attribute('href', '/')
+                                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                                page.close()
+            finally:
+                browser.close()
+
     def test_common_chrome_uses_local_svg_without_replacing_world_or_toy_glyphs(self):
         """Common navigation keeps its semantics; the supplied MIT pictures need no fetch or policy expansion."""
         main = '<main class="ui-page"><h1>Icon scope</h1><button id="world">🐉 World</button><button id="toy">🎲 Toy</button><div id="library">Library</div></main>'
