@@ -9,7 +9,6 @@ can be imported while ``pysaiyanweboo`` is still loading.
 from __future__ import annotations
 
 import colorsys
-import functools
 import random
 import re
 import sys
@@ -18,6 +17,7 @@ from html import escape
 from typing import Any
 
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
+from pswlib.shared import entry_binder
 
 _ENTRY_NAMES = (
     "UI_FONT", "_CSS", "_PART_HEX6",
@@ -26,34 +26,9 @@ _ENTRY_NAMES = (
 _bound = False
 
 
-def _bind_entry() -> None:
-    """Copy the helpers that still live in ``pysaiyanweboo`` into this module's globals, once it has finished loading."""
-    global _bound
-    if _bound:
-        return
-    entry = sys.modules.get("pysaiyanweboo")
-    if entry is None or not hasattr(entry, "main"):
-        import pysaiyanweboo as entry  # noqa: F811
-    from pswlib import shared as sharedlib  # #710: shared helpers live in pswlib/shared.py
-    from pswlib import sources as sourceslib  # #710: browser modules and stylesheets live in pswlib/sources.py
-    from pswlib import parts as partslib  # #710: page parts live in pswlib/parts.py
-    from pswlib import components as componentslib  # 🧩 #710: components live in pswlib/components.py
-    from pswlib import object_part_colors as objectpartslib  # 🎨 #710: object part colors live in pswlib/object_part_colors.py
-    from pswlib import site as sitelib  # 🏠 #710: examples and the front page live in pswlib/site.py
-    sources = {name: (sharedlib if hasattr(sharedlib, name) else sourceslib if hasattr(sourceslib, name) else partslib if hasattr(partslib, name) else componentslib if hasattr(componentslib, name) else objectpartslib if hasattr(objectpartslib, name) else sitelib if hasattr(sitelib, name) else entry) for name in _ENTRY_NAMES}
-    missing = [name for name, src in sources.items() if not hasattr(src, name)]
-    if missing:
-        raise ImportError(f"pysaiyanweboo is missing {missing}")
-    globals().update({name: getattr(src, name) for name, src in sources.items()})
-    _bound = True
-
-
-def _from_entry(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        _bind_entry()
-        return fn(*args, **kwargs)
-    return wrapper
+# 🧩 #710: the bind-on-first-call boilerplate lives once in pswlib/shared.py (entry_binder);
+# this module only declares which names it binds, the entry sentinel and the home-module order.
+_bind_entry, _from_entry = entry_binder(globals(), _ENTRY_NAMES, sentinel="main", homes=("shared", "sources", "parts", "components", "object_part_colors", "site"))
 
 
 @_from_entry
