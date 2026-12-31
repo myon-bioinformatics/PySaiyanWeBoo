@@ -46,7 +46,7 @@ class RotaryDialLogicTests(unittest.TestCase):
     def test_commit_only_on_stopper_then_release(self):
         dial = RotaryDial()
         dial.begin("3")
-        dial.drag_to(rotary_travel("3") - 1)
+        dial.drag_to(rotary_travel("3") - 7)
         self.assertFalse(dial.at_stopper)
         self.assertIsNone(dial.release())                         # released early: nothing entered
         self.assertEqual((dial.value, dial.active, dial.rotation), ("", None, 0.0))
@@ -56,6 +56,22 @@ class RotaryDialLogicTests(unittest.TestCase):
         self.assertEqual(dial.value, "")                          # not committed until release
         self.assertEqual(dial.release(), "3")
         self.assertEqual((dial.value, dial.active, dial.rotation), ("3", None, 0.0))
+
+    def test_successive_angles_accumulate_across_the_wrap(self):
+        dial = RotaryDial()
+        for symbol in "1234567890":
+            dial.begin(symbol)
+            travel = rotary_travel(symbol)
+            initial = rotary_hole_angle(symbol)
+            previous = initial
+            for step in range(1, 13):
+                angle = (initial + (travel - 4) * step / 12 + 180) % 360 - 180
+                dial.drag_by(rotary_pointer_delta(previous, angle))
+                previous = angle
+            self.assertAlmostEqual(dial.rotation, travel - 4)
+            self.assertTrue(dial.at_stopper)
+            self.assertEqual(dial.release(), symbol)
+        self.assertEqual(dial.value, "1234567890")
 
     def test_cancel_restores_the_committed_value(self):
         dial = RotaryDial(value="42")
@@ -102,12 +118,14 @@ class RotaryDialHtmlTests(unittest.TestCase):
         self.assertIn('data-rotary-value value="42"', page)
         self.assertIn('role="status" aria-live="polite"', page)
         self.assertIn("prefers-reduced-motion", page)
+        self.assertIn('inputmode="text"', rotary_dial_html(symbols="ABCDEF"))
 
     def test_script_commits_on_release_and_never_dials(self):
         script = script_of(rotary_dial_html())
         self.assertIn('addEventListener("pointerup"', script)
         self.assertIn('addEventListener("pointercancel"', script)
-        self.assertIn("travels[symbol]", script)                  # clamp + stopper check share travels
+        self.assertIn('addEventListener("lostpointercapture"', script)
+        self.assertIn("travels[active]", script)                  # clamp + stopper check share travels
         self.assertIn('"ui-rotary-dial"', script)
         self.assertIn("event.detail === 0", script)               # keyboard Enter/Space path
         for forbidden in ("tel:", "fetch(", "getUserMedia", "localStorage", "location"):

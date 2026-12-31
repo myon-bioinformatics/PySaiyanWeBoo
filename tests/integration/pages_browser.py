@@ -178,6 +178,94 @@ class PageCase(unittest.TestCase):
 
 
 class ControlsBrowserTests(unittest.TestCase):
+    def test_rotary_dial_pointer_travel_wrap_cancel_and_text(self):
+        """The actual shared part commits every digit, never on partial or cancelled motion."""
+        import math
+        from pswlib.rotary_dial import rotary_dial_html, rotary_travel
+
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 390, 1280):
+                    for theme in ("terminal", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 800},
+                                                    reduced_motion="reduce",
+                                                    color_scheme="dark" if theme == "terminal" else "light")
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.set_content(pagelib.render_document(
+                                css=sourceslib.bundled_css(), theme=theme, trusted_html=rotary_dial_html()))
+                            plate = page.locator(".ui-rotary-dial-plate")
+                            field = page.locator("[data-rotary-value]")
+                            expect(plate).to_be_visible()
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                            plate.evaluate('e => e.addEventListener("pointerdown", ev => e.dataset.testPointer = ev.pointerId)')
+
+                            def turn(symbol, travel, *, cancel=None):
+                                hole = page.locator(f'[data-rotary-hole="{symbol}"]')
+                                b, r = hole.bounding_box(), plate.bounding_box()
+                                cx, cy = r["x"] + r["width"]/2, r["y"] + r["height"]/2
+                                x, y = b["x"] + b["width"]/2, b["y"] + b["height"]/2
+                                start, radius = math.atan2(x-cx, cy-y), math.hypot(x-cx, cy-y)
+                                page.mouse.move(x, y)
+                                page.mouse.down()
+                                for i in range(1, 9):
+                                    a = start + math.radians(travel * i / 8)
+                                    page.mouse.move(cx + radius * math.sin(a), cy - radius * math.cos(a))
+                                if travel >= rotary_travel(symbol) - 6:
+                                    expect(plate).to_have_attribute("data-rotary-ready", "")
+                                else:
+                                    self.assertIsNone(plate.get_attribute("data-rotary-ready"))
+                                pointer = int(plate.get_attribute("data-test-pointer"))
+                                if cancel == "pointercancel":
+                                    hole.dispatch_event(cancel, {"pointerId": pointer})
+                                elif cancel == "lostpointercapture":
+                                    hole.evaluate("(e, id) => e.releasePointerCapture(id)", pointer)
+                                    page.mouse.move(cx, cy)
+                                page.mouse.up()
+
+                            turn("1", rotary_travel("1")/2)
+                            self.assertEqual(field.input_value(), "")
+                            turn("2", rotary_travel("2"), cancel="pointercancel")
+                            self.assertEqual(field.input_value(), "")
+                            turn("0", rotary_travel("0"), cancel="lostpointercapture")
+                            self.assertEqual(field.input_value(), "")
+                            for symbol in "099":
+                                turn(symbol, rotary_travel(symbol)-4)
+                            self.assertEqual(field.input_value(), "099")
+                            if width == 390 and theme == "github-like":
+                                for symbol in "1234567890":
+                                    turn(symbol, rotary_travel(symbol)-4)
+                                self.assertEqual(field.input_value(), "0991234567890")
+                            page.locator("[data-rotary-backspace]").click()
+                            self.assertEqual(field.input_value()[-1], "9")
+                            page.locator("[data-rotary-clear]").click()
+                            self.assertEqual(field.input_value(), "")
+                            field.fill("12a3")
+                            self.assertEqual(field.input_value(), "123")
+                            page.locator('[data-rotary-hole="4"]').focus()
+                            page.keyboard.press("Space")
+                            self.assertEqual(field.input_value(), "1234")
+                            # A touch release may be followed by a synthesized click or none.
+                            # Either path must delete only once; a later native click still works.
+                            button = page.locator("[data-rotary-backspace]")
+                            b = button.bounding_box()
+                            location = {"pointerId": 17, "pointerType": "touch", "isPrimary": True,
+                                        "button": 0, "clientX": b["x"] + b["width"]/2,
+                                        "clientY": b["y"] + b["height"]/2}
+                            button.dispatch_event("pointerdown", location)
+                            button.dispatch_event("pointerup", location)
+                            self.assertEqual(field.input_value(), "123")
+                            button.dispatch_event("click", {"detail": 1})
+                            self.assertEqual(field.input_value(), "123")
+                            button.click()
+                            self.assertEqual(field.input_value(), "12")
+                            self.assertEqual(errors, [])
+                            page.close()
+            finally:
+                browser.close()
+
     def test_workbench_native_file_from_another_realm_is_not_a_stamp(self):
         from test_workbench_distribution import WORKBENCH_CHOOSER_PNG, workbench_file_dispatch_source
 
