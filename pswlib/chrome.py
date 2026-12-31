@@ -214,7 +214,10 @@ def _chrome_labels(value: Any, label: str, limit: int, codes: Sequence[str]) -> 
     return {code: _chrome_text(text, label, limit) for code, text in value.items()}
 
 
-_CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')   # emoji the chrome or a world uses itself; a tool of your own takes another
+# 🧰 The emoji the chrome or a world uses itself; a tool of your own takes another. Public and canonical: a site's own
+# icon registry (the portfolio's docs/icons.md) reads this instead of copying the reserved list, and keeps only its
+# concept assignments (id, scope, label, hidden_when) on its side.
+CHROME_TAKEN = ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')
 
 
 _CHROME_TOKEN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
@@ -372,7 +375,7 @@ def _chrome_tools(tools_in: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(tools_in, dict) or len(tools_in) > 8:
         raise ValueError("tools maps up to 8 emoji to a feature")
     tools: dict[str, dict[str, Any]] = {}
-    plain = {emoji_key(t) for t in _CHROME_TAKEN}
+    plain = {emoji_key(t) for t in CHROME_TAKEN}
     for emoji, tool in tools_in.items():
         if not isinstance(emoji, str) or not 1 <= len(emoji) <= 16 or any(c.isascii() for c in emoji):
             raise ValueError("emoji must be 1..16 non-ASCII characters")

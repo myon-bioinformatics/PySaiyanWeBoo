@@ -323,3 +323,17 @@ def test_site_favicon_rejects_external_and_unsafe_paths():
             assert "favicon" in str(exc)
         else:
             raise AssertionError(value)
+
+
+def test_chrome_taken_is_the_public_reserved_emoji_list():
+    """🧰 CHROME_TAKEN is canonical for consumers: every reserved emoji is refused as a page tool, others pass."""
+    assert chromelib.CHROME_TAKEN == ('🏠', '⭐', '🎒', '⚙', '🌐', '🗒', '❓', '💡', '⋯', '🚪', '🖼', '📷', '🧹')
+    assert not hasattr(chromelib, "_CHROME_TAKEN")
+    for emoji in chromelib.CHROME_TAKEN:
+        try:
+            chromelib.chrome_validate({"tools": {emoji: {"body": "x"}}})
+        except ValueError as error:
+            assert "already used by the page itself" in str(error)
+        else:
+            raise AssertionError(f"{emoji} must stay reserved")
+    assert chromelib.chrome_validate({"tools": {"🍎": {"body": "x"}}})["tools"]["🍎"]["body"] == "x"
