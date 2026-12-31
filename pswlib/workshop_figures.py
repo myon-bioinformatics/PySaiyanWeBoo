@@ -59,7 +59,7 @@ _STYLE = (
 
 def _tone(spec: dict[str, Any]) -> str:
     tone = spec.get("tone", "neutral")
-    if tone not in _TONES:
+    if not isinstance(tone, str) or tone not in _TONES:
         raise ValueError(f"a workshop tone is one of {', '.join(_TONES)}")
     return tone
 
@@ -254,7 +254,7 @@ def workshop_figure_validate(spec: Any) -> dict[str, Any]:
     dashboard, code or box, with the fields each kind documents in ``workshop_figure_html``.
     Unknown fields, non-finite numbers and oversized lists are refused; the input
     is not mutated."""
-    if not isinstance(spec, dict) or spec.get("kind") not in _VALIDATORS:
+    if not isinstance(spec, dict) or not isinstance(spec.get("kind"), str) or spec["kind"] not in _VALIDATORS:
         raise ValueError(f"a workshop figure kind is one of {', '.join(WORKSHOP_FIGURE_KINDS)}")
     return _VALIDATORS[spec["kind"]](spec)
 
