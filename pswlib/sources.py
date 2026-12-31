@@ -79,6 +79,7 @@ _JS = _JSModules({   # 📦 #710: the core browser modules are package data in p
     "navigation.js": asset_text("navigation.js"),
     "repository-diagnostics.js": asset_text("repository-diagnostics.js"),
     "gif.js": asset_text("gif.js"),
+    "artifact-tabs.js": asset_text("artifact-tabs.js"),
 })
 
 def _js_take(module: str, name: str) -> str:
@@ -539,6 +540,7 @@ _CSS["operation-bar.css"] = asset_text("operation-bar.css")
 _CSS["status.css"] = asset_text("status.css")
 
 _CSS["pager.css"] = asset_text("pager.css")
+_CSS["artifact-tabs.css"] = asset_text("artifact-tabs.css")
 
 # --- 🎠 An image slider (#269 12): ⬅️ ➡️ and one dot per slide, a swipe on a touch screen and ←/→/Home/End; pager_index is the reference ---
 
