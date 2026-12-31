@@ -728,7 +728,8 @@ def test_core_css_is_the_small_bundle():
     # 6150 keeps the small-bundle cap after modern's --ui-danger token (4.5:1 on the dark ground) and the 28-byte
     # `.ui-title{text-wrap:balance}` rule (the bundle was 6098 bytes before it, 6126 with it).
     # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
-    assert len(core) < 6380 < len(sourceslib.bundled_css())
+    # 6600: plus the 203-byte textarea field-sizing rule in components.css (same spare, rounded).
+    assert len(core) < 6600 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
@@ -754,6 +755,16 @@ def test_ui_elements_opt_in_styles_bare_form_elements():
     assert ".ui-elements button," in css and ".ui-elements textarea," in css and ".ui-elements table{" in css
     assert "[type=checkbox],[type=radio],[type=range],[type=color],[type=file])" in css
     assert ".ui-elements button:hover{border-color:var(--ui-accent)}" in css
+
+
+def test_textarea_field_sizing_is_textarea_only():
+    css = sourceslib.css_source("components.css")
+    # field-sizing:content grows with the text; rows stays as the fallback where unsupported.
+    # inline-size:100% stops the content-sized width shrink-wrapping; flex rows keep their basis.
+    assert ("textarea.ui-input,.ui-elements textarea{field-sizing:content;inline-size:100%;"
+            "min-inline-size:0;box-sizing:border-box;min-block-size:calc(2lh + 18px);"
+            "max-block-size:32rem;overflow-y:auto;resize:vertical}") in css
+    assert css.count("field-sizing") == 1  # input/select keep their fixed layout
 
 
 def test_write_bundle_and_check_bundle_round_trip(tmp_path):
