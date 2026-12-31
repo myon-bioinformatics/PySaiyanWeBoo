@@ -702,6 +702,38 @@ console.log("workbench design runtime ok");
     assert "workbench design runtime ok" in result.stdout
 
 
+def test_handwriting_outside_pointer_waits_for_native_toolbar_and_tab_activation():
+    """A capture-phase outside pointer must not reflow its pending native action before click."""
+    import json
+    import subprocess
+    from support import node26
+
+    node = node26()
+    if not node:
+        pytest.skip("Node 26 is needed to exercise the generated dispatch")
+    source = wb.workbench_static_assets()["studio.js"].decode()
+    start = source.index("  const finishOutside =")
+    stop = source.index('  document.addEventListener("focusin", finishOutside);', start)
+    harness = r"""
+const assert=require("node:assert/strict");
+const source=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+let finishes=0;
+const build=editing=>new Function("editing","handScope","finishEdit",source+"\nreturn finishOutside;")(
+ editing,{contains:target=>target.inside},()=>finishes++);
+const handler=build(true);
+const selectors=["#slides-toolbar button","#slides-tabs [data-slide-tab]","#slides-tab-add","#slides-tab-list"];
+const target=(kind,inside=false)=>({inside,closest:selector=>selector.split(", ").includes(kind)?{}:null});
+for(const kind of selectors)handler({type:"pointerdown",target:target(kind)});
+assert.equal(finishes,0);
+handler({type:"pointerdown",target:target("inside",true)});assert.equal(finishes,0);
+handler({type:"pointerdown",target:target("unrelated")});assert.equal(finishes,1);
+handler({type:"focusin",target:target(selectors[0])});assert.equal(finishes,2);
+build(false)({type:"pointerdown",target:target("unrelated")});assert.equal(finishes,2);
+"""
+    subprocess.run([node, "-e", harness], input=json.dumps(source[start:stop]),
+                   text=True, check=True, capture_output=True)
+
+
 def test_workbench_handwriting_is_an_explicit_local_text_input_opt_in():
     normal = wb.workbench_pages({}, ([], {"grids": {}}))["index.html"]
     optional = wb.workbench_pages({}, ([], {"grids": {}}),

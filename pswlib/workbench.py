@@ -1223,7 +1223,12 @@ edit.addEventListener("blur", event => {
 if (handScope) {
   // A Read button disables while busy, which may produce focusout with no relatedTarget.
   // Only actual outside focus/pointer or window loss finishes an opted-in text session.
-  const finishOutside = event => {if (editing && !handScope.contains(event.target)) finishEdit()};
+  const finishOutside = event => {
+    // Native toolbar/tab actions finish the edit themselves, on activation. Finishing during
+    // pointerdown can reflow the button before pointerup on a narrow alternate layout.
+    if (event.type === "pointerdown" && event.target.closest("#slides-toolbar button, #slides-tabs [data-slide-tab], #slides-tab-add, #slides-tab-list")) return;
+    if (editing && !handScope.contains(event.target)) finishEdit();
+  };
   document.addEventListener("focusin", finishOutside);
   document.addEventListener("pointerdown", finishOutside, {capture: true});
   window.addEventListener("blur", finishEdit);

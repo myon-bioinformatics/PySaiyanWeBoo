@@ -192,7 +192,7 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f'<script type="application/json" data-rotor-record>{payload}</script>'
         + workspace + f'<header{head}>' + (f'<strong>{safe_title}</strong>' if show_title else "") + "</header>"
         + control_html + stage_html + end + "</section>"
-        + classic_script(_SCRIPT.replace("__OPERATION_BAR__", _js_take("ui.js", "bindOperationBar")).replace("__ELEMENT_ID__", json.dumps(eid)))
+        + classic_script(_SCRIPT.replace("__OPERATION_BAR__", _js_take("ui.js", "once") + _js_take("ui.js", "bindOperationBar")).replace("__ELEMENT_ID__", json.dumps(eid)))
     )
 
 

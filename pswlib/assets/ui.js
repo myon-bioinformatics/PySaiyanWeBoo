@@ -38,10 +38,10 @@ export function bindCopy(root=document){
  *  Returning inline preserves focus if it was within the controls and the view is still visible. */
 export function bindOperationBar(element,{hiddenWhenIdle=false}={}){
  if(!element||typeof element.showPopover!=="function"||typeof element.hidePopover!=="function"){if(element&&hiddenWhenIdle)element.hidden=true;return()=>false}
- const key=Symbol.for("pysaiyanweboo.operation-bar"),ownerKey=Symbol.for("pysaiyanweboo.operation-bar-owner");
- if(element[key])return element[key];
+ const key="__pswbOperationBar",ownerKey="__pswbOperationBarOwner";
+ if(element.hasAttribute("popover")&&!hiddenWhenIdle&&!element[key])return()=>false;
+ if(!once("operation-bar",element))return element[key]??(()=>false);
  const doc=element.ownerDocument,view=doc.defaultView,pin=element.querySelector?.("[data-ui-operation-pin]");
- if(element.hasAttribute("popover")&&!hiddenWhenIdle)return()=>false;
  if(hiddenWhenIdle)element.setAttribute("popover","manual");
  let open=false;
  const pressed=()=>pin?.setAttribute("aria-pressed",String(open));
