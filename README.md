@@ -25,7 +25,8 @@ PySaiyanWeBoo combines Py (Python), Saiyan, Web, and Boo. Like Majin Buu in Drag
 ## v1 foundation
 
 ```text
-pysaiyanweboo.py the one Python module: CSS (in memory), pages, themes, and shared helpers beyond the web UI
+pysaiyanweboo.py the command and the import name; it needs pswlib/ beside it
+pswlib/          CSS (in memory), pages, themes, and shared helpers beyond the web UI
 ui.html          the front page: front_document() over the library's own builders, kept equal by a test (nothing is written for the page alone)
                  (example data is Python too: pswlib.site.EXAMPLES, example_data(), --example NAME; no examples/ directory)
                  (the browser modules are Python data too: js_modules(), write_js(); there is no js/ directory)
@@ -959,7 +960,7 @@ between static discovery and execution evidence.
 
 ### Single-file embedded ES modules (experimental)
 
-The browser modules (`ui.js` and the rest) are Python data inside `pysaiyanweboo.py`; `python -S pysaiyanweboo.py --site DIR` writes them under `DIR/js/`.
+The browser modules (`ui.js` and the rest) are Python data inside `pswlib/`; `python -S pysaiyanweboo.py --site DIR` writes them under `DIR/js/`.
 No npm, pip dependencies or runtime download is needed. JavaScript remains opt-in.
 
 ```sh
