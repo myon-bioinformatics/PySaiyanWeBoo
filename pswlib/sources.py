@@ -394,27 +394,26 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
 # 🎙️ One explicit listening session: the browser's own speech recognition, where the sound goes named before it starts. A short sentence at a time.
 VOICE_JS = r"""/* 🎙️ voice.js: one explicit listening session per document, on the browser's own speech recognition. No recording, storage or request of its own. */
 /** options: root (what the session belongs to), lang, heard(texts, final) with the likeliest wording first, changed(state), active() and quiet (ms without a word
- * before it switches itself off). States: idle, preparing, live, and why it ended: quiet, denied, silent (no microphone), network, unavailable. */
+ * before it switches itself off). States: idle, preparing, fetching (the language, once), live, and why it ended: quiet, denied, silent (no microphone),
+ * network, missing (not on this device), unavailable. */
 export function voiceSession(options){
  const {root,lang="ja-JP",heard,changed=()=>{},active=()=>true,quiet=120000}=options;
  if(!root?.ownerDocument||typeof lang!=="string"||![heard,changed,active].every(run=>typeof run==="function")||!(quiet>0)||
     Object.keys(options).some(key=>!["root","lang","heard","changed","active","quiet"].includes(key)))throw TypeError("voice session options");
  const doc=root.ownerDocument,win=doc.defaultView,owner={},events=new AbortController(),here={langs:[lang],processLocally:true};
  const Recognition=win.SpeechRecognition??win.webkitSpeechRecognition;
+ // 🚪 Where the reader may have the sound recognised: "device" (stays on it), "outside" (the browser may send it to its maker's service; a browser that cannot
+ // promise more has only this). Read from the shape of the API: the question itself, available(), ends the whole page in Chromium-built browsers without the
+ // service (electron/electron#52955), so it waits for the press.
+ let places=!Recognition?[]:typeof Recognition.available==="function"&&typeof Recognition.install==="function"?["device","outside"]:["outside"];
  let state="idle",one=null,token=0,misses=0,spoke=0,again,watch,disposed=false;
  const allowed=()=>!disposed&&root.isConnected&&!doc.hidden&&!root.closest("[hidden]")&&active();
  const say=next=>{state=next;try{changed(next)}catch{}};
- const on=()=>state==="preparing"||state==="live";
+ const on=()=>["preparing","fetching","live"].includes(state);
  function stop(reason="idle"){
   token++;clearTimeout(again);clearInterval(watch);
   const last=one;one=null;try{last?.abort()}catch{}   // abort, not stop: nothing said before OFF arrives after it
   if(state!==reason)say(reason)}
- /** Where the sound would be recognised: "device" (stays on it), "download" (on it, after a one-time language download), "outside" (the browser may send it to
-  * its maker's service; a browser that cannot promise more is counted here), or "none". Asks about the browser only; opens no microphone. */
- async function where(){
-  if(!Recognition)return"none";
-  if(typeof Recognition.available!=="function")return"outside";
-  try{return{available:"device",downloadable:"download",downloading:"download"}[await Recognition.available(here)]??"outside"}catch{return"outside"}}
  /** place is the reader's own choice: "device" never falls back to "outside". Call it from a press. */
  async function start(place){
   if(!["device","outside"].includes(place))throw TypeError("voice session place");
@@ -424,10 +423,13 @@ export function voiceSession(options){
   doc.dispatchEvent(new win.CustomEvent("ui-voice-owner",{detail:owner}));
   watch=setInterval(()=>{if(!allowed())stop();else if(state==="live"&&Date.now()-spoke>=quiet)stop("quiet")},500);   // a view that leaves the page tells nobody
   if(place==="device"){
-   const at=await where();let ready=at==="device";
-   if(mine===token&&at==="download")ready=await Promise.resolve().then(()=>Recognition.install(here)).catch(()=>false);
+   let at="unavailable";
+   try{
+    at=await Recognition.available(here);
+    if(mine===token&&(at==="downloadable"||at==="downloading")){say("fetching");if(await Recognition.install(here))at="available"}
+   }catch{at="unavailable"}
    if(mine!==token)return false;
-   if(!ready){stop("unavailable");return false}}
+   if(at!=="available"){places=["outside"];stop("missing");return false}}
   listen(mine,place);return on()}
  function listen(mine,place){
   if(!allowed())return stop();
@@ -461,7 +463,7 @@ export function voiceSession(options){
  hear(doc,"ui-voice-owner",event=>{if(event.detail!==owner&&on())stop()});
  hear(doc,"visibilitychange",leave);hear(doc,"ui-view-loading",leave);hear(doc,"ui-chrome-view",leave);
  hear(win,"pagehide",()=>{if(on())stop()});
- return{supported:Boolean(Recognition),where,start,stop,get state(){return state},dispose(){if(!disposed){if(on())stop();disposed=true;events.abort()}}}}
+ return{get places(){return[...places]},start,stop,get state(){return state},dispose(){if(!disposed){if(on())stop();disposed=true;events.abort()}}}}
 """
 
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
