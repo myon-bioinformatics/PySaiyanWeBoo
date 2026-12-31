@@ -209,3 +209,48 @@ def test_workshop_discriminators_reject_malformed_types(value):
             with pytest.raises(ValueError):
                 entry(spec)
     assert specs == before
+
+
+@pytest.mark.parametrize("value", [10**400, -(10**400)])
+def test_workshop_numeric_overflow_is_a_contract_error(value):
+    from pswlib.parts import table_html, table_validate
+    from pswlib.shared import _finite_number
+
+    assert _finite_number(value) is False
+    specs = [
+        {"kind": "chart", "series": [{"label": "a", "points": [[value, 0]]}]},
+        {"kind": "chart", "series": [{"label": "a", "points": [[0, value]]}]},
+        {**AIRY, "threshold": {"value": value}},
+        {**AIRY, "marks": [{"x": 0, "y": value}]},
+        {"kind": "formula", "formula": "x", "items": [{"label": "x", "value": value}]},
+        {"kind": "dashboard", "stats": [["x", value]]},
+        {"kind": "box", "items": [{"label": "x", "width": value, "height": 1}]},
+        {"kind": "table", "columns": ["x"], "rows": [[value]]},
+        {"kind": "table", "columns": ["x"], "rows": [[0]], "foot": [value]},
+    ]
+    before = copy.deepcopy(specs)
+    for spec in specs:
+        for entry in (workshop_figure_validate, workshop_figure_html):
+            with pytest.raises(ValueError):
+                entry(spec)
+        if spec["kind"] == "table":
+            table_spec = {k: v for k, v in spec.items() if k != "kind"}
+            for entry in (table_validate, table_html):
+                with pytest.raises(ValueError):
+                    entry(table_spec)
+    assert specs == before
+
+
+def test_workshop_finite_numeric_boundary_keeps_values():
+    import sys
+
+    from pswlib.shared import _finite_number
+
+    values = (0, -1, 0.5, sys.float_info.max, int(sys.float_info.max))
+    for value in values:
+        assert _finite_number(value) is True
+        spec = {"kind": "chart", "series": [{"label": "a", "points": [[0, value]]}]}
+        assert workshop_figure_validate(spec)["series"][0]["points"][0][1] == value
+        assert f">{format(value, 'g')}<" in workshop_figure_html(spec)
+    for value in (True, None, [], {}, "1", float("nan"), float("inf"), -float("inf")):
+        assert _finite_number(value) is False
