@@ -10,15 +10,18 @@
 画像は呼び出し側のものだけを受ける（相対パス / http(s) / 事前圧縮した
 base64 ``data:image/...``）。画像ファイル自体は同梱しない。セット時に
 プリロードし、発火時に初めて ``src`` を入れるのでGIFは1フレーム目から再生する。
-音は既定OFF。Notification は ``notify=True`` かつ利用者が許可チェックを
-明示的に入れたクリックでのみ許可を求める。
+音は既定OFF。鳴らす場合は Web Audio の単独所有者である共有 ``sfx.js``
+（#602）を ``module_base`` から import して使う（``sound=True`` には
+``module_base`` が必須）。Notification は ``notify=True`` かつ利用者が
+許可チェックを明示的に入れたクリックでのみ許可を求める。
 """
 from __future__ import annotations
 
 import re
 from html import escape
 
-from pswlib.shared import _attr_json, _door_href, _element_id, classic_script
+from pswlib.shared import (_attr_json, _door_href, _element_id,
+                           _shared_module_import, classic_script, module_script)
 
 __all__ = ["alarm_html", "format_countdown"]
 
@@ -72,7 +75,7 @@ _SCRIPT = """
   const $ = (name) => root.querySelector(`[data-alarm-${name}]`);
   const minutesInput = $("minutes"), status = $("status"), dialog = $("dialog");
   const startButton = $("start"), cancelButton = $("cancel"), snoozeButton = $("snooze");
-  const soundBox = $("sound"), notifyBox = $("notify"), image = $("image");
+  const notifyBox = $("notify"), image = $("image");
   let deadline = 0, timer = 0;
   const emit = (action) => root.dispatchEvent(new CustomEvent("ui-alarm", {bubbles: true, detail: {action}}));
   const fmt = (seconds) => {
@@ -81,18 +84,9 @@ _SCRIPT = """
     return (h ? h + ":" : "") + mm + ":" + String(s).padStart(2, "0");
   };
   const stop = () => { clearInterval(timer); timer = 0; deadline = 0; cancelButton.disabled = true; };
-  const beep = () => {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.frequency.value = 880; gain.gain.value = 0.08;
-      osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.4);
-    } catch (e) { /* 音が出なくてもポップアップは出す */ }
-  };
   const fire = () => {
     stop(); status.textContent = "⏰ 時間です";
     if (image && config.imageSrc) image.src = config.imageSrc;
-    if (soundBox && soundBox.checked) beep();
     if (notifyBox && notifyBox.checked && "Notification" in window && Notification.permission === "granted") {
       try { new Notification(config.title, {body: config.message}); } catch (e) {}
     }
@@ -131,10 +125,39 @@ _SCRIPT = """
 """.strip()
 
 
+def _sound_script(key: str, module_base: str) -> str:
+    """🔊 発火音は共有 ``sfx.js`` の ``Sfx.tone`` だけを使う（#602 の単独所有）。
+
+    セット/チェックの利用者操作の中で ``ready()`` して文脈を開き、
+    発火イベントで鳴らす。音が出なくてもポップアップは出す。
+    """
+    source = _shared_module_import(module_base, "sfx.js", ("Sfx",)) + f"""
+const root = document.getElementById({key!r});
+const box = root.querySelector("[data-alarm-sound]");
+let sfx = null;
+const arm = async () => {{
+  if (!box.checked) return;
+  try {{
+    if (!sfx) {{ sfx = new Sfx(); sfx.setVolume(1); }}
+    await sfx.ready();
+  }} catch (e) {{ /* 音が出なくてもポップアップは出す */ }}
+}};
+box.addEventListener("change", arm);
+root.addEventListener("ui-alarm", (event) => {{
+  if (event.detail.action === "start") arm();
+  if (event.detail.action === "fire" && box.checked && sfx) {{
+    try {{ sfx.tone({{f: 880, type: "sine", dur: 0.4, vol: 0.08, wet: 0}}); }} catch (e) {{}}
+  }}
+}});
+""".strip()
+    return module_script(source)
+
+
 def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
                title: str = "⏰ アラーム", message: str = "時間です",
                image_src: str | None = None, image_alt: str = "",
-               sound: bool = False, notify: bool = False) -> str:
+               sound: bool = False, notify: bool = False,
+               module_base: str | None = None) -> str:
     """⏰ 分入力＋セット/取り消し＋発火ポップアップの断片。
 
     発火時は既存シート部品と同じ ``ui-sheet`` 系クラスのモーダル
@@ -142,6 +165,8 @@ def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
     ``method="dialog"`` でスクリプトなしでも閉じる。
     状態変化は ``ui-alarm`` イベント（``detail.action``:
     start/cancel/fire/snooze/dismiss）で知らせる。
+    ``sound=True`` の発火音は共有 ``sfx.js`` を使うため、
+    それを配る ``module_base``（``js/sfx.js`` の親）が必須。
     """
     key = _element_id(id)
     minutes = _minutes(minutes, "minutes", 1440)
@@ -152,6 +177,12 @@ def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
     src = _image_src(image_src)
     if type(sound) is not bool or type(notify) is not bool:
         raise ValueError("sound and notify are True or False")
+    if sound and module_base is None:
+        raise ValueError("sound=True requires module_base serving js/sfx.js")
+    if module_base is not None and not sound:
+        raise ValueError("module_base is only for sound=True")
+    if module_base is not None and not isinstance(module_base, str):
+        raise ValueError("module_base must be a local path")
     config = {"snoozeMinutes": snooze_minutes, "title": title, "message": message, "imageSrc": src}
     sound_html = ('<label><input type="checkbox" data-alarm-sound> 音を鳴らす</label>' if sound else "")
     notify_html = ('<label><input type="checkbox" data-alarm-notify> 通知も出す</label>' if notify else "")
@@ -174,5 +205,6 @@ def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
         '<form method="dialog"><button class="ui-button">OK</button></form></p>'
         "</div></dialog>"
         + classic_script(_SCRIPT)
+        + (_sound_script(key, module_base) if sound else "")
         + "</section>"
     )

@@ -42,9 +42,16 @@ class AlarmTest(unittest.TestCase):
     def test_sound_off_by_default_and_notify_only_on_explicit_click(self):
         self.assertNotIn("data-alarm-sound", alarm_html())
         self.assertNotIn("data-alarm-notify", alarm_html())
-        html = alarm_html(sound=True, notify=True)
+        # 🔊 音は共有 sfx.js の単独所有（#602）: module_base なしでは鳴らせない
+        with self.assertRaises(ValueError):
+            alarm_html(sound=True)
+        html = alarm_html(sound=True, notify=True, module_base=".")
         self.assertIn("data-alarm-sound", html)
         self.assertNotIn("data-alarm-sound checked", html)
+        self.assertIn('import {Sfx} from "./js/sfx.js"', html)
+        self.assertIn("sfx.tone(", html)
+        self.assertNotIn("AudioContext", html)
+        self.assertNotIn("createOscillator", html)
         self.assertIn('addEventListener("change"', html)
         self.assertIn("Notification.requestPermission()", html)
         self.assertIn('Notification.permission === "granted"', html)
@@ -52,7 +59,8 @@ class AlarmTest(unittest.TestCase):
     def test_invalid_input(self):
         for kwargs in ({"minutes": 0}, {"minutes": 1441}, {"minutes": True},
                        {"snooze_minutes": 0}, {"title": " "}, {"id": "1bad"},
-                       {"sound": "yes"}):
+                       {"sound": "yes"}, {"module_base": "."},
+                       {"sound": True, "module_base": "https://evil.example"}):
             with self.assertRaises(ValueError, msg=str(kwargs)):
                 alarm_html(**kwargs)
 
