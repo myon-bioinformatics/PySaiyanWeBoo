@@ -525,6 +525,43 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    def test_figure_spacing_keeps_native_geometry_and_scroll(self):
+        """The host default and authored overrides reach the actual native drawing."""
+        md, dw, toon = _markdown(), _dragowing(), _toon()
+        args = dict(x=[0, 1, 2], y=[10, 20, 30], title="観測", x_title="時間（秒）", y_title="測定値")
+        source = "\n\n".join(md.code_block(toon.dumps({"series": {**args, **({"spacing": mode} if mode else {})}}), "toon")
+                                  for mode in (None, "normal", "wide"))
+        for theme in ("github-like", "terminal"):
+            for width in (320, 1280):
+                with self.subTest(theme=theme, width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(market.render_document(source, markdown=md, dragowing=dw, toon=toon,
+                                                                figure_spacing="narrow", theme=theme))
+                        page.evaluate("document.fonts.ready")
+                        figures = page.locator("main figure.dragowing-figure")
+                        self.assertEqual(figures.count(), 3)
+                        self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        for n, (mode, margin) in enumerate(zip(("narrow", "normal", "wide"), (4, 16, 24))):
+                            figure = figures.nth(n)
+                            figure.scroll_into_view_if_needed()
+                            self.assertEqual(figure.get_attribute("data-figure-spacing"), mode)
+                            self.assertEqual(figure.get_attribute("data-figure-spacing-explicit"), None if n == 0 else "true")
+                            self.assertEqual(figure.evaluate("e=>parseFloat(getComputedStyle(e).marginTop)"), margin)
+                            svg = figure.locator("svg")
+                            geometry = svg.evaluate("e=>[e.getBoundingClientRect().width,e.viewBox.baseVal.width]")
+                            self.assertAlmostEqual(*geometry, delta=1)
+                            labels = svg.locator("text")
+                            evidence = observe_svg_text(labels, background_selector="body",
+                                                        minimum_css_px=12, minimum_contrast=4.5)
+                            self.assertEqual(evidence["status"], "pass", evidence)
+                            self.assertTrue({"時間（秒）", "測定値"} <= set(labels.all_text_contents()))
+                            self.assertTrue(all(contains_box(svg.bounding_box(), item["box"]) for item in evidence["items"]), evidence)
+                            scroll = horizontal_scroll_checkpoint(figure, require_scroll=width == 320)
+                            self.assertTrue(scroll["ok"] and scroll["restored"], scroll)
+                    finally:
+                        page.close()
+
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
         dw = _dragowing()

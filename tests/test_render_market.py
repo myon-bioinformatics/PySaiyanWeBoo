@@ -147,7 +147,8 @@ class RenderMarketTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 chrome.chrome_validate({"table_spacing": invalid})
         css = market.table_scroll_css()
-        self.assertIn('margin-block:.5em', css)
+        self.assertIn('margin-block:0;--ui-native-table-cell-padding:.125em .25em', css)
+        self.assertIn('margin-block:1em;--ui-native-table-cell-padding:.4em .8em', css)
         self.assertIn('margin-block:1.5em', css)
         self.assertIn(':not([style],[data-table-spacing])', css)
         self.assertNotIn('padding:', css.split('@media print{', 1)[1])
@@ -323,6 +324,30 @@ class RenderMarketTests(unittest.TestCase):
             with self.subTest(cards=bad), self.assertRaises(ValueError):
                 market.render_document("", markdown=markdown, cards=bad)
         self.assertEqual(markdown.markdown_to_html.call_count, 3)
+
+    def test_figure_spacing_delegates_host_default_without_rewriting_record(self):
+        source = '{"kind":"series","args":{"spacing":"wide"}}'
+        spec = {"data": []}
+        markup = '<figure class="dragowing-figure" data-figure-spacing="wide"></figure>'
+        dragowing = SimpleNamespace(figure_fence_spec=Mock(return_value=spec),
+                                    figure_fence_html=Mock(return_value=markup))
+        renderer = Mock(return_value=markup)
+        for selected in ("narrow", "wide"):
+            renderers = market.fence_renderers(dragowing=dragowing, figure_spacing=selected)
+            self.assertEqual(renderers["dragowing-figure"](source), markup)
+            dragowing.figure_fence_html.assert_called_with(source, spacing=selected)
+            market.fence_renderers(dragowing=dragowing, figure_spacing=selected,
+                figure_renderer=renderer)["dragowing-figure"](source)
+            dragowing.figure_fence_spec.assert_called_with(source, spacing=selected)
+            renderer.assert_called_with(spec, div_id="market-figure-1")
+        def fragment(text, *, fence_renderers, **_):
+            return fence_renderers["dragowing-figure"](text)
+        page = market.render_document(source, markdown=SimpleNamespace(markdown_to_html=fragment),
+            dragowing=dragowing, figure_spacing="narrow")
+        self.assertIn(markup, page)
+        dragowing.figure_fence_html.assert_called_with(source, spacing="narrow")
+        self.assertIn('figure.dragowing-figure[data-figure-spacing=narrow]{margin:4px 0}', page)
+        self.assertIn('figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}', page)
 
     def test_comparison_cards_share_interactive_sequence(self):
         def fragment(source, *, fence_renderers, **_):
