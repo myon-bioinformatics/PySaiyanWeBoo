@@ -86,6 +86,7 @@ class WorkspaceObject:
     shape: Shape
     transform: Transform = field(default_factory=Transform)
     stashed: bool = False  # 画面外へ退避中。削除ではない。
+    stashed_from: Transform | None = None  # 退避した時点の transform（呼び戻し先）
 
     def __post_init__(self):
         if not isinstance(self.object_id, str) or not self.object_id.strip():
@@ -98,12 +99,42 @@ class WorkspaceState:
     def __init__(self, objects=()):
         self._objects: dict[str, WorkspaceObject] = {}
         self._stash_order: list[str] = []  # 最後に退避したものが末尾
+        self._undo: list[tuple[dict, list]] = []
+        self._redo: list[tuple[dict, list]] = []
+        self._recording = False  # 初期投入は履歴にしない
         for obj in objects:
             self.add(obj)
+        self._recording = True
+
+    # --- Undo/Redo（形状は不変のまま、状態だけを巻き戻す） ---
+    def _snapshot(self):
+        return (dict(self._objects), list(self._stash_order))
+
+    def _record(self) -> None:
+        if not self._recording:
+            return
+        self._undo.append(self._snapshot())
+        del self._undo[:-100]
+        self._redo.clear()
+
+    def undo(self) -> bool:
+        if not self._undo:
+            return False
+        self._redo.append(self._snapshot())
+        self._objects, self._stash_order = self._undo.pop()
+        return True
+
+    def redo(self) -> bool:
+        if not self._redo:
+            return False
+        self._undo.append(self._snapshot())
+        self._objects, self._stash_order = self._redo.pop()
+        return True
 
     def add(self, obj: WorkspaceObject) -> None:
         if obj.object_id in self._objects:
             raise ValueError(f"duplicate object_id: {obj.object_id}")
+        self._record()
         self._objects[obj.object_id] = obj
         if obj.stashed:
             self._stash_order.append(obj.object_id)
@@ -144,7 +175,7 @@ class WorkspaceState:
         if obj.stashed:
             return obj
         self._stash_order.append(object_id)
-        return self._replace(obj, stashed=True)
+        return self._replace(obj, stashed=True, stashed_from=obj.transform)
 
     def recall(self, object_id: str | None = None) -> WorkspaceObject | None:
         """「戻ってきて」: 指定が無ければ最後に退避した同一オブジェクトを戻す。"""
@@ -156,9 +187,42 @@ class WorkspaceState:
         if not obj.stashed:
             return obj
         self._stash_order.remove(object_id)
-        return self._replace(obj, stashed=False)
+        return self._replace(obj, stashed=False, stashed_from=None)
 
-    def _replace(self, obj: WorkspaceObject, **changes) -> WorkspaceObject:
+    def align(self, object_ids, *, axis: int = 0, start: float, end: float):
+        """複数物体を軸方向に等間隔整列（他の座標・形状・退避状態は不変）。
+
+        等間隔座標の数理は Aoi ``equal_spacing_positions`` と同一式だが、
+        PSWBは単体配布のため依存を持ち込まずここで閉じる。退避中の
+        物体は対象に含めない（呼び戻してから整列する）。
+        """
+        ids = list(object_ids)
+        if axis not in (0, 1, 2):
+            raise ValueError("axis must be 0, 1 or 2")
+        if not ids:
+            return ()
+        objs = [self.get(i) for i in ids]
+        if any(o.stashed for o in objs):
+            raise ValueError("cannot align stashed objects; recall them first")
+        lo, hi = _vec3((start, end, 0), "align range")[:2]
+        if len(ids) == 1:
+            positions = [(lo + hi) / 2.0]
+        else:
+            step = (hi - lo) / (len(ids) - 1)
+            positions = [lo + step * i for i in range(len(ids))]
+        self._record()  # 整列全体で履歴1件
+        out = []
+        for obj, value in zip(objs, positions):
+            pos = list(obj.transform.position)
+            pos[axis] = value
+            out.append(self._replace(
+                obj, _record=False,
+                transform=replace(obj.transform, position=tuple(pos))))
+        return tuple(out)
+
+    def _replace(self, obj: WorkspaceObject, *, _record=True, **changes) -> WorkspaceObject:
+        if _record:
+            self._record()
         updated = replace(obj, **changes)
         assert updated.shape is obj.shape  # 形状は同一オブジェクトのまま
         self._objects[obj.object_id] = updated
@@ -177,6 +241,12 @@ class WorkspaceState:
                         "scale": o.transform.scale,
                     },
                     "stashed": o.stashed,
+                    "stashed_from": (
+                        None if o.stashed_from is None else {
+                            "position": o.stashed_from.position,
+                            "rotation_deg": o.stashed_from.rotation_deg,
+                            "scale": o.stashed_from.scale,
+                        }),
                 }
                 for o in self._objects.values()
             ],
@@ -201,6 +271,12 @@ class WorkspaceState:
                     scale=tuple(entry["transform"]["scale"]),
                 ),
                 stashed=bool(entry["stashed"]),
+                stashed_from=(
+                    None if not entry.get("stashed_from") else Transform(
+                        position=tuple(entry["stashed_from"]["position"]),
+                        rotation_deg=tuple(entry["stashed_from"]["rotation_deg"]),
+                        scale=tuple(entry["stashed_from"]["scale"]),
+                    )),
             ))
         # 退避順は保存値で復元（add の順序に依存しない）
         state._stash_order = [i for i in payload.get("stash_order", [])
@@ -221,8 +297,18 @@ def parse_command(text: str, *, selected_id: str | None = None) -> tuple[str, tu
         return None
     if normalized in _RECALL_PHRASES:
         return ("recall", (selected_id,))
+    if normalized in {"undo", "元に戻す", "戻す"}:
+        return ("undo", ())
+    if normalized in {"redo", "やり直し", "やり直す"}:
+        return ("redo", ())
     parts = normalized.split(" ")
     verb, args = parts[0], parts[1:]
+    if verb in {"align", "整列"} and len(args) == 3 and args[0] in "xyz":
+        try:
+            lo, hi = float(args[1]), float(args[2])
+        except ValueError:
+            return None
+        return ("align", ("xyz".index(args[0]), lo, hi))
     try:
         numbers = tuple(float(a) for a in args)
     except ValueError:
@@ -249,6 +335,12 @@ def apply_command(state: WorkspaceState, text: str, *, selected_id: str | None =
     verb, args = parsed
     if verb == "recall":
         return state.recall(args[0])
+    if verb in {"undo", "redo"}:
+        return getattr(state, verb)()
+    if verb == "align":
+        axis, lo, hi = args
+        return state.align(
+            [o.object_id for o in state.visible()], axis=axis, start=lo, end=hi)
     if args[0] is None:
         return None  # 対象未選択では推測で動かさない
     return getattr(state, verb)(*args)
