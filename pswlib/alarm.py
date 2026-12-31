@@ -1,0 +1,176 @@
+"""⏰ ブラウザ内アラーム＋画像ポップアップ（stdlibのみ、新規依存なし）。
+
+共通部品の正本。呼び出し側は ``alarm_html()`` の断片をページへ置くだけで、
+分入力→セット→deadline基準カウントダウン→発火ポップアップ（既存シート部品の
+マークアップ/クラスを再利用）→スヌーズ/OK が動く。
+
+限界（部品自体にも明記する）: このページの中だけ。タブを閉じると鳴らない。
+裏タブでは遅れて鳴ることがある（``visibilitychange`` で期限超過を拾う）。
+
+画像は呼び出し側のものだけを受ける（相対パス / http(s) / 事前圧縮した
+base64 ``data:image/...``）。画像ファイル自体は同梱しない。セット時に
+プリロードし、発火時に初めて ``src`` を入れるのでGIFは1フレーム目から再生する。
+音は既定OFF。Notification は ``notify=True`` かつ利用者が許可チェックを
+明示的に入れたクリックでのみ許可を求める。
+"""
+from __future__ import annotations
+
+import re
+from html import escape
+
+from pswlib.shared import _attr_json, _door_href, _element_id
+
+_DATA_IMAGE = re.compile(r"data:image/(?:gif|png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}")
+_MAX_IMAGE_CHARS = 2_000_000
+
+
+def format_countdown(seconds: int) -> str:
+    """⏱ 残り秒数の表示整形の正本: ``m:ss``（1時間以上は ``h:mm:ss``）。"""
+    if type(seconds) is not int or seconds < 0:
+        raise ValueError("seconds must be a non-negative int")
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _minutes(value: object, label: str, high: int) -> int:
+    if type(value) is not int or not 1 <= value <= high:
+        raise ValueError(f"{label} must be an int from 1 to {high}")
+    return value
+
+
+def _text(value: object, label: str, *, required: bool = False) -> str:
+    if not isinstance(value, str) or len(value) > 400 or any(ord(c) < 32 for c in value):
+        raise ValueError(f"invalid {label}")
+    if required and not value.strip():
+        raise ValueError(f"invalid {label}")
+    return value
+
+
+def _image_src(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value:
+        raise ValueError("image_src must be a path, an http(s) address, or a data:image URI")
+    if value.startswith("data:"):
+        if len(value) > _MAX_IMAGE_CHARS or not _DATA_IMAGE.fullmatch(value):
+            raise ValueError("image_src data URI must be base64 gif/png/jpeg/webp within the size limit")
+        return value
+    return _door_href(value)
+
+
+_SCRIPT = """
+(() => {
+  const root = document.currentScript.closest("[data-ui-alarm]");
+  if (!root || root.dataset.uiAlarmBound) return;
+  root.dataset.uiAlarmBound = "1";
+  const config = JSON.parse(root.dataset.uiAlarm);
+  const $ = (name) => root.querySelector(`[data-alarm-${name}]`);
+  const minutesInput = $("minutes"), status = $("status"), dialog = $("dialog");
+  const startButton = $("start"), cancelButton = $("cancel"), snoozeButton = $("snooze");
+  const soundBox = $("sound"), notifyBox = $("notify"), image = $("image");
+  let deadline = 0, timer = 0;
+  const emit = (action) => root.dispatchEvent(new CustomEvent("ui-alarm", {bubbles: true, detail: {action}}));
+  const fmt = (seconds) => {
+    const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
+    const mm = h ? String(m).padStart(2, "0") : String(m);
+    return (h ? h + ":" : "") + mm + ":" + String(s).padStart(2, "0");
+  };
+  const stop = () => { clearInterval(timer); timer = 0; deadline = 0; cancelButton.disabled = true; };
+  const beep = () => {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = 880; gain.gain.value = 0.08;
+      osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.4);
+    } catch (e) { /* 音が出なくてもポップアップは出す */ }
+  };
+  const fire = () => {
+    stop(); status.textContent = "⏰ 時間です";
+    if (image && config.imageSrc) image.src = config.imageSrc;
+    if (soundBox && soundBox.checked) beep();
+    if (notifyBox && notifyBox.checked && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification(config.title, {body: config.message}); } catch (e) {}
+    }
+    if (!dialog.open) dialog.showModal();
+    emit("fire");
+  };
+  const tick = () => {
+    const rest = Math.ceil((deadline - Date.now()) / 1000);
+    if (rest <= 0) { fire(); return; }
+    status.textContent = "⏳ あと " + fmt(rest);
+  };
+  const start = (minutes) => {
+    deadline = Date.now() + minutes * 60000;
+    cancelButton.disabled = false;
+    if (config.imageSrc) { const preload = new Image(); preload.src = config.imageSrc; }
+    clearInterval(timer); timer = setInterval(tick, 250); tick();
+    emit("start");
+  };
+  startButton.addEventListener("click", () => {
+    const minutes = Number(minutesInput.value);
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) {
+      status.textContent = "分は1〜1440で入れてください"; return;
+    }
+    start(Math.round(minutes));
+  });
+  cancelButton.addEventListener("click", () => { stop(); status.textContent = "取り消しました"; emit("cancel"); });
+  snoozeButton.addEventListener("click", () => { dialog.close(); start(config.snoozeMinutes); emit("snooze"); });
+  dialog.addEventListener("close", () => { if (image) image.removeAttribute("src"); emit("dismiss"); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && deadline) tick(); });
+  if (notifyBox) notifyBox.addEventListener("change", () => {
+    if (notifyBox.checked && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+  });
+})();
+""".strip()
+
+
+def alarm_html(*, id: str = "alarm", minutes: int = 10, snooze_minutes: int = 5,
+               title: str = "⏰ アラーム", message: str = "時間です",
+               image_src: str | None = None, image_alt: str = "",
+               sound: bool = False, notify: bool = False) -> str:
+    """⏰ 分入力＋セット/取り消し＋発火ポップアップの断片。
+
+    発火時は既存シート部品と同じ ``ui-sheet`` 系クラスのモーダル
+    ``<dialog>`` を開く。💤 スヌーズは再セット、OK/✖️ は
+    ``method="dialog"`` でスクリプトなしでも閉じる。
+    状態変化は ``ui-alarm`` イベント（``detail.action``:
+    start/cancel/fire/snooze/dismiss）で知らせる。
+    """
+    key = _element_id(id)
+    minutes = _minutes(minutes, "minutes", 1440)
+    snooze_minutes = _minutes(snooze_minutes, "snooze_minutes", 120)
+    title = _text(title, "title", required=True)
+    message = _text(message, "message")
+    image_alt = _text(image_alt, "image_alt")
+    src = _image_src(image_src)
+    if type(sound) is not bool or type(notify) is not bool:
+        raise ValueError("sound and notify are True or False")
+    config = {"snoozeMinutes": snooze_minutes, "title": title, "message": message, "imageSrc": src}
+    sound_html = ('<label><input type="checkbox" data-alarm-sound> 音を鳴らす</label>' if sound else "")
+    notify_html = ('<label><input type="checkbox" data-alarm-notify> 通知も出す</label>' if notify else "")
+    image_html = (f'<img data-alarm-image alt="{escape(image_alt, quote=True)}" style="max-width:100%">'
+                  if src else "")
+    return (
+        f'<section class="ui-alarm" id="{key}" data-ui-alarm="{_attr_json(config)}">'
+        f'<label>⏰ <input type="number" data-alarm-minutes min="1" max="1440" step="1" value="{minutes}"> 分後</label> '
+        '<button type="button" class="ui-button" data-alarm-start>セット</button> '
+        '<button type="button" class="ui-button" data-alarm-cancel disabled>取り消し</button> '
+        f"{sound_html}{notify_html}"
+        '<p data-alarm-status aria-live="polite"></p>'
+        '<p class="ui-alarm-note">このページの中だけのアラームです。タブを閉じると鳴りません。'
+        '裏タブでは遅れて鳴ることがあります。</p>'
+        f'<dialog class="ui-sheet" data-alarm-dialog aria-labelledby="{key}-title">'
+        f'<div class="ui-sheet-head"><h2 id="{key}-title">{escape(title)}</h2>'
+        '<form method="dialog"><button class="ui-button" aria-label="閉じる" title="閉じる">✖️</button></form></div>'
+        f'<div class="ui-sheet-body"><p>{escape(message)}</p>{image_html}'
+        f'<p><button type="button" class="ui-button" data-alarm-snooze>💤 {snooze_minutes}分スヌーズ</button> '
+        '<form method="dialog" style="display:inline"><button class="ui-button">OK</button></form></p>'
+        "</div></dialog>"
+        f"<script>{_SCRIPT}</script>"
+        "</section>"
+    )
