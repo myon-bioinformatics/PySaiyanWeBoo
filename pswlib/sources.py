@@ -264,6 +264,66 @@ DIAL_CSS = asset_text("dial-css.css")
 
 DIAL_JS = asset_text("dial-js.js")
 
+# ✋ One hand over a surface: take, move, spread, let go. ``hand`` knows no DOM: it takes ids, points and times, so a camera or an XR hand can feed the
+# same grab / move / drop as a finger or a mouse later. bindHand is the finger-and-mouse adapter.
+HAND_JS = r"""/* ✋ hand.js: hand(tool) turns points into one vocabulary (grab, move, spread, drop, cancel); bindHand feeds it fingers, a mouse and its wheel. Nothing is sent or kept. */
+const DEG=180/Math.PI;
+export const nearAngle=a=>((a+180)%360+360)%360-180;
+export const angleAt=(x,y)=>Math.atan2(x,-y)*DEG;
+/** tool: grab(point,{turning}) says whether something was taken; move(point); spread({scale,turn}) since the second finger came (turn in degrees, clockwise);
+ * drop({x,y,vx,vy,tap}) with the speed in px/s; cancel() puts it back. Any source calls down / move / up / cancel with an id, a point and a time in ms. */
+export function hand(tool){
+ const fingers=new Map();let held=false,pair=null,swing=null,settled=false,trail=[],way=0;
+ const two=()=>{const [a,b]=[...fingers.values()];return{size:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),angle:angleAt(b.x-a.x,b.y-a.y)}};
+ const start=(p,t,turning)=>{held=Boolean(tool.grab(p,{turning}));pair=null;swing=held&&turning?p:null;settled=false;way=0;trail=[{...p,t}];return held};
+ return{
+  get held(){return held},
+  down(id,p,t=0,{turning=false}={}){
+   if(fingers.size>1)return held;
+   fingers.set(id,p);
+   if(fingers.size===1)return start(p,t,turning);
+   const [a,b]=[...fingers.values()];
+   if(!held)start({x:(a.x+b.x)/2,y:(a.y+b.y)/2},t,false);
+   if(held){pair={...two(),turn:0};way=Infinity}
+   return held},
+  move(id,p,t=0){
+   const last=fingers.get(id);if(!last)return held;
+   fingers.set(id,p);if(!held)return false;
+   way+=Math.hypot(p.x-last.x,p.y-last.y);
+   if(pair&&fingers.size===2){const now=two();pair.turn+=nearAngle(now.angle-pair.angle);pair.angle=now.angle;tool.spread({scale:now.size/pair.size,turn:pair.turn})}
+   else if(swing)tool.spread({scale:1,turn:(p.x-swing.x)/2});
+   else if(!settled){trail=[...trail.filter(one=>t-one.t<=100),{...p,t}];tool.move(p)}
+   return true},
+  up(id,p,t=0){
+   if(!fingers.has(id))return held;
+   const at=p??fingers.get(id);fingers.delete(id);
+   if(!held)return false;
+   if(fingers.size){pair=null;settled=true;return true}
+   held=false;
+   const from=trail.find(one=>t-one.t<=100)??{...at,t},dt=(t-from.t)/1000,still=settled||swing||dt<=0;
+   tool.drop({...at,vx:still?0:(at.x-from.x)/dt,vy:still?0:(at.y-from.y)/dt,tap:way<6});
+   return true},
+  cancel(){fingers.clear();if(held){held=false;tool.cancel()}}}}
+/** Fingers and a mouse on surface. What tool.grab refuses stays the surface's own (a 3D view turns its camera). The right button or Shift turns; the wheel
+ * scales (with Shift: turns) what tool.over(point) names, through tool.nudge({scale,turn}). Returns {hand, dispose}. */
+export function bindHand(surface,tool){
+ const one=hand(tool),stop=new AbortController(),on=(kind,run,more)=>surface.addEventListener(kind,run,{capture:true,signal:stop.signal,...more});
+ const at=e=>{const box=surface.getBoundingClientRect();return{x:e.clientX-box.left,y:e.clientY-box.top}};
+ on("pointerdown",e=>{
+  if(e.pointerType==="mouse"&&e.button===1)return;
+  if(!one.down(e.pointerId,at(e),e.timeStamp,{turning:e.pointerType==="mouse"&&(e.button===2||e.shiftKey)}))return;
+  e.preventDefault();e.stopPropagation();try{surface.setPointerCapture(e.pointerId)}catch{}});
+ on("pointermove",e=>{if(one.move(e.pointerId,at(e),e.timeStamp))e.stopPropagation()});
+ on("pointerup",e=>{if(one.up(e.pointerId,at(e),e.timeStamp))e.stopPropagation()});
+ on("pointercancel",()=>one.cancel());
+ // the surface's own mouse and touch listeners stay quiet while something is held; a held touch never scrolls the page
+ for(const kind of ["mousedown","mousemove","touchstart","touchmove"])on(kind,e=>{if(!one.held)return;e.stopPropagation();if(e.cancelable)e.preventDefault()},{passive:false});
+ on("contextmenu",e=>{if(tool.over?.(at(e)))e.preventDefault()});
+ on("wheel",e=>{if(!tool.over?.(at(e)))return;e.preventDefault();e.stopPropagation();
+  const by=e.deltaY||e.deltaX;tool.nudge(e.shiftKey?{scale:1,turn:Math.sign(by)*5}:{scale:Math.exp(-Math.max(-100,Math.min(100,by))/1000),turn:0})},{passive:false});
+ return{hand:one,dispose(){one.cancel();stop.abort()}}}
+"""
+
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
 # random.Random(int) seeds it, then the same steps in the same order), so one seed gives the same tokens here and there (checked on thousands of seeds).
 _JS["theme.js"] = asset_text("theme.js")
@@ -365,6 +425,7 @@ _JS["compare.js"] = asset_text("compare.js")
 _JS["keyboard.js"] = asset_text("keyboard.js")
 
 _JS["trackpad.js"] = asset_text("trackpad.js")
+_JS["hand.js"] = HAND_JS   # ✋ above, beside the dial
 
 _CSS["toolbar.css"] = asset_text("toolbar.css")
 

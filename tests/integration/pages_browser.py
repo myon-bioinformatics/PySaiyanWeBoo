@@ -3894,6 +3894,87 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_a_finger_and_a_mouse_take_what_is_under_them_and_leave_the_rest(self):
+        """✋ hand.js on a surface that has its own mouse and touch listeners (as a 3D view does): what is under the finger is taken and the surface
+        hears nothing of it; beside it the surface hears all; a throw has its speed, two fingers spread and turn, the wheel nudges, no scroll."""
+        body = '<main class="ui-page"><div id="desk" style="height:300px;touch-action:none;background:#8884"></div>' + '<p>.</p>' * 60 + '</main>'
+        glue = """const desk=document.getElementById("desk");window.said=[];window.own=[];
+          for(const kind of ["mousedown","mousemove","touchstart","touchmove","wheel"])desk.addEventListener(kind,()=>own.push(kind));
+          const inside=p=>p.x<120&&p.y<120;
+          bindHand(desk,{grab:(p,{turning})=>{const got=inside(p);said.push([got?"grab":"leave",turning]);return got},move:p=>said.push(["move",Math.round(p.x)]),
+            spread:s=>said.push(["spread",+s.scale.toFixed(2),Math.round(s.turn)]),drop:d=>said.push(["drop",d.vx>500,d.tap]),cancel:()=>said.push(["cancel"]),
+            over:inside,nudge:n=>said.push(["nudge",n.scale>1,n.turn])});window.ready=1;"""
+        html = pagelib.render_document(trusted_html=body + sharedlib.module_script(sourceslib.js_source('hand.js') + glue), title='Hand', css=sourceslib.bundled_css())
+        with serve_pages({'hand.html': html}) as origin:
+            with sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                chromium = browser.browser_type.name == 'chromium'                              # the fingers are DevTools touches: Chromium's
+                try:
+                    for width, touch in ((390, chromium), (1280, False)):
+                        with self.subTest(width=width):
+                            context = browser.new_context(viewport={'width': width, 'height': 700}, has_touch=touch, is_mobile=touch)
+                            page = context.new_page()
+                            errors = []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.goto(origin + '/hand.html')
+                            page.wait_for_function('window.ready')
+                            box = page.locator('#desk').bounding_box()
+                            heard = lambda: page.evaluate('[said.splice(0), [...new Set(own.splice(0))]]')
+                            if touch:
+                                wire = context.new_cdp_session(page)
+                                fingers = lambda kind, *points: wire.send('Input.dispatchTouchEvent', {
+                                    'type': kind, 'touchPoints': [{'x': box['x'] + x, 'y': box['y'] + y, 'id': n} for n, (x, y) in enumerate(points)]})
+                                fingers('touchStart', (60, 60))
+                                for x in (90, 160, 260):
+                                    fingers('touchMove', (x, 60))
+                                fingers('touchEnd')
+                                said, own = heard()
+                                self.assertEqual((said[0], said[-1][0], said[-1][2], own), (['grab', False], 'drop', False, []))
+                                self.assertEqual([row[1] for row in said if row[0] == 'move'][-1], 260)
+                                fingers('touchStart', (60, 60))
+                                fingers('touchStart', (60, 60), (100, 60))
+                                fingers('touchMove', (60, 60), (60, 140))
+                                fingers('touchEnd')
+                                said, own = heard()
+                                self.assertIn(['spread', 2, 90], said)
+                                self.assertEqual(own, [])
+                                fingers('touchStart', (300, 200))
+                                fingers('touchMove', (250, 180))
+                                fingers('touchEnd')
+                                self.assertEqual(heard(), [[['leave', False]], ['touchstart', 'touchmove']])
+                                self.assertEqual(page.evaluate('scrollY'), 0)
+                            else:
+                                mouse = lambda x, y, **more: page.mouse.move(box['x'] + x, box['y'] + y, **more)
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.down()
+                                mouse(300, 60, steps=4)
+                                page.mouse.up()
+                                said, own = heard()
+                                self.assertEqual((said[0], said[-1][0], said[-1][2], own), (['grab', False], 'drop', False, []))
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.down(button='right')
+                                mouse(120, 60)
+                                page.mouse.up(button='right')
+                                self.assertEqual(heard()[0][:2], [['grab', True], ['spread', 1, 30]])
+                                mouse(60, 60)
+                                heard()
+                                page.mouse.wheel(0, -100)
+                                page.wait_for_function('said.length')
+                                self.assertEqual(heard(), [[['nudge', True, 0]], []])
+                                mouse(300, 200)
+                                page.mouse.down()
+                                mouse(320, 220)
+                                page.mouse.up()
+                                said, own = heard()
+                                self.assertEqual((said, 'mousedown' in own and 'mousemove' in own), ([['leave', False]], True))
+                                self.assertEqual(page.evaluate('scrollY'), 0)
+                            self.assertEqual(errors, [])
+                            context.close()
+                finally:
+                    browser.close()
+
     PAGE = """schema: pswb-page/1
 title: 部品
 theme: github-like
