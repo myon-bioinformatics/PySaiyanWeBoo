@@ -7347,7 +7347,7 @@ import {voiceSession} from "./voice.mjs";
 const pause = ms => new Promise(done => setTimeout(done, ms)), made = [], asked = [];
 let room = "available", installs = true, refuse = false, alive = true, shown = true;
 class Recognition {
-  static async available(what) { asked.push(["available", what]); return room; }
+  static async available(what) { asked.push(["available", what]); if (room === "broken") throw Error(room); return room; }
   static async install(what) { asked.push(["install", what]); return installs; }
   constructor() { made.push(this); }
   start() { if (refuse) throw Error("refused"); this.started = true; }
@@ -7360,22 +7360,23 @@ const session = (more = {}) => voiceSession({root, heard: (texts, final) => hear
 const result = (final, ...texts) => { const part = texts.map(transcript => ({transcript})); part.isFinal = final; return {results: [part]}; };
 const voice = session();
 
-// 🔎 where the sound goes is known before anything is opened
-for (const [says, means] of [["available", "device"], ["downloadable", "download"], ["downloading", "download"], ["unavailable", "outside"]]) { room = says; assert.equal(await voice.where(), means); }
-assert.deepEqual(take(asked)[0], ["available", {langs: ["ja-JP"], processLocally: true}]);
-assert.equal(made.length, 0);
+// 🔎 where the sound may go is known before anything is opened, or even asked of the browser
+assert.deepEqual(voice.places, ["device", "outside"]); assert.deepEqual([made.length, asked.length], [0, 0]);
 
 // 🔒 on the device: asked for as such, and never sent elsewhere when it cannot be
-room = "available"; assert.equal(await voice.start("device"), true);
+assert.equal(await voice.start("device"), true);
+assert.deepEqual(take(asked), [["available", {langs: ["ja-JP"], processLocally: true}]]);
 assert.deepEqual([last().processLocally, last().lang, last().continuous, last().started], [true, "ja-JP", false, true]);
 last().onstart(); assert.deepEqual(take(states), ["preparing", "live"]);
 assert.equal(await voice.start("outside"), false);   // one at a time
 voice.stop(); assert.equal(last().aborted, true); assert.deepEqual(take(states), ["idle"]);
-room = "unavailable"; let count = made.length;
-assert.equal(await voice.start("device"), false); assert.equal(made.length, count); assert.deepEqual(take(states), ["preparing", "unavailable"]);
-room = "downloadable"; take(asked); assert.equal(await voice.start("device"), true); assert.equal(asked.at(-1)[0], "install"); voice.stop();
-installs = false; count = made.length; assert.equal(await voice.start("device"), false); assert.equal(made.length, count); installs = true;
-room = "available"; const late = voice.start("device"); voice.stop(); assert.equal(await late, false); assert.equal(made.length, count); take(states);
+room = "downloadable"; assert.equal(await voice.start("device"), true); assert.equal(asked.at(-1)[0], "install"); voice.stop(); assert.deepEqual(take(states), ["preparing", "fetching", "idle"]);
+let count = made.length;
+const late = voice.start("device"); voice.stop(); assert.equal(await late, false); assert.equal(made.length, count); assert.deepEqual(voice.places, ["device", "outside"]); take(states);
+for (const [says, gets] of [["unavailable", true], ["downloading", false], ["broken", true]]) {
+  room = says; installs = gets; const other = session();
+  assert.equal(await other.start("device"), false); assert.equal(made.length, count); assert.equal(take(states).at(-1), "missing"); assert.deepEqual(other.places, ["outside"]); }
+installs = true;
 
 // 💬 a sentence at a time: while it is said, once when it is settled, then the next one is awaited
 assert.equal(await voice.start("outside"), true); assert.equal(last().processLocally, undefined); last().onstart();
@@ -7405,8 +7406,8 @@ refuse = true; assert.equal(await voice.start("outside"), false); assert.equal(v
 voice.dispose(); assert.equal(await voice.start("outside"), false);
 
 // 🙅 a browser without it, or that cannot say where
-delete win.SpeechRecognition; assert.deepEqual([session().supported, await session().where(), await session().start("outside")], [false, "none", false]);
-win.webkitSpeechRecognition = class {}; assert.deepEqual([session().supported, await session().where()], [true, "outside"]);
+delete win.SpeechRecognition; assert.deepEqual([session().places, await session().start("outside")], [[], false]);
+win.webkitSpeechRecognition = class {}; assert.deepEqual(session().places, ["outside"]);
 await assert.rejects(session().start(), TypeError);
 for (const wrong of [{lang: 1}, {quiet: 0}, {heard: null}, {record: true}]) assert.throws(() => session(wrong), TypeError);
 process.exit(0);
