@@ -74,6 +74,7 @@ _JS = _JSModules({   # 📦 #710: the core browser modules are package data in p
     "controls.js": asset_text("controls.js"),
     "handwriting.js": asset_text("handwriting.js"),
     "camera-session.js": asset_text("camera-session.js"),
+    "marker-camera.js": asset_text("marker-camera.js"),
     "collection.js": asset_text("collection.js"),
     "navigation.js": asset_text("navigation.js"),
     "repository-diagnostics.js": asset_text("repository-diagnostics.js"),
@@ -600,6 +601,7 @@ _CSS["chrome.css"] = asset_text("chrome.css")
 _spell_codec = _JS["records.js"]
 _spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index("function layoutBits")].replace("export function ", "function ")
 _JS["chrome.js"] = (asset_text("chrome.js").replace("/* __PSWB_CAMERA_SESSION__ */\n", _js_take("camera-session.js", "cameraSession"), 1)
+                    .replace("/* __PSWB_FRAME_PIXELS__ */\n", _js_take("marker-camera.js", "framePixels"), 1)
                     .replace("/* __PSWB_SPELL_CODEC__ */\n", _spell_codec, 1)
                     .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1))
 

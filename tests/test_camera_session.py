@@ -34,6 +34,17 @@ for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{r
  assert.throws(()=>cameraSession(value),TypeError);
 """)
 
+    def test_marker_sampler_reuses_camera_owner_and_qr_frame_extraction(self):
+        source=js_source("marker-camera.js")
+        chrome=js_source("chrome.js")
+        self.assertIn('import {cameraSession} from "./camera-session.js"', source)
+        self.assertIn(source[source.index("export function framePixels"):source.index("// The trusted")].strip().replace("export ", "", 1), chrome)
+        self.assertNotIn("spellPixels", chrome)
+        self.assertIn("canvas.width=0;canvas.height=0", source)
+        self.assertIn("locate(framePixels", source)
+        for forbidden in ("getUserMedia(", "fetch(", "sendBeacon", "localStorage", "MediaRecorder", "appendChild", "prepend("):
+            self.assertNotIn(forbidden, source)
+
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_tracker_adapter_uses_the_existing_hand_transaction(self):
         code = js_source("hand.js").replace("export ", "") + r"""
