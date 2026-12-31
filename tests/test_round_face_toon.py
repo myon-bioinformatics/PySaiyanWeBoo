@@ -55,3 +55,37 @@ def test_browser_uses_existing_toon_host_not_local_codec():
     assert "await ask('dump', data)" in ROUND_FACE_EDITOR_JS
     assert "own !== revision" in ROUND_FACE_EDITOR_JS
     assert "function write(face)" not in ROUND_FACE_EDITOR_JS
+
+
+def test_header_face_preference_is_explicit_scoped_and_keeps_home():
+    from pswlib.chrome import add_site_chrome, chrome_html
+    from pswlib.page import page_document
+    from pswlib.sources import js_source
+    from pswlib.round_face import ROUND_FACE_MODEL_JS
+
+    spec = {"home": "/home", "favicon": "/favicon.svg"}
+    plain = chrome_html(spec)
+    assert "data-header-face" not in plain and "data-face-preference" not in plain
+    scoped = chrome_html({**spec, "face_preference": "myon-portfolio"})
+    assert '<a class="ui-world-home" href="/home"' in scoped
+    assert '<img class="ui-world-favicon" src="/favicon.svg" width="24" height="24" alt="">' in scoped
+    assert 'data-header-face hidden aria-hidden="true" focusable="false"' in scoped
+    assert 'data-face-preference="myon-portfolio"' in scoped
+    page = page_document({"schema": "pswb-page/1", "title": "Scoped", "blocks": [{"type": "heading", "text": "Scope"}]})
+    framed = add_site_chrome(page, [{"label": "Home", "href": "/home"}],
+                             site={**spec, "face_preference": "myon-portfolio"})
+    assert framed.count('data-face-preference="myon-portfolio"') == 1
+    assert framed.count('<svg class="ui-world-favicon" data-header-face') == 1
+    assert "data-face-preference-reset" not in round_face_editor_html().split("<script>", 1)[0]
+    assert "data-face-preference-reset" in round_face_editor_html(preference_scope="myon-portfolio").split("<script>", 1)[0]
+    for invalid in ("", "../test", 'a" onclick="x', True, "x" * 41):
+        with pytest.raises(ValueError):
+            chrome_html({**spec, "face_preference": invalid})
+        with pytest.raises(ValueError):
+            round_face_editor_html(preference_scope=invalid)
+    with pytest.raises(ValueError):
+        chrome_html({"home": "/home", "face_preference": "myon-portfolio"})
+    source = js_source("chrome.js")
+    assert ROUND_FACE_MODEL_JS in source and ROUND_FACE_MODEL_JS in ROUND_FACE_EDITOR_JS
+    assert source.count("function keeper(") == 1 and source.count("const CHROME_LANGS=") == 1
+    assert source.count("function validateRoundFace(") == 1
