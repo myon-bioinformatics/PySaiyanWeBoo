@@ -3814,6 +3814,34 @@ def _ancestors(node):
 _TITLE_URL = re.compile(r"^(?:#\S*|[a-z][a-z0-9+.-]*:\S+|/\S*|\.\.?/\S*)$", re.IGNORECASE)
 _HYGIENE_LANDMARKS = ("header", "nav", "main", "footer")
 _HYGIENE_META_NAMES = ("description", "theme-color", "twitter:card")
+# HTML event-handler content attributes (on*): inline handlers bypass addEventListener wiring.
+_HYGIENE_EVENT_HANDLERS = frozenset((
+    "onabort", "onauxclick", "onbeforeinput", "onbeforematch", "onbeforetoggle", "onblur", "oncancel",
+    "oncanplay", "oncanplaythrough", "onchange", "onclick", "onclose", "oncontextlost", "oncontextmenu",
+    "oncontextrestored", "oncopy", "oncuechange", "oncut", "ondblclick", "ondrag", "ondragend",
+    "ondragenter", "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange", "onemptied",
+    "onended", "onerror", "onfocus", "onformdata", "oninput", "oninvalid", "onkeydown", "onkeypress",
+    "onkeyup", "onload", "onloadeddata", "onloadedmetadata", "onloadstart", "onmousedown", "onmouseenter",
+    "onmouseleave", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onpaste", "onpause", "onplay",
+    "onplaying", "onprogress", "onratechange", "onreset", "onresize", "onscroll", "onscrollend",
+    "onsecuritypolicyviolation", "onseeked", "onseeking", "onselect", "onslotchange", "onstalled",
+    "onsubmit", "onsuspend", "ontimeupdate", "ontoggle", "onvolumechange", "onwaiting", "onwheel",
+    "onanimationcancel", "onanimationend", "onanimationiteration", "onanimationstart", "ongotpointercapture",
+    "onlostpointercapture", "onpointercancel", "onpointerdown", "onpointerenter", "onpointerleave",
+    "onpointermove", "onpointerout", "onpointerover", "onpointerup", "ontransitioncancel", "ontransitionend",
+    "ontransitionrun", "ontransitionstart",
+))
+# Subresource-bearing attributes: an absolute http(s) or protocol-relative URL here is fetched
+# by the page itself (unlike <a href> navigation), so a new external dependency shows up here.
+_HYGIENE_SUBRESOURCE_ATTRS = {
+    "script": ("src",), "link": ("href",), "img": ("src", "srcset"), "iframe": ("src",),
+    "video": ("src", "poster"), "audio": ("src",), "source": ("src", "srcset"),
+    "track": ("src",), "embed": ("src",), "object": ("data",), "input": ("src",),
+}
+_HYGIENE_EXTERNAL_URL = re.compile(r"^(?:(https?):)?//([^/?#\s]+)", re.IGNORECASE)
+# Device-capture / speech APIs whose mere reference a workshop page must justify (camera, mic, screen).
+_HYGIENE_DEVICE_APIS = ("getUserMedia", "getDisplayMedia", "mediaDevices", "MediaRecorder",
+                        "SpeechRecognition", "webkitSpeechRecognition", "speechSynthesis")
 
 
 def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
@@ -3822,6 +3850,20 @@ def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
     ``title``: each ``<title>`` text with characters, whitespace-only and emoji-only (xprobe's UTS #51
     grammar via ``emoji_sequences``). ``landmarks``: element counts of header/nav/main/footer.
     ``buttons_without_type``: ``<button>`` elements with no ``type`` attribute (they submit inside a form).
+    ``inline_event_handlers``: ``on*`` event-handler content attributes (template content skipped).
+    ``inline_style_attributes``: non-empty ``style`` attributes (value not kept, only its length).
+    ``style_elements`` / ``duplicate_style_elements``: ``<style>`` elements, and how many repeat
+    an earlier element's exact non-empty text (stripped; hash and length only, CSS not kept), so a
+    generated page that embeds the same stylesheet twice is visible in the HTML part alone.
+    ``external_subresources`` / ``external_subresource_origins``: subresource attributes
+    (script/link/img/iframe/media/embed/object/input) whose value is an absolute http(s) or
+    protocol-relative URL, counted per origin (scheme and host only, path not kept); relative,
+    ``data:`` and ``blob:`` values and ``<a href>`` navigation are not counted, and a
+    ``rel=canonical`` link is metadata, not a fetch.
+    ``autoplay_media`` / ``autoplay_media_by_tag``: ``<video>``/``<audio>`` elements carrying the
+    boolean ``autoplay`` attribute (presence counts, any value), with ``muted``/``playsinline``
+    presence in each record — a live-preview-shaped element must be visible statically, since
+    camera/mic use is explicit-only and raw video is not displayed. Facts only, no verdict.
     ``url_titles``: ``title`` attributes whose whole value is a fragment or URL (``#``, ``#x``, ``https:…``,
     ``/x``). ``images``: counts of missing ``width``/``height``, ``loading=lazy``, ``decoding=async``,
     ``alt=""`` and missing ``alt``. ``head``: description, ``og:*``, ``twitter:card``, canonical and
@@ -3833,6 +3875,13 @@ def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
     buttons = untyped = 0
     images = Counter()
     url_titles = 0
+    inline_handlers = 0
+    inline_styles = 0
+    style_elements = 0
+    duplicate_style_elements = 0
+    seen_styles = set()
+    external_subresources = Counter()
+    autoplay_media = Counter()
     for node_index, node in enumerate(_walk_elements(tree.root)):
         if any(a.tag == "template" for a in _ancestors(node)):
             continue
@@ -3848,6 +3897,46 @@ def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
             if "type" not in attrs:
                 untyped += 1
                 bounded.add({"kind": "button-without-type", "node": node_index})
+        style_value = attrs.get("style")
+        if isinstance(style_value, str) and style_value.strip():
+            inline_styles += 1
+            bounded.add({"kind": "inline-style", "node": node_index, "tag": tag,
+                         "chars": len(style_value.strip())})
+        if tag == "style":
+            style_elements += 1
+            text = node.text().strip()
+            if text:
+                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                if digest in seen_styles:
+                    duplicate_style_elements += 1
+                    bounded.add({"kind": "duplicate-style-element", "node": node_index,
+                                 "sha256": digest, "chars": len(text)})
+                seen_styles.add(digest)
+        for name in sorted(attrs):
+            if name.lower() in _HYGIENE_EVENT_HANDLERS:
+                inline_handlers += 1
+                bounded.add({"kind": "inline-event-handler", "node": node_index, "tag": tag,
+                             "attribute": name.lower()})
+        if not (tag == "link" and "canonical" in (attrs.get("rel") or "").lower().split()):
+            for attr in _HYGIENE_SUBRESOURCE_ATTRS.get(tag, ()):
+                raw = attrs.get(attr)
+                if not isinstance(raw, str):
+                    continue
+                candidates = [part.strip().split()[0] for part in raw.split(",") if part.strip()] \
+                    if attr == "srcset" else [raw.strip()]
+                for candidate in candidates:
+                    match = _HYGIENE_EXTERNAL_URL.match(candidate)
+                    if match:
+                        origin = f"{match.group(1).lower()}://{match.group(2).lower()}" \
+                            if match.group(1) else f"//{match.group(2).lower()}"
+                        external_subresources[origin] += 1
+                        bounded.add({"kind": "external-subresource", "node": node_index,
+                                     "tag": tag, "attribute": attr, "origin": origin})
+        if tag in ("video", "audio") and any(name.lower() == "autoplay" for name in attrs):
+            autoplay_media[tag] += 1
+            lowered = {name.lower() for name in attrs}
+            bounded.add({"kind": "autoplay-media", "node": node_index, "tag": tag,
+                         "muted": "muted" in lowered, "playsinline": "playsinline" in lowered})
         value = attrs.get("title")
         if isinstance(value, str) and _TITLE_URL.match(value.strip()):
             url_titles += 1
@@ -3866,7 +3955,9 @@ def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
                 head[key] += 1
         if tag == "link" and "canonical" in (attrs.get("rel") or "").lower().split():
             head["canonical"] += 1
-    omitted = untyped + url_titles - len(bounded.records)
+    omitted = untyped + url_titles + inline_handlers + inline_styles \
+        + duplicate_style_elements + sum(external_subresources.values()) \
+        + sum(autoplay_media.values()) - len(bounded.records)
     return {
         "schema": "blueprobe-html-hygiene/1",
         "scope": "static-html",
@@ -3878,6 +3969,14 @@ def observe_html_hygiene(html: str, *, max_records: int = 5000) -> dict:
         "landmarks": {tag: landmarks[tag] for tag in _HYGIENE_LANDMARKS},
         "buttons": buttons,
         "buttons_without_type": untyped,
+        "inline_event_handlers": inline_handlers,
+        "inline_style_attributes": inline_styles,
+        "style_elements": style_elements,
+        "duplicate_style_elements": duplicate_style_elements,
+        "external_subresources": sum(external_subresources.values()),
+        "external_subresource_origins": dict(sorted(external_subresources.items())),
+        "autoplay_media": sum(autoplay_media.values()),
+        "autoplay_media_by_tag": dict(sorted(autoplay_media.items())),
         "url_titles": url_titles,
         "images": {key: images[key] for key in ("total", "missing_width", "missing_height", "loading_lazy",
                                                  "decoding_async", "alt_empty", "alt_missing")},
@@ -3947,11 +4046,15 @@ def observe_inline_scripts(html: str, *, max_records: int = 5000) -> dict:
     ``set_property``: each ``.setProperty('--name', value)`` call in live inline JavaScript, with
     ``rounded`` true when its value expression contains ``.toFixed(`` or ``Math.round(``. Regex reading of
     comment-stripped source, so string contents can match; the code is not executed or parsed as JS.
+    ``device_access_references``: name→count of camera/microphone/screen/speech API identifiers
+    (``getUserMedia`` and kin) in live inline JavaScript; a reference is not a call, and external
+    scripts are out of scope.
     """
     bounded = _saved_records(html, max_records)
     tree = HtmlTree(html)
     helpers: dict[str, list[int]] = {}
     modules = writes = unrounded = 0
+    device_refs = Counter()
     for index, node in enumerate(n for n in _walk_elements(tree.root) if n.tag == "script" and "src" not in n.attributes):
         kind = _inline_script_kind(node)
         if kind is None:
@@ -3968,9 +4071,13 @@ def observe_inline_scripts(html: str, *, max_records: int = 5000) -> dict:
             unrounded += not rounded
             bounded.add({"kind": "set-property", "script": index, "property": match.group(2),
                          "rounded": rounded, "value": value[:200]})
+        for api in _HYGIENE_DEVICE_APIS:
+            for _match in re.finditer(rf"\b{api}\b", source):
+                device_refs[api] += 1
+                bounded.add({"kind": "device-access-reference", "script": index, "api": api})
     duplicates = [{"name": name, "count": len(where), "scripts": where}
                   for name, where in sorted(helpers.items()) if len(where) > 1]
-    omitted = writes - len(bounded.records)
+    omitted = writes + sum(device_refs.values()) - len(bounded.records)
     return {
         "schema": "blueprobe-inline-scripts/1",
         "scope": "static-inline-scripts",
@@ -3982,23 +4089,62 @@ def observe_inline_scripts(html: str, *, max_records: int = 5000) -> dict:
         "duplicate_helpers": duplicates,
         "set_property_calls": writes,
         "set_property_unrounded": unrounded,
+        "device_access_references": {api: device_refs[api] for api in _HYGIENE_DEVICE_APIS if device_refs[api]},
         "records": bounded.records,
     }
+
+
+_HYGIENE_COMPARE_KEYS = ("buttons_without_type", "inline_event_handlers", "inline_style_attributes",
+                         "duplicate_style_elements", "external_subresources", "autoplay_media", "url_titles")
+
+
+def compare_hygiene(before: str, after: str, *, max_records: int = 5000) -> dict:
+    """Before/after delta of the hygiene counters, so a page diff cannot grow them unnoticed.
+
+    Each counter reports ``before`` / ``after`` / ``delta``; ``increased`` lists the counter
+    names whose delta is positive (device-access APIs and external origins appear as
+    ``device:<api>`` / ``origin:<origin>``). Facts only: whether an increase is a violation
+    (a dial hole's position style) or a defect (a duplicated stylesheet) is the caller's call.
+    """
+    def counters(html):
+        report = observe_html_hygiene(html, max_records=max_records)
+        flat = {key: report[key] for key in _HYGIENE_COMPARE_KEYS}
+        flat.update({f"origin:{origin}": count
+                     for origin, count in report["external_subresource_origins"].items()})
+        flat.update({f"device:{api}": count for api, count in
+                     observe_inline_scripts(html, max_records=max_records)["device_access_references"].items()})
+        return report, flat
+    before_report, before_counts = counters(before)
+    after_report, after_counts = counters(after)
+    names = list(_HYGIENE_COMPARE_KEYS) + sorted((set(before_counts) | set(after_counts))
+                                                 - set(_HYGIENE_COMPARE_KEYS))
+    deltas = {name: {"before": before_counts.get(name, 0), "after": after_counts.get(name, 0),
+                     "delta": after_counts.get(name, 0) - before_counts.get(name, 0)} for name in names}
+    return {"schema": "blueprobe-hygiene-compare/1", "scope": "static-html",
+            "before_sha256": before_report["source_sha256"], "after_sha256": after_report["source_sha256"],
+            "counters": deltas,
+            "increased": [name for name in names if deltas[name]["delta"] > 0]}
 
 
 def _hygiene_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="blueprobe.py hygiene",
                                  description="🧼 CSS / HTML / inline-script hygiene facts in saved HTML, offline")
     ap.add_argument("path", type=Path, help="HTML, CSS or btk-browser-dom/1 / html-snapshot/1 JSON")
-    ap.add_argument("--part", choices=("css", "html", "scripts"), action="append",
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--part", choices=("css", "html", "scripts"), action="append",
                     help="observe only this part (repeatable; default all three)")
+    mode.add_argument("--against", type=Path, help="earlier saved HTML: report hygiene counter deltas instead")
     ap.add_argument("--max-records", type=int, default=5000)
     ap.add_argument("--format", choices=_FORMATS[1:], default="json", help="📤 output format (default: json)")
     args = ap.parse_args(argv)
     observers = {"css": observe_css_hygiene, "html": observe_html_hygiene, "scripts": observe_inline_scripts}
     try:
         text, _url = _read_saved_dom(args.path)
-        report = {part: observers[part](text, max_records=args.max_records) for part in args.part or observers}
+        if args.against:
+            before, _before_url = _read_saved_dom(args.against)
+            report = compare_hygiene(before, text, max_records=args.max_records)
+        else:
+            report = {part: observers[part](text, max_records=args.max_records) for part in args.part or observers}
     except (OSError, ValueError, RecursionError, UnicodeDecodeError) as error:
         print(f"hygiene: {error}", file=sys.stderr)
         return 2
@@ -4017,7 +4163,7 @@ names = SimpleNamespace(observe=_names_observe, observe_capture=_names_observe_c
 headings = SimpleNamespace(observe=_headings_observe, observe_capture=_headings_observe_capture, summarize=_headings_summarize, main=_headings_main)
 locale = SimpleNamespace(observe=_locale_observe, find_non_english=find_non_english, filter_items=filter_locale_items, main=_locale_main)
 web = SimpleNamespace(observe=_web_observe, source_inventory=source_inventory, main=_web_main)
-hygiene = SimpleNamespace(observe_css=observe_css_hygiene, observe_html=observe_html_hygiene, observe_scripts=observe_inline_scripts, main=_hygiene_main)
+hygiene = SimpleNamespace(observe_css=observe_css_hygiene, observe_html=observe_html_hygiene, observe_scripts=observe_inline_scripts, compare=compare_hygiene, main=_hygiene_main)
 
 
 def main(argv=None) -> int:
