@@ -607,6 +607,14 @@ export function waveformCodec(invoke) {
       if(ranged){
         if(typeof pcm_b64!=="string"||raw_b64!==undefined)throw Error("waveform PCM range mismatch");
         const pcm=waveformBytes(pcm_b64);
+        const {start,stop,frames,channels,sample_width}=decoded;
+        // Bind the provider receipt to the requested interval, verification and byte count.
+        if(![start,stop,frames,channels,sample_width].every(Number.isSafeInteger)||
+           start<0||start>stop||stop>frames||channels<1||sample_width<1||
+           start!==(Object.hasOwn(options,"start")?options.start:0)||stop!==(options.stop??frames)||
+           ((options.verify_source===true||(start===0&&stop===frames))&&!decoded.source_sha256_verified)||
+           pcm.byteLength!==(stop-start)*channels*sample_width)
+          throw Error("waveform PCM range receipt mismatch");
         if(await waveformDigest(pcm)!==decoded.slice_sha256)throw Error("waveform slice receipt mismatch");
         return {...receipt,pcm,sliceSha256Verified:true};
       }
