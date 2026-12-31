@@ -396,17 +396,14 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], *, caption: str
             inner = f'<a href="{escape(part["href"], quote=True)}">{inner}</a>'
         return f"<{tag}{scope}{attrs}>{inner}</{tag}>"
 
-    head = "".join(f"<th scope=\"col\">{h if trusted_headers else escape(str(h))}</th>" for h in headers)
-    body = []
-    for index, row in enumerate(rows):
-        if len(row) != len(headers):
-            raise ValueError(f"row {index} has {len(row)} cells, expected {len(headers)}")
+    def row_attributes(index):
         cls = row_classes[index] if row_classes else None
-        body.append(f"<tr{marks[index]}" + (f' class="{escape(cls, quote=True)}">' if cls else ">")
-                    + "".join(cell(v, row_headers and i == 0) for i, v in enumerate(row)) + "</tr>")
-    attrs = f' id="{sharedlib._element_id(id)}"' if id else ""
-    return (f'<table class="ui-table"{attrs}>' + (f"<caption>{escape(caption)}</caption>" if caption else "")
-            + f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>")
+        return marks[index] + (f' class="{escape(cls, quote=True)}"' if cls else "")
+
+    return sharedlib._table_markup(headers, rows, caption=caption, id=id,
+                                   header_text=lambda h: h if trusted_headers else escape(str(h)),
+                                   cell=cell, row_attributes=row_attributes, row_headers=row_headers)
+
 
 def _row_statuses(row_statuses: Sequence[str | None] | None, count: int) -> list[str]:
     """`` data-status="token"`` (or "") per row; tokens are lowercase (a-z, 0-9, -), up to 32 characters."""

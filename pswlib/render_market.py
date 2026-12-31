@@ -685,6 +685,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     Markdown owns the optional named TOON fence and dispatch. The host supplies
     the explicit codec and selected HTML/value callbacks. blocks=False omits
     page blocks without importing the full PSWB host in lightweight editors.
+    blocks="prose" accepts only text and table in native TOON, with Markdown
+    links/images as words in those cells. No page host is imported.
     Optional kinds maps further TOON names to the caller's owners: each
     callback receives the decoded value and returns trusted HTML (for
     example a simulation that its owner computes and DRAgoWing draws). A
@@ -697,6 +699,15 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
     kinds = _validate_fence_options(kinds, toon, markdown)
+    if blocks == "prose":
+        if toon is None or "blocks" in kinds:
+            raise ValueError("prose blocks require TOON and reserve blocks")
+        from .shared import prose_blocks_html
+        inline = _sentences(markdown, "markdown_inline_to_html", prose_options(units, unit_si=unit_si))
+        if inline is None:
+            raise TypeError("prose blocks require the Markdown inline renderer")
+        kinds["blocks"] = lambda value: prose_blocks_html(value, words=lambda text: inline(text, links=False))
+        blocks = False
 
     renderers = {"mathml": mathml_block_html}
     if blocks:
