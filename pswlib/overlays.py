@@ -98,8 +98,10 @@ def capture_overlay_document(page_html: str = "", *, title: str = "Capture", the
 def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Open", close_label: str = "Close",
                chrome_help: bool = False) -> str:
     """🪟 A button and the sheet it opens: a modal ``<dialog>`` held to the bottom edge (full width on a phone, up to 640px in the middle
-    on a PC), with ``title`` as its heading and ``trusted_html`` under it. sheet.js (it binds itself, ``bindSheets()``) opens it with
-    ``showModal()`` and keeps Tab and Shift+Tab inside it; ✖️ (a ``<form method="dialog">``, so it closes with no script too), Esc and
+    on a PC), with ``title`` as its heading and ``trusted_html`` under it. Where the browser knows invoker commands, the button's
+    ``commandfor``/``command="show-modal"`` opens it with no script; sheet.js (it binds itself, ``bindSheets()``) is the fallback opener
+    (``data-ui-sheet-open`` -> ``showModal()``) and keeps Tab and Shift+Tab inside it; ✖️ (a ``<form method="dialog">``, so it closes
+    with no script too), Esc and
     a tap or click on the backdrop close it (``closedby="any"`` where the browser knows it, sheet.js's own backdrop tap where it does
     not), and the focus goes back to the button. Opening clears ``returnValue``, so Esc or the backdrop after an earlier close never
     reports that close's value again. ``close_label`` is what ✖️ says to screen readers.
@@ -113,7 +115,7 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
             raise ValueError(f"a sheet's {name} is some text")
     key, close = _element_id(id), escape(close_label, quote=True)
     help_attr = ' data-chrome-help="manual"' if chrome_help else ""
-    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
+    return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" commandfor="{key}" command="show-modal" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"', light_dismiss=True))
 
 
