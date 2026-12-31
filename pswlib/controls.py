@@ -1,6 +1,6 @@
-"""Page controls: the dial, rows, stage, status, busy, progress, notice, pager, carousel and compare slider, split out of pysaiyanweboo.py (#710).
+"""Page controls: the dial, rows, stage, operation bar, status, busy, progress, notice, pager, carousel and compare slider, split out of pysaiyanweboo.py (#710).
 
-``dial_html``, ``rows_html``, ``stage_html``, ``status_html``, ``busy_html``, ``progress_html``, ``waffle_html``,
+``dial_html``, ``rows_html``, ``stage_html``, ``operation_bar_html``, ``status_html``, ``busy_html``, ``progress_html``, ``waffle_html``,
 ``notice_html``, ``pager_html``, ``carousel_html`` and ``compare_slider_html`` draw those parts.
 ``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.controls``.
 Helpers that still live in ``pysaiyanweboo`` are bound into this module's globals on the first call, so this module
@@ -119,6 +119,18 @@ def stage_html(trusted_html: str, *, label: str, ratio: tuple[int, int] = (16, 9
     shape = "" if (w, h) == (16, 9) else f' style="--ui-stage-w:{w};--ui-stage-h:{h}"'
     return (f'<div class="ui-stage" role="region" aria-label="{escape(label, quote=True)}" data-ui-stage="{"pinned" if pin else "free"}"'
             f'{shape}{identity}>{trusted_html}</div>')
+
+
+def operation_bar_html(trusted_html: str, *, label: str, pin_label: str | None = None) -> str:
+    """One inline group of existing controls, optionally with an explicit floating navigation toggle."""
+    if not isinstance(trusted_html, str) or not isinstance(label, str) or not label.strip():
+        raise ValueError("an operation bar needs trusted HTML and a label")
+    if pin_label is not None and (not isinstance(pin_label, str) or not pin_label.strip()):
+        raise ValueError("an operation bar pin needs a label")
+    pin = "" if pin_label is None else (
+        '<button type="button" class="ui-button" data-ui-operation-pin aria-pressed="false" hidden '
+        f'aria-label="{escape(pin_label, quote=True)}" title="{escape(pin_label, quote=True)}">📌</button>')
+    return f'<div class="ui-operation-bar" data-ui-operation-bar role="group" aria-label="{escape(label, quote=True)}">{trusted_html}{pin}</div>'
 
 
 @_from_entry

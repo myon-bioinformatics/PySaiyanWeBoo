@@ -232,7 +232,8 @@ def _component_parts(name: str, args: tuple[Any, ...], kwargs: dict[str, Any], *
     if name == "chrome" and "data-ui-read" in html:                    # 🔊 the page read aloud
         from pswlib import chrome as chromelib
 
-        css, js = css + chromelib.READ_ALOUD_CSS, js + chromelib.READ_ALOUD_JS + "bindReadAloud();\n"
+        css = css + ("" if bundled else sourceslib.css_source("operation-bar.css")) + chromelib.READ_ALOUD_CSS
+        js = js + sourceslib._js_take("ui.js", "bindOperationBar") + chromelib.READ_ALOUD_JS + "bindReadAloud();\n"
     return {"html": html, "css": sourceslib._css_once(css), "js": js + ("\n" + part["mount"] + "\n" if part.get("mount") else "")}
 
 def components() -> dict[str, dict[str, Any]]:

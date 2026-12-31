@@ -1208,6 +1208,11 @@ when the view first opens (load records.js before views.js); the parent's 🛰�
 `stage_html(html, label=, ratio=(16, 9), pin=True)` is a fixed display area 🖼️ (a slide's SVG, a canvas, a photo): it keeps its ratio, is
 never taller than `--ui-stage-room` (64dvh; a phone on its side: the whole height) and, pinned, stays at the top while what is under it scrolls.
 svg, img, canvas and video fill it; other children are overlays the page places. CSS only, no module.
+`operation_bar_html(html, label=, pin_label=None)` wraps a page's existing controls (one group, no clone). Load `operation-bar.css` and call
+`bindOperationBar(element)` from `ui.js`; its returned function takes the owner's active flag. Active controls float at the bottom safe area in a native
+manual popover; inactive controls return inline with their original listeners and focus. Without popovers they stay inline. Only the latest explicit owner floats; the previous surface returns inline without changing its operation. The owner owns playback,
+clock, routing and stopping; this surface only closes when a view leaves or the page hides. For page navigation, an optional pin label enables an
+explicit pressed toggle (hidden without popover support), keeping the existing pager in charge of its index. The rotation player uses this without a new clock.
 `status_html(text="", tone=, id=)` is one line of news 📣 (what the page just did — pinned, copied, saved — or, with `tone="error"`, what went
 wrong): a polite live region (`role="status"`; an error is a `role="alert"` in the danger colour), text never markup, and the line keeps its
 height while empty so the page does not jump. Pages write later messages with `textContent` on `[data-ui-status-line]`. CSS only, no module.

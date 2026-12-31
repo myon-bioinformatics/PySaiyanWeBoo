@@ -4372,7 +4372,10 @@ export async function speak([runs], {skip}) {
     def test_read_aloud_device_voice_preference_is_local_and_next_sentence_only(self):
         """Gear voice choice uses actual local voice identities, no playback until explicit read, no new reader."""
         head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs'}}})
-        body = '<main class="ui-page"><p>一文です。</p><p>二文です。</p><p>三文です。</p><p lang="en">English sentence.</p></main>'
+        from pswlib.controls import operation_bar_html
+        other = operation_bar_html('<button type="button" class="ui-button" id="result-next">Next</button>', label='Results', pin_label='Float results')
+        head['js'] += '\nbindOperationBar(document.querySelector("#read-result-bar [data-ui-operation-bar]"));'
+        body = '<main class="ui-page"><p>一文です。</p><p>二文です。</p><p>三文です。</p><p lang="en">English sentence.</p><div id="read-result-bar">' + other + '</div></main>'
         html = pagelib.add_part(pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css()).replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
         fixture = r"""
         const state=window.voiceFixture={all:[],spoken:[],stops:0,paused:false,active:null};
@@ -4435,9 +4438,29 @@ export async function speak([runs], {skip}) {
                             self.assertEqual(page.evaluate('voiceFixture.spoken[0]'),['一文です。','ja-2','ja-JP'])
                             gear.click();select.select_option('ja-1');gear.click()
                             self.assertEqual(page.evaluate('voiceFixture.spoken.length'),1)
+                            # A newer explicit result operation owns the one floating presentation.
+                            # The narration continues; a new sentence must not steal the surface back.
+                            result=page.locator('#read-result-bar [data-ui-operation-bar]')
+                            pin=result.locator('[data-ui-operation-pin]')
+                            page.evaluate('window.originalResult=document.querySelector("#result-next")')
+                            stopped=page.evaluate('voiceFixture.stops')
+                            pin.focus();pin.press('Enter')
+                            expect(pin).to_have_attribute('aria-pressed','true')
+                            expect(pin).to_be_focused()
+                            expect(panel).to_be_hidden()
+                            self.assertEqual(page.evaluate('voiceFixture.stops'),stopped)
                             page.evaluate('voiceFixture.finish()')
                             page.wait_for_function('voiceFixture.spoken.length===2')
                             self.assertEqual(page.evaluate('voiceFixture.spoken[1]'),['二文です。','ja-1','ja-JP'])
+                            expect(panel).to_be_hidden()
+                            expect(pin).to_have_attribute('aria-pressed','true')
+                            # The existing header opens the current reader instead of restarting it.
+                            page.locator('[data-ui-read-start]').click()
+                            expect(panel).to_be_visible()
+                            expect(pin).to_have_attribute('aria-pressed','false')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken.length'),2)
+                            self.assertTrue(page.evaluate('window.originalResult===document.querySelector("#result-next")'))
+                            self.assertIsNone(result.get_attribute('popover'))
                             panel.locator('[data-read=play]').click()
                             expect(panel).to_have_attribute('data-state','held')
                             self.assertTrue(page.evaluate('voiceFixture.paused'))
@@ -4466,6 +4489,10 @@ export async function speak([runs], {skip}) {
                             # Japanese automatic still uses the registered local bundled voice.
                             page.wait_for_function('globalThis.given?.length>0')
                             self.assertEqual(page.evaluate('voiceFixture.spoken'),[])
+                            pin.click()
+                            expect(pin).to_have_attribute('aria-pressed','true')
+                            page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading'))")
+                            expect(pin).to_have_attribute('aria-pressed','false')
                             page.evaluate("document.dispatchEvent(new CustomEvent('ui-view'))")
                             expect(panel).to_have_attribute('data-state','off')
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'),0)

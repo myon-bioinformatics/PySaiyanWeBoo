@@ -430,10 +430,10 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
         return f'<a class="ui-world-tool" href="{escape(tool["href"], quote=True)}" {attrs}>{_chrome_icon(escape(emoji), svg_icons)}</a>'
     if "read" in tool:                                                 # 🔊 the emoji starts and stops; what works it stays on the screen (a popover) while the page moves
         acts = (("here", "📍"), ("back", "⏮"), ("play", "▶️"), ("next", "⏭"), ("stop", "⏹"))
-        return (f'<button type="button" class="ui-world-tool" data-ui-read-start aria-pressed="false" {attrs}>{_chrome_icon(escape(emoji), svg_icons)}</button>'
-                f'<div class="ui-read" popover="manual" role="group" {attrs} data-ui-read="{escape(tool["read"], quote=True)}">' + "".join(
+        return (f'<button type="button" class="ui-world-tool" data-ui-read-start aria-pressed="false" aria-describedby="{chrome_id}-read-status" {attrs}>{_chrome_icon(escape(emoji), svg_icons)}</button>'
+                f'<div class="ui-read ui-operation-bar" popover="manual" data-ui-operation-bar role="group" {attrs} data-ui-read="{escape(tool["read"], quote=True)}">' + "".join(
                     f'<button type="button" class="ui-button" data-read="{act}" {_chrome_said(f"read-{act}")}>{glyph}</button>' for act, glyph in acts)
-                + '<span data-read-at></span><output data-read-said></output></div>')
+                + f'<span data-read-at></span><output id="{chrome_id}-read-status" data-read-said></output></div>')
     if "links" in tool:
         panel = _chrome_rows_html(tool["links"])
     else:
@@ -444,8 +444,7 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
 # 🔊 The page read aloud. One press on the emoji reads from the first text on the screen: each box of text the page shows, as it is written, its
 # <ruby> with the reading (so what the eye sees and what the voice says is one text). Japanese is the voice's (``speak``, fetched on that press);
 # an explicitly chosen compatible device voice can replace it; other languages use a local speechSynthesis voice only.
-READ_ALOUD_CSS = """@layer components{.ui-read:popover-open{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;position:fixed;inset:auto 0 calc(72px + env(safe-area-inset-bottom)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 16px);box-sizing:border-box;padding:8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);color:var(--ui-fg);box-shadow:0 8px 24px rgb(0 0 0/.25)}
-.ui-read .ui-button{min-width:48px;min-height:48px;padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}[data-ui-read-start][aria-pressed=true]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
+READ_ALOUD_CSS = """@layer components{.ui-read .ui-button{padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}[data-ui-read-start][aria-pressed=true],[data-ui-read-start][data-read-error]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
 READ_ALOUD_JS = r"""
 /** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each sentence of each box that holds text
  *  (a sentence is quick to make, so the first word comes soon and the page is not held while the next is made). */
@@ -498,15 +497,15 @@ function readVoiceChoice(chrome,synth){
 /** Bind the 🔊 panels: the emoji starts and stops, 📍 reads on from the first text on the screen, ⏮ ⏭ move by one sentence, ▶️ pauses and goes on, ⏹ stops. A voice that does not load says so, and ▶️ tries again. */
 export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const chrome=el.closest('[data-ui-chrome]'),button=el.previousElementSibling,act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
-  word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis,choice=readVoiceChoice(chrome,synth);
+  word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis,choice=readVoiceChoice(chrome,synth),floatControls=bindOperationBar(el,{hiddenWhenIdle:true});
  let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null;
- const show=(glyph='')=>{button.setAttribute('aria-pressed',on);if(on)el.togglePopover(true);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
+ const show=(glyph='')=>{button.setAttribute('aria-pressed',on);button.toggleAttribute('data-read-error',!!said.textContent);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
    for(const name of['back','next'])act(name).disabled=!on;
    where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
   quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
   clearAhead=()=>{ahead?.part.then(drop,()=>{});ahead=null},
-  stop=(why='')=>{quiet();drop(now);clearAhead();now=marked=null;on=held=failed=false;said.textContent=why;show();el.togglePopover(!!why)},
+  stop=(why='')=>{quiet();drop(now);clearAhead();now=marked=null;on=held=failed=false;said.textContent=why;show();floatControls(!!why,true)},
   fail=why=>{console.warn('read aloud:',why);quiet();failed=true;clearAhead();said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
   // One text as sound: {url} from the existing local voice, {utter} from a device voice, {} for one neither can read.
   japanese=({lang,text})=>lang.startsWith('ja')||/[\u3040-\u30ff]/.test(text),
@@ -547,14 +546,14 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    list=readAloudBlocks(page);lost=heard=0;
    const own=list.map(b=>choice.matching(japanese(b)?'ja':b.lang,!japanese(b))).find(Boolean);
    if(own){const empty=new SpeechSynthesisUtterance('');empty.voice=own;empty.lang=own.lang;try{synth.speak(empty)}catch{}}
-   on=true;held=false;read(first())};
+   on=true;held=false;floatControls(true);read(first())};
  choice.watch(clearAhead);   // only the next sentence changes; the current audio/utterance continues
- button.addEventListener('click',()=>on?stop():start());
+ button.addEventListener('click',()=>{if(typeof el.showPopover==='function'&&!el.matches(':popover-open')&&(on||said.textContent))floatControls(true);else if(on||said.textContent)stop();else start()});
  act('here').addEventListener('click',()=>{if(!on)return start();held=false;read(first())});
  act('play').addEventListener('click',()=>{if(!on)return start();if(failed)return read(at);held=!held;
   if(now?.utter)held?synth.pause():synth.resume();else if(now)held?audio.pause():audio.play();show(now?'\ud83d\udd0a':'\ud83d\udd04')});
  act('back').addEventListener('click',()=>read(Math.max(0,at-1),true));act('next').addEventListener('click',()=>read(at+1,true));act('stop').addEventListener('click',()=>stop());
- document.addEventListener('ui-view',()=>{if(on)stop()});addEventListener('pagehide',()=>{if(on)stop()});
+ document.addEventListener('ui-view',()=>{if(on||said.textContent)stop()});addEventListener('pagehide',()=>{if(on||said.textContent)stop()});
  show();return el})}
 """
 

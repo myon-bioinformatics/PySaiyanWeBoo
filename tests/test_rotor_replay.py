@@ -46,6 +46,11 @@ class RotorReplayTests(unittest.TestCase):
         for forbidden in ("requestAnimationFrame", "setTimeout", "setInterval", "fetch(", "Math.exp"):
             self.assertNotIn(forbidden, script)
         self.assertIn("art.animate", script)
+        self.assertEqual(p.count('data-ui-operation-bar role="group"'), 1)
+        self.assertEqual(p.count("data-rotor-play"), 1)
+        self.assertEqual(p.count("data-rotor-restart"), 1)
+        self.assertIn("floatControls(playing)", script)
+        self.assertEqual(script.count("function bindOperationBar"), 1)
         self.assertIn('value="golden"', p)
         self.assertIn("120", p)
         self.assertIn("Golden ratio changes the artwork only", p)

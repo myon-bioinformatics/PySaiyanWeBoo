@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 
+from pswlib.controls import operation_bar_html
 from pswlib.object_part_colors import _validate_part_scope
 from pswlib.shared import UI_FONT, _refuse_style_end, classic_script, script_json
 from pswlib.theme import _attr_labels, _attr_text, _design_regions, _part_words, design_label_attrs  # 🎨 #710: themes and presets live in pswlib/theme.py
@@ -142,20 +143,25 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f"#{eid} svg,#{eid} img{{display:block;width:100%;height:100%;object-fit:contain}}"
         f"#{eid} .rotor-controls{{display:flex;flex-wrap:wrap;gap:var(--ui-game-control-gap,8px);align-items:end;min-width:0}}"
         f"#{eid} .rotor-controls button{{padding:var(--ui-game-control-padding,.45rem) .8rem}}"
+        f"#{eid} .rotor-controls .ui-operation-bar:not(:popover-open){{display:flex;flex-wrap:wrap;gap:var(--ui-game-control-gap,8px)}}"
         f"#{eid} .rotor-controls details{{flex:1 1 100%;min-width:0}}"
         f"#{eid} .rotor-controls details>div{{display:flex;gap:8px;flex-wrap:wrap;padding-block:8px}}"
         f"#{eid} .rotor-stage p{{margin:0}}"
         f"#{eid} label{{display:grid;gap:4px;min-width:0;max-width:100%}}"
-        f"#{eid} input,#{eid} select,#{eid} button{{min-height:44px;max-width:100%;min-width:0}}"
+        f"#{eid} :is(input,select,button):not(.ui-operation-bar:popover-open *){{min-height:44px;max-width:100%;min-width:0}}"
         f"#{eid} dl{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));"
         "gap:8px;width:100%;margin:0;min-width:0}"
         f"#{eid} dt{{font-size:.9em}}#{eid} dd{{margin:0;font-size:var(--ui-game-status-size,1rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}}"
         f"#{eid} [data-rotor-step]{{width:min(100%,420px)}}"
         f"@media(max-width:520px){{#{eid} .rotor-controls{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}"
-        f"#{eid} .rotor-controls>label,#{eid} .rotor-controls>details{{grid-column:1/-1}}"
+        f"#{eid} .rotor-controls>label,#{eid} .rotor-controls>details,#{eid} .rotor-controls>.ui-operation-bar{{grid-column:1/-1}}"
+        f"#{eid} .rotor-controls .ui-operation-bar:not(:popover-open){{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}"
         f"#{eid} .rotor-controls button,#{eid} .rotor-controls select{{width:100%}}"
+        f"#{eid} .rotor-controls .ui-operation-bar:popover-open button{{width:auto}}"
         f"#{eid} .rotor-circle{{width:min(100%,170px)}}}}"
     )
+    from pswlib.sources import _js_take, css_source
+    css = css_source("operation-bar.css") + css
     _refuse_style_end(css)
     safe_title = _attr_text(title)
     payload = script_json({"data": data, "words": labels}, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
@@ -167,9 +173,11 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f'<div class="rotor-controls" aria-label="{say["controls"]}"{controls}>'
         f'<label>{say["shape"]}<select class="ui-input" data-rotor-shape>{options(_SHAPES)}</select></label>'
         f'<label>{say["drag"]}<select class="ui-input" data-rotor-drag>{options(_CASES)}</select></label>'
-        f'<button type="button" class="ui-button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
-        f'<button type="button" class="ui-button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>'
-        f'<details data-rotor-appearance><summary>{say["appearance"]}</summary><div>'
+        + operation_bar_html(
+            f'<button type="button" class="ui-button" data-rotor-play aria-pressed="false" {attrs("play")}>{say["play"]}</button>'
+            f'<button type="button" class="ui-button" data-rotor-restart {attrs("restart")}>{say["restart"]}</button>',
+            label=labels["controls"])
+        + f'<details data-rotor-appearance><summary>{say["appearance"]}</summary><div>'
         f'<label>{say["text"]}<input class="ui-input" data-rotor-custom type="text" maxlength="32" value="★"></label>'
         f'<label>{say["image"]}<input data-rotor-file type="file" accept="image/png,image/jpeg,image/webp"></label>'
         "</div></details></div>")
@@ -184,18 +192,20 @@ def rotor_replay_html(*, record: dict, title: str = "Rotation studio", element_i
         f'<script type="application/json" data-rotor-record>{payload}</script>'
         + workspace + f'<header{head}>' + (f'<strong>{safe_title}</strong>' if show_title else "") + "</header>"
         + control_html + stage_html + end + "</section>"
-        + classic_script(_SCRIPT.replace("__ELEMENT_ID__", json.dumps(eid)))
+        + classic_script(_SCRIPT.replace("__OPERATION_BAR__", _js_take("ui.js", "bindOperationBar")).replace("__ELEMENT_ID__", json.dumps(eid)))
     )
 
 
 _SCRIPT = r"""
 (() => {
+  __OPERATION_BAR__
   const root = document.getElementById(__ELEMENT_ID__);
   if (!root) return;
   const $ = key => root.querySelector("[data-rotor-" + key + "]");
   const {data, words} = JSON.parse($("record").textContent);
   const art = $("art"), shape = $("shape"), drag = $("drag");
   const slider = $("step"), play = $("play"), restart = $("restart");
+  const floatControls = bindOperationBar(play.closest?.("[data-ui-operation-bar]"));
   const custom = $("custom"), file = $("file"), image = $("image"), status = $("status");
   let animation = null, record, imageUrl = "", imageRevision = 0;
   const showText = () => {
@@ -220,7 +230,7 @@ _SCRIPT = r"""
     root.dataset.rotorSample = String(index);
     art.style.transform = "rotate(" + row.angle_rad + "rad)";
   };
-  const showPlaying = playing => play.setAttribute("aria-pressed", String(playing));
+  const showPlaying = playing => { play.setAttribute("aria-pressed", String(playing)); floatControls(playing); };
   const timeIndex = ms => {
     let index = 0;
     for (const [i, row] of record.rows.entries()) {
