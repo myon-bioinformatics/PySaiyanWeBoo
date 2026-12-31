@@ -12863,5 +12863,91 @@ document.body.dataset.designReady='';
                 finally:
                     browser.close()
 
+class CameraSessionBrowserTests(unittest.TestCase):
+    def test_shared_camera_lifecycle_hidden_and_visible_with_synthetic_stream(self):
+        """No real camera, no model, no raw frame display in the tracking mode."""
+        from pswlib.camera_backdrop import camera_backdrop_html
+        from pswlib.sources import js_source
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page()
+                requests=[];page.on("request",lambda r:requests.append(r.url))
+                page.set_content('<main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main>')
+                page.evaluate("""()=>{
+                  window.asks=[];window.streams=[];window.pending=[];
+                  window.makeStream=()=>{
+                    const tracks=Array.from({length:2},()=>{
+                      const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+                      const ctx=canvas.getContext('2d');ctx.fillRect(0,0,32,32);
+                      const track=canvas.captureStream(20).getVideoTracks()[0];
+                      const stop=track.stop.bind(track);track.stops=0;
+                      track.stop=()=>{track.stops++;stop()};return track;
+                    });
+                    const stream=new MediaStream(tracks);streams.push(stream);return stream;
+                  };
+                  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:asked=>{
+                    asks.push(asked);return new Promise((resolve,reject)=>pending.push({resolve,reject}));
+                  }}});
+                  window.perm=new EventTarget();perm.state='granted';
+                  Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>perm}});
+                  window.grant=()=>pending.shift().resolve(makeStream());
+                }""")
+                page.add_script_tag(content=js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
+                page.evaluate("""()=>{
+                  const root=document.querySelector('#tracking');
+                  window.camera=cameraSession({root,view:'tracking',changed:s=>root.dataset.state=s});
+                  root.querySelector('#start').onclick=()=>camera.start();
+                  root.querySelector('#stop').onclick=()=>camera.stop();
+                }""")
+                self.assertEqual(page.evaluate("asks.length"),0)
+                def begin():
+                    page.click("#start");page.wait_for_function("camera.state==='requesting'")
+                def ended():
+                    page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                    self.assertTrue(page.evaluate("camera.source===null"))
+                begin();page.click("#stop");page.evaluate("grant()");ended()
+                begin();page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:'other'}}))")
+                page.evaluate("grant()");ended()
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                self.assertEqual(page.evaluate("asks.at(-1)"),{"audio":False,"video":{"facingMode":{"ideal":"user"}}})
+                self.assertTrue(page.evaluate("camera.source.hidden&&!camera.source.isConnected&&document.querySelectorAll('video').length===0"))
+                page.evaluate("perm.state='denied';perm.dispatchEvent(new Event('change'))");ended()
+                self.assertEqual(page.evaluate("camera.state"),"unavailable")
+                page.evaluate("perm.state='granted'")
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("streams.at(-1).getTracks()[0].dispatchEvent(new Event('ended'))");ended()
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("document.querySelector('#tracking').hidden=true");ended()
+                page.evaluate("document.querySelector('#tracking').hidden=false")
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
+                ended();page.evaluate("delete document.hidden")
+                begin();page.evaluate("window.dispatchEvent(new Event('pagehide'))");page.evaluate("grant()");ended()
+                # Old grant must not stop or replace a freshly requested owner.
+                begin();page.click("#stop");begin()
+                page.evaluate("grant()");ended()
+                self.assertEqual(page.evaluate("camera.state"),"requesting")
+                page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                page.click("#stop");ended()
+                begin();page.evaluate("pending.shift().reject(new DOMException('denied','NotAllowedError'))")
+                page.wait_for_function("camera.state==='unavailable'")
+                self.assertTrue(page.evaluate("camera.source===null"))
+                begin();page.evaluate("grant()");page.wait_for_function("camera.state==='live'")
+                part=camera_backdrop_html(stage_html='<p>stage</p>')
+                page.locator("body").evaluate("(el,part)=>el.insertAdjacentHTML('beforeend',part)",part)
+                page.add_script_tag(content=re.findall(r"<script>(.*?)</script>",part,re.S)[0])
+                page.click("#camera-backdrop button");ended()
+                page.evaluate("grant()")
+                expect(page.locator("#camera-backdrop video")).to_be_visible()
+                page.click("#camera-backdrop button")
+                expect(page.locator("#camera-backdrop video")).to_be_hidden()
+                ended()
+                page.evaluate("camera.dispose()")
+                self.assertEqual(requests,[])
+            finally:
+                browser.close()
+
+
 if __name__ == "__main__":
     unittest.main()

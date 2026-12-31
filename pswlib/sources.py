@@ -73,6 +73,7 @@ _JS = _JSModules({   # 📦 #710: the core browser modules are package data in p
     "records.js": asset_text("records.js"),
     "controls.js": asset_text("controls.js"),
     "handwriting.js": asset_text("handwriting.js"),
+    "camera-session.js": asset_text("camera-session.js"),
     "collection.js": asset_text("collection.js"),
     "navigation.js": asset_text("navigation.js"),
     "repository-diagnostics.js": asset_text("repository-diagnostics.js"),
@@ -322,6 +323,34 @@ export function bindHand(surface,tool){
  on("wheel",e=>{if(!tool.over?.(at(e)))return;e.preventDefault();e.stopPropagation();
   const by=e.deltaY||e.deltaX;tool.nudge(e.shiftKey?{scale:1,turn:Math.sign(by)*5}:{scale:Math.exp(-Math.max(-100,Math.min(100,by))/1000),turn:0})},{passive:false});
  return{hand:one,dispose(){one.cancel();stop.abort()}}}
+
+// A camera, controller, synthetic robot or other point source supplies normalized
+// positions with confidence and monotonic timestamp; no frame or model here.
+// project maps those positions into the same surface pixels as bindHand.
+export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,maximumJump=.45,stable=2}={}){
+ if(typeof project!=="function"||!Number.isFinite(minimumConfidence)||minimumConfidence<0||minimumConfidence>1||!Number.isFinite(maximumGap)||maximumGap<=0||!Number.isFinite(maximumJump)||maximumJump<=0||maximumJump>Math.SQRT2||!Number.isInteger(stable)||stable<1)throw TypeError("tracked hand options");
+ const id=Symbol("tracked");let enabled=false,held=false,ready=false,open=0,closed=0,last=-Infinity,previous=null;
+ function cancel(){if(held)one.cancel();held=false;ready=false;open=closed=0;previous=null}
+ function stop(){cancel();enabled=false;last=-Infinity}
+ function start(){stop();enabled=true}
+ function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();last=-Infinity}}
+ function sample(value){
+  if(!enabled)return;
+  const {timestamp,confidence,holding,x,y}=value??{};
+  if(!Number.isFinite(timestamp)||timestamp<=last||(last!==-Infinity&&timestamp-last>maximumGap)){cancel();last=Number.isFinite(timestamp)?timestamp:-Infinity;return}
+  last=timestamp;
+  if(!Number.isFinite(confidence)||confidence<minimumConfidence||confidence>1||typeof holding!=="boolean"||![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){cancel();return}
+  if(previous&&held&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){cancel();return}
+  previous={x,y};
+  let p;try{p=project(previous)}catch{cancel();return}
+  if(!p||![p.x,p.y].every(Number.isFinite)){cancel();return}
+  if(!holding){closed=0;open++;if(held&&open>=stable){one.move(id,p,timestamp);one.up(id,p,timestamp);held=false}if(open>=stable)ready=true;return}
+  open=0;if(held){one.move(id,p,timestamp);return}
+  if(!ready)return;
+  if(++closed>=stable){ready=false;closed=0;if(one.held)return;held=Boolean(one.down(id,p,timestamp));if(!held)one.up(id,p,timestamp)}
+ }
+ return{start,stop,tick,sample}
+}
 """
 
 # The seed dial: random_theme() is the reference, theme.js is Python's own generator written out for the page (CPython's Mersenne Twister, seeded the way
