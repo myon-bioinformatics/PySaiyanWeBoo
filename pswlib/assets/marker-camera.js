@@ -2,6 +2,35 @@
 import {cameraSession} from "./camera-session.js";
 import {pinchSample} from "./hand.js";
 
+// The fixed MAKIMONO delivery is requested only by an explicit consumer press.
+// The module import can be shared, but a fresh VIDEO detector belongs to each
+// activation (the caller stops the camera before aborting its detector signal).
+const localHandModules=new Map();
+export async function localHandDetector(baseURL,{numHands=1,signal}={}){
+  const base=new URL(baseURL,document.baseURI);
+  if(![1,2].includes(numHands)||typeof signal?.aborted!=="boolean"||typeof signal.addEventListener!=="function"||!["http:","https:"].includes(base.protocol)||base.origin!==location.origin||base.username||base.password||base.search||base.hash||!base.pathname.endsWith("/"))
+    throw TypeError("local hand detector assets");
+  const check=()=>{if(signal.aborted)throw new DOMException("Hand detector stopped","AbortError");};
+  check();
+  const key=base.href,at=name=>new URL(name,base).href;
+  if(!localHandModules.has(key)){
+    const ready=import(at("vision_bundle.mjs")).catch(error=>{localHandModules.delete(key);throw error;});
+    localHandModules.set(key,ready);
+  }
+  const {HandLandmarker}=await localHandModules.get(key);
+  check();
+  const detector=await HandLandmarker.createFromOptions(
+    {wasmLoaderPath:at("vision_wasm_internal.js"),wasmBinaryPath:at("vision_wasm_internal.wasm")},
+    {baseOptions:{modelAssetPath:at("hand_landmarker.task"),delegate:"CPU"},runningMode:"VIDEO",numHands});
+  let closed=false;
+  // Cleanup happens from an abort event too; a throwing backend must not leak
+  // an unhandled event error or leave this detector reusable.
+  const close=()=>{if(!closed){closed=true;try{detector.close();}catch{}}};
+  if(signal.aborted){close();check();}
+  try{signal.addEventListener("abort",close,{once:true});}catch(error){close();throw error;}
+  return detector;
+}
+
 export function framePixels(source,width,height,canvas=document.createElement("canvas")){
   canvas.width=Math.round(width);canvas.height=Math.round(height);
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
