@@ -985,7 +985,7 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
 @_from_entry
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
-    kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all")))
+    kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all"), ("decimal-v2", "spell-decimal-v2")))
     config = _attr_json(spell, ensure_ascii=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'
