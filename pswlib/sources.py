@@ -364,11 +364,13 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
    cancel();a.complete()
   }
  }
- function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();last=-Infinity}}
+ function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();if(Number.isFinite(now)&&now>last)last=now}}
  function consume(value,paired=false){
   if(!enabled)return;
   const {timestamp,confidence,holding,x,y}=value??{};
-  if(!Number.isFinite(timestamp)||timestamp<=last||(last!==-Infinity&&timestamp-last>maximumGap)){cancel();last=Number.isFinite(timestamp)?timestamp:-Infinity;return}
+  // Loss and malformed/out-of-order input cancel the operation, not its timestamp watermark.
+  if(!Number.isFinite(timestamp)||timestamp<=last){cancel();return}
+  if(last!==-Infinity&&timestamp-last>maximumGap){cancel();last=timestamp;return}
   last=timestamp;
   if((!paired&&(!Number.isFinite(confidence)||confidence<minimumConfidence||confidence>1))||typeof holding!=="boolean"||![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){cancel();return}
   if(previous&&(held||sweep)&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){cancel();return}

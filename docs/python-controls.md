@@ -141,7 +141,9 @@ points and their confidence/time, not a specific human hand. `start()` explicitl
 arms; `sample({x,y,holding,confidence,timestamp})` accepts stable begin/release
 and sends the existing hand's operations, while `tick(now)` from the owning
 session cancels stale tracking and `stop()` disarms and cancels any uncommitted
-movement. The host must tick even during missing detections, use one input mode
+movement. A loss or malformed/out-of-order sample never rewinds the session's
+monotonic timestamp watermark; only an explicit `start()` resets it for a new session.
+The host must tick even during missing detections, use one input mode
 at a time and cancel/stop on every camera lifecycle exit. No detector/model,
 camera auto-start, body data, or alternate shape/history renderer is supplied.
 Consumers should keep ordinary keyboard, tap and pointer paths. For handwriting,
