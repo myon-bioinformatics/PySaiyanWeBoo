@@ -114,7 +114,7 @@ const KANA="あいうえおかきくけこさしすせそたちつてとなに�
 const KANA_ONLY_EXTRA="ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ";
 let KANJI="";
 /** Spell alphabets: hiragana (64), hiragana/katakana ("kana"), hiragana/katakana/A–Z (128), and the 128 alphabet plus JIS kanji (4096). */
-function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 10, 64, kana, 128 or 4096");
+function spellKinds(kinds){if(kinds==="kana")return KANA.slice(0,102)+KANA_ONLY_EXTRA;if(kinds===64||kinds===128)return KANA.slice(0,kinds);if(kinds!==4096)throw new Error("kinds is 10, 64, kana, 128 or 4096, or decimal-v2");
  if(!KANJI){const jis=new TextDecoder("euc-jp",{fatal:true});let found="";for(let row=16;row<85;row++)for(let cell=1;cell<95;cell++)try{found+=jis.decode(Uint8Array.of(160+row,160+cell))}catch{}KANJI=found.slice(0,4096-KANA.length)}return KANA+KANJI}
 function crc16(bytes){let c=0xFFFF;for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c}
 function checked(bytes){const c=crc16(bytes),out=new Uint8Array(bytes.length+2);out[0]=c>>8;out[1]=c&255;out.set(bytes,2);return out}
@@ -137,7 +137,7 @@ export function through(bytes,stream,limit){return (async()=>{
  return result;
  })();
 }
-/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (10, 64, kana, 128 or 4096) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. zip ({zlibSync, unzlibSync, dictionary}: MAKIMONO's qr) deflates with a preset dictionary, which saveState then needs too. */
+/** Portable JSON as one base64url line: a 16-bit check, then its compact UTF-8 JSON. With kinds (10, 64, kana, 128, 4096 or decimal-v2) a Promise of a spell instead: a format/compression byte and the JSON, deflated when shorter. zip ({zlibSync, unzlibSync, dictionary}: MAKIMONO's qr) deflates with a preset dictionary, which saveState then needs too. */
 export function saveText(state,kinds,zip){const bytes=()=>{const json=JSON.stringify(state,portableNumber);if(typeof json!=="string")throw new Error("a save must be a JSON value");return new TextEncoder().encode(json)};
  if(kinds)return (async()=>{const raw=bytes(),plain=zip?.zlibSync?zip.zlibSync(raw,{level:9}):await through(raw,new CompressionStream("deflate"));let body=raw,form=0;
   if(plain.length<body.length){body=plain;form=1}
@@ -149,16 +149,21 @@ export function saveState(text,kinds,zip){const wrong="the save text is cut or c
  if(kinds)return (async()=>{try{const bytes=spellBytes(text,kinds),form=bytes[0]-(kinds==="kana"?2:0),body=bytes.subarray(1);if(![0,1,5].includes(form)||(form===5&&!zip?.dictionary))throw 0;return parse(form===5?zip.unzlibSync(body,{dictionary:zip.dictionary}):form?(zip?.unzlibSync?zip.unzlibSync(body):await through(body,new DecompressionStream("deflate"))):body)}catch{throw new Error(wrong)}})();
  try{const raw=atob(String(text).replace(/[ \t\r\n]/g,"").replace(/-/g,"+").replace(/_/g,"/"));return parse(unchecked(Uint8Array.from(raw,c=>c.charCodeAt(0)),wrong))}catch{throw new Error(wrong)}}
 const DIGITS=[0,3,5,8,10,13,15,17];
-/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5; 10 is digits alone on one line, 7 bytes in 17, for a QR code. 12 bytes are 19, 17, 17 or 10 characters. */
-export function spellText(data,kinds=64){if(kinds===10){const raw=[...data],c=crc16(Uint8Array.from(raw));raw.push(c>>8,c&255);let line="";
+const DAMM=["0317598642","7092154863","4206871359","1750983426","6123045978","3674209581","5869720134","8945362017","9438617205","2581436790"];
+function decimalCheck(line){let state=0;for(const digit of line)state=Number(DAMM[state][Number(digit)]);return String(state)}
+
+/** Bytes (a Uint8Array or an array of 0..255) as a spell of kinds 64 (default), kana, 128 or 4096, in lines of 5 7 5; 10 is the legacy digits-alone format, 7 bytes in 17, for a QR code; decimal-v2 explicitly wraps those digits with a version, count and Damm check digit. Legacy decimal CRC may collide. 12 bytes are 19, 17, 17 or 10 characters. */
+export function spellText(data,kinds=64){if(kinds==="decimal-v2"){const digits=spellText(data,10),checked=digits+decimalCheck(digits);return "v2:"+checked.length+":"+checked}
+ if(kinds===10){const raw=[...data],c=crc16(Uint8Array.from(raw));raw.push(c>>8,c&255);let line="";
  for(let i=0;i<raw.length;i+=7){const part=raw.slice(i,i+7);line+=String(part.reduce((n,b)=>n*256n+BigInt(b),0n)).padStart(DIGITS[part.length],"0")}return line}
  const chars=spellKinds(kinds),width=Math.log2(chars.length),bytes=Uint8Array.from(data),byte=b=>b.toString(2).padStart(8,"0");let bits="";
  if(kinds===64)for(const b of checked(bytes))bits+=byte(b);                                                  // 64: the check, the bytes
  else{for(const b of bytes)bits+=byte(b);bits+=crc16(bytes).toString(2).padStart(16,"0")+"1"}                // 128, 4096: the bytes, the check, a 1 (so their end is known)
  bits+="0".repeat((width-bits.length%width)%width);let text="";for(let i=0;i<bits.length;i+=width)text+=chars[parseInt(bits.slice(i,i+width),2)];const lines=[];
  for(let i=0;i<text.length;i+=17)lines.push([text.slice(i,i+5),text.slice(i+5,i+12),text.slice(i+12,i+17)].filter(Boolean).join(" "));return lines.join("\n")}
-/** The bytes spellText (or spell_text) wrote with the same kinds, as a Uint8Array; spaces and line breaks are ignored, and in a spell of 64 katakana reads as hiragana. A spell that is not one throws Error("じゅもんが ちがいます"). */
+/** The bytes spellText (or spell_text) wrote with the same kinds, as a Uint8Array; spaces and line breaks are ignored, and in a spell of 64 katakana reads as hiragana. A rejected spell throws Error("じゅもんが ちがいます"). Explicit decimal-v2 never falls back to the legacy decimal mode. */
 export function spellBytes(text,kinds=64){const wrong="じゅもんが ちがいます";
+ if(kinds==="decimal-v2"){const line=typeof text==="string"?text.replace(/^[ \t\r\n\u3000]+|[ \t\r\n\u3000]+$/g,""):"",match=/^v2:([1-9][0-9]*):([0-9]+)$/.exec(line);if(!match||match[0]!==line||match[1]!==String(match[2].length)||decimalCheck(match[2])!=="0")throw new Error(wrong);return spellBytes(match[2].slice(0,-1),10)}
  if(kinds===10){const line=String(text).replace(/[ \t\r\n\u3000]/g,""),raw=[];if(!/^[0-9]+$/.test(line))throw new Error(wrong);
   for(const part of line.match(/.{1,17}/g)){const size=DIGITS.indexOf(part.length),hex=BigInt(part).toString(16).padStart(size*2,"0");if(size<1||hex.length>size*2)throw new Error(wrong);for(let i=0;i<size;i++)raw.push(parseInt(hex.slice(i*2,i*2+2),16))}
   const n=raw.length-2,bytes=Uint8Array.from(raw.slice(0,Math.max(0,n)));if(n<0||crc16(bytes)!==(raw[n]<<8|raw[n+1]))throw new Error(wrong);return bytes}

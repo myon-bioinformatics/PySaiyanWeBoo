@@ -7353,6 +7353,83 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
 
+    def test_explicit_decimal_v2_spell_qr_is_opt_in_and_legacy_still_reads(self):
+        """Explicit v2 entry, mixed QR segments, exact restore and no silent fallback.
+        The existing synthetic picture fixture tests the actual UI; real QR package capacity is a separate consumer measurement."""
+        built=pagelib.render_document(trusted_html='<main class="ui-page"><h1>P</h1></main>',title="P",css=sourceslib.bundled_css())
+        spell={"scope":"code-test","module":"./code.js","private":["📋 コピー履歴"],"keys":{"🎨 設定":["pswb-theme"],"📝 下書き":["draft:*"],"📋 コピー履歴":["clip"]}}
+        html=pagelib.add_part(built,componentslib.component_parts("chrome",{"spell":spell}),at="top",scope=".ui-chrome")
+        code=SPELL_CODE_JS.replace("export function drawQR(parts){","export function drawQR(parts){window.v2Segments=parts;",1)
+        files={"top.html":html,"code.js":code}
+        root='.ui-chrome [data-menu="settings"] '
+        kept={"pswb-theme":"green","draft:one":"日本語ABC123"*3}
+        expected={"scope":"code-test","📜":kept}
+        with serve_pages(files) as origin:
+            with sync_playwright() as p:
+                browser=p.chromium.launch()
+                try:
+                    def visit(state,path="/top.html",width=390):
+                        page=browser.new_context(viewport={"width":width,"height":844}).new_page()
+                        page.goto(origin+"/top.html")
+                        page.evaluate("state=>{for(const [k,v] of Object.entries(state))localStorage.setItem(k,v)}",state)
+                        page.goto("about:blank");page.goto(origin+path)
+                        page.wait_for_selector(".ui-chrome[data-js]")
+                        return page
+                    def unfold(page):
+                        page.click(root+"> summary");page.click(root+".ui-chrome-spell > summary")
+                    saved=lambda page:page.evaluate("()=>Object.fromEntries(Object.entries(localStorage))")
+                    source=visit({**kept,"clip":"private","unregistered":"keep"})
+                    unfold(source)
+                    kinds=source.locator(root+"[data-spell-kinds]")
+                    expect(kinds).to_have_value("64")
+                    source.click(root+'[data-spell="qr"]')
+                    dialog=source.locator(root+"[data-spell-dialog]");expect(dialog).to_be_visible()
+                    parts=source.evaluate("v2Segments")
+                    self.assertEqual(parts[0],[origin+"/top.html#spell=","Byte"])
+                    self.assertEqual(parts[1][1],"Numeric")
+                    legacy=parts[1][0];self.assertEqual(partslib.save_state(legacy,10),expected)
+                    source.keyboard.press("Escape");expect(dialog).to_be_hidden()
+                    kinds.select_option("decimal-v2")
+                    source.click(root+'[data-spell="write"]')
+                    box=source.locator(root+"[data-spell-text]")
+                    expect(box).to_have_value(re.compile(r"^v2:[1-9][0-9]*:[0-9]+$"))
+                    envelope=box.input_value()
+                    self.assertRegex(envelope,r"^v2:[1-9][0-9]*:[0-9]+$")
+                    self.assertEqual(partslib.save_state(envelope,"decimal-v2"),expected)
+                    source.click(root+'[data-spell="qr"]');expect(dialog).to_be_visible()
+                    parts=source.evaluate("v2Segments")
+                    self.assertEqual([x[1] for x in parts],["Byte","Numeric"])
+                    self.assertEqual(parts[0][0]+parts[1][0],origin+"/top.html#spell="+envelope)
+                    self.assertRegex(parts[0][0],r"#spell=v2:[1-9][0-9]*:$")
+                    self.assertRegex(parts[1][0],r"^[0-9]+$")
+                    photo=dialog.locator("svg").screenshot()
+                    target=visit({"pswb-theme":"red","mine":"kept"})
+                    before=saved(target);unfold(target)
+                    target.locator(root+"[data-spell-file]").set_input_files({"name":"v2.png","mimeType":"image/png","buffer":photo})
+                    box=target.locator(root+"[data-spell-text]");expect(box).to_have_value(envelope)
+                    self.assertEqual(saved(target),before)
+                    with target.expect_navigation():
+                        target.click(root+'[data-spell="cast"]')
+                    self.assertEqual(saved(target),{**kept,"mine":"kept"})
+                    # A v2 envelope is never silently reinterpreted as old.
+                    at=envelope.rfind(":")+1;digit=envelope[at];mutated=envelope[:at]+str((int(digit)+1)%10)+envelope[at+1:]
+                    for bad in (mutated,envelope[:-1],envelope.replace("v2:","v2:0",1)):
+                        invalid=visit({"pswb-theme":"red"},"/top.html#spell="+bad)
+                        expect(invalid.locator(root+"[data-spell-said]")).to_have_text("⚠️ じゅもんが ちがいます")
+                        self.assertEqual(saved(invalid),{"pswb-theme":"red"})
+                        self.assertEqual(invalid.url,origin+"/top.html")
+                        invalid.context.close()
+                    # Legacy address stays readable without requiring v2.
+                    old=visit({},"/top.html#spell="+legacy)
+                    expect(old.locator(root+"[data-spell-text]")).to_have_value(legacy)
+                    self.assertEqual(saved(old),{})
+                    with old.expect_navigation():
+                        old.click(root+'[data-spell="cast"]')
+                    self.assertEqual(saved(old),kept)
+                finally:
+                    browser.close()
+
+
     def test_shared_input_history_and_floating_common_operations(self):
         """The same native source actions, RAM-only input history and one pinned common panel."""
         acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
@@ -9435,16 +9512,16 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     page.select_option('.ui-chrome [data-lang]', 'ja')
                     kinds_select.select_option('kana')
                     expect(kinds_select.locator('option')).to_have_text([
-                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）'])
+                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）', '数字（v2・検査付き）'])
                     page.select_option('.ui-chrome [data-lang]', 'en')
                     expect(kinds_select.locator('option')).to_have_text([
-                        'Hiragana', 'Hiragana + Katakana', 'Hiragana + Katakana + Latin letters', 'All (+ Kanji)'])
+                        'Hiragana', 'Hiragana + Katakana', 'Hiragana + Katakana + Latin letters', 'All (+ Kanji)', 'Digits (v2, checked)'])
                     expect(kinds_select).to_have_value('kana')
-                    expect(kinds_select.locator('option')).to_have_count(4)
-                    self.assertEqual(kinds_select.locator('option').evaluate_all('(nodes) => nodes.map(n => n.value)'), ['64', 'kana', '128', '4096'])
+                    expect(kinds_select.locator('option')).to_have_count(5)
+                    self.assertEqual(kinds_select.locator('option').evaluate_all('(nodes) => nodes.map(n => n.value)'), ['64', 'kana', '128', '4096', 'decimal-v2'])
                     page.select_option('.ui-chrome [data-lang]', 'ja')
                     expect(kinds_select.locator('option')).to_have_text([
-                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）'])
+                        'ひらがな', 'ひらがな＋カタカナ', 'ひらがな＋カタカナ＋英字', 'all（＋漢字）', '数字（v2・検査付き）'])
                     kinds_select.select_option('64')
                     page.select_option('.ui-chrome [data-lang]', 'fr')
                     page.evaluate("localStorage.setItem('ui-world:village', JSON.stringify({gold: 65, bag: ['やくそう']}))")   # a page's own
@@ -9452,7 +9529,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     kept = {k: v for k, v in page.evaluate(stored).items() if k in keys}
                     self.assertEqual(set(kept) >= {'pswb-theme', 'ui-world:village'}, True)
                     texts = {}
-                    for kinds, mark in ((64, 'あ'), (4096, '漢')):
+                    for kinds, mark in ((64, 'あ'), (4096, '漢'), ('decimal-v2', 'v2:')):
                         page.select_option('.ui-chrome [data-spell-kinds]', str(kinds))
                         page.click('.ui-chrome [data-spell="write"]')
                         page.wait_for_function("document.querySelector('.ui-chrome [data-spell-text]').value !== ''")
@@ -9462,7 +9539,7 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.fill('.ui-chrome [data-spell-text]', '')
                     self.assertTrue(set(texts[64]) <= set('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ \n'))
                     self.assertLess(len(texts[4096]), len(texts[64]))                                   # 漢: the shortest, to paste
-                    for kinds in (64, 4096):                                                             # 🔮 on an emptied browser
+                    for kinds in (64, 4096, 'decimal-v2'):                                               # 🔮 on an emptied browser
                         page.evaluate("keys => keys.forEach(key => localStorage.removeItem(key))", keys)
                         page.reload()
                         page.wait_for_selector('.ui-chrome[data-js]')

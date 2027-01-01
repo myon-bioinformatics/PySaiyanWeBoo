@@ -459,7 +459,7 @@ def _load_portable_save(raw: bytes) -> Any:
 
 def save_text(state: Any, kinds: int | str | None = None, *, dictionary: bytes = b"") -> str:
     """📦 Portable JSON as one base64url line to copy or keep in a file: a 16-bit check, then its compact UTF-8 JSON. With ``kinds``
-    (10, 64, "kana", 128 or 4096) a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
+    (10, 64, "kana", 128, 4096 or "decimal-v2") a spell instead (``spell_text``): a format/compression byte and the JSON, deflated when shorter — as all (4096) a
     long JSON is a fraction of the line's characters, to paste into notes or let the browser remember. ``dictionary`` (bytes such saves
     often hold) is deflate's preset dictionary: a short state shrinks to about half, and ``save_state`` needs the same one. ``save_state`` (and records.js's
     ``saveState``) read it back. So a page can go on where it stopped on another device or after its storage is gone. Use strings for
@@ -507,16 +507,16 @@ def _spell_kinds(kinds: int | str) -> int | str:
     if kinds == "kana":
         extra = re.search(r'const KANA_ONLY_EXTRA="([^"]{26})"', sourceslib._JS["records.js"])[1]
         return spell_alphabet(128)[:102] + extra
-    if kinds == 10:
-        return 10
+    if kinds in (10, "decimal-v2"):
+        return kinds
     if kinds not in (64, 128, 4096):
-        raise ValueError("kinds is 10, 64, kana, 128 or 4096")
+        raise ValueError("kinds is 10, 64, kana, 128 or 4096, or decimal-v2")
     return spell_alphabet(kinds)
 
 def spell_text(data: bytes, kinds: int | str = 64) -> str:
     """📜 ``data`` as a spell (ふっかつのじゅもん) in lines of 5 7 5. ``kinds`` selects 64 (hiragana, 6 bits),
     "kana" (hiragana and katakana, 7 bits), 128 (kana and A–Z, 7 bits) or 4096 (the 128 alphabet plus JIS kanji, 12 bits).
-    12 bytes are 19, 17, 17 or 10 characters. 10 is digits alone on one line, 7 bytes in 17: what a QR code holds most of. A spell of 64 is a 16-bit check and the bytes;
+    12 bytes are 19, 17, 17 or 10 characters. 10 is legacy digits alone (CRC can collide), 7 bytes in 17. "decimal-v2" explicitly wraps those digits with version, exact count and Damm check. A spell of 64 is a 16-bit check and the bytes;
     the other modes use the bytes, the check and a 1 (so their end is known). The check is CRC-16/CCITT-FALSE: in a spell of
     64 or 128, one wrong character or two swapped neighbours never pass; any other change passes once in 65,536. records.js's
     ``spellText`` is the twin; ``spell_bytes`` reads it back and ``bits_pack`` makes the bytes."""
@@ -526,8 +526,8 @@ def spell_text(data: bytes, kinds: int | str = 64) -> str:
 
 def spell_bytes(text: str, kinds: int | str = 64) -> bytes:
     """📜 The bytes ``spell_text`` (or records.js's ``spellText``) wrote with the same ``kinds``. Spaces and line breaks are ignored,
-    and in a spell of 64 katakana reads as hiragana; a spell that is not one (a character off, two swapped, one missing) is
-    ValueError("じゅもんが ちがいます")."""
+    and in a spell of 64 katakana reads as hiragana. Rejected spells raise ValueError("じゅもんが ちがいます").
+    Legacy decimal CRC can collide; decimal-v2 checks explicit version, exact digit count and Damm digit without falling back."""
     from pswlib.cacherecycle import unspell
 
     # records.js accepts only these five spaces. The numeric 64 mode enables katakana folding.
