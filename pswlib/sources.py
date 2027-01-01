@@ -766,7 +766,7 @@ _JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1
              "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
 """}
 
-_IMAGE_STUDIO_PREAMBLE = []  # keep helper assembly order, without building the studio program for ordinary UI
+_IMAGE_STUDIO_PREAMBLE = [_js_take("input.js", "historyClass")]  # keep the existing shared lines at the front; history follows them
 
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
                         "imagestudio.js": ("space", "pyStrip")}.items():
@@ -779,7 +779,6 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "imagestudio.js"),
-                              ("input.js", "historyClass"): ("imagestudio.js",),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",

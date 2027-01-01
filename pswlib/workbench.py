@@ -450,7 +450,7 @@ def _workbench_core():
     def part(start, end):
         return script[script.index(start):script.index(end)]
 
-    return ("globalThis.StudioCore = (() => {\n" + part("const SPACE=", "const CLIPBOARD_MESSAGES=") + part("const SCHEMA=", "const WSPACE=")
+    return ("globalThis.StudioCore = (() => {\n" + part("const SPACE=", "function historyClass(") + part("const MAX_IMAGE=", "const CLIPBOARD_MESSAGES=") + part("const SCHEMA=", "const WSPACE=")
             + part("const heatmapDefaultPalette=", "const inRanges=") + r"""FONTS.sans="Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif";
 useCanvasMetrics(typeof document!=="undefined");
 const segments=granularity=>{const cut=new Intl.Segmenter("ja",{granularity});return text=>Array.from(cut.segment(text),part=>part.segment)},words=segments("word"),graphemes=segments("grapheme");
