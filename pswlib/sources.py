@@ -726,7 +726,8 @@ _spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index
 _JS["chrome.js"] = (asset_text("chrome.js").replace("/* __PSWB_CAMERA_SESSION__ */\n", _js_take("camera-session.js", "cameraSession"), 1)
                     .replace("/* __PSWB_FRAME_PIXELS__ */\n", _js_take("marker-camera.js", "framePixels"), 1)
                     .replace("/* __PSWB_SPELL_CODEC__ */\n", _spell_codec, 1)
-                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1))
+                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1)
+                    .replace("/* __PSWB_OPERATION_BAR__ */\n", _js_take("ui.js", "bindOperationBar"), 1))
 
 _JS["coordinates.js"] = asset_text("coordinates.js")
 
@@ -778,10 +779,11 @@ for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.j
 # 🔗 One way to copy and one way to ask: ui.js's copyText (with its fallback for plain http and old WebViews) in every module that copies,
 # and confirm.js's askConfirm (the shared sheet) where a task asks before it replaces your work. Each module still runs alone on its page.
 for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js", "imagestudio.js"),
+                              ("input.js", "historyClass"): ("imagestudio.js",),
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js"),
+                                                  "scroll.js", "switch.js", "input.js"),
                               ("confirm.js", "askConfirm"): ("imagestudio.js",)}.items():
     for _module in _into:
         _code = _js_take(_from, _name)
