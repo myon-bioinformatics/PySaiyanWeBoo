@@ -730,7 +730,8 @@ def test_core_css_is_the_small_bundle():
     # 6380: plus the terminal theme's light palette (231 bytes, the same 48 to spare as before).
     # 6600: plus the 203-byte textarea field-sizing rule in components.css (same spare, rounded).
     # 6950: plus the 336-byte opt-in .ui-stagger rule in components.css (same spare, rounded).
-    assert len(core) < 6950 < len(sourceslib.bundled_css())
+    # 7150: plus the 172-byte opt-in .ui-clamp rule in components.css (same spare, rounded).
+    assert len(core) < 7150 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
@@ -780,6 +781,20 @@ def test_ui_stagger_is_opt_in_and_reduced_motion_safe():
     assert "animation-delay:min(calc((sibling-index() - 1)*40ms),400ms)" in css
     assert css.count("sibling-index") == 2  # the @supports probe and the delay
     assert css.count("ui-stagger") == 5  # 2 selectors, --ui-stagger-i, animation name, keyframes name
+
+
+def test_ui_clamp_is_opt_in_with_prefixed_fallback_first():
+    css = sourceslib.css_source("components.css")
+    # Opt-in only (.ui-clamp): no existing component truncates its text.
+    # Fallback first: the -webkit- trio every current browser needs, then the
+    # standard line-clamp (Chrome 162) with the same --ui-clamp-lines count,
+    # so supporting browsers take the unprefixed declaration and the rest
+    # keep the prefixed clamp. The full text stays in the DOM either way.
+    assert (".ui-clamp{display:-webkit-box;-webkit-box-orient:vertical;"
+            "-webkit-line-clamp:var(--ui-clamp-lines,3);"
+            "line-clamp:var(--ui-clamp-lines,3);overflow:hidden}") in css
+    assert css.count("line-clamp") == 2  # the prefixed fallback and the standard property
+    assert css.count("ui-clamp") == 3  # the class and the two --ui-clamp-lines reads
 
 
 def test_write_bundle_and_check_bundle_round_trip(tmp_path):
