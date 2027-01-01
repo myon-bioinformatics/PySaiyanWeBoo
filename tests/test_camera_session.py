@@ -101,6 +101,35 @@ const source=new vm.SourceTextModule(SOURCE,{context,importModuleDynamically:asy
                 "require('node:assert/strict').equal(child.status,0,child.stderr||String(child.error));"
                 "console.log(child.stdout);")
 
+    @unittest.skipUnless(node26(), "Node 26 for shared held-motion detector")
+    def test_held_shake_reversal_ignores_noise_release_and_loss(self):
+        code = js_source("hand.js").replace("export ", "") + r"""
+const assert=require("node:assert/strict");
+const detector=shakeMotion(), rings=[];
+const tool={grab:()=>true,move(){},motion(p,t){if(detector.sample(p,t))rings.push(t)},spread(){detector.reset()},drop(){detector.reset()},cancel(){detector.reset()}};
+const one=hand(tool), at=x=>({x,y:.5});
+one.down("p",at(.5),0);
+for(let k=1;k<=8;k++)one.move("p",at(.5+(k%2?.015:-.015)),k*20);
+assert.deepEqual(rings,[]);
+one.move("p",at(.62),180);one.move("p",at(.5),240);assert.deepEqual(rings,[240]);
+one.move("p",at(.62),300);one.move("p",at(.5),390);assert.deepEqual(rings,[240,390]);
+one.up("p",at(.62),400);assert.deepEqual(rings,[240,390]);
+one.down("p",at(.5),500);one.move("p",at(.62),600);one.cancel();one.down("q",at(.5),700);
+one.move("q",at(.62),800);one.move("q",at(.5),1300);assert.deepEqual(rings,[240,390]);one.cancel();
+// Existing tracked hand requires stable open/closed samples. Final open move remains a normal pose update, but is not a shake.
+const api=trackedHand(one,{project:p=>p}),sample=(timestamp,holding,x=.5,confidence=1)=>api.sample({timestamp,holding,x,y:.5,confidence});
+api.start();sample(1400,false);sample(1440,false);sample(1480,true);sample(1520,true);sample(1580,true,.62);
+sample(1640,false,.5);sample(1680,false,.5);assert.deepEqual(rings,[240,390]);assert.equal(one.held,false);
+sample(1720,true);sample(1760,true);sample(1820,true,.62);sample(1880,true,.5);assert.deepEqual(rings,[240,390,1880]);
+sample(1940,true,.62,.2);assert.equal(one.held,false);sample(2000,true,.5);assert.deepEqual(rings,[240,390,1880]);
+api.stop();one.down("z",at(.5),2100,{turning:true});one.move("z",at(.62),2160);one.move("z",at(.5),2220);one.up("z",at(.5),2240);assert.deepEqual(rings,[240,390,1880]);
+one.down("a",at(.5),2300);one.move("a",at(.62),2340);one.down("b",at(.3),2380);one.move("b",at(.2),2420);one.up("b",at(.2),2460);one.move("a",at(.5),2500);one.up("a",at(.5),2540);assert.deepEqual(rings,[240,390,1880]);
+for(const bad of [{excursion:0},{maximumJump:.01},{reversal:2},{maximumGap:0}])assert.throws(()=>shakeMotion(bad),TypeError);
+const d=shakeMotion();assert.equal(d.sample(at(.5),0),false);assert.equal(d.sample(at(.62),100),false);assert.equal(d.sample(at(.5),90),false);assert.equal(d.sample({x:NaN,y:0},110),false);assert.equal(d.sample(at(.5),120),false);assert.equal(d.sample(at(1.2),140),false);assert.equal(d.sample(at(.5),150),false);
+assert.equal(d.sample(at(.62),300),false);assert.equal(d.sample(at(.5),200),false);assert.equal(d.sample(at(.62),210),false);assert.equal(d.sample(at(.5),220),false);assert.equal(d.sample(at(.5),350),false);assert.equal(d.sample(at(.62),400),false);assert.equal(d.sample(at(.5),450),true);
+"""
+        node_js(code)
+
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_tracker_adapter_uses_the_existing_hand_transaction(self):
         code = js_source("hand.js").replace("export ", "") + r"""

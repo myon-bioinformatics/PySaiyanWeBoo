@@ -274,11 +274,12 @@ const DEG=180/Math.PI;
 export const nearAngle=a=>((a+180)%360+360)%360-180;
 export const angleAt=(x,y)=>Math.atan2(x,-y)*DEG;
 /** tool: grab(point,{turning}) says whether something was taken; move(point); spread({scale,turn}) since the second finger came (turn in degrees, clockwise);
- * drop({x,y,vx,vy,tap}) with the speed in px/s; cancel() puts it back. Any source calls down / move / up / cancel with an id, a point and a time in ms. */
+ * drop({x,y,vx,vy,tap}) with the speed in px/s; cancel() puts it back. Optional motion(point,timestamp) receives a held single-pointer position, never the final camera release position.
+ * Any source calls down / move / up / cancel with an id, a point and a time in ms. */
 export function hand(tool){
  const fingers=new Map();let held=false,pair=null,swing=null,settled=false,trail=[],way=0;
  const two=()=>{const [a,b]=[...fingers.values()];return{size:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),angle:angleAt(b.x-a.x,b.y-a.y)}};
- const start=(p,t,turning)=>{held=Boolean(tool.grab(p,{turning}));pair=null;swing=held&&turning?p:null;settled=false;way=0;trail=[{...p,t}];return held};
+ const start=(p,t,turning)=>{held=Boolean(tool.grab(p,{turning}));pair=null;swing=held&&turning?p:null;settled=false;way=0;trail=[{...p,t}];if(held&&!turning)tool.motion?.(p,t);return held};
  return{
   get held(){return held},
   down(id,p,t=0,{turning=false}={}){
@@ -289,13 +290,13 @@ export function hand(tool){
    if(!held)start({x:(a.x+b.x)/2,y:(a.y+b.y)/2},t,false);
    if(held){pair={...two(),turn:0};way=Infinity}
    return held},
-  move(id,p,t=0){
+  move(id,p,t=0,{releasing=false}={}){
    const last=fingers.get(id);if(!last)return held;
    fingers.set(id,p);if(!held)return false;
    way+=Math.hypot(p.x-last.x,p.y-last.y);
    if(pair&&fingers.size===2){const now=two();pair.turn+=nearAngle(now.angle-pair.angle);pair.angle=now.angle;tool.spread({scale:now.size/pair.size,turn:pair.turn})}
    else if(swing)tool.spread({scale:1,turn:(p.x-swing.x)/2});
-   else if(!settled){trail=[...trail.filter(one=>t-one.t<=100),{...p,t}];tool.move(p)}
+   else if(!settled){trail=[...trail.filter(one=>t-one.t<=100),{...p,t}];tool.move(p);if(!releasing)tool.motion?.(p,t)}
    return true},
   up(id,p,t=0){
    if(!fingers.has(id))return held;
@@ -327,6 +328,33 @@ export function bindHand(surface,tool){
  on("wheel",e=>{if(!tool.over?.(at(e)))return;e.preventDefault();e.stopPropagation();
   const by=e.deltaY||e.deltaX;tool.nudge(e.shiftKey?{scale:1,turn:Math.sign(by)*5}:{scale:Math.exp(-Math.max(-100,Math.min(100,by))/1000),turn:0})},{passive:false});
  return{hand:one,dispose(){one.cancel();stop.abort()}}}
+
+/** A deliberate short back-and-forth excursion, in caller-normalized surface units.
+ * One event per qualified reversal; no timer, device sensor, or sound dependency.
+ * Sample the held point with the existing monotonic input timestamp; reset on release/cancel/spread. */
+export function shakeMotion({excursion=.07,maximumGap=300,swingTime=450,cooldown=150,maximumJump=.5,reversal=.6}={}){
+ if(![excursion,maximumGap,swingTime,cooldown,maximumJump,reversal].every(Number.isFinite)||excursion<=0||maximumJump<excursion||maximumGap<=0||swingTime<=0||cooldown<0||reversal<=0||reversal>1)throw TypeError("shake motion options");
+ let anchor=null,previous=null,direction=null,lastRing=-Infinity,watermark=-Infinity;
+ const clear=()=>{anchor=previous=direction=null};
+ function reset(){clear();lastRing=watermark=-Infinity}
+ function sample(point,t){
+  const {x,y}=point??{};
+  if(!Number.isFinite(t)||t<=watermark){clear();return false}
+  const gap=t-watermark;watermark=t;
+  if(![x,y].every(Number.isFinite)){clear();return false}
+  const now={x,y,t};
+  if(gap>maximumGap||previous&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){clear();anchor=previous=now;return false}
+  previous=now;
+  if(!anchor||t-anchor.t>swingTime){anchor=now;direction=null;return false}
+  const dx=x-anchor.x,dy=y-anchor.y,length=Math.hypot(dx,dy);
+  if(length<excursion)return false;
+  const next={x:dx/length,y:dy/length,t},back=direction&&t-direction.t<=swingTime&&next.x*direction.x+next.y*direction.y<=-reversal;
+  anchor=now;direction=next;
+  if(back&&t-lastRing>=cooldown){lastRing=t;return true}
+  return false
+ }
+ return{sample,reset}
+}
 
 /** One hand of a detector (21 points, 0..1 of the picture, wrist first) as a place and a grip: between the tips of the thumb and the index finger, held while they
  * are closed. It closes at a third of the palm and opens at half, so a trembling pinch stays one. mirror: a camera that faces the person. */
@@ -390,7 +418,7 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
   if(!p||![p.x,p.y].every(Number.isFinite)){cancel();return}
   if(sweep){sweepSample(p,{x,y,timestamp},holding);return}
   if(held&&joins&&!one.holds(id)){held=false;ready=false}   // the other hand ended it
-  if(!holding){closed=0;open++;if(held&&open>=stable){one.move(id,p,timestamp);one.up(id,p,timestamp);held=false}if(open>=stable)ready=true;return}
+  if(!holding){closed=0;open++;if(held&&open>=stable){one.move(id,p,timestamp,{releasing:true});one.up(id,p,timestamp);held=false}if(open>=stable)ready=true;return}
   open=0;if(held){one.move(id,p,timestamp);return}
   if(!ready)return;
   if(++closed>=stable){ready=false;closed=0;if(one.held&&!joins)return;one.down(id,p,timestamp);held=one.holds(id);if(!held)one.up(id,p,timestamp)}
