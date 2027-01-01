@@ -694,6 +694,12 @@ def _fit_static_figure(markup):
             + markup[found.end():])
 
 
+def _figure_fit_requested(figure_display):
+    if figure_display not in ("native", "fit"):
+        raise ValueError("figure_display must be native or fit")
+    return figure_display == "fit"
+
+
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
                     kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal", figure_display="native"):
     """Return a fresh map of trusted callbacks for the selected providers.
@@ -722,8 +728,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     """
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
-    if figure_display not in ("native", "fit"):
-        raise ValueError("figure_display must be native or fit")
+    fit_static = _figure_fit_requested(figure_display)
     kinds = _validate_fence_options(kinds, toon, markdown)
     if blocks == "prose":
         if toon is None or "blocks" in kinds:
@@ -756,7 +761,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                     div_id=f"market-figure-{next(sequence)}",
                 )
         else:
-            if figure_display == "fit":
+            if fit_static:
                 def charts(body):
                     return _fit_static_figure(dragowing.figure_fence_html(body, **spacing))
             else:
@@ -897,14 +902,18 @@ def table_scroll_css():
     )
 
 
-def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
+def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_display="native"):
     """Return host styles for rendered rich blocks, without re-rendering them.
 
     Add external-provider styles only when their generated markup is present.
     DRAgoWing keeps ownership of figure geometry; the host keeps the drawing (an inline SVG, or a GIF image) at
     native width in a locally scrolling figure instead of shrinking labels, unless
     the host opts static SVG into a screen-only fit view with a native-size control.
+    Live hosts can declare figure_display="fit" before their first drawing is
+    inserted, even when the initial fragment contains no figures. The same
+    provider styles are included once, just as for a pre-rendered fit figure.
     """
+    fit_static = _figure_fit_requested(figure_display) or 'data-figure-display="fit"' in fragment
     import pysaiyanweboo as ui
     from pswlib import page as pagelib
     css = pagelib.page_fragment_css(fragment)
@@ -914,7 +923,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
         css += caption_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
         css += ascii_artist.flow_fragment_css(theme=theme)
-    if 'class="dragowing-figure"' in fragment:
+    if 'class="dragowing-figure"' in fragment or fit_static:
         css += (
             "figure.dragowing-figure{box-sizing:border-box;max-width:100%;margin:16px 0;"
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
@@ -922,7 +931,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
             "figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}"
             "figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}"
         )
-    if 'data-figure-display="fit"' in fragment:
+    if fit_static:
         css += (
             '@media screen{figure.dragowing-figure[data-figure-display=fit]{min-width:0;overscroll-behavior-x:contain}'
             'figure.dragowing-figure[data-figure-display=fit]>svg{max-width:100%!important;height:auto}'

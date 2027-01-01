@@ -671,6 +671,72 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                     finally:
                         page.close()
 
+    def test_live_static_figure_styles_are_ready_before_first_drawing(self):
+        """A scriptless live preview must not require a pre-existing static figure to load the fit styles."""
+        md, dw, toon = _markdown(), _dragowing(), _toon()
+        source = md.code_block(toon.dumps({"bar": {"labels": ["基準", "変更後"], "values": [416, 369],
+                                                    "title": "初めての図", "orientation": "h",
+                                                    "value_suffix": " 秒"}}), "toon")
+        renderers = market.fence_renderers(markdown=md, dragowing=dw, toon=toon,
+                                           figure_spacing="narrow", figure_display="fit")
+        fragment = md.markdown_to_html(source, fence_renderers=renderers, **market.prose_options())
+        for width in (320, 390, 1280):
+            for theme in ("github-like", "terminal"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    try:
+                        page.set_content(pagelib.render_document(
+                            title="Live", theme=theme,
+                            trusted_html='<main class="ui-page"><p>最初の本文</p></main>',
+                            css=themelib.core_css(theme) + market.fragment_css("", figure_display="fit")))
+                        self.assertEqual(page.locator("figure.dragowing-figure").count(), 0)
+                        page.locator("main").evaluate("(node, markup) => {node.innerHTML=markup}", fragment)
+                        page.evaluate("document.fonts.ready")
+                        figure = page.locator("figure.dragowing-figure")
+                        self.assertEqual(figure.count(), 1)
+                        control = figure.get_by_role("checkbox", name="原寸 / Full size")
+                        svg = figure.locator(":scope > svg")
+                        self.assertEqual(svg.count(), 1)
+                        raw = svg.evaluate("e=>e.outerHTML")
+                        def geometry():
+                            return svg.evaluate("""e => ({
+                                width: e.getBoundingClientRect().width, intrinsic: e.viewBox.baseVal.width,
+                                labels: [...e.querySelectorAll('text')].map(t => {
+                                    const m=t.getScreenCTM();
+                                    return {label:t.textContent, px:parseFloat(getComputedStyle(t).fontSize)*Math.hypot(m.a,m.b)};
+                                })
+                            })""")
+                        fit = geometry()
+                        self.assertFalse(control.is_checked())
+                        self.assertAlmostEqual(fit["width"], min(fit["intrinsic"], figure.evaluate("e=>e.clientWidth")), delta=1)
+                        self.assertTrue(figure.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                        control.check()
+                        native = geometry()
+                        self.assertAlmostEqual(native["width"], native["intrinsic"], delta=1)
+                        self.assertEqual(svg.evaluate("e=>e.outerHTML"), raw)
+                        self.assertGreaterEqual(min(item["px"] for item in native["labels"]), 12)
+                        self.assertEqual([item["label"] for item in fit["labels"]],
+                                         [item["label"] for item in native["labels"]])
+                        for compact, detail in zip(fit["labels"], native["labels"]):
+                            self.assertAlmostEqual(compact["px"], detail["px"] * fit["width"] / native["width"], delta=.25)
+                        state = horizontal_scroll_checkpoint(figure, require_scroll=fit["width"] < native["width"] - 1)
+                        self.assertTrue(state["ok"] and state["restored"], state)
+                        control.focus()
+                        control.press("Space")
+                        self.assertFalse(control.is_checked())
+                        self.assertAlmostEqual(geometry()["width"], fit["width"], delta=1)
+                        page.emulate_media(media="print")
+                        self.assertFalse(control.is_visible())
+                        self.assertEqual(svg.evaluate("e=>getComputedStyle(e).maxWidth"), "none")
+                        print("first-chart geometry:", json.dumps({
+                            "viewport": width, "theme": theme, "fit_width": fit["width"], "native_width": native["width"],
+                            "fit_min_label_px": min(item["px"] for item in fit["labels"]),
+                            "native_min_label_px": min(item["px"] for item in native["labels"]),
+                        }, ensure_ascii=False))
+                    finally:
+                        page.close()
+
     def test_comparison_card_native_chart_and_metrics(self):
         """Keep the existing static chart and stats inside a responsive card."""
         dw = _dragowing()

@@ -372,6 +372,13 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn(':has(>.ui-figure-size>input:checked)>svg{max-width:none!important}', css)
         self.assertIn('@media print{.ui-figure-size{display:none}}', css)
         self.assertNotIn('ui-figure-size', market.fragment_css(static))
+        # A live host can prepare the very same styles before any chart exists.
+        # Pre-rendered fit figures still auto-select them and never duplicate CSS.
+        self.assertEqual(market.fragment_css("", figure_display="fit"), css)
+        self.assertEqual(market.fragment_css(fitted, figure_display="fit"), css)
+        self.assertEqual(market.fragment_css("<p>plain</p>", figure_display="fit"), css)
+        self.assertNotIn("dragowing-figure", market.fragment_css(""))
+        self.assertEqual(market.fragment_css(static, figure_display="native"), market.fragment_css(static))
         for content in nonstatic:
             with self.subTest(content=content):
                 provider.figure_fence_html.return_value = content
@@ -382,8 +389,11 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(renderer["dragowing-figure"](source), static)
         custom.assert_called_once_with({}, div_id="market-figure-1")
         for invalid in (None, True, "stretch", []):
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                market.fence_renderers(figure_display=invalid)
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    market.fence_renderers(figure_display=invalid)
+                with self.assertRaises(ValueError):
+                    market.fragment_css("", figure_display=invalid)
 
     def test_comparison_cards_share_interactive_sequence(self):
         def fragment(source, *, fence_renderers, **_):
