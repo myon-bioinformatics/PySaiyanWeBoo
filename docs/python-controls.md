@@ -151,7 +151,8 @@ Consumers should keep ordinary keyboard, tap and pointer paths.
 `marker-camera.js` exports `handCamera({root, view, detect, tracker, seen, mirror, active, changed})`, a bare hand before
 the camera: the host passes its own on-device `detect(source, timestamp)` (21 points and aligned, reliable `Left` or `Right`
 handedness categories, as MAKIMONO's `hand-landmarker` gives) and a `trackedHand`. Closing thumb and index finger takes,
-opening the **same tracked hand** lets go (`pinchSample`). Array order is not an identifier. Start with one labelled hand;
+opening the **same tracked hand** lets go (`pinchSample`). The thumb on the middle or ring finger, with the index
+finger clearly off it, is a sign of its own: `seen` gets it as `other` (`12` or `16`, else `0`), and it never takes. Array order is not an identifier. Start with one labelled hand;
 subsequent tracking requires palm continuity and sufficiently separated labelled detections. Foreign, ambiguous or
 unlabelled hands are missed frames. The tracker alone
 decides the allowed gap and cancels a lost operation rather than dropping it. Its `tick` returns whether it has cancelled

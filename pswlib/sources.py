@@ -357,13 +357,17 @@ export function shakeMotion({excursion=.07,maximumGap=300,swingTime=450,cooldown
 }
 
 /** One hand of a detector (21 points, 0..1 of the picture, wrist first) as a place and a grip: between the tips of the thumb and the index finger, held while they
- * are closed. It closes at a third of the palm and opens at half, so a trembling pinch stays one. mirror: a camera that faces the person. */
-export function pinchSample(points,{aspect=1,mirror=true,holding=false}={}){
+ * are closed. It closes at a third of the palm and opens at half, so a trembling pinch stays one. mirror: a camera that faces the person.
+ * other: the thumb on the middle (12) or ring finger (16) instead, with the index finger clearly off it, is a sign of its own and never a grip; 0 when it is not made.
+ * Pass the last answer's other back, as holding. A pinch of thumb, index and middle finger together is the ordinary grip. */
+export function pinchSample(points,{aspect=1,mirror=true,holding=false,other=0}={}){
  if(!Array.isArray(points)||points.length!==21)return null;
  const far=(a,b)=>Math.hypot((points[a].x-points[b].x)*aspect,points[a].y-points[b].y),palm=Math.max(far(0,9),1.2*far(5,17));
- const x=(points[4].x+points[8].x)/2,y=(points[4].y+points[8].y)/2,grip=far(4,8)/palm;
- if(!(palm>0)||![x,y,grip].every(Number.isFinite))return null;
- return{x:mirror?1-x:x,y,holding:grip<(holding?.5:1/3)}}
+ const grip=k=>{const n=far(4,k)/palm;return Number.isFinite(n)?n:Infinity},index=grip(8),held=index<(holding?.5:1/3);
+ const sign=held?0:[12,16].filter(k=>grip(k)<(k===other?.5:1/3)&&grip(k)*1.5<index).sort((a,b)=>grip(a)-grip(b))[0]??0,tip=sign||8;
+ const x=(points[4].x+points[tip].x)/2,y=(points[4].y+points[tip].y)/2;
+ if(!(palm>0)||![x,y,index].every(Number.isFinite))return null;
+ return{x:mirror?1-x:x,y,holding:held,other:sign}}
 // A camera, controller, synthetic robot or other point source supplies normalized
 // positions with confidence and monotonic timestamp; no frame or model here.
 // project maps those positions into the same surface pixels as bindHand.
