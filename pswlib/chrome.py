@@ -452,28 +452,54 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
 # 🔊 The page read aloud. One press on the emoji reads from the first text on the screen: each box of text the page shows, as it is written, its
 # <ruby> with the reading (so what the eye sees and what the voice says is one text). Japanese is the voice's (``speak``, fetched on that press);
 # an explicitly chosen compatible device voice can replace it; other languages use a local speechSynthesis voice only.
-READ_ALOUD_CSS = """@layer components{.ui-read .ui-button{padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}[data-ui-read-start][aria-pressed=true],[data-ui-read-start][data-read-error]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
+READ_ALOUD_CSS = """@layer components{.ui-read .ui-button{padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}@media screen{::highlight(pswb-read-sentence){background-color:color-mix(in srgb,var(--ui-accent) 22%,transparent);text-decoration:underline;text-decoration-color:var(--ui-accent)}}@media screen and (forced-colors:active){::highlight(pswb-read-sentence){background-color:Highlight;color:HighlightText;text-decoration:underline}}[data-ui-read-start][aria-pressed=true],[data-ui-read-start][data-read-error]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
 READ_ALOUD_JS = r"""
-/** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang}], one for each sentence of each box that holds text
+/** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang, spans}], one for each sentence of each box that holds text
  *  (a sentence is quick to make, so the first word comes soon and the page is not held while the next is made). */
 export function readAloudBlocks(root){
  const found=new Map(),skip='script,style,template,pre,svg,canvas,button,select,textarea,input,small,nav,[aria-hidden=true]',
-  add=(box,words,reading=null)=>{if(!found.has(box))found.set(box,[]);found.get(box).push([words.replace(/\s+/g,' '),reading])},
+  add=(box,raw,reading=null,node=null)=>{if(!found.has(box))found.set(box,[]);found.get(box).push({words:raw.replace(/\s+/g,' '),reading,node,raw})},
   walk=(node,box)=>{for(const n of node.childNodes){
-   if(n.nodeType===3){add(box,n.data);continue}
+   if(n.nodeType===3){add(box,n.data,null,n);continue}
    if(n.nodeType!==1||n.matches(skip))continue;
    const shown=getComputedStyle(n).display,own=/^(?:inline|ruby|contents|math)/.test(shown)?box:n;
    if(shown!=='contents'&&!n.checkVisibility({visibilityProperty:true}))continue;
    if(n.localName==='br')add(box,'\u3001');
-   else if(n.localName==='math')add(own,'\u6570\u5f0f');
+   else if(n.localName==='math')add(own,'\u6570\u5f0f',null,n);
    else if(n.localName==='ruby'){const words=n.cloneNode(true),rt=[...words.querySelectorAll('rt')].map(r=>r.textContent).join('');
-    words.querySelectorAll('rt,rp').forEach(r=>r.remove());add(box,words.textContent,rt.trim()||null)}
+    words.querySelectorAll('rt,rp').forEach(r=>r.remove());add(box,words.textContent,rt.trim()||null,n)}
    else walk(n,own)}};
  walk(root,root);
- const sentences=runs=>{const all=[[]];for(const[words,reading]of runs)for(const part of reading?[words]:words.split(/(?<=[\u3002\uff01\uff1f]|[.!?]\s)/)){
-   all.at(-1).push([part,reading]);if(!reading&&/(?:[\u3002\uff01\uff1f]|[.!?]\s)$/.test(part))all.push([])}return all};
- return[...found].flatMap(([el,box])=>sentences(box).map(runs=>({el,runs,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
+ const sentences=runs=>{const all=[{runs:[],spans:[]}];for(const{words,reading,node,raw}of runs){
+   let start=0;for(const part of reading?[words]:words.split(/(?<=[\u3002\uff01\uff1f]|[.!?]\s)/)){
+    const sentence=all.at(-1),end=start+part.length;
+    sentence.runs.push([part,reading]);if(node&&part.length)sentence.spans.push({node,raw,reading,start,end});start=end;
+    if(!reading&&/(?:[\u3002\uff01\uff1f]|[.!?]\s)$/.test(part))all.push({runs:[],spans:[]})}}return all};
+ return[...found].flatMap(([el,box])=>sentences(box).map(({runs,spans})=>({el,runs,spans,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
   .filter(b=>/[\p{L}\p{N}]/u.test(b.text))}
+// CSS Custom Highlight is a paint-only range; keep the existing box outline as
+// the fallback when a browser cannot paint ranges. Do not wrap or select text.
+const readHighlightName='pswb-read-sentence';
+function readAloudRanges(spans){
+ const ranges=[],rawOffset=(raw,offset)=>{let delta=0;for(const match of raw.matchAll(/\s+/g)){
+   if(offset<=match.index-delta)break;delta+=match[0].length-1}return offset+delta},
+  textRange=(node,a,b)=>{if(a>=b)return;const range=node.ownerDocument.createRange();range.setStart(node,a);range.setEnd(node,b);ranges.push(range)};
+ for(const{node,raw,reading,start,end}of spans){
+  if(!node.isConnected)continue;
+  if(node.nodeType===3){if(node.data===raw)textRange(node,rawOffset(raw,start),rawOffset(raw,end));continue}
+  if(node.localName==='ruby'){
+   const walker=node.ownerDocument.createTreeWalker(node,NodeFilter.SHOW_TEXT),pieces=[];let n;
+   while(n=walker.nextNode())if(!n.parentElement.closest('rt,rp'))pieces.push(n);
+   if(pieces.map(p=>p.data).join('')!==raw)continue;
+   if(!reading){ // an unannotated ruby may contain two sentences
+    const a=rawOffset(raw,start),b=rawOffset(raw,end);let pos=0;
+    for(const piece of pieces){textRange(piece,Math.max(0,a-pos),Math.min(piece.length,b-pos));pos+=piece.length}continue}
+   if([...node.querySelectorAll('rt')].map(r=>r.textContent).join('').trim()!==reading)continue
+  }
+  const range=node.ownerDocument.createRange();range.selectNodeContents(node);ranges.push(range)
+ }
+ return ranges
+}
 // One preference beside the existing reader, never a second speech engine.
 // The voice list comes from the device, may arrive late, and may change at any time.
 function readVoiceChoice(chrome,synth){
@@ -506,11 +532,15 @@ function readVoiceChoice(chrome,synth){
 export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const chrome=el.closest('[data-ui-chrome]'),button=el.previousElementSibling,act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
   word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis,choice=readVoiceChoice(chrome,synth),floatControls=bindOperationBar(el,{hiddenWhenIdle:true});
- let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null,readingPage=null,cached=new Map(),codec=null;
+ let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null,readingPage=null,cached=new Map(),codec=null,highlight=null;
  const show=(glyph='')=>{button.setAttribute('aria-pressed',on);button.toggleAttribute('data-read-error',!!said.textContent);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
    for(const name of['back','next'])act(name).disabled=!on;
    where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
-  quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();document.querySelector('[data-ui-reading]')?.removeAttribute('data-ui-reading')},
+  clearHighlight=()=>{if(highlight&&globalThis.CSS?.highlights?.get(readHighlightName)===highlight)CSS.highlights.delete(readHighlightName);highlight=null},
+  visibleSentence=box=>box.isConnected&&(getComputedStyle(box).display==='contents'||box.checkVisibility({visibilityProperty:true})),
+  markSentence=sentence=>{try{if(typeof globalThis.Highlight!=='function'||!globalThis.CSS?.highlights||!visibleSentence(sentence.el))return;
+   const ranges=readAloudRanges(sentence.spans);if(ranges.length){highlight=new Highlight(...ranges);CSS.highlights.set(readHighlightName,highlight)}}catch{clearHighlight()}},
+  quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();marked?.removeAttribute('data-ui-reading');clearHighlight()},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
   // Only measured beneficial, exact encoded generated phrases live in this session.
   // The opaque codec has no Python room or second audio clock.
@@ -551,7 +581,7 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
   read=async(i,asked=false)=>{quiet();failed=false;said.textContent='';releaseCurrent();
    if(!list[i]?.el.isConnected)return stop(heard?'':'\ud83d\ude4a '+word('read-none'));
    const mine=turn,{el:box}=list[at=i],shown=(node,rim)=>{const{top,bottom}=node.getBoundingClientRect();return rim?top>=rim&&bottom<=innerHeight-rim:bottom>0&&top<innerHeight};
-   box.setAttribute('data-ui-reading','');   // the page follows the voice, unless the reader has moved elsewhere
+   if(visibleSentence(box)){box.setAttribute('data-ui-reading','');markSentence(list[i])}   // the page follows the voice, unless the reader has moved elsewhere
    if(box!==marked&&(asked||!marked||shown(marked))&&!shown(box,144))box.scrollIntoView({block:box.offsetHeight>innerHeight-288?'start':'center'});marked=box;
    show('\ud83d\udd04');
    let part;const ready=ahead?.i===i?ahead.part:(clearAhead(),make(list[i]));ahead=null;
@@ -589,6 +619,11 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
  act('play').addEventListener('click',()=>{if(!on)return start();if(failed)return read(at);held=!held;
   if(now?.utter)held?synth.pause():synth.resume();else if(now)held?audio.pause():audio.play();show(now?'\ud83d\udd0a':'\ud83d\udd04')});
  act('back').addEventListener('click',()=>read(Math.max(0,at-1),true));act('next').addEventListener('click',()=>read(at+1,true));act('stop').addEventListener('click',()=>stop());
+ // A closed disclosure paints nothing. Release its old range immediately;
+ // if it opens again while this same sentence is active, restore only that mark.
+ document.addEventListener('toggle',event=>{if(!on||failed||!marked||event.target.localName!=='details'||!event.target.contains(marked))return;
+  clearHighlight();marked.removeAttribute('data-ui-reading');
+  if(visibleSentence(marked)&&list[at]?.el===marked){marked.setAttribute('data-ui-reading','');markSentence(list[at])}},true);
  document.addEventListener('ui-view-loading',()=>{if(on||said.textContent)stop()});
  document.addEventListener('ui-chrome-view',event=>{if((on||said.textContent)&&event.detail?.root!==readingPage)stop()});
  addEventListener('pagehide',()=>{if(on||said.textContent)stop()});
