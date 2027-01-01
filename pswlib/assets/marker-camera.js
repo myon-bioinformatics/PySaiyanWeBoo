@@ -70,7 +70,7 @@ function handCandidates(got,aspect,mirror,holding,gestures,previous){
     const width=Math.hypot((points[5].x-points[17].x)*aspect,points[5].y-points[17].y);
     const length=Math.hypot((points[0].x-points[9].x)*aspect,points[0].y-points[9].y),radius=Math.max(width,length);
     if(![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Number.isFinite(radius)||!(radius>0))return [];
-    const sample=gestures?gestureSample(points,{aspect,mirror,previous}):[4,8].every(finite)?pinchSample(points,{aspect,mirror,holding}):null;
+    const sample=gestures?gestureSample(points,{aspect,mirror,previous}):[4,8].every(finite)?pinchSample(points,{aspect,mirror,holding,other:previous?.other}):null;
     const valid=sample&&[sample.x,sample.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
     return [{label:valid?label:null,score,x,y,radius,sample:valid?sample:null}];
   });

@@ -339,6 +339,15 @@ for(let n=0;n<300;n++){const size=.08+.3*random(),tilt=6.3*random(),x=.3+.4*rand
  assert.deepEqual([shut.holding,ask(.4,false).holding,ask(.4,true).holding,ask(.6,true).holding],[true,false,true,false]);
  assert.equal(pinchSample(pose(x,y,.2,size,tilt),{aspect:4/3,mirror:false}).x.toFixed(6),x.toFixed(6))}
 for(const bad of [undefined,[],Array(21).fill({x:.5,y:.5}),Array(21).fill({x:NaN,y:0})])assert.equal(pinchSample(bad),null);
+// 👌 the thumb on another finger is a sign, never a grip; with the index finger there as well it is the ordinary grip
+const sign=(k,x,y,grip,index,size,tilt)=>{const points=pose(x,y,index,size,tilt),[thumb,tip]=[points[4],points[8]],part=grip/index;
+ points[k]={x:thumb.x+(tip.x-thumb.x)*part,y:thumb.y+(tip.y-thumb.y)*part};return points};
+for(let n=0;n<300;n++){const size=.08+.3*random(),tilt=6.3*random(),x=.3+.4*random(),y=.3+.4*random(),k=random()<.5?12:16;
+ const ask=(grip,index,before={})=>{const {holding,other}=pinchSample(sign(k,x,y,grip,index,size,tilt),{aspect:4/3,...before});return [holding,other]};
+ assert.deepEqual(ask(.2,.9),[false,k]);assert.deepEqual(ask(.2,.25),[true,0]);assert.deepEqual(ask(.3,.4),[false,0]);   // not clearly off it: neither
+ assert.deepEqual(ask(.4,.9),[false,0]);assert.deepEqual(ask(.4,.9,{other:k}),[false,k]);assert.deepEqual(ask(.6,.95,{other:k}),[false,0]);   // it opens later than it closes
+ assert.deepEqual(ask(.2,.45,{holding:true}),[true,0]);   // what is held stays held until the index finger leaves it
+ const points=sign(k,x,y,.2,.9,size,tilt),got=pinchSample(points,{aspect:4/3,mirror:false});assert(Math.hypot(got.x-(points[4].x+points[k].x)/2,got.y-(points[4].y+points[k].y)/2)<1e-9)}
 
 const calls=[],marks=[],tool={grab:p=>{calls.push("grab");return true},move:p=>calls.push(Math.round(p.x)),drop:()=>calls.push("drop"),cancel:()=>calls.push("cancel"),spread(){}};
 let hand21=null,fail=false;
@@ -348,6 +357,8 @@ const eye=handCamera({root:{ownerDocument:document},detect(source){if(fail)throw
 const step=(points,ms=40)=>{hand21=points;clock+=ms;const run=fakes.pop();fakes.length=0;run()},open=x=>pose(x,.5,.8,.2,0),shut=x=>pose(x,.5,.2,.2,0);
 (async()=>{
  hand21=open(.5);assert.equal(await eye.start(),true);
+ for(const points of [open(.5),sign(12,.5,.5,.2,.9,.2,0),sign(12,.45,.5,.4,.9,.2,0),sign(12,.5,.5,.2,.9,.2,0),open(.5)])step(points);
+ assert.deepEqual(calls.splice(0),[]);   // the sign takes nothing, however long it is made
  step(open(.5));step(shut(.5));step(shut(.5));assert.deepEqual(calls.splice(0),["grab"]);
  step(shut(.4));step(null);step(shut(.3));assert.deepEqual(calls.splice(0),[60,70]);   // mirrored: to the left in the picture is to the person's right
  step(open(.3));step(open(.3));assert.deepEqual(calls.splice(0),[70,"drop"]);
