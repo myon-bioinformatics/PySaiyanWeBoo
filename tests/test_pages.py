@@ -2739,8 +2739,9 @@ def test_css_variables_are_defined_or_generated():
     css = {name: _css_text(name) for name in _css_sources()}
     defined = {name for text in css.values() for name in re.findall(r"(--ui-[a-z0-9-]+)\s*:", text)}
     used = {name for text in css.values() for name in re.findall(r"var\((--ui-[a-z0-9-]+)", text)}
-    # Layout presets set the matrix ones, dial.js sets the dial angle, and gantt_html emits the validated inclusive day count.
-    generated = {"--ui-matrix-col", "--ui-matrix-gap", "--ui-matrix-pad", "--ui-dial-angle", "--ui-gantt-days"}
+    # Layout presets set the matrix ones, dial.js sets the dial angle, gantt_html emits the validated inclusive day count,
+    # and a .ui-stagger consumer stamps --ui-stagger-i inline (the rule's fallback is 0).
+    generated = {"--ui-matrix-col", "--ui-matrix-gap", "--ui-matrix-pad", "--ui-dial-angle", "--ui-gantt-days", "--ui-stagger-i"}
     assert used - defined - generated == set(), sorted(used - defined - generated)   # 🎨 the diagnostics card too (--ui-panel / --ui-fg)
     tokens = set(re.findall(r"(--ui-[a-z0-9-]+)\s*:", css["tokens.css"]))
     assert tokens - used == set(), sorted(tokens - used)
