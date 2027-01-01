@@ -146,7 +146,14 @@ monotonic timestamp watermark; only an explicit `start()` resets it for a new se
 The host must tick even during missing detections, use one input mode
 at a time and cancel/stop on every camera lifecycle exit. No detector/model,
 camera auto-start, body data, or alternate shape/history renderer is supplied.
-Consumers should keep ordinary keyboard, tap and pointer paths. For handwriting,
+Consumers should keep ordinary keyboard, tap and pointer paths.
+
+`marker-camera.js` exports `handCamera({root, view, detect, tracker, seen, mirror, active, changed})`, a bare hand before
+the camera: the host passes its own on-device `detect(source, timestamp)` (21 points, as MAKIMONO's `hand-landmarker` gives)
+and a `trackedHand`. Closing thumb and index finger takes, opening lets go (`pinchSample`), a missed frame is forgiven and a
+lost hand cancels. It starts at `start()` only, shares `cameraSession`'s life, and passes on points, never a frame.
+
+For handwriting,
 `bindHandwriting(...)` returns `strokeTool`, the existing stroke capture as a
 `hand.js` tool: `trackedHand(hand(strokeTool), {project})` with `project` mapping
 normalized points into pad pixels draws into the same pad, `drop` keeps the ink

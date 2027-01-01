@@ -1,4 +1,5 @@
 """The shared camera is detached and hidden; no live video rendering."""
+import re
 import unittest
 
 from pswlib.sources import js_source
@@ -42,6 +43,7 @@ for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{r
         self.assertNotIn("spellPixels", chrome)
         self.assertIn("canvas.width=0;canvas.height=0", source)
         self.assertIn("locate(framePixels", source)
+        self.assertIn('import {pinchSample} from "./hand.js"', source)
         for forbidden in ("getUserMedia(", "fetch(", "sendBeacon", "localStorage", "MediaRecorder", "appendChild", "prepend("):
             self.assertNotIn(forbidden, source)
 
@@ -74,6 +76,49 @@ const malformed=trackedHand(one,{project:()=>{throw Error("bad calibration")}});
 malformed.sample({timestamp:1,confidence:1,holding:false,x:.2,y:.3});
 assert.deepEqual(calls,[]);
 assert.throws(()=>trackedHand(one,{project:p=>p,maximumJump:0}),TypeError);
+"""
+        node_js(code)
+
+    @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
+    def test_a_bare_hand_pinches_carries_and_lets_go(self):
+        """✋ A detector's 21 points, whatever the size, place and tilt of the hand: closed fingers take, an open hand lets go, a missed frame is forgiven, a lost hand puts it back."""
+        camera = js_source("marker-camera.js")
+        code = js_source("hand.js").replace("export ", "") + r"""
+const assert=require("node:assert/strict"),fakes=[];
+const performance={now:()=>clock},document={};let clock=0;
+const setTimeout=run=>{fakes.push(run);return fakes.length},clearTimeout=()=>{};
+let live=false,tell;
+const cameraSession=options=>{tell=options.changed;return{async start(){live=true;tell("live");return true},stop(){if(live){live=false;tell("idle")}},dispose(){},
+ get state(){return live?"live":"idle"},get source(){return live?{videoWidth:640,videoHeight:480}:null}}};
+""" + re.sub(r"^import .*$", "", camera, flags=re.M).replace("export ", "") + r"""
+// a hand as seen by the camera: wrist, palm and the two tips ``grip`` palms apart, turned and sized by chance
+const pose=(x,y,grip,size,tilt)=>{const at=(a,b)=>({x:x+(a*Math.cos(tilt)-b*Math.sin(tilt))*size*.75,y:y+(a*Math.sin(tilt)+b*Math.cos(tilt))*size});
+ const points=Array.from({length:21},()=>at(0,.5));points[0]=at(0,1.4);points[9]=at(0,.4);points[5]=at(-.3,.4);points[17]=at(.3,.4);points[4]=at(-grip/2,0);points[8]=at(grip/2,0);return points};
+let seed=7;const random=()=>(seed=seed*16807%2147483647)/2147483647;
+for(let n=0;n<300;n++){const size=.08+.3*random(),tilt=6.3*random(),x=.3+.4*random(),y=.3+.4*random(),ask=(grip,holding)=>pinchSample(pose(x,y,grip,size,tilt),{aspect:4/3,holding});
+ const shut=ask(.2,false);assert(Math.abs(shut.x-(1-x))<1e-9&&Math.abs(shut.y-y)<1e-9);
+ assert.deepEqual([shut.holding,ask(.4,false).holding,ask(.4,true).holding,ask(.6,true).holding],[true,false,true,false]);
+ assert.equal(pinchSample(pose(x,y,.2,size,tilt),{aspect:4/3,mirror:false}).x.toFixed(6),x.toFixed(6))}
+for(const bad of [undefined,[],Array(21).fill({x:.5,y:.5}),Array(21).fill({x:NaN,y:0})])assert.equal(pinchSample(bad),null);
+
+const calls=[],marks=[],tool={grab:p=>{calls.push("grab");return true},move:p=>calls.push(Math.round(p.x)),drop:()=>calls.push("drop"),cancel:()=>calls.push("cancel"),spread(){}};
+let hand21=null,fail=false;
+const tracker=trackedHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*100})});
+const eye=handCamera({root:{ownerDocument:document},detect(source){if(fail)throw Error("detector");return hand21&&{landmarks:[hand21],handedness:[[{score:.9}]]}},tracker,seen:p=>marks.push(p&&p.holding)});
+const step=(points,ms=40)=>{hand21=points;clock+=ms;const run=fakes.pop();fakes.length=0;run()},open=x=>pose(x,.5,.8,.2,0),shut=x=>pose(x,.5,.2,.2,0);
+(async()=>{
+ hand21=open(.5);assert.equal(await eye.start(),true);
+ step(open(.5));step(shut(.5));step(shut(.5));assert.deepEqual(calls.splice(0),["grab"]);
+ step(shut(.4));step(null);step(shut(.3));assert.deepEqual(calls.splice(0),[60,70]);   // mirrored: to the left in the picture is to the person's right
+ step(open(.3));step(open(.3));assert.deepEqual(calls.splice(0),[70,"drop"]);
+ assert.deepEqual(marks.slice(-3),[true,false,false]);assert(marks.includes(null));
+ step(shut(.3));step(shut(.3));calls.length=0;for(let n=0;n<9;n++)step(null);assert.deepEqual(calls.splice(0),["cancel"]);   // gone for longer than a blink
+ step(shut(.3));step(shut(.3));assert.deepEqual(calls,[]);   // and a closed hand that comes back takes nothing until it has opened
+ step(open(.3));step(open(.3));step(shut(.3));step(shut(.3));assert.deepEqual(calls.splice(0),["grab"]);
+ eye.stop();assert.deepEqual(calls.splice(0),["cancel"]);assert.equal(eye.state,"idle");
+ hand21=open(.5);await eye.start();fail=true;step(open(.5));assert.equal(eye.state,"idle");   // a detector that breaks turns the camera off
+ assert.throws(()=>handCamera({root:{ownerDocument:document},detect(){}}),TypeError);
+})().catch(error=>{console.error(error);process.exit(1)});
 """
         node_js(code)
 

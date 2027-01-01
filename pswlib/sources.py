@@ -326,6 +326,14 @@ export function bindHand(surface,tool){
   const by=e.deltaY||e.deltaX;tool.nudge(e.shiftKey?{scale:1,turn:Math.sign(by)*5}:{scale:Math.exp(-Math.max(-100,Math.min(100,by))/1000),turn:0})},{passive:false});
  return{hand:one,dispose(){one.cancel();stop.abort()}}}
 
+/** One hand of a detector (21 points, 0..1 of the picture, wrist first) as a place and a grip: between the tips of the thumb and the index finger, held while they
+ * are closed. It closes at a third of the palm and opens at half, so a trembling pinch stays one. mirror: a camera that faces the person. */
+export function pinchSample(points,{aspect=1,mirror=true,holding=false}={}){
+ if(!Array.isArray(points)||points.length!==21)return null;
+ const far=(a,b)=>Math.hypot((points[a].x-points[b].x)*aspect,points[a].y-points[b].y),palm=Math.max(far(0,9),1.2*far(5,17));
+ const x=(points[4].x+points[8].x)/2,y=(points[4].y+points[8].y)/2,grip=far(4,8)/palm;
+ if(!(palm>0)||![x,y,grip].every(Number.isFinite))return null;
+ return{x:mirror?1-x:x,y,holding:grip<(holding?.5:1/3)}}
 // A camera, controller, synthetic robot or other point source supplies normalized
 // positions with confidence and monotonic timestamp; no frame or model here.
 // project maps those positions into the same surface pixels as bindHand.

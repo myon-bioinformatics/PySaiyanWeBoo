@@ -13439,7 +13439,7 @@ class CameraSessionBrowserTests(unittest.TestCase):
                   window.grant=()=>pending.shift().resolve(makeStream());
                 }""")
                 page.add_script_tag(content=js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
-                marker=js_source("marker-camera.js").replace('import {cameraSession} from "./camera-session.js";','').replace("export function ","function ")
+                marker=js_source("marker-camera.js").replace('import {cameraSession} from "./camera-session.js";','').replace('import {pinchSample} from "./hand.js";','').replace("export function ","function ")
                 page.add_script_tag(content=marker)
                 page.evaluate("""()=>{
                   const root=document.querySelector('#tracking');
