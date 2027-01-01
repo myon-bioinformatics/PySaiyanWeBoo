@@ -779,6 +779,19 @@
 "Alle (+ Kanji)",
 "Zote (+ Kanji)"
 ],
+"spell-decimal-v2": [
+"数字（v2・検査付き）",
+"Digits (v2, checked)",
+"Chiffres (v2, contrôle)",
+"Dígitos (v2, con comprobación)",
+"Dígitos (v2, com verificação)",
+"أرقام (v2، مع تحقق)",
+"数字（v2，带校验）",
+"Цифры (v2, с проверкой)",
+"Digit (v2, dengan pemeriksaan)",
+"Ziffern (v2, mit Prüfung)",
+"Tarakimu (v2, zenye ukaguzi)"
+],
 "spell-kinds": [
 "呪文の文字",
 "Spell characters",
@@ -1454,6 +1467,19 @@
 "Pulihkan keadaan sementara",
 "Gehaltenen Zustand wiederherstellen",
 "Rejesha hali iliyohifadhiwa"
+],
+"float-controls": [
+"操作を浮かせる",
+"Float controls",
+"Afficher les commandes flottantes",
+"Mantener controles flotantes",
+"Fixar controles flutuantes",
+"إظهار عناصر التحكم العائمة",
+"浮动操作按钮",
+"Закрепить плавающие элементы управления",
+"Apungkan kontrol",
+"Steuerelemente schwebend anzeigen",
+"Elekeza vidhibiti juu"
 ],
 "history-unsupported": [
 "この工房では履歴操作を使えません",

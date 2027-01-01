@@ -51,6 +51,7 @@ _MARKS = {
     '💬': 'message',
     '📚': 'book-open',
     '🔔': 'bell',
+    '🔊': 'volume',
     '🔍': 'search',
     '📌': 'pin',
     '📷': 'camera',
@@ -66,6 +67,7 @@ _MARKS = {
 }
 
 _SVG = {
+    'volume': '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 9.25h3.719l4.781-4v13.5l-4.781-4H3.75Z"/><path d="M15.75 8.75c1 .8 1.5 2.05 1.5 3.25s-.5 2.45-1.5 3.25"/><path d="M18.25 6.25c1.6 1.5 2.5 3.65 2.5 5.75s-.9 4.25-2.5 5.75"/></svg>',
     'link': '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 7.75h-2.5c-2.21 0-4 2.29-4 4.5s1.79 4 4 4h2.5"/><path d="M14.25 7.75h2.5c2.21 0 4 2.29 4 4.5s-1.79 4-4 4h-2.5"/><path d="M8.25 12.25h7.5"/></svg>',
     'home': '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 10 12 3.75 20.25 10v10.75H3.75Z"/><path d="M9.25 20.75v-4c0-1.1 1.1-2 2.2-2h1.1c1.1 0 2.2.9 2.2 2v4"/></svg>',
     'star': '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.45 2.939 6.205 6.809.878-4.993 4.712 1.27 6.747L12 17.7l-6.025 3.292 1.27-6.747-4.993-4.712 6.809-.878Z"/></svg>',

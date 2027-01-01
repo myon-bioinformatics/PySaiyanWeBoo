@@ -865,7 +865,7 @@ reloads only on success. A spell that is not one of these is refused (⚠️): n
 `module`, the address of a module the site joins (`drawQR([[text, mode], …])` → SVG or null, `readQR`, `zlibSync`, `unzlibSync`: MAKIMONO's `qr`,
 drawn by DRAgoWing's `QR_SVG_JS`), 🔳 shows the ticked groups as **one**
 QR code: the page's address, `#spell=` and the spell in digits, so a phone's camera app opens the site on it (a browser never sends what
-follows `#`). 📷 reads a code with the camera (asked for at the press, stopped once read), 🖼️ from a photo or from 💾's file; every picture stays
+follows `#`). The default QR output remains legacy digits. Selecting **Digits (v2, checked)** explicitly emits `#spell=v2:<digit-count>:<digits>`; the version/count stay in the Byte segment and the legacy digits plus one Damm check digit use Numeric mode. Both old addresses and explicit v2 are readable; a malformed v2 envelope is never retried as legacy. 📷 reads a code with the camera (asked for at the press, stopped once read), 🖼️ from a photo or from 💾's file; every picture stays
 in the page. Whatever was read waits in the box and changes nothing before 🔮. Groups are added in their order while one code holds
 them (up to about 2.9 KB deflated); the rest is named beside 🚫, and 💾 takes everything. When the module also exports `dictionary`, a
 string of what such saves often hold, spells are deflated with it and come out at about half; keep that string as it is for good, since a
@@ -1312,12 +1312,13 @@ Both texts start with a 16-bit check (CRC-16/CCITT-FALSE), so a spell with one w
 the layout, so a later layout can still read an old spell.
 
 **📜 Four character sets.** `spell_text(data, kinds)` / `spell_bytes(text, kinds)` (`spellText` / `spellBytes`) draw from
-four explicitly selected sets, and `10` writes digits for a QR code. The header defaults to hiragana (64); the larger alphabets are opt-in.
+four explicitly selected sets, and `10` writes the legacy digits for a QR code. `"decimal-v2"` is explicitly selected, never the default. The header defaults to hiragana (64); the larger alphabets and the checked decimal format are opt-in. Legacy decimal conversion can produce a CRC-16 collision after a single changed digit. Decimal-v2 adds an explicit version, exact count and Damm digit to the old encoded payload; single decimal digit substitutions, insertions and deletions are refused. This is not authentication.
 
 | `kinds` | characters | a character carries | 12 bytes, in characters | an 11.7 KB JSON, in characters | for |
 |---|---|---|---|---|---|
 | — (the line) | A–Z a–z 0–9 - _ | 6 bits, 1 byte | — | 15,570 | files, URLs (the fewest bytes for short states) |
-| 10 | 0–9 | 7 bytes in 17 digits | 34 | — | a QR code (its digit mode), an address |
+| 10 | 0–9 | 7 bytes in 17 digits | 34 | — | legacy QR or address |
+| `"decimal-v2"` | version/count + digit payload | same + 1 check digit | 41 | — | opt-in checked QR or address |
 | 64 | hiragana | 6 bits, 3 bytes | 19 | 4,616 | writing down and typing back |
 | `"kana"` | hiragana + katakana (128 distinct characters) | 7 bits | 17 | — | no Latin letters |
 | 128 | hiragana + katakana + A–Z | 7 bits | 17 | 3,957 | a little shorter to read |

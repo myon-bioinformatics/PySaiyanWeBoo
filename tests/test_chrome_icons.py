@@ -73,7 +73,7 @@ PINNED_MARKS = {
     "🔗": "link", "🏠": "home", "⭐": "star", "🔘": "toggle-left", "⚙": "settings",
     "🗒": "sticky-note", "═": "menu-two", "📂": "folder-open", "💾": "save", "📋": "clipboard", "🚪": "log-out",
     "❓": "help-circle", "💡": "lightbulb", "⋯": "more", "⋮": "more-vertical", "💬": "message", "📚": "book-open",
-    "🔔": "bell", "🔍": "search", "📌": "pin", "📷": "camera", "🖼": "image",
+    "🔔": "bell", "🔊": "volume", "🔍": "search", "📌": "pin", "📷": "camera", "🖼": "image",
     "🎨": "palette", "⬇": "download", "⬆": "upload", "📝": "edit", "🌐": "globe",
     "≡": "menu", "📍": "map-pin", "ℹ": "info-circle",
 }
@@ -136,6 +136,20 @@ def test_header_custom_tools_and_chat_menu_get_svg():
     assert '<span hidden aria-hidden="true">💬</span>' in _summary(chrome, "chat")
     assert _names(chrome).count("search") == 1
     assert _names(plain) == [] and ">💬</summary>" in plain and ">🔔</summary>" in plain
+
+
+def test_speaker_uses_the_existing_icon_mode_and_preserves_native_reading():
+    spec = {"home": "/", "tools": {"🔊": {"label": "読み上げ", "label_en": "Read aloud", "read": "./voice.mjs"}}}
+    plain = chromelib.chrome_html(spec)
+    drawn = chromelib.chrome_html(spec, svg_icons=True)
+    for markup in (plain, drawn):
+        button = markup[markup.rindex("<button", 0, markup.index("data-ui-read-start")):markup.index("</button>", markup.index("data-ui-read-start"))]
+        assert 'data-ui-read-start aria-pressed="false"' in button
+        assert 'aria-label="読み上げ"' in button and 'aria-describedby="tools-read-status"' in button
+    assert '>🔊</button>' in plain
+    assert 'data-ui-chrome-icon="volume"' in drawn and '<span hidden aria-hidden="true">🔊</span>' in drawn
+    assert drawn.count('data-ui-read-start') == plain.count('data-ui-read-start') == 1
+    assert drawn.count('data-ui-read-voice') == plain.count('data-ui-read-voice')
 
 
 def test_footer_card_button_and_doorless_footer_notice():

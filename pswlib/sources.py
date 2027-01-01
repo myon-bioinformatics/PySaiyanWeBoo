@@ -432,6 +432,109 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
  }
  return{start,stop,tick,sample:value=>{consume(value);return previous!==null},sampleMarker,armSweep,disarmSweep(){if(sweep)cancel()},get sweepArmed(){return sweep!==null}}
 }
+
+// Explicit pen/scroll modes only; the default pinchSample remains unchanged.
+// Uncertain/finger-switch poses are loss, never a pen release or a scroll.
+export function gestureSample(points,{aspect=1,mirror=true,previous=null}={}){
+ if(!Number.isFinite(aspect)||aspect<=0||!Array.isArray(points)||points.length!==21||[...points].some(p=>![p?.x,p?.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)))return null;
+ const v=(a,b)=>({x:(points[b].x-points[a].x)*aspect,y:points[b].y-points[a].y});
+ const len=p=>Math.hypot(p.x,p.y),far=(a,b)=>len(v(a,b)),palm=Math.max(far(0,9),1.2*far(5,17));
+ if(!(palm>0))return null;
+ const at=(k,mode,withThumb=false)=>({x:mirror?1-(withThumb?(points[k].x+points[4].x)/2:points[k].x):withThumb?(points[k].x+points[4].x)/2:points[k].x,y:withThumb?(points[k].y+points[4].y)/2:points[k].y,mode,finger:k,holding:mode==="pen"});
+ const grip=k=>far(4,k)/palm,close=[8,12].filter(k=>grip(k)<1/3);
+ if(previous?.mode==="pen"){
+   const k=previous.finger;
+   if(![8,12].includes(k))return null;
+   if(grip(k)<.5)return at(k,"pen",true);
+   if(close.length)return null;
+ }else if(close.length===1)return at(close[0],"pen",true);
+ else if(close.length>1)return null;
+ // Do not turn an impending pinch into scrolling.
+ if([8,12].some(k=>grip(k)<.5))return null;
+ const fingers=[8,12,16,20].map(k=>{
+  const a=v(k-3,k-2),b=v(k-2,k),normal=len(a)*len(b);
+  if(!normal)return null;
+  const cos=(a.x*b.x+a.y*b.y)/normal,reach=(far(0,k)-far(0,k-2))/palm;
+  return cos>=.8&&reach>=.22?1:cos<=.5||reach<=.03?0:null;
+ });
+ if(fingers.some(n=>n===null))return null;
+ if(previous?.mode==="pen")return at(previous.finger,"neutral",true);
+ const extended=fingers.flatMap((n,i)=>n?[8+4*i]:[]);
+ if(extended.length===1)return at(extended[0],"scroll");
+ return at(0,"neutral");
+}
+// Pen is the existing transaction; scrolling is a caller-owned explicit viewport callback,
+// never synthesized wheel/key events or document-level scrolling. No frames are accepted.
+export function gestureHand(one,{project,active,scroll,maximumGap=300,maximumJump=.25}={}){
+ if(![project,active,scroll].every(fn=>typeof fn==="function")||!Number.isFinite(maximumGap)||!(maximumGap>0)||!(maximumJump>0&&maximumJump<=.45))throw TypeError("gesture options");
+ const pen=trackedHand(one,{project,maximumGap,maximumJump});
+ let enabled=false,last=-Infinity,previous=null,mode=null,neutral=0,penNeutral=0,count=0,heldAt=null,point=null;
+ function cancel(){pen.stop();mode=null;neutral=penNeutral=count=0;previous=heldAt=point=null;if(enabled)pen.start()}
+ function stop(){enabled=false;cancel();last=-Infinity}
+ function start(){stop();enabled=true;pen.start()}
+ function allowed(){try{return enabled&&active()}catch{return false}}
+ function tick(t){if(!enabled)return true;if(Number.isFinite(t)&&t>last)last=t;cancel();return true}
+ function sample(value){
+  const {timestamp:t,confidence,mode:kind,finger,x,y}=value??{};
+  if(!enabled)return false;
+  if(!allowed()||!Number.isFinite(t)||t<=last||t-last>maximumGap&&last!==-Infinity){if(Number.isFinite(t)&&t>last)last=t;cancel();return false}
+  last=t;
+  if(!["pen","scroll","neutral"].includes(kind)||!(confidence>=.7&&confidence<=1)||!Number.isFinite(confidence)||![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||kind==="pen"&&![8,12].includes(finger)||kind==="scroll"&&![8,12,16,20].includes(finger)){cancel();return false}
+  const here={x,y,timestamp:t,confidence};
+  if(mode==="pen"&&kind!=="pen"){
+    // Release only at the final ink point. A single extended finger during
+    // release is not permission to scroll; rearm from neutral again.
+    if(!pen.sample({...heldAt,timestamp:t,confidence,holding:false})){cancel();return false}
+    previous=null;if(++neutral>=2){mode=null;neutral=penNeutral=0;heldAt=point=null;count=0;pen.start()}
+    return true
+  }
+  if(previous&&Math.hypot(x-previous.x,y-previous.y)>maximumJump){cancel();return false}
+  if(kind==="neutral"){
+    if(mode==="scroll"){pen.start();neutral=penNeutral=0}
+    mode=null;neutral++;count=0;heldAt=point=null;
+    if(pen.sample({...here,holding:false}))penNeutral=Math.min(2,penNeutral+1);
+    else{pen.start();penNeutral=0}  // outside canvas may still be a valid scroll viewport
+    previous=null;return true
+  }
+  if(mode&&mode!==kind||mode&&point?.finger!==finger){cancel();return false}
+  if(mode==="pen"&&neutral){cancel();return false}  // ambiguous reopen during release
+  if(!mode){if(neutral<2||kind==="pen"&&penNeutral<2)return true;mode=kind;count=0}
+  neutral=penNeutral=0;count++;
+  if(kind==="pen"){
+    heldAt=here;if(!pen.sample({...here,holding:true})){cancel();return false}
+  }else if(count>2&&previous){
+    // Physical finger motion is translated only by the supplied active viewport.
+    const dy=y-previous.y;if(Math.abs(dy)>=.003)try{if(scroll({dy,x,y,finger})===false){cancel();return false}}catch{cancel();return false}
+  }
+  previous=here;point={...here,finger};return true
+ }
+ return{start,stop,tick,sample}
+}
+
+
+// Passive feedback only. Host supplies an existing dedicated, positioned overlay
+// and the same calibrated project function; never a document/system cursor.
+export function trackingCursor(overlay,{active,project,changed=()=>{}}={}){
+ if(!overlay?.ownerDocument||![active,project,changed].every(fn=>typeof fn==="function"))throw TypeError("tracking cursor options");
+ const doc=overlay.ownerDocument,ns="http://www.w3.org/2000/svg",svg=doc.createElementNS(ns,"svg"),shape=doc.createElementNS(ns,"path");
+ svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","24");svg.setAttribute("height","24");svg.setAttribute("aria-hidden","true");
+ shape.setAttribute("fill","none");shape.setAttribute("stroke","currentColor");shape.setAttribute("stroke-width","2.5");shape.setAttribute("stroke-linecap","round");shape.setAttribute("stroke-linejoin","round");svg.append(shape);
+ const paths={pinch:"M4 4L12 12L4 20M20 4L12 12L20 20",release:"M8 4L4 4V20H8M16 4H20V20H16",scroll:"M12 3V21M8 7L12 3L16 7M8 17L12 21L16 17",neutral:"M12 6A6 6 0 1 0 12 18A6 6 0 1 0 12 6"};
+ overlay.setAttribute("aria-hidden","true");overlay.style.pointerEvents="none";overlay.replaceChildren(svg);let state=null;
+ const notify=mode=>{if(mode!==state){state=mode;try{changed(mode)}catch{}}};
+ const clear=()=>{overlay.hidden=true;overlay.removeAttribute("data-tracking-state");notify(null)};
+ function show(sample){
+  try{
+   if(!sample||!overlay.isConnected||overlay.closest("[hidden]:not([data-tracking-cursor])")||doc.hidden||!active()||![sample.x,sample.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){clear();return null}
+   const mode=sample.mode==="pen"?"pinch":sample.mode==="scroll"?"scroll":sample.mode==="neutral"?"neutral":sample.mode!==undefined?null:typeof sample.holding==="boolean"?(sample.holding?"pinch":"release"):null,point=project(sample);
+   if(!mode||!point||![point.x,point.y].every(Number.isFinite)){clear();return null}
+   if(mode!==state){shape.setAttribute("d",paths[mode]);overlay.setAttribute("data-tracking-state",mode);notify(mode)}
+   overlay.style.left=point.x+"px";overlay.style.top=point.y+"px";overlay.hidden=false;
+   return state
+  }catch{clear();return null}
+ }
+ overlay.setAttribute("data-tracking-cursor","");clear();return{show,clear,get state(){return state}}
+}
 """
 
 # 🎙️ One explicit listening session: the browser's own speech recognition, where the sound goes named before it starts. A short sentence at a time.
@@ -726,7 +829,8 @@ _spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index
 _JS["chrome.js"] = (asset_text("chrome.js").replace("/* __PSWB_CAMERA_SESSION__ */\n", _js_take("camera-session.js", "cameraSession"), 1)
                     .replace("/* __PSWB_FRAME_PIXELS__ */\n", _js_take("marker-camera.js", "framePixels"), 1)
                     .replace("/* __PSWB_SPELL_CODEC__ */\n", _spell_codec, 1)
-                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1))
+                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1)
+                    .replace("/* __PSWB_OPERATION_BAR__ */\n", _js_take("ui.js", "bindOperationBar"), 1))
 
 _JS["coordinates.js"] = asset_text("coordinates.js")
 
@@ -765,7 +869,7 @@ _JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1
              "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
 """}
 
-_IMAGE_STUDIO_PREAMBLE = []  # keep helper assembly order, without building the studio program for ordinary UI
+_IMAGE_STUDIO_PREAMBLE = [_js_take("input.js", "historyClass")]  # keep the existing shared lines at the front; history follows them
 
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
                         "imagestudio.js": ("space", "pyStrip")}.items():
@@ -781,7 +885,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js"),
+                                                  "scroll.js", "switch.js", "input.js"),
                               ("confirm.js", "askConfirm"): ("imagestudio.js",)}.items():
     for _module in _into:
         _code = _js_take(_from, _name)

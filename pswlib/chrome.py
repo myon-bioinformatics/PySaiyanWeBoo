@@ -248,8 +248,13 @@ def _chrome_favicon(path: str, face_preference: str | None = None) -> str:
 @_from_entry
 def _chrome_menu(chrome_id: str, kind: str, glyph: str, attrs: str, panel: str, hidden: bool = False, *, svg_icons: bool = False, favicon: str | None = None, face_preference: str | None = None) -> str:
     mark = _chrome_favicon(favicon, face_preference) if favicon else _chrome_icon(glyph, svg_icons)
+    floating = kind == "more"
+    panel_attrs = 'class="ui-world-panel ui-operation-bar" data-ui-operation-bar data-chrome-operation-panel' if floating else 'class="ui-world-panel"'
+    if floating:
+        panel += ('<button type="button" class="ui-button" data-ui-operation-pin aria-pressed="false" hidden '
+                  + _chrome_said("float-controls") + '>' + _chrome_icon("📌", svg_icons) + '</button>')
     return (f'<details class="ui-world-menu" name="{chrome_id}-chrome-menus" data-menu="{kind}"{" hidden" if hidden else ""}><summary {attrs}>{mark}</summary>'
-            f'<div class="ui-world-panel">{panel}</div></details>')
+            f'<div {panel_attrs}>{panel}</div></details>')
 
 
 @_from_entry
@@ -980,7 +985,7 @@ def chrome_hosting(spec: Any, page: str = "", views: dict[str, str] | None = Non
 @_from_entry
 def _chrome_spell_html(spell: dict[str, Any], mode: str = "both", *, root: bool = False) -> str:
     """📜 One recovery UI: settings have both actions; an artifact has write in 💾, cast in 📂."""
-    kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all")))
+    kinds = "".join(f'<option value="{n}">{_CHROME_WORDS[key][0]}</option>' for n, key in ((64, "spell-hiragana"), ("kana", "spell-kana"), (128, "spell-latin"), (4096, "spell-all"), ("decimal-v2", "spell-decimal-v2")))
     config = _attr_json(spell, ensure_ascii=True)
     attrs = (' data-artifact-spell' if mode != "both" else "") + (' data-artifact-spell-root' if root else "")
     write = (f'<select data-spell-kinds {_chrome_said("spell-kinds")}>{kinds}</select>'

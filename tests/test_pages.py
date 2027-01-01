@@ -3977,10 +3977,13 @@ def test_one_way_to_bind_once(tmp_path):
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in sourceslib._JS.items() if "function once(" in source}
     assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
-                     "switch.js", "file-capacity.js", "chrome.js"}
+                     "switch.js", "file-capacity.js", "chrome.js", "input.js"}
+    replay = {name for name, source in sourceslib._JS.items() if re.search(r"Symbol\.for\(['\"]pswb\.historyReplay['\"]\)", source)}
+    assert replay == {"input.js", "chrome.js"}  # exact producer and existing clipboard-history consumer, not another bind registry
     for name, source in sourceslib._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
-        assert source.count("Symbol.for(") == source.count("function once("), name
+        assert source.count('Symbol.for("pysaiyanweboo.once")') == source.count("function once("), name
+        assert source.count("Symbol.for(") == source.count("function once(") + (name in replay), name
         assert name == "ui.js" or name not in holds or take in source, name
     if not node26():
         return
@@ -7792,9 +7795,10 @@ console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line
             self.assertEqual(partslib.save_state(js["save"], case["kinds"]), case["state"])                                  # and Python JavaScript's
 
     def test_a_spell_in_digits_and_a_preset_dictionary_agree_in_both_languages(self):
-        """🔳 kinds 10 is what a QR code holds: digits alone, 7 bytes in 17, refused with any one digit wrong or missing. A preset dictionary
-        (MAKIMONO's qr brings zlibSync; Node's zlib stands in here) makes a short state shorter, and is needed again to read it."""
+        """Legacy numeric CRC is retained; explicit decimal-v2 rejects single-digit transcription errors.
+        A preset dictionary (MAKIMONO's qr brings zlibSync; Node's zlib stands in here) makes a short state shorter and is needed again to read it."""
         rng = random.Random()
+        mode = "decimal-v2"
         words = json.dumps({"scope": "site", "📜": {"hero": {"level": 1, "gold": 0, "bag": ["やくそう"]}}}, ensure_ascii=False)
         cases = []
         for size in [*range(16), rng.randint(500, 2900)]:
@@ -7802,32 +7806,58 @@ console.log(JSON.stringify({out,refused,cut,fit,sync:[typeof line,saveState(line
             line = partslib.spell_text(data, 10)
             self.assertRegex(line, r"^[0-9]+$")
             self.assertEqual(partslib.spell_bytes(line, 10), data)
+            checked = partslib.spell_text(data, mode)
+            self.assertEqual(checked.rsplit(":", 1)[1][:-1], line)
+            self.assertEqual(partslib.spell_bytes(checked, mode), data)
             state = {"scope": "site", "📜": {"hero": {"level": size, "gold": rng.randrange(10**6), "bag": ["やくそう"] * rng.randint(0, 9)}}}
             save = partslib.save_text(state, 10, dictionary=words.encode())
+            save_v2 = partslib.save_text(state, mode, dictionary=words.encode())
             self.assertEqual(partslib.save_state(save, 10, dictionary=words.encode()), state)
+            self.assertEqual(partslib.save_state(save_v2, mode, dictionary=words.encode()), state)
             self.assertLess(len(save), len(partslib.save_text(state, 10)))
-            cases.append({"bytes": list(data), "spell": line, "state": state, "save": save})
-        line = partslib.spell_text(rng.randbytes(20), 10)
-        wrong = [line[:i] + digit + line[i + 1:] for i in range(len(line)) for digit in "0123456789" if digit != line[i]]
-        wrong += [line[:-1], line + "0", "", "x" + line, "9" * 17]
+            self.assertLess(len(save_v2), len(partslib.save_text(state, mode)))
+            cases.append({"bytes": list(data), "spell": line, "checked": checked, "state": state, "save": save, "save_v2": save_v2})
+        # The old universal random-digit assertion was false: binary CRC-16
+        # can collide after decimal conversion. Preserve exact legacy reads,
+        # and exercise the stronger v2 contract instead of selecting a seed.
+        legacy = "414253880028195996568372495334895236097497856717431102"
+        corrupt = "414253880028195996548372495334895236097497856717431102"
+        original = bytes.fromhex("932c2bc0973e0fe95afff55e6b58803e7ba907b2")
+        changed = bytes.fromhex("932c2bc0973e0fe8a519d469eb58803e7ba907b2")
+        self.assertEqual(partslib.spell_text(original, 10), legacy)
+        self.assertEqual(partslib.spell_bytes(legacy, 10), original)
+        self.assertEqual(partslib.spell_bytes(corrupt, 10), changed)
+        self.assertNotEqual(original, changed)
+        line = partslib.spell_text(rng.randbytes(20), mode)
+        wrong = [line[:i] + digit + line[i + 1:] for i in range(len(line)) if line[i] in "0123456789" for digit in "0123456789" if digit != line[i]]
+        wrong += [line[:i] + line[i+1:] for i in range(len(line))]
+        wrong += [line + "0", "", "x" + line, "9" * 17, legacy, corrupt]
         for text in wrong:
+            with self.assertRaisesRegex(ValueError, "^じゅもんが ちがいます$"):
+                partslib.spell_bytes(text, mode)
+        for text in ("", "x"+legacy, "9"*17, line):
             with self.assertRaisesRegex(ValueError, "^じゅもんが ちがいます$"):
                 partslib.spell_bytes(text, 10)
         for other in (b"", b"another dictionary"):
-            with self.assertRaisesRegex(ValueError, "cut or changed"):
-                partslib.save_state(cases[-1]["save"], 10, dictionary=other)
+            for key,kinds in (("save",10),("save_v2",mode)):
+                with self.assertRaisesRegex(ValueError, "cut or changed"):
+                    partslib.save_state(cases[-1][key], kinds, dictionary=other)
         script = r"""import {deflateSync,inflateSync} from "node:zlib";import {saveText,saveState,spellText,spellBytes} from "./js/records.js";
-const {cases,wrong,words}=JSON.parse(process.argv[2]),dictionary=new TextEncoder().encode(words),out=[];
+const {cases,wrong,words,legacy,corrupt}=JSON.parse(process.argv[2]),dictionary=new TextEncoder().encode(words),out=[],mode="decimal-v2";
 const zip={dictionary,zlibSync:(b,o)=>new Uint8Array(deflateSync(b,o)),unzlibSync:(b,o)=>new Uint8Array(inflateSync(b,o))};
-for(const c of cases)out.push({spell:spellText(c.bytes,10),bytes:[...spellBytes(c.spell,10)],state:await saveState(c.save,10,zip),save:await saveText(c.state,10,zip)});
-const refused=wrong.filter(t=>{try{spellBytes(t,10);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
-let cut=0;for(const other of [undefined,{...zip,dictionary:new Uint8Array(9)}])try{await saveState(cases[0].save,10,other)}catch(e){cut+=/cut or changed/.test(e.message)}
-console.log(JSON.stringify({out,refused,cut}))"""
-        got = json.loads(node_js(script, json.dumps({"cases": cases, "wrong": wrong, "words": words}, ensure_ascii=False)).stdout)
-        self.assertEqual((got["refused"], got["cut"]), (len(wrong), 2))
+for(const c of cases)out.push({spell:spellText(c.bytes,10),bytes:[...spellBytes(c.spell,10)],state:await saveState(c.save,10,zip),save:await saveText(c.state,10,zip),checked:spellText(c.bytes,mode),bytes_v2:[...spellBytes(c.checked,mode)],state_v2:await saveState(c.save_v2,mode,zip),save_v2:await saveText(c.state,mode,zip)});
+const refused=wrong.filter(t=>{try{spellBytes(t,mode);return false}catch(e){return e.message==="じゅもんが ちがいます"}}).length;
+let cut=0;for(const other of [undefined,{...zip,dictionary:new Uint8Array(9)}])for(const [key,kinds] of [["save",10],["save_v2",mode]])try{await saveState(cases[0][key],kinds,other)}catch(e){cut+=/cut or changed/.test(e.message)}
+console.log(JSON.stringify({out,refused,cut,legacy:[...spellBytes(legacy,10)],corrupt:[...spellBytes(corrupt,10)]}))"""
+        got = json.loads(node_js(script, json.dumps({"cases": cases, "wrong": wrong, "words": words, "legacy":legacy, "corrupt":corrupt}, ensure_ascii=False)).stdout)
+        self.assertEqual((got["refused"], got["cut"]), (len(wrong), 4))
+        self.assertEqual((got["legacy"],got["corrupt"]),(list(original),list(changed)))
         for case, js in zip(cases, got["out"]):
             self.assertEqual((js["spell"], js["bytes"], js["state"]), (case["spell"], case["bytes"], case["state"]))
+            self.assertEqual((js["checked"],js["bytes_v2"],js["state_v2"]),(case["checked"],case["bytes"],case["state"]))
             self.assertEqual(partslib.save_state(js["save"], 10, dictionary=words.encode()), case["state"])
+            self.assertEqual(partslib.save_state(js["save_v2"], mode, dictionary=words.encode()),case["state"])
+
 
     def test_explicit_backup_flushes_bound_nondefault_fields_only(self):
         script = r"""import assert from "node:assert/strict";

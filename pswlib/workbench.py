@@ -450,11 +450,11 @@ def _workbench_core():
     def part(start, end):
         return script[script.index(start):script.index(end)]
 
-    return ("globalThis.StudioCore = (() => {\n" + part("const SPACE=", "const CLIPBOARD_MESSAGES=") + part("const SCHEMA=", "const WSPACE=")
+    return ("globalThis.StudioCore = (() => {\n" + part("const SPACE=", "function historyClass(") + part("const MAX_IMAGE=", "const CLIPBOARD_MESSAGES=") + part("const SCHEMA=", "const WSPACE=")
             + part("const heatmapDefaultPalette=", "const inRanges=") + r"""FONTS.sans="Meiryo, 'Noto Sans', 'Noto Color Emoji', sans-serif";
 useCanvasMetrics(typeof document!=="undefined");
 const segments=granularity=>{const cut=new Intl.Segmenter("ja",{granularity});return text=>Array.from(cut.segment(text),part=>part.segment)},words=segments("word"),graphemes=segments("grapheme");
-""" + part("function textLayout(", "class History{") + r"""const WRONG="画像形式またはMIME宣言が実データと一致しません",SAYS={bad_data_uri:"data URIが不正です",unsupported_type:"対応していない画像MIMEです",unsupported_format:WRONG,mismatch:WRONG,unreadable:"画像を読み取れません",
+""" + part("function textLayout(", "const History=historyClass(") + r"""const WRONG="画像形式またはMIME宣言が実データと一致しません",SAYS={bad_data_uri:"data URIが不正です",unsupported_type:"対応していない画像MIMEです",unsupported_format:WRONG,mismatch:WRONG,unreadable:"画像を読み取れません",
  "clipboard-unsupported":"このブラウザではクリップボードの読み取りに対応していません","clipboard-no-image":"クリップボードにPNG・JPEG・WebP画像または画像Base64テキストがありません"};
 const refusal=category=>SAYS[category]??"Base64形式または容量が不正です";
 // 📋 The text of a PNG / JPEG / WebP (a data URI or raw Base64), as {bytes, mime}
