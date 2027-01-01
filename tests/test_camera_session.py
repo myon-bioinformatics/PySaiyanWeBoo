@@ -12,7 +12,7 @@ class CameraSessionTests(unittest.TestCase):
         chrome=js_source("chrome.js")
         self.assertIn(source.replace("export function cameraSession","function cameraSession",1).split("\n",1)[1].strip(),chrome)
         self.assertEqual(chrome.count("getUserMedia({"),1)
-        self.assertIn('getUserMedia({audio:false,video:{facingMode:{ideal:facing}',source)
+        self.assertIn('getUserMedia({audio:false,video:{facingMode:strictFacing?{exact:facing}:{ideal:facing}',source)
         self.assertIn('video.hidden=true',source)
         self.assertIn('!video.isConnected',source)
         self.assertIn("track.stop()",source)
@@ -31,8 +31,72 @@ class CameraSessionTests(unittest.TestCase):
         script=js_source("camera-session.js").replace("export function","function",1)
         node_js(script+"""
 const assert=require('node:assert/strict'),root={ownerDocument:{}};
-for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{root,width:0},{root,changed:0}])
+for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{root,width:0},{root,changed:0},{root,strictFacing:'true'},{root,strictFacing:null}])
  assert.throws(()=>cameraSession(value),TypeError);
+""")
+
+    @unittest.skipUnless(node26(),"Node 26 for exact camera facing and lifecycle")
+    def test_explicit_camera_facing_never_uses_another_or_unknown_side(self):
+        """The real shared owner and hand adapter, a synthetic MediaStream boundary only."""
+        camera = js_source("camera-session.js").replace("export ", "")
+        marker = re.sub(r"^import .*$", "", js_source("marker-camera.js"), flags=re.M).replace("export ", "")
+        node_js(camera + marker + r"""
+const assert=require("node:assert/strict");
+global.MutationObserver=class{observe(){}disconnect(){}};
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
+const makeTrack=(reported,kind="video",readyState="live")=>{
+ let stops=0;
+ const t=Object.assign(new EventTarget(),{kind,readyState,reported,stop(){stops++;this.readyState="ended"}});Object.defineProperty(t,"stops",{get:()=>stops});
+ if(reported!=="missing-method")t.getSettings=()=>t.reported==="throw"?(()=>{throw Error("not readable")})():t.reported==="null"?null:t.reported==="missing-field"?{}:{facingMode:t.reported};
+ return t;
+};
+function fixture(tracks,{waiting,playGate}={}){
+ const videoTracks=tracks.filter(t=>t.kind==="video"),audioTracks=tracks.filter(t=>t.kind==="audio");
+ const stream={getTracks:()=>tracks,getVideoTracks:()=>videoTracks,getAudioTracks:()=>audioTracks};
+ const changes=[],requests=[];let plays=0,attaches=0;
+ const video={isConnected:false,videoWidth:640,videoHeight:480,setAttribute(){},pause(){},async play(){plays++;if(playGate)await playGate.promise},set srcObject(v){if(v===stream)attaches++;this.value=v},get srcObject(){return this.value}};
+ const doc=Object.assign(new EventTarget(),{hidden:false,createElement:()=>video});
+ doc.defaultView=Object.assign(new EventTarget(),{CustomEvent,navigator:{mediaDevices:{async getUserMedia(req){requests.push(req);if(waiting)await waiting.promise;return stream}}}});
+ const root={ownerDocument:doc,isConnected:true,closest(){return null},parentElement:null};
+ return {root,doc,video,stream,tracks,changes,requests,count:()=>({plays,attaches}),changed:s=>changes.push(s)};
+}
+const assertStopped=f=>{assert(f.tracks.every(t=>t.stops===1));assert.equal(f.video.srcObject,null)};
+(async()=>{
+ let count=0;
+ for(const [wanted,reports,strict,ok] of [
+ ["environment",["environment"],true,true],["user",["user"],true,true],["environment",["user"],true,false],["user",["environment"],true,false],
+ ["environment",["missing-method"],true,false],["environment",["missing-field"],true,false],["environment",["null"],true,false],
+ ["environment",["throw"],true,false],["environment",["left"],true,false],["environment",["environment","user"],true,false],
+ ["environment",["environment","environment"],true,true],["environment",["environment","throw"],true,false],
+ ["environment",["user"],undefined,true],["environment",["missing-method"],false,true]]){
+   const f=fixture(reports.map(r=>makeTrack(r))),cam=cameraSession({root:f.root,facing:wanted,changed:f.changed,...(strict===undefined?{}:{strictFacing:strict})});
+   assert.equal(await cam.start(),ok);assert.equal(Boolean(cam.source),ok);assert.equal(cam.state,ok?"live":"unavailable");
+   assert.deepEqual(f.count(),{plays:Number(ok),attaches:Number(ok)});
+   assert.deepEqual(f.requests,[{audio:false,video:{facingMode:strict?{exact:wanted}:{ideal:wanted}}}]);
+   if(!ok){assertStopped(f);assert(!f.changes.includes("live"))}
+   cam.dispose();assertStopped(f);count++;
+ }
+ for(const tracks of [[makeTrack("environment","video","ended")],[makeTrack("environment"),makeTrack("environment","audio")],[]]){
+  const f=fixture(tracks),cam=cameraSession({root:f.root,facing:"environment",strictFacing:true,changed:f.changed});
+  assert.equal(await cam.start(),false);assert.deepEqual(f.count(),{plays:0,attaches:0});assertStopped(f);assert(!f.changes.includes("live"));cam.dispose();count++;
+ }
+ const waiting=deferred(),f=fixture([makeTrack("environment")],{waiting}),cam=cameraSession({root:f.root,facing:"environment",strictFacing:true,changed:f.changed});
+ const late=cam.start();cam.stop();waiting.resolve();assert.equal(await late,false);assertStopped(f);assert.deepEqual(f.count(),{plays:0,attaches:0});assert(!f.changes.includes("live"));cam.dispose();count++;
+ const playGate=deferred(),g=fixture([makeTrack("environment")],{playGate}),playCam=cameraSession({root:g.root,facing:"environment",strictFacing:true,changed:g.changed});
+ const playing=playCam.start();await new Promise(setImmediate);assert.deepEqual(g.count(),{plays:1,attaches:1});g.tracks[0].reported="user";playGate.resolve();assert.equal(await playing,false);assertStopped(g);assert(!g.changes.includes("live"));playCam.dispose();count++;
+ const hold=deferred(),j=fixture([makeTrack("environment")],{playGate:hold}),staleCam=cameraSession({root:j.root,facing:"environment",strictFacing:true,changed:j.changed});
+ const afterStop=staleCam.start();await new Promise(setImmediate);staleCam.stop();hold.resolve();assert.equal(await afterStop,false);assertStopped(j);assert(!j.changes.includes("live"));staleCam.dispose();count++;
+ const k=fixture([makeTrack("environment")]),liveCam=cameraSession({root:k.root,facing:"environment",strictFacing:true,changed:k.changed});
+ assert.equal(await liveCam.start(),true);k.tracks[0].reported="throw";assert.equal(liveCam.source,null);assert.equal(liveCam.state,"unavailable");assertStopped(k);liveCam.dispose();count++;
+ for(const [reported,wanted,ok] of [["environment","environment",true],["user","environment",false],["user","user",true],["missing-field","user",false]]){
+   let starts=0,reads=0;
+   const a=fixture([makeTrack(reported)]),tracker={start(){starts++},stop(){},sample(){},tick(){}};
+   const eye=handCamera({root:a.root,mirror:wanted==="user",strictFacing:true,changed:a.changed,detect(){reads++;return null},tracker});
+   assert.equal(await eye.start(),ok);assert.deepEqual(a.requests[0].video.facingMode,{exact:wanted});
+   assert.equal(starts,Number(ok));assert.equal(reads,Number(ok));eye.dispose();assertStopped(a);count++;
+ }
+ console.log(count+" strict/soft camera and hand adapter cases; all accepted/rejected, no opposite retry, stale/changed facing released once");
+})().catch(e=>{console.error(e);process.exitCode=1});
 """)
 
     def test_marker_sampler_reuses_camera_owner_and_qr_frame_extraction(self):

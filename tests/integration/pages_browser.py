@@ -13306,6 +13306,76 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
 
 
 class NativeIOBrowserTests(unittest.TestCase):
+    def test_explicit_camera_side_is_verified_before_detached_video_use(self):
+        """Browser MediaStream/DOM behavior; the selected side is supplied by synthetic tracks."""
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page()
+                requests=[];page.on("request",lambda r:requests.append(r.url))
+                page.set_content('<main id="tracking"><button id="start">Start</button><button id="stop">Stop</button></main>')
+                page.evaluate("""()=>{
+                  window.asks=[];window.streams=[];window.pending=[];window.attached=0;window.played=0;
+                  const src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'srcObject');
+                  Object.defineProperty(HTMLMediaElement.prototype,'srcObject',{...src,set(value){if(value)attached++;return src.set.call(this,value)}});
+                  const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){played++;return play.call(this)};
+                  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:ask=>{
+                    asks.push(ask);return new Promise(resolve=>pending.push(resolve));
+                  }}});
+                  window.grant=(...reported)=>{
+                    const tracks=reported.map(value=>{
+                      const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+                      canvas.getContext('2d').fillRect(0,0,32,32);
+                      const track=canvas.captureStream(20).getVideoTracks()[0],stop=track.stop.bind(track);
+                      track.stops=0;track.stop=()=>{track.stops++;stop()};track.reported=value;
+                      track.getSettings=()=>{if(track.reported==='throw')throw Error('unknown');
+                        return track.reported===null?{}:{facingMode:track.reported};};
+                      return track;
+                    });
+                    const got=new MediaStream(tracks);streams.push(got);pending.shift()(got);
+                  };
+                }""")
+                page.add_script_tag(content=sourceslib.js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
+                page.evaluate("""()=>{
+                  window.choose=facing=>{
+                    window.camera?.dispose();window.changes=[];
+                    const root=document.querySelector('#tracking');
+                    window.camera=cameraSession({root,facing,strictFacing:true,changed:s=>changes.push(s)});
+                    root.querySelector('#start').onclick=()=>camera.start();
+                    root.querySelector('#stop').onclick=()=>camera.stop();
+                  };
+                }""")
+                for facing,reported,ok in (("environment",["environment"],True),("user",["user"],True),
+                                           ("environment",["user"],False),("user",[None],False),
+                                           ("environment",["environment","throw"],False)):
+                    with self.subTest(facing=facing,reported=reported):
+                        page.evaluate("facing=>choose(facing)",facing)
+                        before=page.evaluate("[attached,played]")
+                        page.click("#start");page.wait_for_function("camera.state==='requesting'")
+                        page.evaluate("reported=>grant(...reported)",reported)
+                        page.wait_for_function("camera.state==="+json.dumps("live" if ok else "unavailable"))
+                        self.assertEqual(page.evaluate("asks.at(-1)"),{"audio":False,"video":{"facingMode":{"exact":facing}}})
+                        self.assertEqual(page.evaluate("[attached,played]"),[v+int(ok) for v in before])
+                        if ok:
+                            self.assertTrue(page.evaluate("camera.source.hidden&&!camera.source.isConnected"))
+                            page.evaluate("streams.at(-1).getVideoTracks()[0].reported='throw'")
+                            self.assertTrue(page.evaluate("camera.source===null"))
+                        else:
+                            self.assertTrue(page.evaluate("camera.source===null&&!changes.includes('live')"))
+                        page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                        self.assertTrue(page.evaluate("!document.querySelector('video,canvas')"))
+                page.evaluate("choose('environment')")
+                before=page.evaluate("[attached,played]")
+                page.click("#start");page.wait_for_function("camera.state==='requesting'")
+                page.click("#stop");page.evaluate("grant('environment')")
+                page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                self.assertEqual(page.evaluate("[attached,played]"),before)
+                self.assertTrue(page.evaluate("camera.source===null&&!changes.includes('live')"))
+                self.assertEqual(requests,[])
+                page.evaluate("camera.dispose()")
+            finally:
+                browser.close()
+
     def test_workbench_reopened_preset_requires_confirmation_before_redraw(self):
         # Real generated editor, catalogue, grid validator, File chooser and
         # library listener. Keep this pixel-only fixture independent of the
