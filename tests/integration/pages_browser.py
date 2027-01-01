@@ -4068,6 +4068,59 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_shared_input_history_revalidates_required_and_disabled_targets(self):
+        """Current native constraints govern every target, without invalid replay or clearing retained history."""
+        acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
+        buttons = "".join(f'<button type="button" data-chrome-history="{act}" disabled>{act}</button>' for act in acts)
+        fixture = """<script type="module">import {bindInputHistory} from './input.js';
+          const a=document.querySelector('#a'),n=document.querySelector('#n'),root=document.querySelector('main');
+          window.historyAdapter=bindInputHistory(root,[a,n],document.querySelector('#controls'));
+          window.events=0;for(const f of [a,n])for(const type of ['input','change'])f.addEventListener(type,()=>events++);
+          window.ready=true;</script>"""
+        with serve_pages({'input.js': sourceslib.js_source('input.js'), **{
+                kind+'.html': '<main>'+field+'<input id="n" data-ui-history-input type="number" value="1" min="0" max="9" required><div id="controls">'+buttons+'</div></main>'+fixture
+                for kind,field in {'checkbox':'<input id="a" data-ui-history-input type="checkbox">',
+                                   'select':'<select id="a" data-ui-history-input><option value="">empty</option><optgroup label="choices"><option value="yes">Yes</option><option value="more">More</option></optgroup></select>'}.items()}}) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for kind in ('checkbox','select'):
+                    with self.subTest(kind=kind):
+                        page=browser.new_page();page.goto(f'{origin}/{kind}.html');page.wait_for_function('ready===true')
+                        field=page.locator('#a');n=page.locator('#n');control=lambda name:page.locator(f'[data-chrome-history="{name}"]')
+                        read=lambda:page.evaluate("()=>[a.tagName==='SELECT'?a.value:a.checked,n.value,a.validity.valid,events]")
+                        set_valid=lambda:field.check() if kind=='checkbox' else field.select_option('yes')
+                        set_optional=lambda:field.uncheck() if kind=='checkbox' else field.select_option('')
+                        def number(value):n.fill(value);n.blur()
+                        control('hold').click();set_valid();number('2')
+                        n.evaluate('e=>e.min=2');expect(control('undo')).to_be_disabled();expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                        before=read();control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                        n.evaluate('e=>e.min=0');expect(control('undo')).to_be_enabled();expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
+                        field.evaluate('e=>e.required=true');expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                        expect(control('undo')).to_be_enabled();before=read()
+                        for name in ('undo-2','restore'):
+                            control(name).evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+                            self.assertEqual(read(),before)
+                        control('undo').click();expect(n).to_have_value('1');expect(control('undo')).to_be_disabled()
+                        control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+                        self.assertTrue(read()[2]);expect(control('redo')).to_be_enabled();control('redo').click()
+                        field.evaluate('e=>e.required=false');expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
+                        control('undo-2').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True]);control('redo-2').click()
+                        control('restore').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True])
+                        # Reverse direction: valid -> optional -> valid, then leave the valid state before applying requiredness.
+                        set_valid();set_optional();set_valid();control('undo-2').click();self.assertEqual(read()[:3],['yes' if kind=='select' else True,'1',True])
+                        field.evaluate('e=>e.required=true');expect(control('redo')).to_be_disabled();expect(control('redo-2')).to_be_enabled();before=read()
+                        control('redo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                        control('redo-2').click();self.assertTrue(read()[2]);field.evaluate('e=>e.required=false')
+                        if kind=='select':
+                            field.select_option('more');control('hold').click();field.select_option('yes')
+                            field.locator('option[value=more]').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled();before=read()
+                            control('restore').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                            field.locator('option[value=more]').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled();control('restore').click();expect(field).to_have_value('more')
+                            field.select_option('');field.locator('optgroup').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled()
+                            field.locator('optgroup').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled()
+                        page.close()
+            finally:browser.close()
+
     def test_ui_stagger_never_hides_keyboard_focus(self):
         """A generic opt-in card grid: keyboard focus overrides its delayed keyframe without restarting it."""
         cards = "".join(f'<article class="ui-card" style="--ui-stagger-i:{i}"><h2>Card {i}</h2>'
@@ -7300,6 +7353,159 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 class SiteChromeBrowserTests(unittest.TestCase):
 
+    def test_shared_input_history_and_floating_common_operations(self):
+        """The same native source actions, RAM-only input history and one pinned common panel."""
+        acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
+        buttons = "".join(f'<button type="button" data-chrome-history="{act}" disabled>{act}</button>' for act in acts)
+        body = (f'<main class="ui-page"><section id="a"><input id="n" data-ui-history-input type="number" min="0" max="9" value="1">'
+                '<select id="choice" data-ui-history-input><option value="x">X</option><option value="y">Y</option></select>'
+                '<input id="slider" data-ui-history-input type="range" min="0" max="9" value="1">'
+                '<input id="tick" data-ui-history-input type="checkbox">'
+                '<input id="secret" data-chrome-private data-ui-history-input type="password" value="hidden">'
+                '<input id="code" data-ui-history-input type="number" autocomplete="one-time-code" value="1234">'
+                f'<div id="controls">{buttons}</div><button id="outside">outside</button></section>'
+                f'<section id="b"><input id="other" data-ui-history-input type="number" value="7"><div id="other-controls">{buttons}</div></section></main>'
+                """<script type="module">import {bindInputHistory} from './input.js';const $=id=>document.getElementById(id);
+                const a=$('a'),b=$('b'),controls=$('controls');window.A=bindInputHistory(a,[$('n'),$('choice'),$('slider'),$('tick')],controls);
+                window.B=bindInputHistory(b,[$('other')],$('other-controls'));window.bad=0;
+                for(const id of ['secret','code'])try{bindInputHistory(a,[$(id)],controls)}catch{bad++}
+                const text=Object.assign(document.createElement('input'),{type:'text',value:'free'});text.dataset.uiHistoryInput='';a.append(text);
+                try{bindInputHistory(a,[text],controls)}catch{bad++}text.remove();
+                window.show=n=>{document.dispatchEvent(new Event('ui-view-loading'));a.hidden=n!=='a';b.hidden=n!=='b';
+                  document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:n,root:$(n)}}))};show('a');window.ready=true;</script>""")
+        html = pagelib.add_part(pagelib.render_document(trusted_html=body,title='History',css=sourceslib.bundled_css()),
+                                componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')
+        fixture = "window.copies=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>copies.push(t)}})"
+        with serve_pages({'history.html': html, 'input.js': sourceslib.js_source('input.js')}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ('modern', 'github-like'):
+                        with self.subTest(width=width,theme=theme):
+                            page = browser.new_page(viewport={'width':width,'height':800},has_touch=width==320)
+                            errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script(fixture)
+                            page.goto(origin+'/history.html?private=query#custom-secret')
+                            page.wait_for_function('window.ready===true');page.wait_for_selector('.ui-chrome[data-js]')
+                            self.assertEqual(page.evaluate('bad'),3);page.evaluate('t=>document.body.dataset.uiTheme=t',theme)
+                            menu=page.locator('[data-menu=more]');menu.locator('summary').click()
+                            control=lambda key:menu.locator(f'[data-chrome-history-act="{key}"]')
+                            panel=menu.locator('[data-chrome-operation-panel]');pin=panel.locator('[data-ui-operation-pin]')
+                            floating=panel.evaluate("e=>typeof e.showPopover==='function'")
+                            if floating:
+                                pin.click();expect(pin).to_have_attribute('aria-pressed','true')
+                                box=panel.bounding_box();self.assertGreaterEqual(box['x'],0);self.assertGreaterEqual(box['y'],0)
+                                self.assertLessEqual(box['x']+box['width'],width+1);self.assertLessEqual(box['height'],321)
+                                page.locator('#outside').click();expect(pin).to_have_attribute('aria-pressed','true')
+                            else:
+                                expect(pin).to_be_hidden()
+                            panel.locator('[data-share-link]').click();self.assertEqual(page.evaluate('copies'),[origin+'/history.html'])
+                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            n=page.locator('#n');choice=page.locator('#choice')
+                            def change(v):
+                                n.fill(str(v));n.blur()
+                                if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
+                            change(2);expect(control('undo')).to_be_enabled();expect(control('undo-2')).to_be_disabled()
+                            control('hold').click();change(3);choice.select_option('y')
+                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
+                            before=page.evaluate('JSON.stringify(localStorage)')
+                            control('undo-2').click();expect(n).to_have_value('2');expect(choice).to_have_value('x')
+                            control('redo-2').click();expect(n).to_have_value('3');expect(choice).to_have_value('y')
+                            control('restore').click();expect(n).to_have_value('2');expect(choice).to_have_value('x')
+                            control('undo').click();expect(n).to_have_value('3');expect(choice).to_have_value('y')
+                            self.assertEqual(page.evaluate('JSON.stringify(localStorage)'),before)
+                            change(4);expect(control('redo')).to_be_disabled()
+                            slider=page.locator('#slider');tick=page.locator('#tick')
+                            slider.press('End');tick.check()
+                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
+                            control('undo-2').click();expect(slider).to_have_value('1');expect(tick).not_to_be_checked()
+                            control('redo').click();expect(slider).to_have_value('9');expect(tick).not_to_be_checked()
+                            control('redo').click();expect(tick).to_be_checked()
+                            self.assertEqual(page.locator('#secret').input_value(),'hidden')
+                            self.assertEqual(page.locator('#code').input_value(),'1234')
+                            page.evaluate("document.querySelector('main').setAttribute('data-chrome-private','')")
+                            expect(control('hold')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            page.evaluate("document.querySelector('main').removeAttribute('data-chrome-private');show('b')")
+                            expect(pin).to_have_attribute('aria-pressed','false')
+                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            page.evaluate("show('a')");expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
+                            change(5);control('hold').click();expect(control('restore')).to_be_enabled()
+                            page.evaluate("window.detached=document.getElementById('a');detached.remove()")
+                            expect(control('hold')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            page.evaluate("document.querySelector('main').prepend(detached);show('a')")
+                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                            self.assertFalse(errors,errors);page.close()
+            finally:
+                browser.close()
+
+    def test_shared_history_only_acts_on_current_studio(self):
+        """Real DOM, same-origin framed native controls, route changes, touch and keys."""
+        from html import escape
+        studio = ('<!doctype html><button type="button" data-chrome-history="undo">undo</button>'
+                  '<button type="button" data-chrome-history="undo-2" disabled>undo 2</button>'
+                  '<button type="button" data-chrome-history="hold">hold</button>'
+                  '<button type="button" data-chrome-history="restore" disabled>restore</button>'
+                  '<script>document.body.dataset.count=0;for(const b of document.querySelectorAll("button"))b.onclick=()=>{'
+                  'document.body.dataset.count=+document.body.dataset.count+1;'
+                  'if(b.dataset.chromeHistory==="hold")document.querySelector("[data-chrome-history=restore]").disabled=false;'
+                  'if(b.dataset.chromeHistory==="undo")document.querySelector("[data-chrome-history=undo-2]").disabled=false;}</script>')
+        body = ('<main class="ui-page"><h1>History</h1><section id="studio" hidden><iframe srcdoc="' + escape(studio) +
+                '"></iframe></section><section id="notes"><h2>Notes</h2></section></main>'
+                '<script>const show=n=>{for(const s of document.querySelectorAll("main>section"))s.hidden=s.id!==n;'
+                'const p=document.getElementById(n),f=p.querySelector("iframe");'
+                'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:n,root:f?f.contentDocument:p}}));}</script>')
+        built = pagelib.render_document(trusted_html=body, title='History', css=sourceslib.bundled_css())
+        with serve_pages({'history.html': pagelib.add_part(built, componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')}) as origin:
+            with sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        for scheme in ('light', 'dark'):
+                            with self.subTest(width=width, scheme=scheme):
+                                page = browser.new_page(viewport={'width':width,'height':800}, color_scheme=scheme, has_touch=width==320)
+                                errors = []
+                                page.on('pageerror', lambda error: errors.append(str(error)))
+                                page.goto(origin + '/history.html')
+                                page.wait_for_selector('.ui-chrome[data-js]')
+                                frame = page.frame_locator('#studio iframe')
+                                page.evaluate("show('studio')")
+                                menu = page.locator('[data-menu=more]')
+                                choice = lambda key: menu.locator('[data-chrome-history-act="'+key+'"]')
+                                expect(frame.locator('[data-chrome-history="undo"]')).to_be_hidden()
+                                menu.locator('summary').press('Enter')
+                                expect(choice('undo')).to_be_enabled()
+                                expect(choice('undo-2')).to_be_disabled()
+                                expect(choice('restore')).to_be_disabled()
+                                history = menu.locator('[data-chrome-history-controls]')
+                                panel = menu.locator('.ui-world-panel')
+                                self.assertLessEqual(abs(history.bounding_box()['width'] - panel.evaluate('n => n.clientWidth - parseFloat(getComputedStyle(n).paddingLeft) - parseFloat(getComputedStyle(n).paddingRight)')), 2)
+                                self.assertLessEqual(menu.locator('[data-scroll="top"]').bounding_box()['height'], 56)
+                                self.assertEqual(choice('undo').evaluate('n=>getComputedStyle(n).opacity'), '1')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).opacity'), '0.45')
+                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).cursor'), 'not-allowed')
+                                if width == 320:
+                                    choice('undo').tap()
+                                else:
+                                    choice('undo').press('Enter')
+                                expect(frame.locator('body')).to_have_attribute('data-count','1')
+                                expect(choice('undo-2')).to_be_enabled()
+                                choice('hold').click()
+                                expect(choice('restore')).to_be_enabled()
+                                choice('restore').click()
+                                expect(frame.locator('body')).to_have_attribute('data-count','3')
+                                page.evaluate("show('notes')")
+                                if menu.get_attribute('open') is None:
+                                    menu.locator('summary').click()
+                                for k in ('undo','undo-2','redo','redo-2','hold','restore'):
+                                    expect(choice(k)).to_be_disabled()
+                                page.evaluate("show('studio')")
+                                expect(choice('undo')).to_be_enabled()
+                                expect(frame.locator('body')).to_have_attribute('data-count','3')
+                                assert not errors, errors
+                                page.close()
+                finally:
+                    browser.close()
+
     def test_screen_font_is_one_shared_choice_and_does_not_change_code_or_print(self):
         pages = {}
         body = '<main class="ui-page"><h1>表示の書体</h1><p id="sample">日本語 ABC</p><code id="fixed">abc</code></main>'
@@ -9986,212 +10192,6 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
                         self.assertEqual(errors, [])
                         page.close()
-                finally:
-                    browser.close()
-
-    def test_shared_input_history_and_floating_common_operations(self):
-        """The same native source actions, RAM-only input history and one pinned common panel."""
-        acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
-        buttons = "".join(f'<button type="button" data-chrome-history="{act}" disabled>{act}</button>' for act in acts)
-        body = (f'<main class="ui-page"><section id="a"><input id="n" data-ui-history-input type="number" min="0" max="9" value="1">'
-                '<select id="choice" data-ui-history-input><option value="x">X</option><option value="y">Y</option></select>'
-                '<input id="slider" data-ui-history-input type="range" min="0" max="9" value="1">'
-                '<input id="tick" data-ui-history-input type="checkbox">'
-                '<input id="secret" data-chrome-private data-ui-history-input type="password" value="hidden">'
-                '<input id="code" data-ui-history-input type="number" autocomplete="one-time-code" value="1234">'
-                f'<div id="controls">{buttons}</div><button id="outside">outside</button></section>'
-                f'<section id="b"><input id="other" data-ui-history-input type="number" value="7"><div id="other-controls">{buttons}</div></section></main>'
-                """<script type="module">import {bindInputHistory} from './input.js';const $=id=>document.getElementById(id);
-                const a=$('a'),b=$('b'),controls=$('controls');window.A=bindInputHistory(a,[$('n'),$('choice'),$('slider'),$('tick')],controls);
-                window.B=bindInputHistory(b,[$('other')],$('other-controls'));window.bad=0;
-                for(const id of ['secret','code'])try{bindInputHistory(a,[$(id)],controls)}catch{bad++}
-                const text=Object.assign(document.createElement('input'),{type:'text',value:'free'});text.dataset.uiHistoryInput='';a.append(text);
-                try{bindInputHistory(a,[text],controls)}catch{bad++}text.remove();
-                window.show=n=>{document.dispatchEvent(new Event('ui-view-loading'));a.hidden=n!=='a';b.hidden=n!=='b';
-                  document.dispatchEvent(new CustomEvent('ui-chrome-view',{detail:{name:n,root:$(n)}}))};show('a');window.ready=true;</script>""")
-        html = pagelib.add_part(pagelib.render_document(trusted_html=body,title='History',css=sourceslib.bundled_css()),
-                                componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')
-        fixture = "window.copies=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>copies.push(t)}})"
-        with serve_pages({'history.html': html, 'input.js': sourceslib.js_source('input.js')}) as origin, sync_playwright() as playwright:
-            browser = browser_engine(playwright).launch()
-            try:
-                for width in (320, 1280):
-                    for theme in ('modern', 'github-like'):
-                        with self.subTest(width=width,theme=theme):
-                            page = browser.new_page(viewport={'width':width,'height':800},has_touch=width==320)
-                            errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.add_init_script(fixture)
-                            page.goto(origin+'/history.html?private=query#custom-secret')
-                            page.wait_for_function('window.ready===true');page.wait_for_selector('.ui-chrome[data-js]')
-                            self.assertEqual(page.evaluate('bad'),3);page.evaluate('t=>document.body.dataset.uiTheme=t',theme)
-                            menu=page.locator('[data-menu=more]');menu.locator('summary').click()
-                            control=lambda key:menu.locator(f'[data-chrome-history-act="{key}"]')
-                            panel=menu.locator('[data-chrome-operation-panel]');pin=panel.locator('[data-ui-operation-pin]')
-                            floating=panel.evaluate("e=>typeof e.showPopover==='function'")
-                            if floating:
-                                pin.click();expect(pin).to_have_attribute('aria-pressed','true')
-                                box=panel.bounding_box();self.assertGreaterEqual(box['x'],0);self.assertGreaterEqual(box['y'],0)
-                                self.assertLessEqual(box['x']+box['width'],width+1);self.assertLessEqual(box['height'],321)
-                                page.locator('#outside').click();expect(pin).to_have_attribute('aria-pressed','true')
-                            else:
-                                expect(pin).to_be_hidden()
-                            panel.locator('[data-share-link]').click();self.assertEqual(page.evaluate('copies'),[origin+'/history.html'])
-                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            n=page.locator('#n');choice=page.locator('#choice')
-                            def change(v):
-                                n.fill(str(v));n.blur()
-                                if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
-                            change(2);expect(control('undo')).to_be_enabled();expect(control('undo-2')).to_be_disabled()
-                            control('hold').click();change(3);choice.select_option('y')
-                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
-                            before=page.evaluate('JSON.stringify(localStorage)')
-                            control('undo-2').click();expect(n).to_have_value('2');expect(choice).to_have_value('x')
-                            control('redo-2').click();expect(n).to_have_value('3');expect(choice).to_have_value('y')
-                            control('restore').click();expect(n).to_have_value('2');expect(choice).to_have_value('x')
-                            control('undo').click();expect(n).to_have_value('3');expect(choice).to_have_value('y')
-                            self.assertEqual(page.evaluate('JSON.stringify(localStorage)'),before)
-                            change(4);expect(control('redo')).to_be_disabled()
-                            slider=page.locator('#slider');tick=page.locator('#tick')
-                            slider.press('End');tick.check()
-                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
-                            control('undo-2').click();expect(slider).to_have_value('1');expect(tick).not_to_be_checked()
-                            control('redo').click();expect(slider).to_have_value('9');expect(tick).not_to_be_checked()
-                            control('redo').click();expect(tick).to_be_checked()
-                            self.assertEqual(page.locator('#secret').input_value(),'hidden')
-                            self.assertEqual(page.locator('#code').input_value(),'1234')
-                            page.evaluate("document.querySelector('main').setAttribute('data-chrome-private','')")
-                            expect(control('hold')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            page.evaluate("document.querySelector('main').removeAttribute('data-chrome-private');show('b')")
-                            expect(pin).to_have_attribute('aria-pressed','false')
-                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            page.evaluate("show('a')");expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            if not menu.evaluate('e=>e.open'):menu.locator('summary').click()
-                            change(5);control('hold').click();expect(control('restore')).to_be_enabled()
-                            page.evaluate("window.detached=document.getElementById('a');detached.remove()")
-                            expect(control('hold')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            page.evaluate("document.querySelector('main').prepend(detached);show('a')")
-                            expect(control('undo')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                            self.assertFalse(errors,errors);page.close()
-            finally:
-                browser.close()
-
-    def test_shared_input_history_revalidates_required_and_disabled_targets(self):
-        """Current native constraints govern every target, without invalid replay or clearing retained history."""
-        acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
-        buttons = "".join(f'<button type="button" data-chrome-history="{act}" disabled>{act}</button>' for act in acts)
-        fixture = """<script type="module">import {bindInputHistory} from './input.js';
-          const a=document.querySelector('#a'),n=document.querySelector('#n'),root=document.querySelector('main');
-          window.historyAdapter=bindInputHistory(root,[a,n],document.querySelector('#controls'));
-          window.events=0;for(const f of [a,n])for(const type of ['input','change'])f.addEventListener(type,()=>events++);
-          window.ready=true;</script>"""
-        with serve_pages({'input.js': sourceslib.js_source('input.js'), **{
-                kind+'.html': '<main>'+field+'<input id="n" data-ui-history-input type="number" value="1" min="0" max="9" required><div id="controls">'+buttons+'</div></main>'+fixture
-                for kind,field in {'checkbox':'<input id="a" data-ui-history-input type="checkbox">',
-                                   'select':'<select id="a" data-ui-history-input><option value="">empty</option><optgroup label="choices"><option value="yes">Yes</option><option value="more">More</option></optgroup></select>'}.items()}}) as origin, sync_playwright() as playwright:
-            browser=browser_engine(playwright).launch()
-            try:
-                for kind in ('checkbox','select'):
-                    with self.subTest(kind=kind):
-                        page=browser.new_page();page.goto(f'{origin}/{kind}.html');page.wait_for_function('ready===true')
-                        field=page.locator('#a');n=page.locator('#n');control=lambda name:page.locator(f'[data-chrome-history="{name}"]')
-                        read=lambda:page.evaluate("()=>[a.tagName==='SELECT'?a.value:a.checked,n.value,a.validity.valid,events]")
-                        set_valid=lambda:field.check() if kind=='checkbox' else field.select_option('yes')
-                        set_optional=lambda:field.uncheck() if kind=='checkbox' else field.select_option('')
-                        def number(value):n.fill(value);n.blur()
-                        control('hold').click();set_valid();number('2')
-                        n.evaluate('e=>e.min=2');expect(control('undo')).to_be_disabled();expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                        before=read();control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
-                        n.evaluate('e=>e.min=0');expect(control('undo')).to_be_enabled();expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
-                        field.evaluate('e=>e.required=true');expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
-                        expect(control('undo')).to_be_enabled();before=read()
-                        for name in ('undo-2','restore'):
-                            control(name).evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
-                            self.assertEqual(read(),before)
-                        control('undo').click();expect(n).to_have_value('1');expect(control('undo')).to_be_disabled()
-                        control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
-                        self.assertTrue(read()[2]);expect(control('redo')).to_be_enabled();control('redo').click()
-                        field.evaluate('e=>e.required=false');expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
-                        control('undo-2').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True]);control('redo-2').click()
-                        control('restore').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True])
-                        # Reverse direction: valid -> optional -> valid, then leave the valid state before applying requiredness.
-                        set_valid();set_optional();set_valid();control('undo-2').click();self.assertEqual(read()[:3],['yes' if kind=='select' else True,'1',True])
-                        field.evaluate('e=>e.required=true');expect(control('redo')).to_be_disabled();expect(control('redo-2')).to_be_enabled();before=read()
-                        control('redo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
-                        control('redo-2').click();self.assertTrue(read()[2]);field.evaluate('e=>e.required=false')
-                        if kind=='select':
-                            field.select_option('more');control('hold').click();field.select_option('yes')
-                            field.locator('option[value=more]').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled();before=read()
-                            control('restore').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
-                            field.locator('option[value=more]').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled();control('restore').click();expect(field).to_have_value('more')
-                            field.select_option('');field.locator('optgroup').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled()
-                            field.locator('optgroup').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled()
-                        page.close()
-            finally:browser.close()
-
-    def test_shared_history_only_acts_on_current_studio(self):
-        """Real DOM, same-origin framed native controls, route changes, touch and keys."""
-        from html import escape
-        studio = ('<!doctype html><button type="button" data-chrome-history="undo">undo</button>'
-                  '<button type="button" data-chrome-history="undo-2" disabled>undo 2</button>'
-                  '<button type="button" data-chrome-history="hold">hold</button>'
-                  '<button type="button" data-chrome-history="restore" disabled>restore</button>'
-                  '<script>document.body.dataset.count=0;for(const b of document.querySelectorAll("button"))b.onclick=()=>{'
-                  'document.body.dataset.count=+document.body.dataset.count+1;'
-                  'if(b.dataset.chromeHistory==="hold")document.querySelector("[data-chrome-history=restore]").disabled=false;'
-                  'if(b.dataset.chromeHistory==="undo")document.querySelector("[data-chrome-history=undo-2]").disabled=false;}</script>')
-        body = ('<main class="ui-page"><h1>History</h1><section id="studio" hidden><iframe srcdoc="' + escape(studio) +
-                '"></iframe></section><section id="notes"><h2>Notes</h2></section></main>'
-                '<script>const show=n=>{for(const s of document.querySelectorAll("main>section"))s.hidden=s.id!==n;'
-                'const p=document.getElementById(n),f=p.querySelector("iframe");'
-                'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:n,root:f?f.contentDocument:p}}));}</script>')
-        built = pagelib.render_document(trusted_html=body, title='History', css=sourceslib.bundled_css())
-        with serve_pages({'history.html': pagelib.add_part(built, componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')}) as origin:
-            with sync_playwright() as playwright:
-                browser = browser_engine(playwright).launch()
-                try:
-                    for width in (320, 1280):
-                        for scheme in ('light', 'dark'):
-                            with self.subTest(width=width, scheme=scheme):
-                                page = browser.new_page(viewport={'width':width,'height':800}, color_scheme=scheme, has_touch=width==320)
-                                errors = []
-                                page.on('pageerror', lambda error: errors.append(str(error)))
-                                page.goto(origin + '/history.html')
-                                page.wait_for_selector('.ui-chrome[data-js]')
-                                frame = page.frame_locator('#studio iframe')
-                                page.evaluate("show('studio')")
-                                menu = page.locator('[data-menu=more]')
-                                choice = lambda key: menu.locator('[data-chrome-history-act="'+key+'"]')
-                                expect(frame.locator('[data-chrome-history="undo"]')).to_be_hidden()
-                                menu.locator('summary').press('Enter')
-                                expect(choice('undo')).to_be_enabled()
-                                expect(choice('undo-2')).to_be_disabled()
-                                expect(choice('restore')).to_be_disabled()
-                                history = menu.locator('[data-chrome-history-controls]')
-                                panel = menu.locator('.ui-world-panel')
-                                self.assertLessEqual(abs(history.bounding_box()['width'] - panel.evaluate('n => n.clientWidth - parseFloat(getComputedStyle(n).paddingLeft) - parseFloat(getComputedStyle(n).paddingRight)')), 2)
-                                self.assertLessEqual(menu.locator('[data-scroll="top"]').bounding_box()['height'], 56)
-                                self.assertEqual(choice('undo').evaluate('n=>getComputedStyle(n).opacity'), '1')
-                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).opacity'), '0.45')
-                                self.assertEqual(choice('undo-2').evaluate('n=>getComputedStyle(n).cursor'), 'not-allowed')
-                                if width == 320:
-                                    choice('undo').tap()
-                                else:
-                                    choice('undo').press('Enter')
-                                expect(frame.locator('body')).to_have_attribute('data-count','1')
-                                expect(choice('undo-2')).to_be_enabled()
-                                choice('hold').click()
-                                expect(choice('restore')).to_be_enabled()
-                                choice('restore').click()
-                                expect(frame.locator('body')).to_have_attribute('data-count','3')
-                                page.evaluate("show('notes')")
-                                if menu.get_attribute('open') is None:
-                                    menu.locator('summary').click()
-                                for k in ('undo','undo-2','redo','redo-2','hold','restore'):
-                                    expect(choice(k)).to_be_disabled()
-                                page.evaluate("show('studio')")
-                                expect(choice('undo')).to_be_enabled()
-                                expect(frame.locator('body')).to_have_attribute('data-count','3')
-                                assert not errors, errors
-                                page.close()
                 finally:
                     browser.close()
 
