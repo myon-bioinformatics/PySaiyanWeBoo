@@ -13508,6 +13508,41 @@ class CameraSessionBrowserTests(unittest.TestCase):
                 page.wait_for_function("streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
                 self.assertEqual(page.evaluate("points.length"),count)
                 page.evaluate("capture.dispose()");self.assertEqual(requests,[])
+                # The same actual hidden-stream owner runs hand tracking.
+                # Only the detector coordinates are synthetic: array order
+                # and replacing the sole candidate must never commit a drop.
+                page.add_script_tag(content=js_source("hand.js").replace("export ", ""))
+                page.evaluate("""()=>{
+                  const root=document.querySelector('#tracking');
+                  const pose=(x,grip)=>{
+                    const at=(a,b)=>({x:x+a*.15,y:.5+b*.2}),points=Array.from({length:21},()=>at(0,.5));
+                    points[0]=at(0,1.4);points[9]=at(0,.4);points[5]=at(-.3,.4);points[17]=at(.3,.4);
+                    points[4]=at(-grip/2,0);points[8]=at(grip/2,0);return points;
+                  };
+                  window.setHands=(...hands)=>window.handFrame={landmarks:hands.map(([label,x,grip])=>pose(x,grip)),
+                    handedness:hands.map(([categoryName])=>[{categoryName,score:.95}])};
+                  window.calls=[];window.marks=[];setHands(['Left',.5,.8]);
+                  const tool={grab:()=>{calls.push('grab');return true},move:p=>calls.push(['move',Math.round(p.x)]),
+                    drop:()=>calls.push('drop'),cancel:()=>calls.push('cancel'),spread(){}};
+                  const tracker=trackedHand(hand(tool),{project:p=>({x:100*p.x,y:100*p.y})});
+                  window.eye=handCamera({root,view:'tracking',detect:()=>handFrame,tracker,seen:p=>marks.push(p)});
+                  root.querySelector('#start').onclick=()=>eye.start();
+                  root.querySelector('#stop').onclick=()=>eye.stop();
+                }""")
+                page.click("#start");page.wait_for_function("eye.state==='requesting'")
+                page.evaluate("grant()");page.wait_for_function("marks.filter(p=>p&&!p.holding).length>=2")
+                page.evaluate("setHands(['Left',.5,.2])");page.wait_for_function("calls.includes('grab')")
+                page.evaluate("setHands(['Right',.8,.8],['Left',.4,.2])")
+                page.wait_for_function("calls.some(c=>Array.isArray(c)&&c[0]==='move'&&c[1]===60)")
+                page.evaluate("setHands(['Right',.44,.8])")
+                page.wait_for_function("calls.includes('cancel')")
+                self.assertEqual(page.evaluate("calls.filter(c=>typeof c==='string')"),["grab","cancel"])
+                self.assertTrue(page.evaluate("marks.includes(null)"))
+                self.assertTrue(page.evaluate("!document.querySelector('video,canvas')"))
+                page.click("#stop")
+                page.wait_for_function("eye.state==='idle'&&streams.at(-1).getTracks().every(t=>t.readyState==='ended'&&t.stops===1)")
+                count=page.evaluate("calls.length");page.wait_for_timeout(200);self.assertEqual(page.evaluate("calls.length"),count)
+                page.evaluate("eye.dispose()");self.assertEqual(requests,[])
             finally:
                 browser.close()
 

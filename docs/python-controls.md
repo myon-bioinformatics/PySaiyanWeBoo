@@ -149,9 +149,16 @@ camera auto-start, body data, or alternate shape/history renderer is supplied.
 Consumers should keep ordinary keyboard, tap and pointer paths.
 
 `marker-camera.js` exports `handCamera({root, view, detect, tracker, seen, mirror, active, changed})`, a bare hand before
-the camera: the host passes its own on-device `detect(source, timestamp)` (21 points, as MAKIMONO's `hand-landmarker` gives)
-and a `trackedHand`. Closing thumb and index finger takes, opening lets go (`pinchSample`), a missed frame is forgiven and a
-lost hand cancels. It starts at `start()` only, shares `cameraSession`'s life, and passes on points, never a frame.
+the camera: the host passes its own on-device `detect(source, timestamp)` (21 points and aligned, reliable `Left` or `Right`
+handedness categories, as MAKIMONO's `hand-landmarker` gives) and a `trackedHand`. Closing thumb and index finger takes,
+opening the **same tracked hand** lets go (`pinchSample`). Array order is not an identifier. Start with one labelled hand;
+subsequent tracking requires palm continuity and sufficiently separated labelled detections. Foreign, ambiguous or
+unlabelled hands are missed frames. The tracker alone
+decides the allowed gap and cancels a lost operation rather than dropping it. Its `tick` returns whether it has cancelled
+on loss, and `sample` returns whether tracking remains accepted, so camera pinch hysteresis is reset on cancellation.
+If labels are unavailable, use the existing keyboard, tap or pointer paths. A single-slot detector cannot distinguish two
+physically indistinguishable hands of the same handedness; no identity verification is implied. It starts at `start()` only,
+shares `cameraSession`'s life, and passes on points, never a frame.
 
 For handwriting,
 `bindHandwriting(...)` returns `strokeTool`, the existing stroke capture as a

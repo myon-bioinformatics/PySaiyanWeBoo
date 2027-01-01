@@ -24,21 +24,50 @@ export function markerCamera({root,view,locate,point,active=()=>true,changed=()=
   }});
 }
 
-// ✋ A bare hand before the camera works the same tool as a finger. detect(source,timestamp) is the host's own on-device detector
-// ({landmarks:[21 points],handedness:[[{score}]]} or nothing); tracker is trackedHand(...), which judges and cancels. Only points leave here:
-// seen({x,y,holding}) for a mark on the screen, seen(null) when no hand is there. No frame is copied.
+// ✋ A bare hand before the camera works the same tool as a finger. detect(source,timestamp) supplies aligned landmarks
+// and reliable Left/Right handedness categories; tracker is trackedHand(...). Only points leave here, never a frame.
+// Palm continuity is deliberately conservative; the result-array index is not an identity.
+function handCandidates(got,aspect,mirror,holding){
+  if(!Array.isArray(got?.landmarks))return [];
+  return got.landmarks.flatMap((points,i)=>{
+    const handed=got.handedness?.[i]?.[0],name=typeof handed?.categoryName==="string"?handed.categoryName.toLowerCase():null,score=handed?.score;
+    const label=["left","right"].includes(name)&&Number.isFinite(score)&&score>=.7&&score<=1?name:null;
+    if(!Array.isArray(points)||points.length!==21)return [];
+    const finite=k=>[points[k]?.x,points[k]?.y].every(Number.isFinite);
+    if(![0,5,9,13,17].every(finite))return [];
+    const palm=[0,5,9,13,17].map(k=>points[k]),x=palm.reduce((sum,p)=>sum+p.x,0)/palm.length,y=palm.reduce((sum,p)=>sum+p.y,0)/palm.length;
+    const width=Math.hypot((points[5].x-points[17].x)*aspect,points[5].y-points[17].y);
+    const length=Math.hypot((points[0].x-points[9].x)*aspect,points[0].y-points[9].y),radius=Math.max(width,length);
+    if(![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Number.isFinite(radius)||!(radius>0))return [];
+    const sample=[4,8].every(finite)?pinchSample(points,{aspect,mirror,holding}):null;
+    const valid=sample&&[sample.x,sample.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
+    return [{label:valid?label:null,score,x,y,radius,sample:valid?sample:null}];
+  });
+}
+function sameHand(candidates,last,aspect){
+  if(!last)return candidates.length===1&&candidates[0].label?candidates[0]:null;
+  const distance=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y);
+  const matches=candidates.filter(p=>p.label===last.label&&distance(p,last)<=Math.min(.25,Math.max(.12,1.5*Math.max(p.radius,last.radius))));
+  if(matches.length!==1)return null;
+  const chosen=matches[0];
+  // Occluded/overlapping hands are not evidence of release, even when the
+  // detector assigned a label. Brief uncertainty is a missed frame.
+  return candidates.some(p=>p!==chosen&&distance(p,chosen)<=Math.max(.04,(p.radius+chosen.radius)/2))?null:chosen;
+}
 export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,active=()=>true,changed=()=>{}}){
   if(!root?.ownerDocument||![detect,seen,active,changed,tracker?.start,tracker?.stop,tracker?.sample,tracker?.tick].every(fn=>typeof fn==="function"))throw TypeError("hand camera options");
-  let holding=false;
-  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",active,every:33,forget(){holding=false;tracker.stop();},
+  let holding=false,last=null;
+  const reset=()=>{holding=false;last=null;};
+  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",active,every:33,forget(){reset();tracker.stop();},
     changed(state){if(state==="live")tracker.start();changed(state);},
     read(source,timestamp,current){
       const got=detect(source,timestamp);
       if(!current())return;
-      const sample=pinchSample(got?.landmarks?.[0],{aspect:source.videoWidth/source.videoHeight,mirror,holding});
-      if(!sample){tracker.tick(timestamp);seen(null);return;}   // one missed frame is forgiven; a longer loss puts the object back
-      holding=sample.holding;seen(sample);
-      if(current())tracker.sample({...sample,timestamp,confidence:got.handedness?.[0]?.[0]?.score});
+      const aspect=source.videoWidth/source.videoHeight,chosen=sameHand(handCandidates(got,aspect,mirror,holding),last,aspect);
+      if(!chosen){if(tracker.tick(timestamp))reset();seen(null);return;}   // tracker alone owns the allowed gap and cancellation
+      const {sample,score,label,x,y,radius}=chosen;
+      holding=sample.holding;last={label,x,y,radius};seen(sample);
+      if(current()&&tracker.sample({...sample,timestamp,confidence:score})===false){reset();seen(null);}
     }});
   return camera;
 }
