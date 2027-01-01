@@ -781,7 +781,11 @@ def test_ui_stagger_is_opt_in_and_reduced_motion_safe():
     assert "@supports(top:calc(sibling-index()*1px))" in css
     assert "animation-delay:min(calc((sibling-index() - 1)*40ms),400ms)" in css
     assert css.count("sibling-index") == 2  # the @supports probe and the delay
-    assert css.count("ui-stagger") == 5  # 2 selectors, --ui-stagger-i, animation name, keyframes name
+    # Focus changes keyframe values, not animation identity or delay: keyboard links
+    # stay visible during the backwards-fill delay and the timeline never restarts.
+    assert ".ui-stagger>*:focus-within{--ui-stagger-o:1;--ui-stagger-y:0px}" in css
+    assert "@keyframes ui-stagger-in{from{opacity:var(--ui-stagger-o,0);translate:0 var(--ui-stagger-y,4px)}}" in css
+    assert css.count("ui-stagger") == 10  # original rule plus focus selector and its four variable names
 
 
 def test_ui_clamp_is_opt_in_with_prefixed_fallback_first():

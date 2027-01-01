@@ -4068,6 +4068,54 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_ui_stagger_never_hides_keyboard_focus(self):
+        """A generic opt-in card grid: keyboard focus overrides its delayed keyframe without restarting it."""
+        cards = "".join(f'<article class="ui-card" style="--ui-stagger-i:{i}"><h2>Card {i}</h2>'
+                        f'<a href="#card-{i}">Open {i}</a></article>' for i in range(10))
+        html = pagelib.render_document(trusted_html='<main class="ui-page"><section class="ui-grid ui-stagger">'+cards+'</section></main>',
+                                       title="Stagger focus", css=sourceslib.bundled_css())
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for mode in ("no-preference", "reduce"):
+                        for js in (True, False):
+                            with self.subTest(width=width, motion=mode, js=js):
+                                context = browser.new_context(viewport={"width": width, "height": 848},
+                                                              reduced_motion=mode, java_script_enabled=js)
+                                try:
+                                    page = context.new_page()
+                                    page.set_content(html, wait_until="domcontentloaded")
+                                    cards = page.locator(".ui-stagger > article")
+                                    expect(cards).to_have_count(10)
+                                    # Set a deterministic point on the actual browser's CSS animation timeline.
+                                    page.evaluate("""() => {window.staggerTestAnimation=document.querySelector('.ui-stagger > article:last-child').getAnimations()[0]||null;
+                                        const a=window.staggerTestAnimation;if(a){a.pause();a.currentTime=0;}}""")
+                                    get_opacity = lambda: cards.last.evaluate("e=>Number(getComputedStyle(e).opacity)")
+                                    if mode == "no-preference":
+                                        self.assertEqual(get_opacity(), 0)
+                                        self.assertEqual(cards.last.evaluate("e=>getComputedStyle(e).animationDelay"), "0.36s")
+                                    cards.nth(8).locator("a").last.focus()
+                                    page.keyboard.press("Tab")
+                                    expect(cards.last.locator("a")).to_be_focused()
+                                    self.assertEqual(get_opacity(), 1)
+                                    if mode == "reduce":
+                                        self.assertEqual(cards.last.evaluate("e=>e.getAnimations().length"), 0)
+                                        self.assertEqual(cards.last.evaluate("e=>getComputedStyle(e).animationName"), "none")
+                                    else:
+                                        self.assertTrue(cards.last.evaluate("e=>e.getAnimations()[0]===window.staggerTestAnimation && window.staggerTestAnimation.currentTime===0"))
+                                        self.assertIn(cards.last.evaluate("e=>getComputedStyle(e).translate"), ("0px", "0px 0px", "none"))
+                                        # Blur cannot create a new animation or rewind the original stagger.
+                                        page.evaluate("document.activeElement.blur();window.staggerTestAnimation.currentTime=480")
+                                        self.assertTrue(cards.last.evaluate("e=>e.getAnimations()[0]===window.staggerTestAnimation && window.staggerTestAnimation.currentTime===480"))
+                                        self.assertGreater(get_opacity(), 0)
+                                        page.evaluate("window.staggerTestAnimation.currentTime=700")
+                                        self.assertEqual(get_opacity(), 1)
+                                finally:
+                                    context.close()
+            finally:
+                browser.close()
+
     def test_hint_native_and_legacy_explicit_close(self):
         """No script: native Hint keeps another menu; unsupported Hint is closable as Manual."""
         hint = overlaylib.hint_html("送料 <無料>", id="ship", aria_label="About shipping", close_label="Close hint")
