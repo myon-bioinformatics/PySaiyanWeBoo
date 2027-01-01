@@ -85,11 +85,11 @@ function sameHand(candidates,last,aspect,side){
   // are both followed may come closer, side by side, to make something small.
   return candidates.some(p=>p!==chosen&&distance(p,chosen)<=Math.max(.04,(p.radius+chosen.radius)/(side?4:2)))?null:chosen;
 }
-export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,active=()=>true,changed=()=>{}}){
+export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,strictFacing=false,active=()=>true,changed=()=>{}}){
   const hands=[tracker].flat().map((one,n,all)=>({tracker:one,side:all.length>1?["left","right"][n]:null,holding:false,last:null}));
   if(!root?.ownerDocument||hands.length>2||![detect,seen,active,changed,...hands.flatMap(({tracker:t})=>[t?.start,t?.stop,t?.sample,t?.tick])].every(fn=>typeof fn==="function"))throw TypeError("hand camera options");
   const reset=one=>{one.holding=false;one.last=null;};
-  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",active,every:33,forget(){for(const one of hands){reset(one);one.tracker.stop();}},
+  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",strictFacing,active,every:33,forget(){for(const one of hands){reset(one);one.tracker.stop();}},
     changed(state){if(state==="live")for(const one of hands)one.tracker.start();changed(state);},
     read(source,timestamp,current){
       const got=detect(source,timestamp);
@@ -108,10 +108,10 @@ export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,act
 }
 
 // One loop over an explicit camera's detached source: read(source,timestamp,current) is synchronous, and current() is false once the camera stopped meanwhile.
-function sampledCamera({root,view,facing,read,active,changed,every,forget}){
+function sampledCamera({root,view,facing,strictFacing=false,read,active,changed,every,forget}){
   let timer,epoch=0,disposed=false;
   const clear=()=>{epoch++;clearTimeout(timer);timer=undefined;forget();};
-  const camera=cameraSession({root,view,facing,width:640,height:480,active,
+  const camera=cameraSession({root,view,facing,strictFacing,width:640,height:480,active,
     changed:state=>{if(state==="idle"||state==="unavailable")clear();changed(state);}});
   function scan(mine){
     if(mine!==epoch||camera.state!=="live")return;

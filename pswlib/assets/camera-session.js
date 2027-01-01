@@ -1,8 +1,8 @@
 /* One explicit camera owner per document. No frame extraction, renderer, storage or network. */
 export function cameraSession(options){
-  const {root,view,facing="user",width,height,active=()=>true,changed=()=>{}}=options;
-  if(!root?.ownerDocument||!["user","environment"].includes(facing)||typeof active!=="function"||typeof changed!=="function"||
-     Object.keys(options).some(k=>!["root","view","facing","width","height","active","changed"].includes(k))||
+  const {root,view,facing="user",strictFacing=false,width,height,active=()=>true,changed=()=>{}}=options;
+  if(!root?.ownerDocument||!["user","environment"].includes(facing)||typeof strictFacing!=="boolean"||typeof active!=="function"||typeof changed!=="function"||
+     Object.keys(options).some(k=>!["root","view","facing","strictFacing","width","height","active","changed"].includes(k))||
      ![width,height].every(n=>n===undefined||(Number.isInteger(n)&&n>0&&n<=4096)))throw TypeError("camera session options");
   const doc=root.ownerDocument, win=doc.defaultView, owner={};
   const video=doc.createElement("video");
@@ -13,6 +13,12 @@ export function cameraSession(options){
   const allowed=()=>!disposed&&root.isConnected&&!doc.hidden&&!root.closest("[hidden]")&&active()&&!video.isConnected;
   const say=next=>{state=next;try{changed(next);}catch{}};
   const release=got=>{for(const track of got?.getTracks()??[])track.stop();};
+  // An explicit side is a privacy boundary, not an ideal preference. Unknown is not a match.
+  const facingMatches=got=>{
+    if(!strictFacing)return true;
+    try{const tracks=got.getVideoTracks();return tracks.length>0&&tracks.every(track=>track.readyState==="live"&&track.getSettings?.()?.facingMode===facing);}
+    catch{return false;}
+  };
   const stop=(reason="idle")=>{
     token++;
     ends?.abort();ends=undefined;permission=undefined;watched?.disconnect();watched=undefined;
@@ -38,9 +44,9 @@ export function cameraSession(options){
     watched=new MutationObserver(()=>{if(!allowed())stop();else observeAncestors();});
     observeAncestors();
     try{
-      const got=await win.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},...(width?{width:{ideal:width}}:{}),...(height?{height:{ideal:height}}:{})}});
+      const got=await win.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:strictFacing?{exact:facing}:{ideal:facing},...(width?{width:{ideal:width}}:{}),...(height?{height:{ideal:height}}:{})}});
       if(mine!==token||!allowed()){release(got);if(mine===token)stop();return false;}
-      if(!got.getVideoTracks().length||got.getAudioTracks().length){release(got);stop("unavailable");return false;}
+      if(!got.getVideoTracks().length||got.getAudioTracks().length||!facingMatches(got)){release(got);stop("unavailable");return false;}
       stream=got;ends=new AbortController();
       for(const track of got.getTracks())track.addEventListener("ended",()=>stop("unavailable"),{once:true,signal:ends.signal});
       // Permission API may be unsupported; track "ended" remains mandatory.
@@ -51,6 +57,7 @@ export function cameraSession(options){
       }).catch(()=>{});
       video.srcObject=stream;await video.play();
       if(mine!==token||!allowed()){if(mine===token)stop();return false;}
+      if(!facingMatches(stream)){stop("unavailable");return false;}
       say("live");return true;
     }catch{
       if(mine===token)stop("unavailable");return false;
@@ -64,6 +71,6 @@ export function cameraSession(options){
   on(win,"pagehide",()=>stop());
   return {start,stop,get state(){return state;},
     // Detached, hidden source for a trusted on-device detector; not a picture.
-    get source(){if(state!=="live")return null;if(!allowed()){stop();return null;}return video;},
+    get source(){if(state!=="live")return null;if(!allowed()){stop();return null;}if(!facingMatches(stream)){stop("unavailable");return null;}return video;},
     dispose(){if(!disposed){disposed=true;stop();events.abort();}}};
 }
