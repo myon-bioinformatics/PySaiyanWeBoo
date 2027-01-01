@@ -582,6 +582,44 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                 with self.subTest(theme=theme, width=width):
                     page = browser.new_page(viewport={"width": width, "height": 900})
                     try:
+                        # The unchanged native rendering is the reference for every label.
+                        # BTK cannot measure contrast for existing complex SVG
+                        # compositing (e.g. a value label painted with a filter).
+                        # Keep that limitation observable, not a silent pass.
+                        def label_receipt(svg):
+                            evidence = observe_svg_text(svg.locator("text"), background_selector="body",
+                                                        minimum_css_px=12, minimum_contrast=4.5)
+                            self.assertIn(evidence["status"], ("pass", "unsupported"), evidence)
+                            self.assertTrue(any(item["status"] == "pass" for item in evidence["items"]), evidence)
+                            box = svg.bounding_box()
+                            items = []
+                            for item in evidence["items"]:
+                                self.assertTrue(item["visible"], item)
+                                self.assertGreaterEqual(item["font_css_px"], 12, item)
+                                self.assertTrue(contains_box(box, item["box"], tolerance=1), item)
+                                if item["status"] == "unsupported":
+                                    self.assertEqual(item["unsupported"], ["complex_compositing"], item)
+                                    self.assertIsNone(item["contrast_ratio"], item)
+                                else:
+                                    self.assertEqual(item["status"], "pass", item)
+                                    self.assertGreaterEqual(item["contrast_ratio"], 4.5, item)
+                                items.append({key: item[key] for key in (
+                                    "label", "font_css_px", "fill", "contrast_ratio", "unsupported", "status",
+                                )})
+                            return items, [(item["box"]["x"] - box["x"], item["box"]["y"] - box["y"],
+                                            item["box"]["width"], item["box"]["height"])
+                                           for item in evidence["items"]]
+
+                        page.set_content(native)
+                        page.evaluate("document.fonts.ready")
+                        baseline_figures = page.locator("main figure.dragowing-figure")
+                        self.assertEqual(baseline_figures.count(), 3)
+                        baseline = []
+                        for index in range(2):
+                            figure = baseline_figures.nth(index)
+                            figure.scroll_into_view_if_needed()
+                            baseline.append(label_receipt(figure.locator(":scope > svg")))
+
                         page.set_content(fitted)
                         page.evaluate("document.fonts.ready")
                         figures = page.locator("main figure.dragowing-figure")
@@ -608,9 +646,13 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                             require_scroll = intrinsic > figure.evaluate("e=>e.clientWidth") + 1
                             state = horizontal_scroll_checkpoint(figure, require_scroll=require_scroll)
                             self.assertTrue(state["ok"] and state["restored"], state)
-                            evidence = observe_svg_text(labels, background_selector="body",
-                                                        minimum_css_px=12, minimum_contrast=4.5)
-                            self.assertEqual(evidence["status"], "pass", evidence)
+                            labels_after, boxes_after = label_receipt(svg)
+                            labels_before, boxes_before = baseline[n]
+                            self.assertEqual(labels_after, labels_before)
+                            self.assertEqual(len(boxes_after), len(boxes_before))
+                            for observed, original in zip(boxes_after, boxes_before):
+                                for current, prior in zip(observed, original):
+                                    self.assertAlmostEqual(current, prior, delta=1)
                             self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
                             control.focus()
                             control.press("Space")
