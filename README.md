@@ -510,6 +510,10 @@ stylesheet. The status classes `ui-pass` / `ui-fail` / `ui-changed` style any el
 palette registers it as `theme_css("ironmate", {"--ui-bg": …})` next to `core_css()` and renders with `theme="ironmate"`.
 A page whose forms are plain `<button>` / `<input>` / `<select>` / `<textarea>` / `<table>` elements (hand-written or
 built by its own script) opts them into the component look with `class="ui-elements"` on `<body>` or a container.
+Long text opts into a line clamp with `class="ui-clamp"` (three lines by default, `--ui-clamp-lines: 2` inline for
+another count): the `-webkit-line-clamp` trio every current browser needs comes first and the standard `line-clamp`
+(Chrome 162) follows with the same count, so no JavaScript truncates anything and the full text stays in the DOM —
+give readers a way to the whole text (a link, a `<details>`, a title) when the hidden lines matter.
 
 📦 A consumer ships one committed stylesheet: `pysaiyanweboo.write_bundle("static/site.css", theme="terminal", brand=("acme", tokens),
 extra_css=LAYOUT)` writes `core_css` + the brand palette + the consumer's own layout rules under a one-line provenance header

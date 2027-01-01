@@ -128,7 +128,7 @@ def test_shared_display_rules_keep_choice_rows_and_param_gaps_out_of_core_css():
     assert "--ui-font:Meiryo" in themelib.core_css() and "--ui-font:Meiryo" in sourceslib.bundled_css()
     assert themelib.core_css().count("--ui-font:") == 1
     assert ".ui-choice-nav{" not in themelib.core_css()
-    assert len(themelib.core_css()) < 6950   # plus the opt-in .ui-stagger rule (tests/test_tooling.py)
+    assert len(themelib.core_css()) < 7150   # plus the opt-in .ui-stagger/.ui-clamp rules (tests/test_tooling.py)
 
 
 def test_quiz_multi_text_projection_and_round_trip():
