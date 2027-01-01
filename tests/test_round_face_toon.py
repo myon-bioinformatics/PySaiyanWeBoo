@@ -115,3 +115,16 @@ def test_shared_style_tables_cover_canonical_looks_and_solid_geometry():
     for spec in ({"shape": "blob"}, {"colors": {"cheeks": "#abcdef"}}):
         with pytest.raises(ValueError):
             round_face_toon(style="kaomoji", **spec)
+
+
+def test_appearance_history_is_explicit_and_keeps_manuscript_fields_private():
+    from pswlib.sources import _js_take
+
+    plain = round_face_editor_html()
+    ready = round_face_editor_html(appearance_history=True)
+    assert " data-face-history>" not in plain and "function historyClass(" not in plain
+    assert ready.count('data-chrome-history=') == 6
+    assert ready.count("function historyClass(") == 1
+    assert _js_take("input.js", "historyClass") in ready
+    assert ready.count(" data-chrome-private") == 3
+    assert "data-face-copy" in ready

@@ -1787,6 +1787,125 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                     finally:
                         page.close()
 
+    def test_round_face_accepted_appearance_uses_common_history_without_private_fields(self):
+        from pswlib.chrome import add_site_chrome
+        from pswlib.round_face import round_face_editor_html, round_face_parts
+        from ironlib.json_structure import dump_toon, parse_toon
+
+        scope, origin = "test-face-history", "http://face-history.test"
+        slot = "pswb-header-face:" + scope
+        site = {"home": "/home", "favicon": "/favicon.svg", "face_preference": scope}
+
+        def convert(op, value):
+            try:
+                return {"value": dump_toon(value) if op == "dump" else parse_toon(value)}
+            except ValueError as exc:
+                return {"error": str(exc)}
+
+        init = """window.headerAppearances=[];window.faceCopies=[];
+          try{localStorage.setItem('pswb-clip',JSON.stringify(['legacy fixture']))}catch{}
+          Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>faceCopies.push(text)}});
+          document.addEventListener('ui-header-face',e=>headerAppearances.push(e.detail.data));
+          document.addEventListener('ui-toon',event=>{
+            event.preventDefault();const {op,input,resolve,reject}=event.detail;
+            const convert=()=>window.convertFaceToon(op,input).then(r=>'error' in r?reject(Error(r.error)):resolve(r.value),reject);
+            if(window.deferOneDump&&op==='dump'){window.deferOneDump=false;window.releaseDump=convert;}else convert();
+          });"""
+        for width in (320, 390, 1280):
+            for theme in ("github-like", "terminal"):
+                with self.subTest(width=width, theme=theme):
+                    page = browser.new_page(viewport={"width":width,"height":900},has_touch=width<=390)
+                    errors, unexpected = [], []
+                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    try:
+                        page.expose_function("convertFaceToon",convert)
+                        page.add_init_script(init)
+                        shell = (f'<html lang="ja"><head><meta charset="utf-8"><title>顔</title><meta name="description" content="顔"><link rel="icon" href="/favicon.svg"></head>'
+                                 f'<body data-ui-theme="{theme}"><main><section id="face-view" data-ui-view>'
+                                 + round_face_editor_html(preference_scope=scope,appearance_history=True)
+                                 + '</section><section id="other" data-ui-view hidden>other</section></main>'
+                                   '<script>window.showFace=n=>{document.dispatchEvent(new CustomEvent("ui-view-loading",{detail:{name:n}}));'
+                                   'for(const el of document.querySelectorAll("main>section"))el.hidden=el.id!==n;'
+                                   'document.dispatchEvent(new CustomEvent("ui-chrome-view",{detail:{name:n,root:document.getElementById(n)}}));};</script></body></html>')
+                        html=add_site_chrome(shell,[{"label":"Home","href":"/home"}],site=site)
+                        def reply(route):
+                            if route.request.url==origin+"/":
+                                route.fulfill(content_type="text/html; charset=utf-8",body=html)
+                            elif route.request.url==origin+"/favicon.svg":
+                                route.fulfill(content_type="image/svg+xml",body='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>')
+                            else:
+                                unexpected.append(route.request.url);route.abort()
+                        page.route("**/*",reply);page.goto(origin+"/")
+                        page.wait_for_selector(".ui-chrome[data-js]")
+                        page.evaluate("showFace('face-view')")
+                        menu=page.locator('[data-menu="more"]')
+                        control=lambda action:menu.locator(f'[data-chrome-history-act="{action}"]')
+                        native=lambda action:page.locator(f'[data-face-history] [data-chrome-history="{action}"]')
+                        field=lambda key:page.locator(f'[data-face-edit="{key}"]')
+                        toon,copy=page.locator("[data-face-toon]"),page.locator("[data-face-copy]")
+                        def show_menu():
+                            if not menu.evaluate("e=>e.open"):menu.locator("summary").click()
+                        def action(key):
+                            show_menu();expect(control(key)).to_be_enabled()
+                            control(key).click()
+                        def record():
+                            expect(copy).to_be_enabled()
+                            return parse_toon(toon.input_value())["blocks"][0]
+                        def change(key,value):
+                            field(key).select_option(value);expect(copy).to_be_enabled()
+                        expect(native("undo")).to_be_hidden()
+                        show_menu();expect(control("undo")).to_be_disabled()
+                        change("expression","wink")
+                        action("hold")
+                        change("style","solid");change("shape","blob")
+                        field("label").fill("private fixture only");expect(copy).to_be_enabled()
+                        field("size").fill("128");d=record()
+                        self.assertEqual((d["expression"],d["style"],d["shape"],d["label"],d["size"]),
+                                         ("wink","solid","blob","private fixture only",128))
+                        action("undo-2")
+                        b=record();self.assertEqual(b,{"type":"face","expression":"wink","size":128,"label":"private fixture only"})
+                        action("redo-2");self.assertEqual(record(),d)
+                        action("restore");self.assertEqual(record(),b)
+                        action("undo");self.assertEqual(record(),d)
+                        action("redo");self.assertEqual(record(),b)
+                        color=next(part["default"] for part in round_face_parts() if part["id"]=="head")
+                        ordered={**b,"wear":["hat","glasses"],"colors":{"head":color,"eyes":"#ABCDEF"}}
+                        toon.fill(dump_toon({"blocks":[ordered]}));self.assertEqual(record(),ordered)
+                        change("expression","happy");action("undo");self.assertEqual(record(),ordered)
+                        toon.fill("type: face")
+                        expect(copy).to_be_disabled();show_menu();expect(control("undo")).to_be_disabled()
+                        toon.fill(dump_toon({"blocks":[ordered]}));self.assertEqual(record(),ordered)
+                        change("expression","smile")
+                        page.evaluate("window.deferOneDump=true")
+                        action("undo");expect(copy).to_be_disabled()
+                        page.wait_for_function("typeof window.releaseDump==='function'")
+                        change("expression","wink");fresh=record()
+                        page.evaluate("releaseDump()");page.wait_for_function("document.querySelector('[data-face-copy]').disabled===false")
+                        self.assertEqual(record(),fresh)
+                        page.evaluate("window.deferOneDump=true;window.releaseDump=null")
+                        action("undo");page.wait_for_function("typeof window.releaseDump==='function'")
+                        page.evaluate("showFace('other');releaseDump();showFace('face-view')")
+                        expect(copy).to_be_enabled();self.assertEqual(record(),fresh)
+                        show_menu();expect(control("undo")).to_be_disabled();expect(control("restore")).to_be_disabled()
+                        change("expression","smile");action("hold")
+                        page.locator("#face-view").evaluate("e=>e.setAttribute('data-chrome-private','')")
+                        expect(control("hold")).to_be_disabled();expect(control("restore")).to_be_disabled()
+                        page.locator("#face-view").evaluate("e=>e.removeAttribute('data-chrome-private')")
+                        expect(control("hold")).to_be_enabled();expect(control("undo")).to_be_disabled();expect(control("restore")).to_be_disabled()
+                        saved=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",slot)
+                        self.assertIsNotNone(saved)
+                        self.assertTrue(all("label" not in d["blocks"][0] and "size" not in d["blocks"][0]
+                                            for d in page.evaluate("headerAppearances") if d))
+                        self.assertNotIn("private fixture only",page.evaluate("JSON.stringify(localStorage)"))
+                        self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('pswb-clip'))"),["legacy fixture"])
+                        self.assertEqual(page.evaluate("faceCopies"),[])
+                        page.locator("[data-face-copy]").click()
+                        self.assertEqual(page.evaluate("faceCopies"),[toon.input_value()])
+                        self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('pswb-clip'))"),["legacy fixture"])
+                        self.assertFalse(errors or unexpected,(errors,unexpected))
+                    finally:
+                        page.close()
+
     def test_two_layouts_touch_keyboard_and_spell_round_trip(self):
         evidence = Path("build/platform/interactive-preview-evidence.json")
         evidence.parent.mkdir(parents=True, exist_ok=True)

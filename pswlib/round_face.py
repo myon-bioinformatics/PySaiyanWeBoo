@@ -617,7 +617,8 @@ def round_face_editor_tables() -> dict[str, Any]:
               "parts": {part["id"]: part["default"] for part in round_face_parts()}}
 
 
-def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True, preference_scope: str | None = None) -> str:
+def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool = True, preference_scope: str | None = None,
+                           appearance_history: bool = False) -> str:
     """🙂 丸顔編集工房: edit the round face with controls and its TOON, kept in step both ways.
 
     A dedicated studio surface, not the common header: a scoped home face uses this editor as its only appearance source. The editor (expression, eyes, mouth, cheeks, shape, style, wear, part colors, size, label)
@@ -626,7 +627,9 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
     preview redraws flat, solid or kaomoji from the same Python tables and shaded-head geometry the static drawing uses.
     TOON editing requires the existing ui-toon host; unavailable conversion reports an error. A host page whose own
     heading names the editor leaves its title out (``show_title``). If preference_scope is provided, accepted appearance
-    edits also reach that scope's common header. The label and size remain manuscript-only."""
+    edits also reach that scope's common header. The label and size remain manuscript-only.
+    ``appearance_history`` lends six native controls to the common header. Only accepted appearances enter the shared bounded
+    RAM history: neither manuscript label, size, raw TOON nor the header reset itself is retained."""
     looks, worn = round_face_looks(), _round_face_wear_by_id()
     tables = round_face_editor_tables()
     preference = f' data-face-preference="{face_preference_scope(preference_scope)}"' if preference_scope is not None else ""
@@ -643,6 +646,16 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
                          for item in worn)
     color_inputs = "".join(f'<label>{part["id"]} <input class="ui-input" type="color" data-face-color="{part["id"]}" '
                            f'value="{part["default"]}"></label>' for part in round_face_parts())
+    history = ""
+    private = " data-chrome-private" if appearance_history else ""
+    script = ROUND_FACE_EDITOR_JS
+    if appearance_history:
+        from pswlib.sources import _js_take
+        script = "{\n" + _js_take("input.js", "historyClass") + script[2:]
+        history = ('<div class="ui-studio-row" data-face-history>' + "".join(
+            f'<button type="button" class="ui-button" data-chrome-history="{act}" disabled>{name}</button>'
+            for act, name in (("undo", "1つ戻す"), ("undo-2", "2つ戻す"), ("redo", "1つ進む"),
+                              ("redo-2", "2つ進む"), ("hold", "一時保持"), ("restore", "呼び戻す"))) + '</div>')
     return (f'<section class="ui-face-editor" aria-label="{escape(label, quote=True)}" data-tables="{_attr_json(tables)}"{preference}>'
             + (f"<h2>{escape(label)}</h2>" if show_title else "") +
             f'<div data-face-preview role="img" aria-label="{escape(label, quote=True)}">'
@@ -650,13 +663,13 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
             f'<div class="ui-studio-row">{controls}</div>'
             f'<fieldset class="ui-field"><legend>wear</legend><div class="ui-studio-row">{wear_boxes}</div></fieldset>'
             f'<div class="ui-studio-row">{color_inputs}'
-            '<label>size <input class="ui-input" type="number" data-face-edit="size" min="32" max="256" placeholder="96"></label>'
-            '<label>label <input class="ui-input" type="text" data-face-edit="label" maxlength="100"></label></div>'
-            f'<label class="ui-field">TOON <textarea class="ui-input" data-face-toon rows="10" cols="48">{escape(round_face_toon())}</textarea></label>'
+            f'<label>size <input class="ui-input" type="number" data-face-edit="size" min="32" max="256" placeholder="96"{private}></label>'
+            f'<label>label <input class="ui-input" type="text" data-face-edit="label" maxlength="100"{private}></label></div>'
+            f'<label class="ui-field">TOON <textarea class="ui-input" data-face-toon rows="10" cols="48"{private}>{escape(round_face_toon())}</textarea></label>'
             '<button type="button" class="ui-button" data-face-copy>TOONをコピー</button>'
             + ('<button type="button" class="ui-button" data-face-preference-reset>ヘッダを既定に戻す</button>' if preference else "")
-            + '<p data-face-error aria-live="polite"></p>'
-            f"<script>{ROUND_FACE_EDITOR_JS}</script></section>")
+            + history + '<p data-face-error aria-live="polite"></p>'
+            f"<script>{script}</script></section>")
 
 
 ROUND_FACE_MODEL_JS = asset_text("round-face-model.js")
@@ -741,16 +754,103 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       input.value = face.colors[input.dataset.faceColor] || tables.parts[input.dataset.faceColor];
     acceptedWear = face.wear; acceptedColors = face.colors;
   }
+  const historyBox = editor.querySelector('[data-face-history]');
+  const historyButtons = new Map([...historyBox?.querySelectorAll('button[data-chrome-history]') || []].map(b => [b.dataset.chromeHistory,b]));
+  let lastAcceptedAppearance = historyBox ? appearanceRecord(editorFace({blocks:[{type:'face'}]})) : null;
+  const History = historyBox ? historyClass(data => appearanceRecord(editorFace(data))) : null;
+  let history = History ? new History(lastAcceptedAppearance) : null, held = null;
+  let historyPending = null, historyLeaving = false;
+  const appearancePublic = () => !editor.closest('[data-chrome-private]');
+  const historyActive = () => !!history && appearancePublic() && !historyLeaving && !document.hidden && editor.isConnected &&
+    !editor.closest('[hidden],[inert],[aria-hidden=true]') && !copy.disabled;
+  function refreshHistory() {
+    if (!History) return;
+    if (!appearancePublic()) { history = null; held = null; lastAcceptedAppearance = null; }
+    else if (!history && !copy.disabled) {
+      try { lastAcceptedAppearance = appearanceRecord(editorFace(record(spec()))); history = new History(lastAcceptedAppearance); } catch {}
+    }
+    const ready = historyActive(), index = history?.index ?? 0, last = (history?.items.length ?? 1) - 1;
+    const allowed = {undo:index>=1,'undo-2':index>=2,redo:index<last,'redo-2':index+2<=last,hold:true,restore:held!==null};
+    for (const [action, button] of historyButtons) {
+      const disabled = !ready || !allowed[action]; if (button.disabled !== disabled) button.disabled = disabled;
+    }
+  }
+  function rememberAppearance(face, baseline = false) {
+    if (!History || !appearancePublic()) { refreshHistory(); return; }
+    lastAcceptedAppearance = appearanceRecord(face);
+    if (!history) history = new History(lastAcceptedAppearance);
+    else {
+      if (baseline || historyLeaving || document.hidden || !editor.isConnected || editor.closest('[hidden],[inert],[aria-hidden=true]')) {
+        history = new History(lastAcceptedAppearance); held = null;
+      } else history.commit(lastAcceptedAppearance);
+    }
+    refreshHistory();
+  }
+  function leaveHistory() {
+    if (!History) return;
+    historyLeaving = true;
+    if (historyPending === revision) {
+      ++revision; historyPending = null; copy.disabled = false;
+    }
+    history = appearancePublic() && lastAcceptedAppearance ? new History(lastAcceptedAppearance) : null;
+    held = null; refreshHistory();
+  }
+  async function useHistory(action) {
+    refreshHistory();
+    if (!historyActive() || historyButtons.get(action)?.disabled !== false) return;
+    if (action === 'hold') { held = history.current; refreshHistory(); return; }
+    const move = action.startsWith('undo') ? 'undo' : 'redo', count = action.endsWith('-2') ? 2 : 1;
+    const stack = history, target = action === 'restore' ? held : stack.items[stack.index + (move === 'undo' ? -count : count)];
+    const own = ++revision; historyPending = own; copy.disabled = true; refreshHistory();
+    try {
+      // Preserve the accepted manuscript fields, not a second copy of them.
+      // An unaccepted raw edit cannot be replayed while copy is disabled.
+      const current = record(editorFace(record(spec()))).blocks[0], block = {...target.blocks[0]};
+      for (const key of ['size','label']) if (Object.hasOwn(current,key)) block[key] = current[key];
+      const data = {blocks:[block]}, face = editorFace(data), text = await ask('dump',data);
+      if (own !== revision || history !== stack || !appearancePublic() || historyLeaving || document.hidden || !editor.isConnected || editor.closest('[hidden],[inert],[aria-hidden=true]')) return;
+      if (action !== 'restore') for (let i=0;i<count;i++) history[move]();
+      applyFace(face); toon.value = text; publish(face,true);
+      error.textContent = ''; copy.disabled = false; rememberAppearance(face);
+    } catch (bad) {
+      if (own === revision) { error.textContent = 'TOONを生成できません: ' + bad.message; copy.disabled = false; }
+    } finally {
+      if (historyPending === own) {
+        historyPending = null;
+        // A detached/hidden view may have no route event; don't leave its old valid copy locked.
+        if (own === revision) copy.disabled = false;
+      }
+      refreshHistory();
+    }
+  }
+  if (historyBox) {
+    historyBox.addEventListener('click',event => {
+      const button = event.target.closest('button[data-chrome-history]');
+      if (historyButtons.get(button?.dataset.chromeHistory) === button) useHistory(button.dataset.chromeHistory);
+    });
+    document.addEventListener('ui-view-loading', leaveHistory);
+    document.addEventListener('ui-chrome-view', () => { historyLeaving = false; refreshHistory(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leaveHistory();
+      else { historyLeaving = false; refreshHistory(); }
+    });
+    addEventListener('pagehide', leaveHistory);
+    const observer = new MutationObserver(refreshHistory);
+    for (let node=editor;node;node=node.parentElement) observer.observe(node,{attributes:true,
+      attributeFilter:['data-chrome-private','hidden','inert','aria-hidden']});
+    refreshHistory();
+  }
   async function restorePreference(data) {
     if (data == null || revision !== 0) return;
     const own = ++revision;
-    copy.disabled = true;
+    copy.disabled = true; refreshHistory();
     try {
       const face = editorFace(data), text = await ask('dump', data);
       if (own !== revision || own <= resetAt) return;
       applyFace(face); toon.value = text;
       lastAppearance = JSON.stringify(appearanceRecord(face));
-    } catch {} finally { if (own === revision) copy.disabled = false; }
+      rememberAppearance(face, true);
+    } catch {} finally { if (own === revision) { copy.disabled = false; refreshHistory(); } }
   }
   if (editor.dataset.facePreference) {
     const read = () => document.dispatchEvent(new CustomEvent('ui-header-face-read',
@@ -762,7 +862,7 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
   }
   async function sync() {
     const own = ++revision;
-    copy.disabled = true;
+    copy.disabled = true; refreshHistory();
     try {
       const face = spec(), data = record(face);
       editorFace(data);
@@ -770,20 +870,20 @@ for (const editor of document.querySelectorAll('.ui-face-editor')) {
       if (own !== revision) return;
       draw(face); toon.value = text; publish(face);
       acceptedWear = face.wear; acceptedColors = face.colors;
-      error.textContent = ''; copy.disabled = false;
-    } catch (bad) { if (own === revision) error.textContent = 'TOONを生成できません: ' + bad.message; }
+      error.textContent = ''; copy.disabled = false; rememberAppearance(face);
+    } catch (bad) { if (own === revision) { error.textContent = 'TOONを生成できません: ' + bad.message; refreshHistory(); } }
   }
   editor.addEventListener('input', event => { if (event.target !== toon) sync(); });
   toon.addEventListener('input', async () => {
     const own = ++revision;
-    copy.disabled = true;
+    copy.disabled = true; refreshHistory();
     try {
       const face = editorFace(await ask('parse', toon.value));
       if (own !== revision) return;
       const reapply = String(face.size) === field('size').value && face.label === field('label').value.trim();
       applyFace(face); publish(face, reapply);
-      error.textContent = ''; copy.disabled = false;
-    } catch (bad) { if (own === revision) error.textContent = 'TOONを読めません: ' + bad.message; }
+      error.textContent = ''; copy.disabled = false; rememberAppearance(face);
+    } catch (bad) { if (own === revision) { error.textContent = 'TOONを読めません: ' + bad.message; refreshHistory(); } }
   });
   editor.querySelector('[data-face-copy]').addEventListener('click', () => navigator.clipboard?.writeText(toon.value));
 }
