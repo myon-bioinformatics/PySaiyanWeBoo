@@ -64,6 +64,61 @@ class AlarmTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(kwargs)):
                 alarm_html(**kwargs)
 
+    def test_shared_deadline_and_alarm_hidden_catchup(self):
+        import json
+        import shutil
+        import subprocess
+        from pswlib.sources import js_source
+        if not shutil.which("node"):
+            self.skipTest("Node is not available")
+        source = js_source("deadline-clock.js")
+        alarm = alarm_html(image_src="cat.gif").split("<script>")[1].split("</script>")[0]
+        program = r"""
+const assert=require("node:assert/strict");
+const vm=require("node:vm");
+let t=100, next=0, callbacks=new Map(), ticks=[], expired=0;
+const ctx={Date:{now:()=>t},setInterval:fn=>{callbacks.set(++next,fn);return next;},
+  clearInterval:id=>callbacks.delete(id)};
+vm.createContext(ctx);
+vm.runInContext(SOURCE.replaceAll("export function ","function ")+
+  "\nthis.deadlineClock=deadlineClock;this.formatCountdown=formatCountdown;",ctx);
+const clock=ctx.deadlineClock({onTick:r=>ticks.push(r),onExpire:()=>expired++});
+clock.start(1000); assert.equal(clock.remaining(),1000); assert.equal(callbacks.size,1);
+t=450; assert.equal(clock.pause(),650); assert.equal(callbacks.size,0);
+t=9000; assert.equal(clock.remaining(),650); assert.equal(expired,0);
+clock.start(clock.remaining()); t=9500; clock.tick(); assert.equal(ticks.at(-1),150);
+t=9650; clock.tick(); clock.tick(); assert.equal(expired,1);assert.equal(callbacks.size,0);
+clock.start(500);clock.start(250);assert.equal(callbacks.size,1);clock.stop();
+assert.equal(callbacks.size,0);assert.equal(clock.remaining(),0);assert.equal(expired,1);
+assert.equal(ctx.formatCountdown(3723),"1:02:03");
+const elem=()=>({listeners:{},addEventListener(n,fn){this.listeners[n]=fn;}});
+const els=Object.fromEntries(["minutes","status","dialog","start","cancel","snooze","image"].map(k=>[k,elem()]));
+els.minutes.value="1";els.dialog.open=false;
+els.dialog.showModal=()=>{els.dialog.open=true;};els.dialog.close=()=>{els.dialog.open=false;els.dialog.listeners.close();};
+els.image.removeAttribute=()=>{delete els.image.src;};
+let actions=[],preloads=[];
+const root={dataset:{uiAlarm:JSON.stringify({imageSrc:"cat.gif",snoozeMinutes:2})},
+  querySelector:s=>els[s.slice(12,-1)],dispatchEvent:e=>actions.push(e.detail.action)};
+const document={hidden:false,currentScript:{closest:()=>root},listeners:{},
+  addEventListener(n,fn){this.listeners[n]=fn;}};
+Object.assign(ctx,{document,window:{},CustomEvent:class{constructor(n,o){this.detail=o.detail;}},
+  Image:class{set src(x){preloads.push(x);}}});
+vm.runInContext(ALARM,ctx);
+t=10000; els.start.listeners.click();assert.equal(els.status.textContent,"⏳ あと 1:00");
+assert.equal(els.cancel.disabled,false);assert.equal(preloads.at(-1),"cat.gif");
+document.hidden=true;t=71000;document.listeners.visibilitychange();
+assert.equal(els.dialog.open,false);
+document.hidden=false;document.listeners.visibilitychange();
+assert.equal(els.dialog.open,true);assert.equal(els.image.src,"cat.gif");
+assert.equal(els.cancel.disabled,true);assert.equal(callbacks.size,0);
+document.listeners.visibilitychange();assert.equal(actions.filter(a=>a==="fire").length,1);
+els.snooze.listeners.click();assert.equal(els.status.textContent,"⏳ あと 2:00");
+assert.equal(els.image.src,undefined);els.cancel.listeners.click();
+assert.deepEqual(actions,["start","fire","dismiss","start","snooze","cancel"]);
+assert.equal(callbacks.size,0);
+"""
+        subprocess.run(["node", "-e", "const SOURCE="+json.dumps(source)+";const ALARM="+json.dumps(alarm)+";"+program], check=True)
+
     def test_format_countdown(self):
         self.assertEqual(format_countdown(0), "0:00")
         self.assertEqual(format_countdown(600), "10:00")

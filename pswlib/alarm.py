@@ -66,6 +66,47 @@ def _image_src(value: object) -> str | None:
     return _door_href(value)
 
 
+DEADLINE_CLOCK_JS = """
+/** Shared deadline countdown. A single active scheduler; paused time does not elapse. */
+export function deadlineClock({now=Date.now,onTick=()=>{},onExpire=()=>{},
+  schedule=(fn)=>setInterval(fn,250),cancel=clearInterval}={}) {
+  let deadline=null, timer=null, remainingMs=0;
+  const remaining=()=>deadline===null?remainingMs:Math.max(0,deadline-now());
+  function unschedule() {
+    const handle=timer;
+    timer=null;
+    if(handle!==null) cancel(handle);
+  }
+  function tick() {
+    if(deadline===null) return;
+    const rest=remaining();
+    if(rest<=0) {
+      deadline=null; remainingMs=0; unschedule();
+      onExpire();
+    } else onTick(rest);
+  }
+  function pause() {
+    remainingMs=remaining(); deadline=null; unschedule();
+    return remainingMs;
+  }
+  function stop() { pause(); remainingMs=0; }
+  function start(ms) {
+    if(!Number.isFinite(ms)||ms<0) throw new RangeError("expected nonnegative milliseconds");
+    stop();
+    deadline=now()+ms;
+    timer=schedule(tick);
+    tick();
+  }
+  return {start,stop,pause,tick,remaining,get running(){return deadline!==null;}};
+}
+export function formatCountdown(seconds) {
+  const h=Math.floor(seconds/3600), m=Math.floor(seconds%3600/60), s=seconds%60;
+  const mm=h?String(m).padStart(2,"0"):String(m);
+  return (h?h+":":"")+mm+":"+String(s).padStart(2,"0");
+}
+""".strip()
+
+
 _SCRIPT = """
 (() => {
   const root = document.currentScript.closest("[data-ui-alarm]");
@@ -76,14 +117,9 @@ _SCRIPT = """
   const minutesInput = $("minutes"), status = $("status"), dialog = $("dialog");
   const startButton = $("start"), cancelButton = $("cancel"), snoozeButton = $("snooze");
   const notifyBox = $("notify"), image = $("image");
-  let deadline = 0, timer = 0;
+  /* __PSWB_DEADLINE_CLOCK__ */
   const emit = (action) => root.dispatchEvent(new CustomEvent("ui-alarm", {bubbles: true, detail: {action}}));
-  const fmt = (seconds) => {
-    const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
-    const mm = h ? String(m).padStart(2, "0") : String(m);
-    return (h ? h + ":" : "") + mm + ":" + String(s).padStart(2, "0");
-  };
-  const stop = () => { clearInterval(timer); timer = 0; deadline = 0; cancelButton.disabled = true; };
+  const stop = () => { clock.stop(); cancelButton.disabled = true; };
   const fire = () => {
     stop(); status.textContent = "⏰ 時間です";
     if (image && config.imageSrc) image.src = config.imageSrc;
@@ -93,16 +129,13 @@ _SCRIPT = """
     if (!dialog.open) dialog.showModal();
     emit("fire");
   };
-  const tick = () => {
-    const rest = Math.ceil((deadline - Date.now()) / 1000);
-    if (rest <= 0) { fire(); return; }
-    status.textContent = "⏳ あと " + fmt(rest);
-  };
+  const clock = deadlineClock({onTick: (rest) => {
+    status.textContent = "⏳ あと " + formatCountdown(Math.ceil(rest / 1000));
+  }, onExpire: fire});
   const start = (minutes) => {
-    deadline = Date.now() + minutes * 60000;
     cancelButton.disabled = false;
     if (config.imageSrc) { const preload = new Image(); preload.src = config.imageSrc; }
-    clearInterval(timer); timer = setInterval(tick, 250); tick();
+    clock.start(minutes * 60000);
     emit("start");
   };
   startButton.addEventListener("click", () => {
@@ -115,14 +148,15 @@ _SCRIPT = """
   cancelButton.addEventListener("click", () => { stop(); status.textContent = "取り消しました"; emit("cancel"); });
   snoozeButton.addEventListener("click", () => { dialog.close(); start(config.snoozeMinutes); emit("snooze"); });
   dialog.addEventListener("close", () => { if (image) image.removeAttribute("src"); emit("dismiss"); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && deadline) tick(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && clock.running) clock.tick(); });
   if (notifyBox) notifyBox.addEventListener("change", () => {
     if (notifyBox.checked && "Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
   });
 })();
-""".strip()
+""".strip().replace("/* __PSWB_DEADLINE_CLOCK__ */",
+                     DEADLINE_CLOCK_JS.replace("export function ", "function "), 1)
 
 
 def _sound_script(key: str, module_base: str) -> str:

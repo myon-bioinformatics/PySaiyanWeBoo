@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from pswlib.assets import asset_text
+from pswlib.alarm import DEADLINE_CLOCK_JS
 from pswlib.play import IRONY_CARDS
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -802,6 +803,7 @@ _JS["timeline.js"] = asset_text("timeline.js")
 _JS["studio-audio.js"] = asset_text("studio-audio.js")
 
 _JS["sfx.js"] = asset_text("sfx.js")
+_JS["deadline-clock.js"] = DEADLINE_CLOCK_JS
 
 # Publish the same scoped styles in the existing bundle; static page fragments still use
 # media_timeline_css() directly.
