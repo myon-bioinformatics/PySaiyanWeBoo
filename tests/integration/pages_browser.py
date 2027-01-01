@@ -4172,6 +4172,7 @@ class PartsBrowserTests(unittest.TestCase):
     def test_ui_stagger_examples_index_consumes_shared_animation(self):
         """The actual generated opt-in page keeps its ten card delays and keyboard focus."""
         document = sitelib.example_pages()["examples/index.html"]
+        self.assertEqual(document.count('<body data-ui-theme="modern">'), 1)
         with sync_playwright() as playwright:
             browser = browser_engine(playwright).launch()
             try:
@@ -4185,8 +4186,13 @@ class PartsBrowserTests(unittest.TestCase):
                                     try:
                                         page = context.new_page()
                                         page.route("**/*", lambda route: route.abort())
-                                        page.set_content(document, wait_until="domcontentloaded")
-                                        page.evaluate("theme=>document.body.dataset.uiTheme=theme", theme)
+                                        # Select the same theme before first paint. Mutating it afterwards
+                                        # creates unrelated CSS transitions even under reduced motion.
+                                        themed = document.replace('<body data-ui-theme="modern">',
+                                                                  f'<body data-ui-theme="{theme}">', 1)
+                                        page.set_content(themed, wait_until="domcontentloaded")
+                                        expect(page.locator("body")).to_have_attribute("data-ui-theme", theme)
+                                        self.assertTrue(page.evaluate("mode=>matchMedia('(prefers-reduced-motion:'+mode+')').matches", motion))
                                         grid = page.locator("section.ui-grid.ui-stagger")
                                         expect(grid).to_have_count(1)
                                         cards = grid.locator(":scope > article.ui-card")
