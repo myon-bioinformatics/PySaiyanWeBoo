@@ -1,6 +1,6 @@
 """Overlays: the capture overlay, bottom sheet, confirm dialog, coachmarks and tour, split out of pysaiyanweboo.py (#710).
 
-``capture_overlay_html``, ``sheet_html``, ``confirm_html``, ``coachmark_html`` and ``tour_html`` draw those parts.
+``capture_overlay_html``, ``sheet_html``, ``hint_html``, ``confirm_html``, ``coachmark_html`` and ``tour_html`` draw those parts.
 ``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.overlays``.
 Helpers that still live in ``pysaiyanweboo`` are bound into this module's globals on the first call, so this module
 can be imported while ``pysaiyanweboo`` is still loading.
@@ -118,6 +118,26 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
     return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" commandfor="{key}" command="show-modal" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"', light_dismiss=True))
 
+
+@_from_entry
+def hint_html(text: str, *, id: str, aria_label: str, label: str = "？", close_label: str = "Close") -> str:
+    """💡 A toggletip: a button whose ``interestfor`` opens a ``popover="hint"`` card on hover, focus or long-press
+    where the browser knows interest invokers (Chrome/Edge 149+). Click, tap and Enter can also open it via
+    ``popovertargetaction="show"`` in browsers with the Popover API. The native Hint state supports Escape and
+    light dismiss and leaves other auto popovers alone. Older Popover browsers treat the unknown Hint state as
+    Manual: the explicit close button works there too, without a script, though Escape, light dismiss and focus
+    restoration are not guaranteed. The interactive card is a named group; its text alone describes the opener.
+    All labels and text are escaped; ``close_label`` provides the accessible name of ✖️."""
+    for name, value in (("text", text), ("aria_label", aria_label), ("label", label), ("close_label", close_label)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"a hint's {name} is some text")
+    key, name, close = _element_id(id), escape(aria_label, quote=True), escape(close_label, quote=True)
+    return (f'<button type="button" class="ui-button ui-hint-open" interestfor="{key}" popovertarget="{key}" '
+            f'popovertargetaction="show" aria-label="{name}" aria-describedby="{key}-text">{escape(label)}</button>'
+            f'<div class="ui-hint" id="{key}" popover="hint" role="group" aria-label="{name}">'
+            f'<span id="{key}-text">{escape(text)}</span>'
+            f'<button type="button" class="ui-button" popovertarget="{key}" popovertargetaction="hide" '
+            f'aria-label="{close}" title="{close}">✖️</button></div>')
 
 @_from_entry
 def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str, *, light_dismiss: bool = False) -> str:

@@ -3563,6 +3563,23 @@ def test_the_bottom_sheet_is_a_button_and_a_modal_dialog_that_closes_without_a_s
     assert "inset:auto 0 0 0" in parts["css"] and "min-width:44px;min-height:44px" in parts["css"] and ":hover" not in parts["css"]
 
 
+def test_the_hint_opens_on_interest_and_on_click():
+    """💡 Interest and native show are independent; explicit hide works even in Manual mode."""
+    html = overlaylib.hint_html("送料 <無料>", id="ship", aria_label="送料について")
+    assert html == ('<button type="button" class="ui-button ui-hint-open" interestfor="ship" popovertarget="ship" '
+                    'popovertargetaction="show" aria-label="送料について" aria-describedby="ship-text">？</button>'
+                    '<div class="ui-hint" id="ship" popover="hint" role="group" aria-label="送料について">'
+                    '<span id="ship-text">送料 &lt;無料&gt;</span><button type="button" class="ui-button" popovertarget="ship" '
+                    'popovertargetaction="hide" aria-label="Close" title="Close">✖️</button></div>')
+    escaped = overlaylib.hint_html('<x>', id="h", aria_label='"<y>"', label='<z>', close_label='"<close>"')
+    assert 'aria-label="&quot;&lt;y&gt;&quot;"' in escaped and '&lt;z&gt;</button>' in escaped
+    assert 'aria-label="&quot;&lt;close&gt;&quot;" title="&quot;&lt;close&gt;&quot;"' in escaped
+    for kwargs in ({"text": " "}, {"aria_label": ""}, {"label": None}, {"close_label": ""}):
+        with pytest.raises(ValueError, match="a hint's"):
+            overlaylib.hint_html(kwargs.pop("text", "x"), id="h", aria_label=kwargs.pop("aria_label", "y"), **kwargs)
+    with pytest.raises(ValueError, match="element id"):
+        overlaylib.hint_html("x", id="1bad", aria_label="y")
+
 @pytest.mark.parametrize("args,kwargs,word", [
     ((None,), {}, "trusted HTML"), (("",), {"title": " "}, "title is"), (("",), {"title": 1}, "title is"),
     (("",), {"open_label": ""}, "open_label is"), (("",), {"close_label": None}, "close_label is"), (("",), {"id": "1x"}, "element id"),

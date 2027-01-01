@@ -4068,6 +4068,61 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_hint_native_and_legacy_explicit_close(self):
+        """No script: native Hint keeps another menu; unsupported Hint is closable as Manual."""
+        hint = overlaylib.hint_html("送料 <無料>", id="ship", aria_label="About shipping", close_label="Close hint")
+        legacy = hint.replace('popover="hint"', 'popover="unknown-legacy-hint"').replace(' interestfor="ship"', '')
+        controls = ('<button id="outside">Outside</button><button popovertarget="menu">Menu</button>'
+                    '<div id="menu" popover="auto">Other menu</div>')
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for markup in (hint, legacy):
+                        with self.subTest(width=width, legacy=markup is legacy):
+                            context = browser.new_context(viewport={"width": width, "height": 800}, has_touch=width == 320)
+                            try:
+                                page = context.new_page()
+                                page.set_content(pagelib.render_document(trusted_html=controls + markup,
+                                                                         title="Hint", css=sourceslib.bundled_css()))
+                                trigger = page.get_by_role("button", name="About shipping")
+                                close = page.get_by_role("button", name="Close hint")
+                                popup = page.locator("#ship")
+                                visible = lambda: popup.evaluate("e => e.matches(':popover-open')")
+                                press = (lambda locator: locator.tap()) if width == 320 else (lambda locator: locator.click())
+                                press(trigger)
+                                self.assertTrue(visible())
+                                self.assertEqual(popup.locator("span").inner_text(), "送料 <無料>")
+                                press(close)
+                                self.assertFalse(visible())
+                                page.locator("#outside").focus()
+                                trigger.focus()
+                                page.keyboard.press("Enter")
+                                self.assertTrue(visible())
+                                page.keyboard.press("Tab")
+                                expect(close).to_be_focused()
+                                page.keyboard.press("Enter")
+                                self.assertFalse(visible())
+                                if popup.evaluate("e => e.popover") == "hint":
+                                    press(trigger)
+                                    page.keyboard.press("Escape")
+                                    self.assertFalse(visible())
+                                    press(trigger)
+                                    press(page.locator("#outside"))
+                                    self.assertFalse(visible())
+                                    if width == 1280 and trigger.evaluate("e => 'interestForElement' in e"):
+                                        page.locator("#menu").evaluate("e => e.showPopover()")
+                                        trigger.hover()
+                                        expect(popup).to_be_visible()
+                                        self.assertTrue(page.locator("#menu").evaluate("e => e.matches(':popover-open')"))
+                                        page.locator("#outside").hover()
+                                        expect(popup).not_to_be_visible()
+                                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                            finally:
+                                context.close()
+            finally:
+                browser.close()
+
     def test_completed_artifacts_share_host_selection_and_explicit_pager(self):
         """The same host selection, native tab/pager and stale-state contracts in every selected engine."""
         from pswlib.controls import artifact_tabs_html, operation_bar_html, pager_html
