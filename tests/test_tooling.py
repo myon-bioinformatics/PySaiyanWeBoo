@@ -788,6 +788,16 @@ def test_ui_stagger_is_opt_in_and_reduced_motion_safe():
     assert css.count("ui-stagger") == 10  # original rule plus focus selector and its four variable names
 
 
+def test_ui_stagger_first_consumer_is_the_examples_index_only():
+    # The first .ui-stagger consumer (#920 follow-up): the examples index card
+    # grid opts in and stamps --ui-stagger-i per card for the fallback delay;
+    # the front page's parts room reuses the same cards without the motion.
+    index = sitelib.example_pages()["examples/index.html"]
+    assert index.count('class="ui-grid ui-stagger"') == 1
+    assert [int(n) for n in re.findall(r"--ui-stagger-i:(\d+)", index)] == list(range(10))
+    assert "ui-stagger" not in sitelib._example_cards("./examples/")
+
+
 def test_ui_clamp_is_opt_in_with_prefixed_fallback_first():
     css = sourceslib.css_source("components.css")
     # Opt-in only (.ui-clamp): no existing component truncates its text.

@@ -4169,6 +4169,82 @@ class PartsBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_ui_stagger_examples_index_consumes_shared_animation(self):
+        """The actual generated opt-in page keeps its ten card delays and keyboard focus."""
+        document = sitelib.example_pages()["examples/index.html"]
+        self.assertEqual(document.count('<body data-ui-theme="modern">'), 1)
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ("modern", "github-like"):
+                        for motion in ("no-preference", "reduce"):
+                            for js in (True, False):
+                                with self.subTest(width=width, theme=theme, motion=motion, js=js):
+                                    context = browser.new_context(viewport={"width": width, "height": 848},
+                                                                  reduced_motion=motion, java_script_enabled=js)
+                                    try:
+                                        page = context.new_page()
+                                        page.route("**/*", lambda route: route.abort())
+                                        # Select the same theme before first paint. Mutating it afterwards
+                                        # creates unrelated CSS transitions even under reduced motion.
+                                        themed = document.replace('<body data-ui-theme="modern">',
+                                                                  f'<body data-ui-theme="{theme}">', 1)
+                                        page.set_content(themed, wait_until="domcontentloaded")
+                                        expect(page.locator("body")).to_have_attribute("data-ui-theme", theme)
+                                        self.assertTrue(page.evaluate("mode=>matchMedia('(prefers-reduced-motion:'+mode+')').matches", motion))
+                                        grid = page.locator("section.ui-grid.ui-stagger")
+                                        expect(grid).to_have_count(1)
+                                        cards = grid.locator(":scope > article.ui-card")
+                                        expect(cards).to_have_count(10)
+                                        self.assertEqual(cards.evaluate_all(
+                                            "nodes=>nodes.map(e=>Number(e.style.getPropertyValue('--ui-stagger-i')))"),
+                                            list(range(10)))
+                                        if motion == "reduce":
+                                            self.assertEqual(cards.evaluate_all(
+                                                "nodes=>nodes.map(e=>e.getAnimations().length)"), [0] * 10)
+                                            self.assertEqual(cards.evaluate_all(
+                                                "nodes=>nodes.map(e=>getComputedStyle(e).animationName)"), ["none"] * 10)
+                                        else:
+                                            actual = cards.evaluate_all(
+                                                "nodes=>nodes.map(e=>Math.round(parseFloat(getComputedStyle(e).animationDelay)*1000))")
+                                            self.assertEqual(actual, [i * 40 for i in range(10)])
+                                            cards.last.evaluate("""e=>{
+                                                window.indexStaggerAnimation=e.getAnimations()[0];
+                                                window.indexStaggerAnimation.pause();
+                                                window.indexStaggerAnimation.currentTime=0;
+                                            }""")
+                                            self.assertEqual(cards.last.evaluate("e=>Number(getComputedStyle(e).opacity)"), 0)
+                                        cards.nth(8).locator("a").last.focus()
+                                        page.keyboard.press("Tab")
+                                        expect(cards.last.locator("a")).to_be_focused()
+                                        self.assertEqual(cards.last.evaluate("e=>Number(getComputedStyle(e).opacity)"), 1)
+                                        if motion != "reduce":
+                                            self.assertTrue(cards.last.evaluate(
+                                                "e=>e.getAnimations()[0]===window.indexStaggerAnimation && window.indexStaggerAnimation.currentTime===0"))
+                                            # Exercise the stamped fallback in a supporting engine too, by removing only
+                                            # the feature-query override from this isolated page (not the shipped CSS).
+                                            removed = page.evaluate("""() => {
+                                                let count=0;
+                                                const walk=owner=>{for(let i=owner.cssRules.length-1;i>=0;i--){
+                                                    const rule=owner.cssRules[i];
+                                                    if(rule instanceof CSSSupportsRule && rule.conditionText.includes('sibling-index')){
+                                                        owner.deleteRule(i);count++;
+                                                    }else if(rule.cssRules) walk(rule);
+                                                }};
+                                                for(const sheet of document.styleSheets) walk(sheet);
+                                                return count;
+                                            }""")
+                                            self.assertEqual(removed, 1)
+                                            fallback = cards.evaluate_all(
+                                                "nodes=>nodes.map(e=>Math.round(parseFloat(getComputedStyle(e).animationDelay)*1000))")
+                                            self.assertEqual(fallback, [i * 40 for i in range(10)])
+                                        self.assertTrue(grid.evaluate("e=>e.getBoundingClientRect().right<=innerWidth+1"))
+                                    finally:
+                                        context.close()
+            finally:
+                browser.close()
+
     def test_hint_native_and_legacy_explicit_close(self):
         """No script: native Hint keeps another menu; unsupported Hint is closable as Manual."""
         hint = overlaylib.hint_html("送料 <無料>", id="ship", aria_label="About shipping", close_label="Close hint")
