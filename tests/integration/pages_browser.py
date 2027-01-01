@@ -4543,7 +4543,8 @@ export async function speak([runs], {skip}) {
         from pswlib.controls import operation_bar_html
         other = operation_bar_html('<button type="button" class="ui-button" id="result-next">Next</button>', label='Results', pin_label='Float results')
         head['js'] += '\nbindOperationBar(document.querySelector("#read-result-bar [data-ui-operation-bar]"));'
-        body = '<main class="ui-page"><p>一文です。</p><p>二文です。</p><p>三文です。</p><p lang="en">English sentence.</p><div id="read-result-bar">' + other + '</div></main>'
+        body = ('<main class="ui-page"><details id="read-fold" open><summary><small>説明</small></summary><p id="read-sentences"><a href="#read-sentences">一</a>文です。二<ruby>文<rt>ぶん</rt></ruby>です。<small>注記</small></p></details>'
+                '<p>三文です。</p><p lang="en">English sentence.</p><div id="read-result-bar">' + other + '</div></main>')
         html = pagelib.add_part(pagelib.render_document(trusted_html=body, title='Read', css=sourceslib.bundled_css()).replace('<html lang="en"', '<html lang="ja"', 1), head, at='top')
         fixture = r"""
         const state=window.voiceFixture={all:[],spoken:[],stops:0,paused:false,active:null};
@@ -4573,7 +4574,7 @@ export async function speak([runs], {skip}) {
         with serve_pages({'read.html': html, 'voice.mjs': self.READ_VOICE}) as origin, sync_playwright() as playwright:
             browser=browser_engine(playwright).launch()
             try:
-                for width in (320,1280):
+                for width in (320,390,1280):
                     for theme in ('modern','github-like'):
                         with self.subTest(width=width,theme=theme):
                             context=browser.new_context(viewport={'width':width,'height':844})
@@ -4604,6 +4605,27 @@ export async function speak([runs], {skip}) {
                             expect(panel).to_have_attribute('data-state','reading')
                             page.wait_for_function('voiceFixture.spoken.length===1')
                             self.assertEqual(page.evaluate('voiceFixture.spoken[0]'),['一文です。','ja-2','ja-JP'])
+                            # Custom Highlight paints only the spoken sentence, not the other
+                            # sentence in the same paragraph or hidden note, without moving nodes.
+                            supports = page.evaluate("typeof Highlight==='function' && !!globalThis.CSS?.highlights")
+                            highlighted = lambda: page.evaluate("""() => {
+                                const h=globalThis.CSS?.highlights?.get('pswb-read-sentence');
+                                return h?[...h].map(r=>({text:r.toString(),visible:[...r.getClientRects()].some(b=>b.width&&b.height)})):[]
+                            }""")
+                            current = page.locator('#read-sentences')
+                            expected_first = ['一','文です。']
+                            expected_second = ['二','文ぶん','です。']
+                            content = current.evaluate("""e=>{const c=e.cloneNode(true);c.removeAttribute('data-ui-reading');return c.outerHTML}""")
+                            def check_ranges(expected):
+                                expect(current).to_have_attribute('data-ui-reading','')
+                                if supports:
+                                    got=highlighted()
+                                    self.assertEqual([r['text'] for r in got],expected)
+                                    self.assertTrue(all(r['visible'] for r in got))
+                                else:
+                                    self.assertNotEqual(current.evaluate('e=>getComputedStyle(e).outlineStyle'),'none')
+                                self.assertEqual(current.evaluate("""e=>{const c=e.cloneNode(true);c.removeAttribute('data-ui-reading');return c.outerHTML}"""),content)
+                            check_ranges(expected_first)
                             gear.click();select.select_option('ja-1');gear.click()
                             self.assertEqual(page.evaluate('voiceFixture.spoken.length'),1)
                             # A newer explicit result operation owns the one floating presentation.
@@ -4617,9 +4639,13 @@ export async function speak([runs], {skip}) {
                             expect(pin).to_be_focused()
                             expect(panel).to_be_hidden()
                             self.assertEqual(page.evaluate('voiceFixture.stops'),stopped)
+                            # The range registry leaves the user's own DOM Selection alone.
+                            page.evaluate("""() => {const r=document.createRange();r.selectNodeContents(document.querySelector('#read-sentences a'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}""")
                             page.evaluate('voiceFixture.finish()')
                             page.wait_for_function('voiceFixture.spoken.length===2')
-                            self.assertEqual(page.evaluate('voiceFixture.spoken[1]'),['二文です。','ja-1','ja-JP'])
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[1]'),['二ぶんです。','ja-1','ja-JP'])
+                            check_ranges(expected_second)
+                            self.assertEqual(page.evaluate('getSelection().toString()'),'一')
                             expect(panel).to_be_hidden()
                             expect(pin).to_have_attribute('aria-pressed','true')
                             # The existing header opens the current reader instead of restarting it.
@@ -4632,16 +4658,31 @@ export async function speak([runs], {skip}) {
                             panel.locator('[data-read=play]').click()
                             expect(panel).to_have_attribute('data-state','held')
                             self.assertTrue(page.evaluate('voiceFixture.paused'))
+                            check_ranges(expected_second)
+                            # A folded description cannot leave its old range registered.
+                            fold=page.locator('#read-fold > summary')
+                            fold.click()
+                            expect(current).to_be_hidden()
+                            expect(current).not_to_have_attribute('data-ui-reading','')
+                            self.assertEqual(highlighted(),[])
+                            self.assertEqual(page.evaluate('voiceFixture.spoken.length'),2)
+                            fold.click()
+                            check_ranges(expected_second)
                             panel.locator('[data-read=play]').click()
                             expect(panel).to_have_attribute('data-state','reading')
                             panel.locator('[data-read=back]').click()
                             page.wait_for_function('voiceFixture.spoken.length===3')
                             self.assertEqual(page.evaluate('voiceFixture.spoken[2][0]'),'一文です。')
+                            check_ranges(expected_first)
                             panel.locator('[data-read=next]').click()
                             page.wait_for_function('voiceFixture.spoken.length===4')
-                            self.assertEqual(page.evaluate('voiceFixture.spoken[3][0]'),'二文です。')
+                            self.assertEqual(page.evaluate('voiceFixture.spoken[3][0]'),'二ぶんです。')
+                            check_ranges(expected_second)
                             panel.locator('[data-read=stop]').click()
                             expect(panel).to_have_attribute('data-state','off')
+                            self.assertEqual(highlighted(),[])
+                            expect(current).not_to_have_attribute('data-ui-reading','')
+                            self.assertEqual(current.evaluate('e=>e.outerHTML'),content)
                             # Reload keeps the chosen URI, and waits for the real device list.
                             page.reload();gear.click()
                             expect(status).to_contain_text('保存した声は利用できません')
@@ -4662,6 +4703,8 @@ export async function speak([runs], {skip}) {
                             page.evaluate("document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:'other',root:document.createElement('section')}}))")
                             expect(pin).to_have_attribute('aria-pressed','false')
                             expect(panel).to_have_attribute('data-state','off')
+                            self.assertEqual(highlighted(),[])
+                            expect(page.locator('[data-ui-reading]')).to_have_count(0)
                             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'),0)
                             self.assertEqual(errors,[])
                             self.assertFalse([url for url in asked if url.startswith(('http://','https://')) and not url.startswith(origin+'/')])
