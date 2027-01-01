@@ -19,9 +19,9 @@ from pswlib import theme as themelib  # 🎨 #710: themes live in pswlib/theme.p
 from pswlib.theme import _WALL_CSS
 from pswlib.shared import _TOKEN_RE, _require_local_or_https, _text_field, module_script
 
-def _example_cards(base: str = "./") -> str:
+def _example_cards(base: str = "./", *, stagger: bool = False) -> str:
     """The example pages as cards, then the component state samples (empty, error, a very long title, 320px); ``base`` is the way to examples/ (``./examples/`` from the front page)."""
-    return ('<section class="ui-grid"><article class="ui-card"><h2>Components</h2><p>Tokens, panels, cards, tags, controls and output surfaces.</p>'
+    cards = ('<section class="ui-grid' + (' ui-stagger' if stagger else '') + '"><article class="ui-card"><h2>Components</h2><p>Tokens, panels, cards, tags, controls and output surfaces.</p>'
             '<span class="ui-tag">modern</span> <span class="ui-tag">static</span></article>'
             '<article class="ui-card"><h2>🌍 World</h2><p>Built in the portfolio on these parts: <a href="https://myon-bioinformatics.github.io/tools/demos/world.html">'
             '🌍 the world</a>, the school, the parallel cities and the camera (the 🤖🔁 stubs are in its <a href="https://myon-bioinformatics.github.io/#tools">🧰 Tools</a>).</p></article>'
@@ -32,7 +32,11 @@ def _example_cards(base: str = "./") -> str:
             '<article class="ui-card"><h2>Play studio</h2><p><a href=\"' + base + 'play-studio.html\">Counter garden and Irony quest</a>.</p></article>'
             '<article class="ui-card"><h2>Timeline</h2><p><a href=\"' + base + 'timeline.html\">Dated events in UTC order</a>.</p></article>'
             '<article class="ui-card"><h2>Coordinates</h2><p><a href=\"' + base + 'coordinates.html\">Check a point, read a Maps URL, frame an area</a>.</p></article>'
-            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>' + partslib.state_samples_html())
+            '<article class="ui-card"><h2>Image studio</h2><p><a href=\"' + base + 'image-studio.html\">Layer shapes, text, photos and heatmaps; export SVG, PNG or Base64; keep the history</a>.</p></article></section>')
+    if stagger:  # .ui-stagger opt-in (#920): stamp the fallback index; sibling-index() overrides it where supported
+        cards = "".join(part if i == 0 else f'<article class="ui-card" style="--ui-stagger-i:{i - 1}">' + part
+                        for i, part in enumerate(cards.split('<article class="ui-card">')))
+    return cards + partslib.state_samples_html()
 
 def current_item_document() -> str:
     """Show the current item in a review workflow and a preview queue."""
@@ -86,7 +90,7 @@ def example_pages() -> dict[str, str]:
     from pswlib.play import play_document, timeline_document   # 🎮 #710: the Play studio and the zoned timeline live in pswlib/play.py
     return {
         "examples/index.html": page('<main class="ui-page"><h1 class="ui-title">PySaiyanWeBoo</h1><p class="ui-muted">Shared static UI contract for '
-                                    'myon-bioinformatics projects.</p>' + _example_cards() + "</main>", "PSWB examples"),
+                                    'myon-bioinformatics projects.</p>' + _example_cards(stagger=True) + "</main>", "PSWB examples"),
         "examples/github-like.html": page(github_like, "PSWB GitHub-like theme", "github-like"),
         "examples/showcase.html": showcase_document(EXAMPLES["showcase"]),
         "examples/coordinates.html": component_document("coordinates"),
