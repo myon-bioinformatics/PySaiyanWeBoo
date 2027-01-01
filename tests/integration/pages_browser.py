@@ -4642,7 +4642,7 @@ export async function speak([runs], {skip}) {
 
     def test_read_aloud_device_voice_preference_is_local_and_next_sentence_only(self):
         """Gear voice choice uses actual local voice identities, no playback until explicit read, no new reader."""
-        head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs'}}})
+        head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs'}}}, svg_icons=True)
         from pswlib.controls import operation_bar_html
         other = operation_bar_html('<button type="button" class="ui-button" id="result-next">Next</button>', label='Results', pin_label='Float results')
         head['js'] += '\nbindOperationBar(document.querySelector("#read-result-bar [data-ui-operation-bar]"));'
@@ -4688,6 +4688,16 @@ export async function speak([runs], {skip}) {
                             page.goto(origin+'/read.html')
                             panel=page.locator('[data-ui-read]')
                             gear=page.locator('[data-ui-chrome] [data-menu="settings"] > summary')
+                            speaker=page.locator('[data-ui-read-start]')
+                            expect(speaker).to_have_attribute('aria-label','読み上げ')
+                            expect(speaker).to_have_attribute('aria-pressed','false')
+                            expect(speaker.locator('svg[data-ui-chrome-icon="volume"]')).to_have_attribute('stroke','currentColor')
+                            expect(speaker.locator('svg[data-ui-chrome-icon="volume"]')).to_have_attribute('aria-hidden','true')
+                            hit, reference = speaker.bounding_box(), gear.bounding_box()
+                            self.assertGreaterEqual(hit['height'], 39)
+                            self.assertGreaterEqual(hit['width'], 39)
+                            self.assertAlmostEqual(hit['height'], reference['height'], delta=1)
+                            self.assertAlmostEqual(hit['width'], reference['width'], delta=1)
                             select=page.locator('[data-ui-read-voice]')
                             status=page.locator('[data-ui-read-voice-status]')
                             gear.click()
