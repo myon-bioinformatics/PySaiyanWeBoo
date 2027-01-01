@@ -3977,10 +3977,13 @@ def test_one_way_to_bind_once(tmp_path):
     assert take.startswith("function once(kind,el){")
     holds = {name for name, source in sourceslib._JS.items() if "function once(" in source}
     assert holds == {"ui.js", "records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "scroll.js",
-                     "switch.js", "file-capacity.js", "chrome.js"}
+                     "switch.js", "file-capacity.js", "chrome.js", "input.js"}
+    replay = {name for name, source in sourceslib._JS.items() if re.search(r"Symbol\.for\(['\"]pswb\.historyReplay['\"]\)", source)}
+    assert replay == {"input.js", "chrome.js"}  # exact producer and existing clipboard-history consumer, not another bind registry
     for name, source in sourceslib._JS.items():
         assert source.count("new WeakSet()") == source.count("function once("), name
-        assert source.count("Symbol.for(") == source.count("function once("), name
+        assert source.count('Symbol.for("pysaiyanweboo.once")') == source.count("function once("), name
+        assert source.count("Symbol.for(") == source.count("function once(") + (name in replay), name
         assert name == "ui.js" or name not in holds or take in source, name
     if not node26():
         return

@@ -1455,6 +1455,19 @@
 "Gehaltenen Zustand wiederherstellen",
 "Rejesha hali iliyohifadhiwa"
 ],
+"float-controls": [
+"操作を浮かせる",
+"Float controls",
+"Afficher les commandes flottantes",
+"Mantener controles flotantes",
+"Fixar controles flutuantes",
+"إظهار عناصر التحكم العائمة",
+"浮动操作按钮",
+"Закрепить плавающие элементы управления",
+"Apungkan kontrol",
+"Steuerelemente schwebend anzeigen",
+"Elekeza vidhibiti juu"
+],
 "history-unsupported": [
 "この工房では履歴操作を使えません",
 "History actions are not available in this studio",

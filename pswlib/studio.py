@@ -1562,12 +1562,7 @@ export async function scenePng(scene,imageSource,scale=1){
   const canvas=document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;canvas.getContext("2d").drawImage(img,0,0);
   return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new StudioError("PNG出力に失敗しました")),"image/png"))}
  finally{URL.revokeObjectURL(url)}}
-export class History{
- constructor(scene){this.items=[validate(scene)];this.index=0}
- get current(){return clone(this.items[this.index])}
- commit(scene){const next=validate(scene);if(JSON.stringify(next)===JSON.stringify(this.items[this.index]))return;this.items=this.items.slice(0,this.index+1);this.items.push(next);if(this.items.length>40)this.items.shift();this.index=this.items.length-1}
- undo(){this.index=Math.max(0,this.index-1);return this.current}
- redo(){this.index=Math.min(this.items.length-1,this.index+1);return this.current}}
+export const History=historyClass(validate);
 function workspaceShape(record){
  if(record?.schema!==WORKSPACE_SCHEMA||!Array.isArray(record.items)||record.items.length<1||record.items.length>40||!Number.isInteger(record.index)||record.index<0||record.index>=record.items.length)fail("作業履歴の形式が不正です")}
 function workspaceSize(text){const bytes=new TextEncoder().encode(text).length;if(bytes>WORKSPACE_MAX_BYTES)fail("作業履歴は32MiB以下にしてください。履歴を整理して再保存できます");return bytes}

@@ -829,7 +829,8 @@ _spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index
 _JS["chrome.js"] = (asset_text("chrome.js").replace("/* __PSWB_CAMERA_SESSION__ */\n", _js_take("camera-session.js", "cameraSession"), 1)
                     .replace("/* __PSWB_FRAME_PIXELS__ */\n", _js_take("marker-camera.js", "framePixels"), 1)
                     .replace("/* __PSWB_SPELL_CODEC__ */\n", _spell_codec, 1)
-                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1))
+                    .replace("/* __PSWB_ROUND_FACE_MODEL__ */", asset_text("round-face-model.js"), 1)
+                    .replace("/* __PSWB_OPERATION_BAR__ */\n", _js_take("ui.js", "bindOperationBar"), 1))
 
 _JS["coordinates.js"] = asset_text("coordinates.js")
 
@@ -868,7 +869,7 @@ _JS_LINES = {"space": r"""const SPACE="\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1
              "ascii": r"""const ascii=s=>{let o="";for(const c of s){const n=c.codePointAt(0);o+=n>=0xFF01&&n<=0xFF5E?String.fromCodePoint(n-0xFEE0):n===0x3000?" ":n===0x2212?"-":c}return o};
 """}
 
-_IMAGE_STUDIO_PREAMBLE = []  # keep helper assembly order, without building the studio program for ordinary UI
+_IMAGE_STUDIO_PREAMBLE = [_js_take("input.js", "historyClass")]  # keep the existing shared lines at the front; history follows them
 
 for _module, _parts in {"coordinates.js": ("space", "pyStrip", "ascii"), "curl.js": ("space", "pyStrip", "ascii"),
                         "imagestudio.js": ("space", "pyStrip")}.items():
@@ -884,7 +885,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
                               ("ui.js", "keeper"): ("theme.js", "records.js", "journal.js", "coordinates.js", "chat.js"),
                               ("records.js", "downloadText"): ("chat.js",),
                               ("ui.js", "once"): ("records.js", "journal.js", "carousel.js", "rows.js", "sheet.js", "confirm.js", "coachmark.js", "compare.js", "controls.js", "file-capacity.js",
-                                                  "scroll.js", "switch.js"),
+                                                  "scroll.js", "switch.js", "input.js"),
                               ("confirm.js", "askConfirm"): ("imagestudio.js",)}.items():
     for _module in _into:
         _code = _js_take(_from, _name)
