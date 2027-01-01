@@ -3035,6 +3035,23 @@ def test_chrome_read_aloud_is_preserved_by_the_component_owner():
     assert READ_ALOUD_CSS not in without_read["css"] and READ_ALOUD_JS not in without_read["js"]
 
 
+def test_framed_read_source_gets_only_canonical_mark_css_under_existing_csp():
+    from html import unescape
+    from pswlib.chrome import READ_MARK_RULES
+    from pswlib.shared import module_csp_hash
+    app = ('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src \'self\'; script-src \'self\'">'
+           '<title>Read</title></head><body><article data-ui-read-source><p>public</p></article></body></html>')
+    def frame(document):
+        page = viewslib.views_html([{"source": "app/index.html", "document": document}])
+        return unescape(page[page.index('srcdoc="') + 8:page.index('"></iframe>')])
+    opted = frame(app)
+    rules = [m[1] for m in re.finditer(r'<style>(.*?)</style>', opted, re.S) if 'pswb-read-sentence' in m[1]]
+    assert len(rules) == 1 and '[data-ui-reading]' in rules[0]
+    assert module_csp_hash(rules[0]) in opted.partition('</head>')[0]
+    assert "script-src 'self'" in opted.partition('</head>')[0]
+    assert READ_MARK_RULES not in frame(app.replace(' data-ui-read-source',''))
+
+
 def test_a_notice_band_has_a_label_text_and_an_optional_link():
     """📣 notice_html (#269 投稿3-19): a region named by its label, escaped text, a link only with a safe href; warn and pinned are attributes."""
     assert controlslib.notice_html("Maintenance <tonight>") == (
