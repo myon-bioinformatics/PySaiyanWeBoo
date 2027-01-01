@@ -78,6 +78,34 @@ assert.throws(()=>trackedHand(one,{project:p=>p,maximumJump:0}),TypeError);
         node_js(code)
 
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
+    def test_tracking_loss_does_not_rewind_sample_freshness(self):
+        code = js_source("hand.js").replace("export ", "") + r"""
+const assert=require("node:assert/strict"),calls=[];
+const one=hand({grab:p=>(calls.push(["grab",p.x]),true),move:p=>calls.push(["move",p.x]),
+  drop:p=>calls.push(["drop",p.x]),cancel:()=>calls.push(["cancel"])});
+const api=trackedHand(one,{project:p=>({x:(1-p.x)*100,y:p.y*100})}); // mirrored source
+const sample=(timestamp,holding)=>api.sample({timestamp,holding,x:.2,y:.3,confidence:1});
+const grab=at=>{sample(at,false);sample(at+1,false);sample(at+2,true);sample(at+3,true)};
+const release=at=>{sample(at,false);sample(at+1,false)};
+const cycle=at=>{grab(at);release(at+4)};
+const verify=expected=>assert.deepEqual(calls.splice(0),expected);
+const complete=[["grab",80],["move",80],["drop",80]];
+const cancelled=[["grab",80],["cancel"]];
+api.start();grab(100);api.tick(500);verify(cancelled);
+cycle(1);cycle(480);verify([]); // delayed samples cannot rearm after loss
+cycle(501);verify(complete);    // fresh input at the mirrored point still works
+for(const malformed of [1,NaN,Infinity]){
+ api.start();grab(100);sample(malformed,false);verify(cancelled);
+ cycle(2);verify([]);cycle(104);verify(complete);
+}
+api.start();grab(100);api.tick(90);verify(cancelled);cycle(91);verify([]);cycle(104);verify(complete);
+api.start();grab(100);sample(500,false);verify(cancelled);cycle(1);verify([]);cycle(501);verify(complete);
+api.start();cycle(1);verify(complete); // only a fresh explicit listening/tracking session resets the clock
+api.stop();
+"""
+        node_js(code)
+
+    @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_armed_open_sweep_uses_one_reversible_action_and_rejects_noise(self):
         code = js_source("hand.js").replace("export ", "") + r"""
 const assert=require("node:assert/strict");
