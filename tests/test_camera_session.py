@@ -47,6 +47,60 @@ for(const value of [{root,visible:true},{root,video:{}},{root,facing:'other'},{r
         for forbidden in ("getUserMedia(", "fetch(", "sendBeacon", "localStorage", "MediaRecorder", "appendChild", "prepend("):
             self.assertNotIn(forbidden, source)
 
+    @unittest.skipUnless(node26(), "Node 26 for shared detector loader lifecycle")
+    def test_local_hand_detector_has_an_explicit_owned_lifetime(self):
+        # Actual shared module, not a copy. The VM import hook stands in only for
+        # the fixed local MediaPipe ESM; no model downloads or camera permission.
+        import json
+        script = "const SOURCE=" + json.dumps(js_source("marker-camera.js")) + ";\n" + r"""
+
+const vm=require('node:vm'),assert=require('node:assert/strict');
+let permissions=0,owners=0;
+const context=vm.createContext({URL,DOMException,document:{baseURI:'https://example.test/tools/'},location:{origin:'https://example.test'},navigator:{mediaDevices:{getUserMedia(){permissions++}}}});
+const loads=[],creates=[],closed=[];let failImport=true,delayImport=false,delayCreate=false,failClose=false,imports=[],createsPending=[];
+const fake=new vm.SyntheticModule(['HandLandmarker'],function(){this.setExport('HandLandmarker',{async createFromOptions(files,opts){
+ const id=creates.length;creates.push([files,opts]);if(delayCreate)await new Promise(resolve=>createsPending.push(resolve));
+ return {files,opts,id,close(){closed.push(id);if(failClose)throw Error('fixture close failure')}};
+}})},{context});
+const emptyCamera=new vm.SyntheticModule(['cameraSession'],function(){this.setExport('cameraSession',()=>{owners++})},{context});
+const emptyHand=new vm.SyntheticModule(['pinchSample'],function(){this.setExport('pinchSample',()=>{})},{context});
+const source=new vm.SourceTextModule(SOURCE,{context,importModuleDynamically:async spec=>{
+ loads.push(spec);if(failImport){failImport=false;throw Error('fixture import failed')}
+ if(delayImport)await new Promise(resolve=>imports.push(resolve));
+ if(fake.status==='unlinked')await fake.link(()=>{});if(fake.status!=='evaluated')await fake.evaluate();return fake.namespace;
+}});
+(async()=>{
+ await source.link(spec=>spec.includes('camera-session')?emptyCamera:emptyHand);await source.evaluate();
+ const load=source.namespace.localHandDetector,fresh=()=>new AbortController(),tick=()=>new Promise(resolve=>setImmediate(resolve));
+ for(const bad of ['https://external.test/assets/','https://user@example.test/assets/','./assets','./assets/?q=1','./assets/#x','file:///tmp/'])await assert.rejects(load(bad,{signal:fresh().signal}),{name:'TypeError'});
+ await assert.rejects(load('./assets/',{signal:fresh().signal,numHands:3}),{name:'TypeError'});
+ await assert.rejects(load('./assets/'),{name:'TypeError'});
+ const pre=fresh();pre.abort();await assert.rejects(load('./assets/',{signal:pre.signal}),{name:'AbortError'});assert.equal(loads.length,0);
+ await assert.rejects(load('./vendor/hand-landmarker/',{signal:fresh().signal,numHands:2}),/fixture import failed/);
+ const a=fresh(),b=fresh();const model=await load('./vendor/hand-landmarker/',{signal:a.signal,numHands:2});
+ const second=await load('https://example.test/tools/vendor/hand-landmarker/',{signal:b.signal,numHands:2});
+ assert.notEqual(model,second);assert.equal(loads.length,2);assert.equal(creates.length,2);
+ const base='https://example.test/tools/vendor/hand-landmarker/';
+ assert.equal(loads[1],base+'vision_bundle.mjs');
+ assert.equal(model.files.wasmLoaderPath,base+'vision_wasm_internal.js');assert.equal(model.files.wasmBinaryPath,base+'vision_wasm_internal.wasm');
+ assert.equal(model.opts.baseOptions.modelAssetPath,base+'hand_landmarker.task');assert.equal(model.opts.baseOptions.delegate,'CPU');assert.equal(model.opts.runningMode,'VIDEO');assert.equal(model.opts.numHands,2);
+ a.abort();a.abort();failClose=true;b.abort();b.abort();await tick();assert.deepEqual(closed,[0,1]);
+ delayImport=true;const pendingImport=fresh(),afterImport=load('./other/',{signal:pendingImport.signal});
+ await tick();assert.equal(imports.length,1);pendingImport.abort();imports.shift()();await assert.rejects(afterImport,{name:'AbortError'});
+ assert.equal(creates.length,2);assert.equal(loads.length,3);delayImport=false;
+ delayCreate=true;const late=fresh(),promise=load('./vendor/hand-landmarker/',{signal:late.signal});
+ await tick();assert.equal(createsPending.length,1);late.abort();createsPending.shift()();await assert.rejects(promise,{name:'AbortError'});await tick();
+ assert.deepEqual(closed,[0,1,2]);assert.equal(creates[2][1].numHands,1);assert.equal(loads.length,3);assert.equal(permissions,0);assert.equal(owners,0);
+ console.log('Exact loader lifecycle positive and negative: no camera permission, module only cached, fresh detectors, import/create aborts, throwing close contained, exactly once.');
+})().catch(error=>{console.error(error);process.exitCode=1})
+
+"""
+        node_js("const {spawnSync}=require('node:child_process');"
+                "const child=spawnSync(process.execPath,['--experimental-vm-modules','-e'," + json.dumps(script)
+                + "],{encoding:'utf8',timeout:30000});"
+                "require('node:assert/strict').equal(child.status,0,child.stderr||String(child.error));"
+                "console.log(child.stdout);")
+
     @unittest.skipUnless(node26(), "Node 26 for shared point adapter")
     def test_tracker_adapter_uses_the_existing_hand_transaction(self):
         code = js_source("hand.js").replace("export ", "") + r"""
