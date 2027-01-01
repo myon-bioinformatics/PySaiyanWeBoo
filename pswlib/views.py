@@ -242,6 +242,11 @@ def _view_frame(page: str, source: str, name: str, targets: dict[str, tuple[str,
     frame's preload ignores ``<base>``); a ``<base>`` of its folder serves what its scripts resolve themselves, and its #links stay in
     it. Both come first in ``<head>``, before any CSP of its own (which governs what follows it). ``label`` names the frame."""
     title = label or _view_title(page, name)
+    # Only an explicitly marked public reading source gets the canonical paint rules in its own document.
+    if re.search(r'<[a-z][^<>]*\sdata-ui-read-source(?:\s|=|>)', _VIEW_SCRIPT.sub("", page), re.I):
+        from pswlib.chrome import READ_MARK_CSS
+        from pswlib.page import add_part
+        page = add_part(page, {"css": READ_MARK_CSS}, scope="[data-ui-read-source]")
     page = _view_rebase(_view_to_top(page, source, targets, at, site), source, name, at, root=True)
     keep = ("addEventListener('click',e=>{const a=e.target.closest?.('a[href^=\"#\"]');if(!a||e.defaultPrevented||a.target)return;"
             "e.preventDefault();location.hash=a.getAttribute('href')})")             # 🖼️ a #link stays in its document
