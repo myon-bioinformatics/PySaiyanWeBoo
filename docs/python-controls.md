@@ -159,6 +159,9 @@ on loss, and `sample` returns whether tracking remains accepted, so camera pinch
 If labels are unavailable, use the existing keyboard, tap or pointer paths. A single-slot detector cannot distinguish two
 physically indistinguishable hands of the same handedness; no identity verification is implied. It starts at `start()` only,
 shares `cameraSession`'s life, and passes on points, never a frame.
+For two hands pass `tracker` a list of two `trackedHand(hand, {project, joins: true})` of the **same** `hand`: the first follows
+the detector's `Left`, the second its `Right`, and `seen(sample, n)` says which. Whichever closes second is the other's second
+finger, so the tool gets `spread({scale, turn})`; a second hand that is lost only lifts, and losing the last one cancels.
 
 For handwriting,
 `bindHandwriting(...)` returns `strokeTool`, the existing stroke capture as a

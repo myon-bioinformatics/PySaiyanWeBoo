@@ -306,6 +306,8 @@ export function hand(tool){
    const from=trail.find(one=>t-one.t<=100)??{...at,t},dt=(t-from.t)/1000,still=settled||swing||dt<=0;
    tool.drop({...at,vx:still?0:(at.x-from.x)/dt,vy:still?0:(at.y-from.y)/dt,tap:way<6});
    return true},
+  holds(id){return held&&fingers.has(id)},
+  lose(id){if(!fingers.has(id))return;if(fingers.size>1)this.up(id);else this.cancel()},   // no longer seen: with another still on it only lifts, the last one puts it back
   cancel(){fingers.clear();if(held){held=false;tool.cancel()}}}}
 /** Fingers and a mouse on surface. What tool.grab refuses stays the surface's own (a 3D view turns its camera). The right button or Shift turns; the wheel
  * scales (with Shift: turns) what tool.over(point) names, through tool.nudge({scale,turn}). Returns {hand, dispose}. */
@@ -337,10 +339,11 @@ export function pinchSample(points,{aspect=1,mirror=true,holding=false}={}){
 // A camera, controller, synthetic robot or other point source supplies normalized
 // positions with confidence and monotonic timestamp; no frame or model here.
 // project maps those positions into the same surface pixels as bindHand.
-export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,maximumJump=.45,stable=2}={}){
- if(typeof project!=="function"||!Number.isFinite(minimumConfidence)||minimumConfidence<0||minimumConfidence>1||!Number.isFinite(maximumGap)||maximumGap<=0||!Number.isFinite(maximumJump)||maximumJump<=0||maximumJump>Math.SQRT2||!Number.isInteger(stable)||stable<1)throw TypeError("tracked hand options");
+// joins: this hand may come to what another already holds, as a second finger does (spread); it then only lifts when it is lost.
+export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,maximumJump=.45,stable=2,joins=false}={}){
+ if(typeof project!=="function"||!Number.isFinite(minimumConfidence)||minimumConfidence<0||minimumConfidence>1||!Number.isFinite(maximumGap)||maximumGap<=0||!Number.isFinite(maximumJump)||maximumJump<=0||maximumJump>Math.SQRT2||!Number.isInteger(stable)||stable<1||typeof joins!=="boolean")throw TypeError("tracked hand options");
  const id=Symbol("tracked");let enabled=false,held=false,ready=false,open=0,closed=0,last=-Infinity,previous=null,sweep=null;
- function cancel(){if(held)one.cancel();held=false;ready=false;open=closed=0;previous=null;sweep=null}
+ function cancel(){if(held)joins?one.lose(id):one.cancel();held=false;ready=false;open=closed=0;previous=null;sweep=null}
  function stop(){cancel();enabled=false;last=-Infinity}
  function start(){stop();enabled=true}
  // An explicitly armed, selected target may instead be brushed away by an open hand.
@@ -386,10 +389,11 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
   let p;try{p=project(previous)}catch{cancel();return}
   if(!p||![p.x,p.y].every(Number.isFinite)){cancel();return}
   if(sweep){sweepSample(p,{x,y,timestamp},holding);return}
+  if(held&&joins&&!one.holds(id)){held=false;ready=false}   // the other hand ended it
   if(!holding){closed=0;open++;if(held&&open>=stable){one.move(id,p,timestamp);one.up(id,p,timestamp);held=false}if(open>=stable)ready=true;return}
   open=0;if(held){one.move(id,p,timestamp);return}
   if(!ready)return;
-  if(++closed>=stable){ready=false;closed=0;if(one.held)return;held=Boolean(one.down(id,p,timestamp));if(!held)one.up(id,p,timestamp)}
+  if(++closed>=stable){ready=false;closed=0;if(one.held&&!joins)return;one.down(id,p,timestamp);held=one.holds(id);if(!held)one.up(id,p,timestamp)}
  }
  // A paired marker locator returns a verified position or null, not a probability.
  // It can only brush an explicitly armed target, never trigger the ordinary grab transaction.

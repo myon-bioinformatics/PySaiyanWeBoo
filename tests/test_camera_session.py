@@ -155,6 +155,30 @@ const step=(points,ms=40)=>{hand21=points;clock+=ms;const run=fakes.pop();fakes.
  step(shut(.4));assert.deepEqual(calls.splice(0),["cancel"]);assert.equal(marks.at(-1),null);
  step(pose(.4,.5,.4,.2,0));assert.equal(marks.at(-1),false);assert.deepEqual(calls,[]);
  tightEye.stop();
+ // 🙌 Two hands on one tool: the second is the first one's second finger, whatever the detector's order; either may hold first.
+ const turns=[],both=hand({...tool,spread:({scale,turn})=>turns.push([+scale.toFixed(2),Math.round(turn)])}),spots=[];
+ const pair=["left","right"].map(()=>trackedHand(both,{project:p=>({x:p.x*400,y:p.y*300}),joins:true}));
+ const wide=handCamera({root:{ownerDocument:document},detect:()=>hand21,tracker:pair,seen:(p,n)=>{spots[n]=p&&p.holding}});
+ const at=(x,y,grip)=>pose(x,y,grip,.2,0),two=(...hands)=>{const list=hands.map(([side,x,y,grip])=>[side,at(x,y,grip)]);return detection(...random()<.5?list:list.reverse())};
+ const again=(points,times=2)=>{for(let n=0;n<times;n++)step(points())};
+ hand21=two(["Left",.6,.5,.8]);await wide.start();
+ again(()=>two(["Left",.6,.5,.8],["Right",.4,.5,.8]));assert.deepEqual([calls.splice(0),spots],[[],[false,false]]);
+ again(()=>two(["Left",.6,.5,.2],["Right",.4,.5,.8]));assert.deepEqual(calls.splice(0),["grab"]);   // one holds, the open one does nothing
+ again(()=>two(["Left",.6,.5,.2],["Right",.4,.5,.2]));assert.deepEqual([calls.filter(one=>one==="grab"),both.held],[[],true]);calls.length=0;
+ step(two(["Left",.7,.5,.2],["Right",.3,.5,.2]));assert.deepEqual(turns.at(-1),[2,0]);assert.deepEqual(calls,[]);   // twice as far apart
+ step(two(["Left",.54,.5,.2],["Right",.44,.5,.2]));assert.deepEqual(turns.at(-1),[.5,0]);   // side by side, closer than a stranger may come
+ step(two(["Left",.6,.5,.2],["Right",.5,.5-.4/3,.2]));assert.equal(Math.abs(turns.at(-1)[1]),45);
+ step(two(["Left",.7,.5,.2],["Right",.3,.5,.2]));
+ again(()=>two(["Left",.7,.5,.2]),9);assert.deepEqual([calls,both.held,spots],[[],true,[true,null]]);   // the second hand is gone: the first still holds, the size stays
+ again(()=>two(["Left",.7,.5,.8]));assert.deepEqual(calls.splice(0),["drop"]);
+ again(()=>two(["Right",.3,.5,.8]),9);again(()=>two(["Right",.3,.5,.2]));assert.deepEqual(calls.splice(0),["grab"]);   // the other hand first
+ again(()=>two(["Left",.7,.5,.8],["Right",.3,.5,.2]));again(()=>two(["Left",.7,.5,.2],["Right",.3,.5,.2]));calls.length=0;
+ step(two(["Left",.6,.5,.2],["Right",.4,.5,.2]));assert.deepEqual(turns.at(-1),[.5,0]);
+ again(()=>two(),9);assert.deepEqual([calls.splice(0),both.held],[["cancel"],false]);   // both gone: it goes back
+ again(()=>two(["Left",.7,.5,.2],["Right",.3,.5,.2]));assert.deepEqual(calls,[]);
+ again(()=>two(["Left",.7,.5,.8],["Right",.3,.5,.8]));again(()=>two(["Left",.7,.5,.2],["Right",.3,.5,.8]));assert.deepEqual(calls.splice(0),["grab"]);
+ both.cancel();assert.deepEqual(calls.splice(0),["cancel"]);step(two(["Left",.7,.5,.2],["Right",.3,.5,.2]));assert.deepEqual(calls,[]);   // ended from outside: nothing is held on
+ wide.stop();assert.throws(()=>handCamera({root:{ownerDocument:document},detect(){},tracker:[...pair,pair[0]]}),TypeError);
  hand21=open(.5);await eye.start();fail=true;step(open(.5));assert.equal(eye.state,"idle");   // a detector that breaks turns the camera off
  assert.throws(()=>handCamera({root:{ownerDocument:document},detect(){}}),TypeError);
 })().catch(error=>{console.error(error);process.exit(1)});
