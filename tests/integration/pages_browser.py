@@ -10074,6 +10074,59 @@ function show(name){for(const section of document.querySelectorAll('section'))se
             finally:
                 browser.close()
 
+    def test_shared_input_history_revalidates_required_and_disabled_targets(self):
+        """Current native constraints govern every target, without invalid replay or clearing retained history."""
+        acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")
+        buttons = "".join(f'<button type="button" data-chrome-history="{act}" disabled>{act}</button>' for act in acts)
+        fixture = """<script type="module">import {bindInputHistory} from './input.js';
+          const a=document.querySelector('#a'),n=document.querySelector('#n'),root=document.querySelector('main');
+          window.historyAdapter=bindInputHistory(root,[a,n],document.querySelector('#controls'));
+          window.events=0;for(const f of [a,n])for(const type of ['input','change'])f.addEventListener(type,()=>events++);
+          window.ready=true;</script>"""
+        with serve_pages({'input.js': sourceslib.js_source('input.js'), **{
+                kind+'.html': '<main>'+field+'<input id="n" data-ui-history-input type="number" value="1" min="0" max="9" required><div id="controls">'+buttons+'</div></main>'+fixture
+                for kind,field in {'checkbox':'<input id="a" data-ui-history-input type="checkbox">',
+                                   'select':'<select id="a" data-ui-history-input><option value="">empty</option><optgroup label="choices"><option value="yes">Yes</option><option value="more">More</option></optgroup></select>'}.items()}}) as origin, sync_playwright() as playwright:
+            browser=browser_engine(playwright).launch()
+            try:
+                for kind in ('checkbox','select'):
+                    with self.subTest(kind=kind):
+                        page=browser.new_page();page.goto(f'{origin}/{kind}.html');page.wait_for_function('ready===true')
+                        field=page.locator('#a');n=page.locator('#n');control=lambda name:page.locator(f'[data-chrome-history="{name}"]')
+                        read=lambda:page.evaluate("()=>[a.tagName==='SELECT'?a.value:a.checked,n.value,a.validity.valid,events]")
+                        set_valid=lambda:field.check() if kind=='checkbox' else field.select_option('yes')
+                        set_optional=lambda:field.uncheck() if kind=='checkbox' else field.select_option('')
+                        def number(value):n.fill(value);n.blur()
+                        control('hold').click();set_valid();number('2')
+                        n.evaluate('e=>e.min=2');expect(control('undo')).to_be_disabled();expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                        before=read();control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                        n.evaluate('e=>e.min=0');expect(control('undo')).to_be_enabled();expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
+                        field.evaluate('e=>e.required=true');expect(control('undo-2')).to_be_disabled();expect(control('restore')).to_be_disabled()
+                        expect(control('undo')).to_be_enabled();before=read()
+                        for name in ('undo-2','restore'):
+                            control(name).evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+                            self.assertEqual(read(),before)
+                        control('undo').click();expect(n).to_have_value('1');expect(control('undo')).to_be_disabled()
+                        control('undo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+                        self.assertTrue(read()[2]);expect(control('redo')).to_be_enabled();control('redo').click()
+                        field.evaluate('e=>e.required=false');expect(control('undo-2')).to_be_enabled();expect(control('restore')).to_be_enabled()
+                        control('undo-2').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True]);control('redo-2').click()
+                        control('restore').click();self.assertEqual(read()[:3],['' if kind=='select' else False,'1',True])
+                        # Reverse direction: valid -> optional -> valid, then leave the valid state before applying requiredness.
+                        set_valid();set_optional();set_valid();control('undo-2').click();self.assertEqual(read()[:3],['yes' if kind=='select' else True,'1',True])
+                        field.evaluate('e=>e.required=true');expect(control('redo')).to_be_disabled();expect(control('redo-2')).to_be_enabled();before=read()
+                        control('redo').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                        control('redo-2').click();self.assertTrue(read()[2]);field.evaluate('e=>e.required=false')
+                        if kind=='select':
+                            field.select_option('more');control('hold').click();field.select_option('yes')
+                            field.locator('option[value=more]').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled();before=read()
+                            control('restore').evaluate("e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true}))");self.assertEqual(read(),before)
+                            field.locator('option[value=more]').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled();control('restore').click();expect(field).to_have_value('more')
+                            field.select_option('');field.locator('optgroup').evaluate('e=>e.disabled=true');expect(control('restore')).to_be_disabled()
+                            field.locator('optgroup').evaluate('e=>e.disabled=false');expect(control('restore')).to_be_enabled()
+                        page.close()
+            finally:browser.close()
+
     def test_shared_history_only_acts_on_current_studio(self):
         """Real DOM, same-origin framed native controls, route changes, touch and keys."""
         from html import escape

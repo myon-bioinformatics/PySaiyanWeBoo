@@ -71,7 +71,14 @@ export function bindInputHistory(root,fields,controls){
  const normalize=value=>{if(!Array.isArray(value)||value.length!==fields.length||value.some((v,i)=>kinds.get(fields[i])==="checkbox"?typeof v!=="boolean":typeof v!=="string"||v.length>256))throw new TypeError("invalid input history");return value.slice()};
  const History=historyClass(normalize);let history=safe()?new History(read()):null,held=null,applying=false,disposed=false;
  const reset=()=>{history=null;held=null;sync()};
- const targetOk=value=>safe()&&fields.every((field,i)=>{if(kinds.get(field)==="checkbox")return true;if(kinds.get(field)==="select")return [...field.options].some(option=>option.value===value[i]&&!option.disabled&&!option.closest("optgroup[disabled]"));const probe=field.cloneNode();probe.value=value[i];return probe.value===value[i]&&probe.validity.valid});
+ const targetOk=value=>safe()&&fields.every((field,i)=>{
+  const kind=kinds.get(field),probe=field.cloneNode(kind==="select");
+  if(kind==="checkbox"){probe.checked=value[i];return probe.checked===value[i]&&probe.validity.valid}
+  probe.value=value[i];
+  if(probe.value!==value[i]||!probe.validity.valid)return false;
+  if(kind!=="select")return true;
+  const option=probe.selectedOptions[0];return !!option&&!option.disabled&&!option.closest("optgroup[disabled]");
+ });
  const sync=()=>{
   if(!root.isConnected||!publicFields()){history=null;held=null}
   const good=!disposed&&!!history&&safe(),index=history?.index??0,last=(history?.items.length??1)-1;
