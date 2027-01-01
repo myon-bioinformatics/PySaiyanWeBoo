@@ -731,7 +731,8 @@ def test_core_css_is_the_small_bundle():
     # 6600: plus the 203-byte textarea field-sizing rule in components.css (same spare, rounded).
     # 6950: plus the 336-byte opt-in .ui-stagger rule in components.css (same spare, rounded).
     # 7150: plus the 172-byte opt-in .ui-clamp rule in components.css (same spare, rounded).
-    assert len(core) < 7150 < len(sourceslib.bundled_css())
+    # 7550: plus the 385-byte opt-in .ui-hint rule in components.css (same spare, rounded).
+    assert len(core) < 7550 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
@@ -1446,3 +1447,11 @@ def test_guide_site_fills_missing_tabs_from_published_assets_and_ci(tmp_path):
     guidelib.guide_site(source, tmp_path / "own", repository="example/Aoi", root=tmp_path, assets=["demo.gif=demos/browser.gif"])
     own = (tmp_path / "own/index.html").read_text(encoding="utf-8")
     assert "ポートフォリオにあります" in own and 'src="./demos/browser.gif"' not in own   # the repository's own words stay
+
+
+def test_ui_hint_is_interest_first_with_a_click_path():
+    css = sourceslib.css_source("components.css")
+    # interestfor (Chrome/Edge 149+) opens on hover/focus; popovertarget=show is the click/tap path elsewhere.
+    assert ".ui-hint-open{interest-delay-start:.3s;interest-delay-end:.1s}" in css
+    assert "@supports(position-area:block-end){.ui-hint{inset:auto;" in css  # anchor placement only where known
+    assert css.count("interest-delay") == 2 and css.count(".ui-hint") == 3

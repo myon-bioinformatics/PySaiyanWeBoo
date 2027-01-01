@@ -1,6 +1,6 @@
 """Overlays: the capture overlay, bottom sheet, confirm dialog, coachmarks and tour, split out of pysaiyanweboo.py (#710).
 
-``capture_overlay_html``, ``sheet_html``, ``confirm_html``, ``coachmark_html`` and ``tour_html`` draw those parts.
+``capture_overlay_html``, ``sheet_html``, ``hint_html``, ``confirm_html``, ``coachmark_html`` and ``tour_html`` draw those parts.
 ``pysaiyanweboo`` does not re-export these names: callers import them from ``pswlib.overlays``.
 Helpers that still live in ``pysaiyanweboo`` are bound into this module's globals on the first call, so this module
 can be imported while ``pysaiyanweboo`` is still loading.
@@ -117,6 +117,23 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
     help_attr = ' data-chrome-help="manual"' if chrome_help else ""
     return (f'<button type="button" class="ui-button ui-sheet-open" data-ui-sheet-open="{key}" commandfor="{key}" command="show-modal" aria-haspopup="dialog" aria-controls="{key}"{help_attr}>'
             f'{escape(open_label)}</button>' + _sheet_dialog(trusted_html, key, escape(title), f'aria-label="{close}" title="{close}"', light_dismiss=True))
+
+
+@_from_entry
+def hint_html(text: str, *, id: str, aria_label: str, label: str = "？") -> str:
+    """💡 A toggletip: a ``label`` button whose ``interestfor`` opens a ``popover="hint"`` card on hover, focus or
+    long-press where the browser knows interest invokers (Chrome/Edge 149+), and whose ``popovertarget`` with
+    ``popovertargetaction="show"`` opens the same card on click, tap or Enter everywhere popovers work, so no
+    browser needs the hover path (``show``, not ``toggle``: hover has usually opened it before the click lands).
+    Esc and light dismiss close it; the card stands right after the button, named by ``aria_label`` on the button
+    and described by the card (``aria-describedby``). ``text`` is escaped; keep it short enough to miss."""
+    for name, value in (("text", text), ("aria_label", aria_label), ("label", label)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"a hint's {name} is some text")
+    key = _element_id(id)
+    return (f'<button type="button" class="ui-button ui-hint-open" interestfor="{key}" popovertarget="{key}" '
+            f'popovertargetaction="show" aria-label="{escape(aria_label, quote=True)}" aria-describedby="{key}">{escape(label)}</button>'
+            f'<div class="ui-hint" id="{key}" popover="hint" role="tooltip">{escape(text)}</div>')
 
 
 @_from_entry
