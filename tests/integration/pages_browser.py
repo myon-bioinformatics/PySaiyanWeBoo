@@ -13502,6 +13502,75 @@ class HTMLImportSampleBrowserTests(unittest.TestCase):
 
 
 class NativeIOBrowserTests(unittest.TestCase):
+    def test_opt_in_pen_scroll_cursor_keeps_native_canvas_and_scoped_viewport(self):
+        """Synthetic normalized landmarks only; native Canvas and scroll, without a camera."""
+        from pswlib.sources import js_source
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                for width in (320,1280):
+                    for dark in (False,True):
+                        with self.subTest(width=width,dark=dark):
+                            page=browser.new_page(viewport={"width":width,"height":500},color_scheme="dark" if dark else "light",has_touch=width==320)
+                            try:
+                                requests=[];page.on("request",lambda r:requests.append(r.url))
+                                page.set_content("""
+                                <style>body{color:#183b39;background:#fff} @media(prefers-color-scheme:dark){body{color:#e6f3f1;background:#152422}}
+                                #surface{position:relative;width:220px;height:100px}
+                                #cursor{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px}
+                                #cursor[hidden]{display:none}#view{height:100px;width:220px;overflow-y:auto}#view>div{height:1000px}</style>
+                                <input id="value" value="12"><div id="view"><div></div></div><div id="pad">
+                                <div id="surface"><canvas data-hand-pad width="100" height="96"></canvas><span id="cursor" hidden></span></div>
+                                <div data-hand-target></div><span data-hand-selection></span><input data-hand-draft><span data-hand-status></span>
+                                <button data-hand-read>read</button><button data-hand-confirm>confirm</button>
+                                <button data-hand-all>all</button><button data-hand-clear>clear</button></div><output id="status" aria-live="polite"></output>""")
+                                for name in ("hand.js","handwriting.js"):
+                                    page.add_script_tag(content=js_source(name).replace("export ",""))
+                                result=page.evaluate("""()=>{
+                                  const root=document.querySelector("#pad"),input=document.querySelector("#value"),canvas=root.querySelector("canvas"),ctx=canvas.getContext("2d"),viewport=document.querySelector("#view"),overlay=document.querySelector("#cursor"),status=document.querySelector("#status");
+                                  let active=true,t=0,scrollCalls=0,updates=0,checks=0;
+                                  const A=(value,why)=>{if(!value)throw Error(why);checks++};
+                                  const b=bindHandwriting(root,input,async()=>({text:"3"}),{isCurrent:()=>active});
+                                  const projected=p=>p.x>=.25&&p.x<=.75&&p.y>=.2&&p.y<=.8?{x:(p.x-.25)*200,y:(p.y-.2)*160}:null;
+                                  const cursor=trackingCursor(overlay,{active:()=>active&&root.isConnected&&!root.closest("[hidden]"),project:p=>({x:20+p.x*180,y:15+p.y*70}),changed:s=>{updates++;status.textContent=s??""}});
+                                  const g=gestureHand(hand(b.strokeTool),{project:projected,active:()=>active&&root.isConnected&&!root.closest("[hidden]"),scroll:({dy,x})=>{if(x<.1||x>.9||!active)return false;viewport.scrollTop+=dy*200;scrollCalls++;}});
+                                  const s=(mode,x=.4,y=.5,finger=8)=>{const p={timestamp:t+=33,confidence:.9,mode,finger,x,y};if(g.sample(p))cursor.show(p);else cursor.clear()};
+                                  const n=(x=.4)=>{s("neutral",x);s("neutral",x)};
+                                  const pix=()=>Array.from(ctx.getImageData(0,0,100,96).data).join(","),ink=()=>ctx.getImageData(0,0,100,96).data.some(x=>x);
+                                  const draw=f=>{n();s("pen",.4,.5,f);s("pen",.41,.51,f);s("pen",.45,.55,f)};
+                                  g.start();A(!ink(),"initial empty");A(overlay.hidden,"initial cursor hidden");
+                                  draw(8);A(ink(),"index ink");A(cursor.state==="pinch","pinch feedback");
+                                  const pinch=overlay.querySelector("path").getAttribute("d"),box=overlay.getBoundingClientRect(),shape=overlay.querySelector("path");
+                                  A(box.width===24&&box.height===24&&box.left>=0&&box.right<=innerWidth,"24px overlay fits viewport");
+                                  A(getComputedStyle(overlay).pointerEvents==="none"&&getComputedStyle(shape).stroke===getComputedStyle(overlay).color,"theme currentColor passive overlay");
+                                  const now=updates;s("pen",.46,.56,8);A(updates===now,"no repeated status announcement");
+                                  s("neutral",.7,.7);s("neutral",.7,.7);const saved=pix();A(ink(),"released ink");A(overlay.querySelector("path").getAttribute("d")!==pinch,"release shape differs");
+                                  draw(12);s("pen",.5,.65,12);A(pix()!==saved,"middle ink");g.tick(t+33);cursor.clear();A(pix()===saved&&overlay.hidden,"lost tentative cancelled");
+                                  t+=33;draw(12);s("pen",.8,.6,12);A(pix()===saved,"edge cancelled");
+                                  n(.15);s("scroll",.15,.5);s("scroll",.15,.51);s("scroll",.15,.56);
+                                  A(scrollCalls===1&&viewport.scrollTop>0,"scoped scroll outside canvas");A(pix()===saved,"scroll didn't ink");
+                                  A(document.scrollingElement.scrollTop===0,"document didn't scroll");A(cursor.state==="scroll","scroll feedback");
+                                  n();draw(8);s("pen",.52,.6);A(pix()!==saved,"new ink");active=false;s("pen",.53,.6);
+                                  A(pix()===saved&&overlay.hidden,"route cancelled");
+                                  const scrollBefore=viewport.scrollTop;s("scroll");s("scroll");s("scroll",.4,.6);A(viewport.scrollTop===scrollBefore,"inactive scroll blocked");
+                                  active=true;g.stop();cursor.clear();s("pen");A(pix()===saved&&overlay.hidden,"stopped untouched");
+                                  window.savedInk=saved;window.canvasInk=pix;
+                                  return {checks,scrollCalls};
+                                }""")
+                                self.assertEqual(result,{"checks":20,"scrollCalls":1})
+                                self.assertEqual(requests,[])
+                                box=page.locator("canvas").bounding_box()
+                                if width==320:
+                                    page.touchscreen.tap(box["x"]+10,box["y"]+10)
+                                else:
+                                    page.mouse.click(box["x"]+10,box["y"]+10)
+                                self.assertTrue(page.evaluate("canvasInk()!==savedInk"))
+                                self.assertTrue(page.locator("#cursor").is_hidden())
+                            finally:
+                                page.close()
+            finally:
+                browser.close()
+
     def test_explicit_camera_side_is_verified_before_detached_video_use(self):
         """Browser MediaStream/DOM behavior; the selected side is supplied by synthetic tracks."""
         with sync_playwright() as p:
@@ -13893,7 +13962,7 @@ class CameraSessionBrowserTests(unittest.TestCase):
                     paint('red');const stream=source.captureStream(20);
                     const track=stream.getVideoTracks()[0],stop=track.stop.bind(track);track.stops=0;
                     track.stop=()=>{track.stops++;stop()};streams.push(stream);
-                    window.paint=paint;return stream;
+                    window.paint=color=>{paint(color);track.requestFrame();};return stream;
                   };
                   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:asked=>{
                     asks.push(asked);return new Promise((resolve,reject)=>pending.push({resolve,reject}));
@@ -13901,7 +13970,7 @@ class CameraSessionBrowserTests(unittest.TestCase):
                   window.grant=()=>pending.shift().resolve(makeStream());
                 }""")
                 page.add_script_tag(content=js_source("camera-session.js").replace("export function cameraSession","function cameraSession",1))
-                marker=js_source("marker-camera.js").replace('import {cameraSession} from "./camera-session.js";','').replace('import {pinchSample} from "./hand.js";','').replace("export function ","function ")
+                marker=js_source("marker-camera.js").replace('import {cameraSession} from "./camera-session.js";','').replace('import {pinchSample} from "./hand.js";','').replace('import {gestureSample} from "./hand.js";','').replace("export ","")
                 page.add_script_tag(content=marker)
                 page.evaluate("""()=>{
                   const root=document.querySelector('#tracking');

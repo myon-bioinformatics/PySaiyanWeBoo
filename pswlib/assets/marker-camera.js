@@ -1,6 +1,7 @@
 /* What an explicit camera is read for: an explicitly paired local marker, or a bare hand. cameraSession remains the only camera owner. */
 import {cameraSession} from "./camera-session.js";
 import {pinchSample} from "./hand.js";
+import {gestureSample} from "./hand.js";
 
 // The fixed MAKIMONO delivery is requested only by an explicit consumer press.
 // The module import can be shared, but a fresh VIDEO detector belongs to each
@@ -57,7 +58,7 @@ export function markerCamera({root,view,locate,point,active=()=>true,changed=()=
 // and reliable Left/Right handedness categories; tracker is trackedHand(...). Only points leave here, never a frame.
 // Palm continuity is deliberately conservative; the result-array index is not an identity.
 // With a list of two trackers (trackedHand with joins) each keeps to its own side, so the second hand is the first one's second finger.
-function handCandidates(got,aspect,mirror,holding){
+function handCandidates(got,aspect,mirror,holding,gestures,previous){
   if(!Array.isArray(got?.landmarks))return [];
   return got.landmarks.flatMap((points,i)=>{
     const handed=got.handedness?.[i]?.[0],name=typeof handed?.categoryName==="string"?handed.categoryName.toLowerCase():null,score=handed?.score;
@@ -69,7 +70,7 @@ function handCandidates(got,aspect,mirror,holding){
     const width=Math.hypot((points[5].x-points[17].x)*aspect,points[5].y-points[17].y);
     const length=Math.hypot((points[0].x-points[9].x)*aspect,points[0].y-points[9].y),radius=Math.max(width,length);
     if(![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Number.isFinite(radius)||!(radius>0))return [];
-    const sample=[4,8].every(finite)?pinchSample(points,{aspect,mirror,holding}):null;
+    const sample=gestures?gestureSample(points,{aspect,mirror,previous}):[4,8].every(finite)?pinchSample(points,{aspect,mirror,holding}):null;
     const valid=sample&&[sample.x,sample.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
     return [{label:valid?label:null,score,x,y,radius,sample:valid?sample:null}];
   });
@@ -85,9 +86,9 @@ function sameHand(candidates,last,aspect,side){
   // are both followed may come closer, side by side, to make something small.
   return candidates.some(p=>p!==chosen&&distance(p,chosen)<=Math.max(.04,(p.radius+chosen.radius)/(side?4:2)))?null:chosen;
 }
-export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,strictFacing=false,active=()=>true,changed=()=>{}}){
+export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,strictFacing=false,gestures=false,active=()=>true,changed=()=>{}}){
   const hands=[tracker].flat().map((one,n,all)=>({tracker:one,side:all.length>1?["left","right"][n]:null,holding:false,last:null}));
-  if(!root?.ownerDocument||hands.length>2||![detect,seen,active,changed,...hands.flatMap(({tracker:t})=>[t?.start,t?.stop,t?.sample,t?.tick])].every(fn=>typeof fn==="function"))throw TypeError("hand camera options");
+  if(!root?.ownerDocument||hands.length>2||typeof gestures!=="boolean"||gestures&&hands.length!==1||![detect,seen,active,changed,...hands.flatMap(({tracker:t})=>[t?.start,t?.stop,t?.sample,t?.tick])].every(fn=>typeof fn==="function"))throw TypeError("hand camera options");
   const reset=one=>{one.holding=false;one.last=null;};
   const camera=sampledCamera({root,view,facing:mirror?"user":"environment",strictFacing,active,every:33,forget(){for(const one of hands){reset(one);one.tracker.stop();}},
     changed(state){if(state==="live")for(const one of hands)one.tracker.start();changed(state);},
@@ -97,10 +98,10 @@ export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,str
       const aspect=source.videoWidth/source.videoHeight;
       for(const [n,one] of hands.entries()){
         if(!current())return;
-        const chosen=sameHand(handCandidates(got,aspect,mirror,one.holding),one.last,aspect,one.side);
+        const chosen=sameHand(handCandidates(got,aspect,mirror,one.holding,gestures,one.last?.sample),one.last,aspect,one.side);
         if(!chosen){if(one.tracker.tick(timestamp))reset(one);seen(null,n);continue;}   // its tracker alone owns the allowed gap and cancellation
         const {sample,score,label,x,y,radius}=chosen;
-        one.holding=sample.holding;one.last={label,x,y,radius};seen(sample,n);
+        one.holding=sample.holding;one.last={label,x,y,radius,sample};seen(sample,n);
         if(current()&&one.tracker.sample({...sample,timestamp,confidence:score})===false){reset(one);seen(null,n);}
       }
     }});

@@ -7,6 +7,98 @@ from support import node26, node_js
 
 
 class CameraSessionTests(unittest.TestCase):
+    @unittest.skipUnless(node26(),"Node 26 for opt-in pen, scroll and passive cursor")
+    def test_gesture_modes_use_existing_pen_transaction_and_scope_scroll(self):
+        node_js(js_source("hand.js").replace("export ", "") + r"""
+
+const assert=require("node:assert/strict");
+let tests=0;function check(f){f();tests++}
+function fixture(){const calls=[],tool={grab(p){calls.push(["grab",p.x,p.y]);return true},move(p){calls.push(["move",p.x,p.y])},drop(p){calls.push(["drop",p.x,p.y])},cancel(){calls.push(["cancel"])}};let active=true,t=0;
+ const api=gestureHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*100}),active:()=>active,scroll:p=>calls.push(["scroll",p.dy])});
+ const s=(mode,x=.4,y=.5,finger=8,confidence=.9,dt=33)=>api.sample({timestamp:t+=dt,confidence,mode,finger,x,y});
+ const ready=()=>{s("neutral");s("neutral")};api.start();return {calls,api,s,ready,off(){active=false},get t(){return t}}}
+function draw(a,f=8){a.ready();a.s("pen",.4,.5,f);a.s("pen",.41,.51,f);a.s("pen",.42,.52,f)}
+for(const finger of [8,12])check(()=>{let a=fixture();draw(a,finger);a.s("neutral",.8,.8);a.s("scroll",.8,.8);assert.deepEqual(a.calls.map(c=>c[0]),["grab","move","move","drop"]);assert.deepEqual(a.calls.at(-1).slice(1),[42,52]);a.s("scroll");a.s("scroll");a.s("scroll",.4,.55);assert.equal(a.calls.length,4)})
+for(const finger of [8,12,16,20])check(()=>{const a=fixture();a.ready();a.s("scroll",.4,.5,finger);a.s("scroll",.4,.51,finger);a.s("scroll",.4,.55,finger);assert.deepEqual(a.calls.map(c=>c[0]),["scroll"]);assert.ok(Math.abs(a.calls[0][1]-.04)<1e-8)})
+check(()=>{let a=fixture();draw(a);a.api.tick(a.t+33);assert.equal(a.calls.at(-1)[0],"cancel");let old=a.calls.length;a.s("pen");a.s("pen");assert.equal(a.calls.length,old)})
+check(()=>{let a=fixture();draw(a);a.s("pen",.42,.52,12);assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.s("pen",.42,.52,8,.6);assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.off();a.s("pen");assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.s("pen",.42,.52,8,.9,0);assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.s("pen",.42,.52,8,.9,500);assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.s("pen",.9,.99);assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();draw(a);a.api.stop();assert.equal(a.calls.at(-1)[0],"cancel");a.s("pen");assert.equal(a.calls.at(-1)[0],"cancel")})
+check(()=>{let a=fixture();a.ready();a.s("scroll");a.s("scroll");a.s("pen");assert.equal(a.calls.length,0);a.s("pen");a.s("pen");assert.equal(a.calls.length,0)})
+check(()=>{let a=fixture();a.ready();a.s("scroll");a.s("scroll");a.api.tick(a.t+33);a.s("scroll");a.s("scroll");a.s("scroll",.4,.6);assert.equal(a.calls.length,0)})
+check(()=>{let a=fixture();a.s("scroll");a.s("scroll");a.s("scroll",.4,.61);assert.equal(a.calls.length,0)})
+check(()=>{let a=fixture();draw(a);a.s("neutral");a.s("pen");assert.equal(a.calls.at(-1)[0],"cancel")})
+console.log(tests+" transaction cases passed")
+
+
+function pose(extended=[],pinched=null){const p=Array.from({length:21},()=>({x:.5,y:.8}));p[0]={x:.5,y:.83};p[4]={x:.08,y:.76};for(let j=0;j<4;j++){const k=8+4*j,x=.32+j*.11;p[k-3]={x,y:.61};p[k-2]={x,y:.48};p[k-1]={x,y:.46};p[k]={x,y:extended.includes(k)?.24:.70}}
+ if(pinched!==null)p[4]={x:p[pinched].x+.01,y:p[pinched].y+.01};return p}
+function kind(p,extra={}){return gestureSample(p,{mirror:false,...extra})}
+check(()=>{assert.equal(kind(pose([8],8)).mode,"pen");assert.equal(kind(pose([8],8)).finger,8)})
+check(()=>{assert.equal(kind(pose([12],12)).mode,"pen");assert.equal(kind(pose([12],12)).finger,12)})
+for(const f of [8,12,16,20])check(()=>{let p=kind(pose([f]));assert.equal(p.mode,"scroll");assert.equal(p.finger,f)})
+check(()=>{assert.equal(kind(pose()).mode,"neutral")})
+check(()=>{assert.equal(kind(pose([8,12])).mode,"neutral")})
+check(()=>{let p=pose([8],8);assert.ok(Math.abs(kind(p).x+gestureSample(p,{mirror:true}).x-1)<1e-8)})
+check(()=>{let p=pose([8,12]);p[4]={x:.375,y:.24};assert.equal(kind(p),null)})
+check(()=>{let p=pose([8],8),a=kind(p);p[4]={x:p[8].x-.15,y:p[8].y};assert.equal(kind(p,{previous:a}).mode,"pen");assert.equal(kind(p),null);p[4]={x:.08,y:.76};assert.equal(kind(p,{previous:a}).mode,"neutral")})
+check(()=>{let p=pose([8],8),a=kind(p);assert.equal(kind(pose([12],12),{previous:a}),null)})
+check(()=>{let p=pose([8]);p[9].x=NaN;assert.equal(kind(p),null)})
+check(()=>{let p=pose([8]);p[8].x=1.1;assert.equal(kind(p),null)})
+check(()=>{assert.equal(kind(pose([8]),{aspect:0}),null)})
+console.log(tests+" total transaction/classifier cases passed")
+
+
+const node=()=>({attrs:{},children:[],style:{},isConnected:true,hidden:false,closest:()=>null,setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},append(x){this.children.push(x)},replaceChildren(...x){this.children=x}});
+const o=node(),doc={hidden:false,createElementNS:node};o.ownerDocument=doc;let active=true;const changes=[];
+const c=trackingCursor(o,{active:()=>active,project:p=>({x:p.x*100,y:p.y*100}),changed:s=>changes.push(s)});
+assert.equal(o.hidden,true);const shape=o.children[0].children[0],states=new Set();
+for(const p of [{holding:true},{holding:false},{mode:"scroll"},{mode:"neutral"}]){const state=c.show({...p,x:.5,y:.4});assert.equal(o.hidden,false);assert.equal(o.style.left,"50px");assert.equal(o.style.top,"40px");assert.equal(o.style.pointerEvents,"none");assert.equal(shape.attrs.stroke,"currentColor");assert.equal(o.attrs["aria-hidden"],"true");states.add(shape.attrs.d);assert.equal(state,c.state)}
+assert.equal(states.size,4);c.show({mode:"neutral",x:.55,y:.4});assert.deepEqual(changes,["pinch","release","scroll","neutral"]);active=false;assert.equal(c.show({holding:true,x:.4,y:.4}),null);assert.equal(o.hidden,true);c.clear();assert.deepEqual(changes,["pinch","release","scroll","neutral",null]);active=true;c.show({holding:true,x:.4,y:.4});c.clear();assert.equal(o.hidden,true);doc.hidden=true;assert.equal(c.show({holding:true,x:.4,y:.4}),null);doc.hidden=false;o.isConnected=false;assert.equal(c.show({holding:true,x:.4,y:.4}),null);
+console.log("4 distinct currentColor paths and loss/route/hidden/detached suppression passed")
+
+""")
+
+    @unittest.skipUnless(node26(),"Node 26 for opt-in hand camera identity")
+    def test_opt_in_gestures_keep_canonical_camera_identity_and_cancellation(self):
+        code = js_source("hand.js").replace("export ", "") + r"""
+
+const assert=require("node:assert/strict"),fakes=[];
+const performance={now:()=>clock},document={};let clock=0;
+const setTimeout=run=>{fakes.push(run);return fakes.length},clearTimeout=()=>{};
+let live=false,tell;
+const cameraSession=options=>{tell=options.changed;return{async start(){live=true;tell("live");return true},stop(){if(live){live=false;tell("idle")}},dispose(){},
+ get state(){return live?"live":"idle"},get source(){return live?{videoWidth:640,videoHeight:480}:null}}};
+
+""" + re.sub(r"^import .*$", "", js_source("marker-camera.js"), flags=re.M).replace("export ", "") + r"""
+
+function pose(extended=[],pinched=null){const p=Array.from({length:21},()=>({x:.5,y:.8}));p[0]={x:.5,y:.83};p[4]={x:.08,y:.76};for(let j=0;j<4;j++){const k=8+4*j,x=.32+j*.11;p[k-3]={x,y:.61};p[k-2]={x,y:.48};p[k-1]={x,y:.46};p[k]={x,y:extended.includes(k)?.24:.70}}
+ if(pinched!==null)p[4]={x:p[pinched].x+.01,y:p[pinched].y+.01};return p}
+
+let frame=null;const calls=[],marks=[],tool={grab(p){calls.push("grab");return true},move(){calls.push("move")},drop(){calls.push("drop")},cancel(){calls.push("cancel")}};
+const adapter=gestureHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*100}),active:()=>true,scroll:p=>calls.push("scroll")});
+const det=(...rows)=>({landmarks:rows.map(row=>row[1]),handedness:rows.map(row=>[{categoryName:row[0],score:row[2]??.9}])});
+const eye=handCamera({root:{ownerDocument:document},detect:()=>frame,tracker:adapter,gestures:true,mirror:false,seen:p=>marks.push(p?.mode??null)});
+const step=(f)=>{frame=f;clock+=33;fakes.pop()();fakes.length=Math.min(fakes.length,1)};
+const left=p=>det(["Left",p]),neutral=()=>left(pose()),pinch=(f)=>left(pose([f],f));
+(async()=>{
+ frame=neutral();assert.equal(await eye.start(),true);step(neutral());step(pinch(8));step(pinch(8));assert.deepEqual(calls,["grab"]);step(det(["Right",pose()]));assert.equal(calls.at(-1),"cancel");assert.equal(marks.at(-1),null);
+ step(pinch(12));step(pinch(12));assert.equal(calls.filter(x=>x==="grab").length,1);
+ step(neutral());step(neutral());step(pinch(12));step(pinch(12));assert.equal(calls.filter(x=>x==="grab").length,2);
+ step(neutral());step(neutral());assert.equal(calls.at(-1),"drop");
+ step(neutral());step(neutral());step(left(pose([8])));step(left(pose([8])));let p=pose([8]);p[8].y=.20;step(left(p));assert.equal(calls.at(-1),"scroll");
+ step(det(["Left",pose([8])],["Right",pose([8])]));assert.equal(marks.at(-1),null);
+ eye.stop();assert.equal(eye.state,"idle");assert.throws(()=>handCamera({root:{ownerDocument:document},detect:()=>null,tracker:[adapter,adapter],gestures:true}),TypeError);
+ console.log("camera identity + opt-in synthetic path passed");
+})().catch(error=>{console.error(error);process.exit(1)});
+
+"""
+        node_js(code)
+
     def test_script_is_shared_and_keeps_raw_camera_out_of_dom(self):
         source=js_source("camera-session.js")
         chrome=js_source("chrome.js")
@@ -127,7 +219,7 @@ const fake=new vm.SyntheticModule(['HandLandmarker'],function(){this.setExport('
  return {files,opts,id,close(){closed.push(id);if(failClose)throw Error('fixture close failure')}};
 }})},{context});
 const emptyCamera=new vm.SyntheticModule(['cameraSession'],function(){this.setExport('cameraSession',()=>{owners++})},{context});
-const emptyHand=new vm.SyntheticModule(['pinchSample'],function(){this.setExport('pinchSample',()=>{})},{context});
+const emptyHand=new vm.SyntheticModule(['pinchSample','gestureSample'],function(){this.setExport('pinchSample',()=>{});this.setExport('gestureSample',()=>{})},{context});
 const source=new vm.SourceTextModule(SOURCE,{context,importModuleDynamically:async spec=>{
  loads.push(spec);if(failImport){failImport=false;throw Error('fixture import failed')}
  if(delayImport)await new Promise(resolve=>imports.push(resolve));
