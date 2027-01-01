@@ -104,7 +104,8 @@ for(const bad of [undefined,[],Array(21).fill({x:.5,y:.5}),Array(21).fill({x:NaN
 const calls=[],marks=[],tool={grab:p=>{calls.push("grab");return true},move:p=>calls.push(Math.round(p.x)),drop:()=>calls.push("drop"),cancel:()=>calls.push("cancel"),spread(){}};
 let hand21=null,fail=false;
 const tracker=trackedHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*100})});
-const eye=handCamera({root:{ownerDocument:document},detect(source){if(fail)throw Error("detector");return hand21&&{landmarks:[hand21],handedness:[[{score:.9}]]}},tracker,seen:p=>marks.push(p&&p.holding)});
+const detection=(...hands)=>({landmarks:hands.map(h=>h[1]),handedness:hands.map(h=>[{categoryName:h[0],score:h[2]??.9}])});
+const eye=handCamera({root:{ownerDocument:document},detect(source){if(fail)throw Error("detector");return Array.isArray(hand21)?detection(["Left",hand21]):hand21},tracker,seen:p=>marks.push(p&&p.holding)});
 const step=(points,ms=40)=>{hand21=points;clock+=ms;const run=fakes.pop();fakes.length=0;run()},open=x=>pose(x,.5,.8,.2,0),shut=x=>pose(x,.5,.2,.2,0);
 (async()=>{
  hand21=open(.5);assert.equal(await eye.start(),true);
@@ -116,6 +117,44 @@ const step=(points,ms=40)=>{hand21=points;clock+=ms;const run=fakes.pop();fakes.
  step(shut(.3));step(shut(.3));assert.deepEqual(calls,[]);   // and a closed hand that comes back takes nothing until it has opened
  step(open(.3));step(open(.3));step(shut(.3));step(shut(.3));assert.deepEqual(calls.splice(0),["grab"]);
  eye.stop();assert.deepEqual(calls.splice(0),["cancel"]);assert.equal(eye.state,"idle");
+ // The detector's order is not the tracked hand. A nearby foreign open hand
+ // in either a two-result frame or the only result must never commit a drop.
+ const grab=async()=>{hand21=open(.5);await eye.start();step(open(.5));step(shut(.5));step(shut(.5));assert.deepEqual(calls.splice(0),["grab"])};
+ await grab();
+ step(detection(["Right",open(.8)],["Left",shut(.5)]));
+ step(detection(["Left",shut(.4)],["Right",open(.8)]));
+ assert.deepEqual(calls.splice(0),[50,60]);  // array reordering, same held identity
+ step(detection(["Right",open(.44)],["Left",shut(.4)]));
+ step(detection(["Left",shut(.4)],["Right",open(.44)]));
+ assert.deepEqual(calls,[]);assert.deepEqual(marks.slice(-2),[null,null]);  // crossing/occlusion is loss, not an open gesture
+ step(detection(["Left",shut(.35)]));assert.deepEqual(calls.splice(0),[65]);
+ step(detection(["Right",open(.8)],["Left",open(.35)]));step(detection(["Left",open(.35)],["Right",open(.8)]));
+ assert.deepEqual(calls.splice(0),[65,"drop"]); // two real opens of the tracked hand
+ eye.stop();await grab();
+ step(detection(["Right",open(.54)]));step(detection(["Right",open(.54)]));assert.deepEqual(calls,[]);
+ for(let n=0;n<6;n++)step(detection(["Right",open(.54)]));
+ assert.deepEqual(calls.splice(0),["cancel"]); // one-result substitution, existing loss threshold
+ step(detection(["Right",shut(.54)]));step(detection(["Right",shut(.54)]));assert.deepEqual(calls,[]);
+ step(detection(["Right",open(.54)]));step(detection(["Right",open(.54)]));
+ step(detection(["Right",shut(.54)]));step(detection(["Right",shut(.54)]));assert.deepEqual(calls.splice(0),["grab"]);
+ eye.stop();assert.deepEqual(calls.splice(0),["cancel"]);
+ await grab();
+ step(detection(["Left",open(.5)],["Left",shut(.53)]));step(detection(["Left",open(.5)],["Left",shut(.53)]));
+ const malformed=open(.53);malformed[4]={x:NaN,y:.5};
+ step(detection(["Left",open(.5)],["Right",malformed]));step(detection(["Left",open(.5)],["Right",malformed]));assert.deepEqual(calls,[]);
+ step(detection(["Left",open(.5),.5]));step(detection([undefined,open(.5)]));assert.deepEqual(calls,[]);
+ for(let n=0;n<2;n++)step(detection([undefined,open(.5)]));
+ assert.deepEqual(calls.splice(0),["cancel"]); // ambiguous/low-confidence/unlabelled cannot release or rearm
+ step(detection([undefined,open(.5)]));step(detection([undefined,shut(.5)]));step(detection([undefined,shut(.5)]));assert.deepEqual(calls,[]);
+ eye.stop();
+ // Canonical tracker cancellation (including stricter host jumps) resets the
+ // camera's local pinch hysteresis; a closed hand cannot rearm itself.
+ const tight=trackedHand(hand(tool),{project:p=>({x:p.x*100,y:p.y*100}),maximumJump:.05});
+ const tightEye=handCamera({root:{ownerDocument:document},detect:()=>detection(["Left",hand21]),tracker:tight,seen:p=>marks.push(p&&p.holding)});
+ hand21=open(.5);await tightEye.start();step(open(.5));step(shut(.5));step(shut(.5));assert.deepEqual(calls.splice(0),["grab"]);
+ step(shut(.4));assert.deepEqual(calls.splice(0),["cancel"]);assert.equal(marks.at(-1),null);
+ step(pose(.4,.5,.4,.2,0));assert.equal(marks.at(-1),false);assert.deepEqual(calls,[]);
+ tightEye.stop();
  hand21=open(.5);await eye.start();fail=true;step(open(.5));assert.equal(eye.state,"idle");   // a detector that breaks turns the camera off
  assert.throws(()=>handCamera({root:{ownerDocument:document},detect(){}}),TypeError);
 })().catch(error=>{console.error(error);process.exit(1)});

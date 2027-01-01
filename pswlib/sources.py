@@ -372,7 +372,7 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
    cancel();a.complete()
   }
  }
- function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();if(Number.isFinite(now)&&now>last)last=now}}
+ function tick(now){if(enabled&&(!Number.isFinite(now)||now<last||now-last>maximumGap)){cancel();if(Number.isFinite(now)&&now>last)last=now;return true}return false}
  function consume(value,paired=false){
   if(!enabled)return;
   const {timestamp,confidence,holding,x,y}=value??{};
@@ -398,7 +398,7 @@ export function trackedHand(one,{project,minimumConfidence=.7,maximumGap=300,max
   if(!point){cancel();return}
   consume({timestamp,x:point.x,y:point.y,holding:false},true);
  }
- return{start,stop,tick,sample:value=>consume(value),sampleMarker,armSweep,disarmSweep(){if(sweep)cancel()},get sweepArmed(){return sweep!==null}}
+ return{start,stop,tick,sample:value=>{consume(value);return previous!==null},sampleMarker,armSweep,disarmSweep(){if(sweep)cancel()},get sweepArmed(){return sweep!==null}}
 }
 """
 
