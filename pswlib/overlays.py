@@ -120,21 +120,24 @@ def sheet_html(trusted_html: str, *, id: str, title: str, open_label: str = "Ope
 
 
 @_from_entry
-def hint_html(text: str, *, id: str, aria_label: str, label: str = "？") -> str:
-    """💡 A toggletip: a ``label`` button whose ``interestfor`` opens a ``popover="hint"`` card on hover, focus or
-    long-press where the browser knows interest invokers (Chrome/Edge 149+), and whose ``popovertarget`` with
-    ``popovertargetaction="show"`` opens the same card on click, tap or Enter everywhere popovers work, so no
-    browser needs the hover path (``show``, not ``toggle``: hover has usually opened it before the click lands).
-    Esc and light dismiss close it; the card stands right after the button, named by ``aria_label`` on the button
-    and described by the card (``aria-describedby``). ``text`` is escaped; keep it short enough to miss."""
-    for name, value in (("text", text), ("aria_label", aria_label), ("label", label)):
+def hint_html(text: str, *, id: str, aria_label: str, label: str = "？", close_label: str = "Close") -> str:
+    """💡 A toggletip: a button whose ``interestfor`` opens a ``popover="hint"`` card on hover, focus or long-press
+    where the browser knows interest invokers (Chrome/Edge 149+). Click, tap and Enter can also open it via
+    ``popovertargetaction="show"`` in browsers with the Popover API. The native Hint state supports Escape and
+    light dismiss and leaves other auto popovers alone. Older Popover browsers treat the unknown Hint state as
+    Manual: the explicit close button works there too, without a script, though Escape, light dismiss and focus
+    restoration are not guaranteed. The interactive card is a named group; its text alone describes the opener.
+    All labels and text are escaped; ``close_label`` provides the accessible name of ✖️."""
+    for name, value in (("text", text), ("aria_label", aria_label), ("label", label), ("close_label", close_label)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"a hint's {name} is some text")
-    key = _element_id(id)
+    key, name, close = _element_id(id), escape(aria_label, quote=True), escape(close_label, quote=True)
     return (f'<button type="button" class="ui-button ui-hint-open" interestfor="{key}" popovertarget="{key}" '
-            f'popovertargetaction="show" aria-label="{escape(aria_label, quote=True)}" aria-describedby="{key}">{escape(label)}</button>'
-            f'<div class="ui-hint" id="{key}" popover="hint" role="tooltip">{escape(text)}</div>')
-
+            f'popovertargetaction="show" aria-label="{name}" aria-describedby="{key}-text">{escape(label)}</button>'
+            f'<div class="ui-hint" id="{key}" popover="hint" role="group" aria-label="{name}">'
+            f'<span id="{key}-text">{escape(text)}</span>'
+            f'<button type="button" class="ui-button" popovertarget="{key}" popovertargetaction="hide" '
+            f'aria-label="{close}" title="{close}">✖️</button></div>')
 
 @_from_entry
 def _sheet_dialog(trusted_html: str, key: str, title_html: str, close: str, *, light_dismiss: bool = False) -> str:
