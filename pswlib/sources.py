@@ -11,7 +11,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from pswlib.assets import asset_text
-from pswlib.alarm import DEADLINE_CLOCK_JS
 from pswlib.play import IRONY_CARDS
 from pswlib import chrome as chromelib  # 🧰 #710: the page chrome lives in pswlib/chrome.py
 from pswlib import page as pagelib  # 📄 #710: page documents live in pswlib/page.py
@@ -803,7 +802,6 @@ _JS["timeline.js"] = asset_text("timeline.js")
 _JS["studio-audio.js"] = asset_text("studio-audio.js")
 
 _JS["sfx.js"] = asset_text("sfx.js")
-_JS["deadline-clock.js"] = DEADLINE_CLOCK_JS
 
 # Publish the same scoped styles in the existing bundle; static page fragments still use
 # media_timeline_css() directly.
@@ -832,7 +830,7 @@ _JS["element-appearance.js"] = asset_text("element-appearance.js")
 def js_modules() -> dict[str, str]:
     """Every browser module by file name (ui.js, controls.js, collection.js, navigation.js, repository-diagnostics.js, gif.js, curl.js, theme.js, shelf.js, door.js, source.js, coordinates.js, dial.js, pager.js, scroll.js, gaze-avatar.js)."""
     return {name: js_source(name) for name in dict.fromkeys((*_JS, "async-task.js", "dial.js", "pager.js",
-                                                            "gaze-avatar.js", "coordinate-route.js"))}
+                                                            "gaze-avatar.js", "coordinate-route.js", "deadline-clock.js"))}
 
 def js_source(name: str) -> str:
     """Read the requested module only; optional providers are loaded at their own entry points."""
@@ -848,6 +846,9 @@ def js_source(name: str) -> str:
     if name == "coordinate-route.js":
         from pswlib.coordinate_route import JS
         return JS
+    if name == "deadline-clock.js":
+        from pswlib.alarm import DEADLINE_CLOCK_JS
+        return DEADLINE_CLOCK_JS
     try:
         return _JS[name]
     except KeyError:
