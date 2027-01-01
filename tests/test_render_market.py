@@ -349,6 +349,42 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('figure.dragowing-figure[data-figure-spacing=narrow]{margin:4px 0}', page)
         self.assertIn('figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}', page)
 
+    def test_static_figure_fit_is_host_display_only(self):
+        svg = '<svg width="700" height="500" viewBox="0 0 700 500"><text>測定値</text></svg>'
+        opening = '<figure class="dragowing-figure" data-figure-spacing="wide" data-figure-spacing-explicit="true">'
+        static = opening + svg + '</figure>'
+        nonstatic = (opening + '<div class="dw-plot">' + svg + '</div><ol class="dw-read"></ol></figure>',
+                     opening + '<img width="700" height="500" alt="GIF"></figure>',
+                     '<div class="plotly">' + svg + '</div>')
+        source = '{"kind":"bar","args":{"spacing":"wide"}}'
+        provider = SimpleNamespace(figure_fence_html=Mock(return_value=static), figure_fence_spec=Mock(return_value={}))
+        native = market.fence_renderers(dragowing=provider, figure_spacing="narrow")
+        fit = market.fence_renderers(dragowing=provider, figure_spacing="narrow", figure_display="fit")
+        self.assertEqual(native["dragowing-figure"](source), static)
+        fitted = fit["dragowing-figure"](source)
+        provider.figure_fence_html.assert_called_with(source, spacing="narrow")
+        self.assertIn(opening[:-1] + ' data-figure-display="fit">', fitted)
+        self.assertEqual(fitted.count(svg), 1)
+        self.assertEqual(fitted.count('type="checkbox"'), 1)
+        self.assertIn("原寸 / Full size", fitted)
+        css = market.fragment_css(fitted)
+        self.assertIn('figure.dragowing-figure[data-figure-display=fit]>svg{max-width:100%!important;height:auto}', css)
+        self.assertIn(':has(>.ui-figure-size>input:checked)>svg{max-width:none!important}', css)
+        self.assertIn('@media print{.ui-figure-size{display:none}}', css)
+        self.assertNotIn('ui-figure-size', market.fragment_css(static))
+        for content in nonstatic:
+            with self.subTest(content=content):
+                provider.figure_fence_html.return_value = content
+                self.assertEqual(fit["dragowing-figure"](source), content)
+                self.assertNotIn('ui-figure-size', market.fragment_css(content))
+        custom = Mock(return_value=static)
+        renderer = market.fence_renderers(dragowing=provider, figure_display="fit", figure_renderer=custom)
+        self.assertEqual(renderer["dragowing-figure"](source), static)
+        custom.assert_called_once_with({}, div_id="market-figure-1")
+        for invalid in (None, True, "stretch", []):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                market.fence_renderers(figure_display=invalid)
+
     def test_comparison_cards_share_interactive_sequence(self):
         def fragment(source, *, fence_renderers, **_):
             return fence_renderers["dragowing-figure"](source)

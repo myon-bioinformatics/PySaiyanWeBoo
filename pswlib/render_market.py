@@ -675,8 +675,27 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
     )
 
 
+_FIGURE_DIRECT_SVG = re.compile(r'(<figure class="dragowing-figure"(?: [^<>]*)?>)(?=<svg\b)')
+_FIGURE_SIZE_CONTROL = ('<label class="ui-figure-size"><input type="checkbox" autocomplete="off">'
+                        ' 原寸 / Full size</label>')
+
+
+def _fit_static_figure(markup):
+    """Opt in only DRAW's direct, static SVG, without changing the drawing bytes.
+
+    The provider's scrub/animation and other interactive renderers keep their
+    existing geometry. A wrapping label avoids ids across separately rendered
+    fragments and a native checkbox works with mouse, touch or the keyboard.
+    """
+    found = _FIGURE_DIRECT_SVG.match(markup)
+    if not found:
+        return markup
+    return (found[1][:-1] + ' data-figure-display="fit">' + _FIGURE_SIZE_CONTROL
+            + markup[found.end():])
+
+
 def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=None, figure_renderer=None, blocks=True,
-                    kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal"):
+                    kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal", figure_display="native"):
     """Return a fresh map of trusted callbacks for the selected providers.
 
     Unregistered fences remain the Markdown owner's responsibility. An optional
@@ -684,6 +703,9 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     owns its rendering and module selection; otherwise use the provider's SVG.
     The figure_spacing default is passed to DRAgoWing; its authored spacing
     overrides the host default and it owns all drawing geometry.
+    figure_display="fit" opts the host's static SVG into screen-only full-view
+    scaling, with an accessible native-width choice. Scrubs, GIFs and custom
+    figure renderers retain their original display and print is unchanged.
     Markdown owns the optional named TOON fence and dispatch. The host supplies
     the explicit codec and selected HTML/value callbacks. blocks=False omits
     page blocks without importing the full PSWB host in lightweight editors.
@@ -700,6 +722,8 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     """
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
+    if figure_display not in ("native", "fit"):
+        raise ValueError("figure_display must be native or fit")
     kinds = _validate_fence_options(kinds, toon, markdown)
     if blocks == "prose":
         if toon is None or "blocks" in kinds:
@@ -732,7 +756,11 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
                     div_id=f"market-figure-{next(sequence)}",
                 )
         else:
-            charts = functools.partial(dragowing.figure_fence_html, **spacing) if spacing else dragowing.figure_fence_html
+            if figure_display == "fit":
+                def charts(body):
+                    return _fit_static_figure(dragowing.figure_fence_html(body, **spacing))
+            else:
+                charts = functools.partial(dragowing.figure_fence_html, **spacing) if spacing else dragowing.figure_fence_html
         renderers["dragowing-figure"] = charts
     if toon is not None:
         previews = count(1)
@@ -874,7 +902,8 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
 
     Add external-provider styles only when their generated markup is present.
     DRAgoWing keeps ownership of figure geometry; the host keeps the drawing (an inline SVG, or a GIF image) at
-    native width in a locally scrolling figure instead of shrinking labels.
+    native width in a locally scrolling figure instead of shrinking labels, unless
+    the host opts static SVG into a screen-only fit view with a native-size control.
     """
     import pysaiyanweboo as ui
     from pswlib import page as pagelib
@@ -892,6 +921,17 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like"):
             "figure.dragowing-figure[data-figure-spacing=narrow]{margin:4px 0}"
             "figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}"
             "figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}"
+        )
+    if 'data-figure-display="fit"' in fragment:
+        css += (
+            '@media screen{figure.dragowing-figure[data-figure-display=fit]{min-width:0;overscroll-behavior-x:contain}'
+            'figure.dragowing-figure[data-figure-display=fit]>svg{max-width:100%!important;height:auto}'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>svg{max-width:none!important}'
+            '.ui-figure-size{display:flex;align-items:center;gap:8px;position:sticky;left:0;'
+            'box-sizing:border-box;min-height:44px;width:max-content;max-width:100%;padding:0 8px;cursor:pointer}'
+            '.ui-figure-size>input{flex:none;inline-size:20px;block-size:20px;accent-color:var(--ui-accent)}'
+            '.ui-figure-size:focus-within{outline:2px solid var(--ui-accent);outline-offset:-2px}}'
+            '@media print{.ui-figure-size{display:none}}'
         )
     if 'class="ui-preview"' in fragment:
         css += preview_css()
@@ -941,7 +981,8 @@ def nav_sections(fragment):
 
 
 def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon=None,
-                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None, units=None, unit_si=None, figure_spacing="normal"):
+                    theme="github-like", figure_renderer=None, title="RenderMarket", cards=(), kinds=None, moods=None, units=None, unit_si=None,
+                    figure_spacing="normal", figure_display="native"):
     """Delegate Markdown parsing and provider validation; compose the PSWB host.
 
     Pass canonical provider modules explicitly. Module selection stays with
@@ -953,6 +994,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional moods(word) answers the emoji of a face block's mood word.
     Optional units(text) says whether a text is a unit (see fence_renderers).
     Optional figure_spacing is the host default for drawings, not an authored override.
+    Optional figure_display="fit" enables the static SVG screen-size choice.
     """
     from pswlib import parts as partslib  # 🧱 #710: page parts live in pswlib/parts.py
     import pysaiyanweboo as ui
@@ -966,7 +1008,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     renderers = fence_renderers(
         markdown=markdown, ascii_artist=ascii_artist, dragowing=dragowing,
         toon=toon, figure_renderer=figure_renderer, kinds=kinds, moods=moods, units=units, unit_si=unit_si,
-        figure_spacing=figure_spacing,
+        figure_spacing=figure_spacing, figure_display=figure_display,
     )
     def fragment(text):
         return markdown.markdown_to_html(text, fence_renderers=renderers, **prose_options(units, unit_si=unit_si))
