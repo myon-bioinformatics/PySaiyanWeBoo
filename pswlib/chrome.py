@@ -452,17 +452,30 @@ def _chrome_tool(emoji: str, tool: dict[str, Any], chrome_id: str = "tools", *, 
 # 🔊 The page read aloud. One press on the emoji reads from the first text on the screen: each box of text the page shows, as it is written, its
 # <ruby> with the reading (so what the eye sees and what the voice says is one text). Japanese is the voice's (``speak``, fetched on that press);
 # an explicitly chosen compatible device voice can replace it; other languages use a local speechSynthesis voice only.
-READ_ALOUD_CSS = """@layer components{.ui-read .ui-button{padding:0}.ui-read output:empty{display:none}[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}@media screen{::highlight(pswb-read-sentence){background-color:color-mix(in srgb,var(--ui-accent) 22%,transparent);text-decoration:underline;text-decoration-color:var(--ui-accent)}}@media screen and (forced-colors:active){::highlight(pswb-read-sentence){background-color:Highlight;color:HighlightText;text-decoration:underline}}[data-ui-read-start][aria-pressed=true],[data-ui-read-start][data-read-error]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
+READ_MARK_RULES = """[data-ui-reading]{outline:2px solid var(--ui-accent);outline-offset:4px}@media screen{::highlight(pswb-read-sentence){background-color:color-mix(in srgb,var(--ui-accent) 22%,transparent);text-decoration:underline;text-decoration-color:var(--ui-accent)}}@media screen and (forced-colors:active){::highlight(pswb-read-sentence){background-color:Highlight;color:HighlightText;text-decoration:underline}}"""
+READ_MARK_CSS = "@layer components{" + READ_MARK_RULES + "}"
+READ_ALOUD_CSS = """@layer components{.ui-read .ui-button{padding:0}.ui-read output:empty{display:none}""" + READ_MARK_RULES + """[data-ui-read-start][aria-pressed=true],[data-ui-read-start][data-read-error]{outline:2px solid var(--ui-accent);outline-offset:-2px}.ui-read-voice{display:grid;gap:4px;min-width:0}.ui-read-voice select{min-width:0;max-width:100%;width:100%}.ui-read-voice small{overflow-wrap:anywhere}}"""
 READ_ALOUD_JS = r"""
 /** What the eye reads under root, in order: [{el, runs: [[words, reading or null], …], text, lang, spans}], one for each sentence of each box that holds text
  *  (a sentence is quick to make, so the first word comes soon and the page is not held while the next is made). */
-export function readAloudBlocks(root){
- const found=new Map(),skip='script,style,template,pre,svg,canvas,button,select,textarea,input,small,nav,[aria-hidden=true]',
+const readPrivate='[data-chrome-private],[contenteditable]:not([contenteditable="false"]),[data-ui-chat],[data-chat-log]';
+function readableFrame(frame){
+ try{return !!frame?.isConnected&&frame.matches('iframe.ui-view-frame[srcdoc][data-ready]')&&!frame.closest('[hidden],[inert],[aria-hidden=true]')&&frame.checkVisibility({visibilityProperty:true})&&frame.getClientRects().length>0&&frame.contentDocument?.URL==='about:srcdoc'&&frame.contentDocument.defaultView?.frameElement===frame}catch{return false}
+}
+function frameReadSources(root){
+ if(!root.matches?.('[data-ui-view]:not([hidden])')||root.closest('[inert],[aria-hidden=true]'))return[];
+ return [...root.querySelectorAll(':scope>iframe.ui-view-frame[srcdoc][data-ready]')].filter(readableFrame).flatMap(frame=>{
+  const sources=[...frame.contentDocument.querySelectorAll('[data-ui-read-source]')];
+  return sources.filter(el=>!el.closest(readPrivate+', [hidden],[inert],[aria-hidden=true]')&&!el.parentElement?.closest('[data-ui-read-source]')&&el.checkVisibility({visibilityProperty:true}))
+ })
+}
+export function readAloudBlocks(root,sourceOnly=false){
+ const found=new Map(),skip='script,style,template,pre,svg,canvas,button,select,textarea,input,small,nav,[aria-hidden=true]'+(sourceOnly?','+readPrivate+', [hidden],[inert]':''),
   add=(box,raw,reading=null,node=null)=>{if(!found.has(box))found.set(box,[]);found.get(box).push({words:raw.replace(/\s+/g,' '),reading,node,raw})},
   walk=(node,box)=>{for(const n of node.childNodes){
    if(n.nodeType===3){add(box,n.data,null,n);continue}
    if(n.nodeType!==1||n.matches(skip))continue;
-   const shown=getComputedStyle(n).display,own=/^(?:inline|ruby|contents|math)/.test(shown)?box:n;
+   const shown=(sourceOnly?n.ownerDocument.defaultView.getComputedStyle(n):getComputedStyle(n)).display,own=/^(?:inline|ruby|contents|math)/.test(shown)?box:n;
    if(shown!=='contents'&&!n.checkVisibility({visibilityProperty:true}))continue;
    if(n.localName==='br')add(box,'\u3001');
    else if(n.localName==='math')add(own,'\u6570\u5f0f',null,n);
@@ -475,8 +488,9 @@ export function readAloudBlocks(root){
     const sentence=all.at(-1),end=start+part.length;
     sentence.runs.push([part,reading]);if(node&&part.length)sentence.spans.push({node,raw,reading,start,end});start=end;
     if(!reading&&/(?:[\u3002\uff01\uff1f]|[.!?]\s)$/.test(part))all.push({runs:[],spans:[]})}}return all};
- return[...found].flatMap(([el,box])=>sentences(box).map(({runs,spans})=>({el,runs,spans,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
-  .filter(b=>/[\p{L}\p{N}]/u.test(b.text))}
+ const rows=[...found].flatMap(([el,box])=>sentences(box).map(({runs,spans})=>({el,runs,spans,text:runs.map(run=>run[0]).join('').trim(),lang:(el.closest('[lang]')?.lang||'ja').toLowerCase()})))
+  .filter(b=>/[\p{L}\p{N}]/u.test(b.text));
+ return rows.length||sourceOnly?rows:frameReadSources(root).flatMap(source=>readAloudBlocks(source,true))}
 // CSS Custom Highlight is a paint-only range; keep the existing box outline as
 // the fallback when a browser cannot paint ranges. Do not wrap or select text.
 const readHighlightName='pswb-read-sentence';
@@ -532,14 +546,14 @@ function readVoiceChoice(chrome,synth){
 export function bindReadAloud(root=document){return[...root.querySelectorAll('[data-ui-read]')].map(el=>{if(el.hasAttribute('data-js'))return el;el.dataset.js='';
  const chrome=el.closest('[data-ui-chrome]'),button=el.previousElementSibling,act=name=>el.querySelector('[data-read='+name+']'),where=el.querySelector('[data-read-at]'),said=el.querySelector('[data-read-said]'),
   word=key=>chromeWord(chrome?.lang||'ja',key),audio=new Audio(),synth=globalThis.speechSynthesis,choice=readVoiceChoice(chrome,synth),floatControls=bindOperationBar(el,{hiddenWhenIdle:true});
- let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null,readingPage=null,cached=new Map(),codec=null,highlight=null;
+ let list=[],at=0,turn=0,on=false,held=false,failed=false,lost=0,heard=0,ahead=null,now=null,voice=null,tries=0,marked=null,readingPage=null,cached=new Map(),codec=null,highlight=null,highlightRegistry=null,frameDoc=null,frameHost=null;
  const show=(glyph='')=>{button.setAttribute('aria-pressed',on);button.toggleAttribute('data-read-error',!!said.textContent);act('play').textContent=on&&!held&&!failed?'\u23f8\ufe0f':'\u25b6\ufe0f';
    for(const name of['back','next'])act(name).disabled=!on;
    where.textContent=on?glyph+' '+(at+1)+'/'+list.length+(lost?' \ud83d\ude4a '+lost:''):'';el.dataset.state=!on?'off':failed?'failed':held?'held':glyph==='\ud83d\udd04'?'loading':'reading'},
-  clearHighlight=()=>{if(highlight&&globalThis.CSS?.highlights?.get(readHighlightName)===highlight)CSS.highlights.delete(readHighlightName);highlight=null},
-  visibleSentence=box=>box.isConnected&&(getComputedStyle(box).display==='contents'||box.checkVisibility({visibilityProperty:true})),
-  markSentence=sentence=>{try{if(typeof globalThis.Highlight!=='function'||!globalThis.CSS?.highlights||!visibleSentence(sentence.el))return;
-   const ranges=readAloudRanges(sentence.spans);if(ranges.length){highlight=new Highlight(...ranges);CSS.highlights.set(readHighlightName,highlight)}}catch{clearHighlight()}},
+  clearHighlight=()=>{try{if(highlight&&highlightRegistry?.get(readHighlightName)===highlight)highlightRegistry.delete(readHighlightName)}catch{}highlight=highlightRegistry=null},
+  visibleSentence=box=>{try{const view=box.ownerDocument.defaultView;return !!view&&box.isConnected&&(box.ownerDocument===document||readableFrame(view.frameElement))&&(view.getComputedStyle(box).display==='contents'||box.checkVisibility({visibilityProperty:true}))}catch{return false}},
+  markSentence=sentence=>{try{const view=sentence.el.ownerDocument.defaultView,registry=view?.CSS?.highlights;if(typeof view?.Highlight!=='function'||!registry||!visibleSentence(sentence.el))return;
+   const ranges=readAloudRanges(sentence.spans);if(ranges.length){highlight=new view.Highlight(...ranges);highlightRegistry=registry;registry.set(readHighlightName,highlight)}}catch{clearHighlight()}},
   quiet=()=>{turn++;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();synth?.cancel();if(synth?.paused)synth.resume();marked?.removeAttribute('data-ui-reading');clearHighlight()},
   drop=part=>{if(part?.url)URL.revokeObjectURL(part.url)},
   // Only measured beneficial, exact encoded generated phrases live in this session.
@@ -556,7 +570,7 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
   rawPart=(wav,skipped)=>({url:URL.createObjectURL(new Blob([wav],{type:'audio/wav'})),skipped}),
   releaseCurrent=()=>{if(now?.url){audio.removeAttribute?.('src');audio.load?.();drop(now)}now=null},
   clearAhead=()=>{ahead?.part.then(drop,()=>{});ahead=null},
-  stop=(why='')=>{quiet();releaseCurrent();clearAhead();cached.clear();cached=new Map();audio.removeAttribute?.('src');audio.load?.();marked=readingPage=null;list=[];on=held=failed=false;said.textContent=why;show();floatControls(!!why,true)},
+  stop=(why='')=>{quiet();frameDoc?.removeEventListener('toggle',readToggle,true);frameDoc?.defaultView?.removeEventListener('pagehide',stopFrame);frameHost?.removeEventListener('load',stopFrame);frameDoc=frameHost=null;releaseCurrent();clearAhead();cached.clear();cached=new Map();audio.removeAttribute?.('src');audio.load?.();marked=readingPage=null;list=[];on=held=failed=false;said.textContent=why;show();floatControls(!!why,true)},
   fail=why=>{console.warn('read aloud:',why);quiet();releaseCurrent();failed=true;clearAhead();said.textContent='\u26a0\ufe0f '+word('read-fail');show('\u26a0\ufe0f')},
   // One text as sound: {url} from the existing local voice, {utter} from a device voice, {} for one neither can read.
   japanese=({lang,text})=>lang.startsWith('ja')||/[\u3040-\u30ff]/.test(text),
@@ -579,10 +593,10 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    }
    return session===cached?rawPart(spoken.wav,spoken.skipped):{}},
   read=async(i,asked=false)=>{quiet();failed=false;said.textContent='';releaseCurrent();
-   if(!list[i]?.el.isConnected)return stop(heard?'':'\ud83d\ude4a '+word('read-none'));
-   const mine=turn,{el:box}=list[at=i],shown=(node,rim)=>{const{top,bottom}=node.getBoundingClientRect();return rim?top>=rim&&bottom<=innerHeight-rim:bottom>0&&top<innerHeight};
+   if(!list[i]?.el.isConnected||list[i].el.ownerDocument!==document&&!readableFrame(list[i].el.ownerDocument.defaultView?.frameElement))return stop(heard?'':'\ud83d\ude4a '+word('read-none'));
+   const mine=turn,{el:box}=list[at=i],shown=(node,rim)=>{const{top,bottom}=node.getBoundingClientRect(),height=node.ownerDocument.defaultView.innerHeight;return rim?top>=rim&&bottom<=height-rim:bottom>0&&top<height};
    if(visibleSentence(box)){box.setAttribute('data-ui-reading','');markSentence(list[i])}   // the page follows the voice, unless the reader has moved elsewhere
-   if(box!==marked&&(asked||!marked||shown(marked))&&!shown(box,144))box.scrollIntoView({block:box.offsetHeight>innerHeight-288?'start':'center'});marked=box;
+   if(box!==marked&&(asked||!marked||shown(marked))&&!shown(box,144))box.scrollIntoView({block:box.offsetHeight>box.ownerDocument.defaultView.innerHeight-288?'start':'center'});marked=box;
    show('\ud83d\udd04');
    let part;const ready=ahead?.i===i?ahead.part:(clearAhead(),make(list[i]));ahead=null;
    try{
@@ -610,6 +624,7 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
    audio.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';audio.play().catch(()=>{});
    readingPage=document.querySelector('[data-ui-view]:not([hidden])')||document.querySelector('main')||document.body;
    list=readAloudBlocks(readingPage);lost=heard=0;
+   const frame=list[0]?.el.ownerDocument;if(frame&&frame!==document){frameDoc=frame;frameHost=frame.defaultView?.frameElement;frameDoc.addEventListener('toggle',readToggle,true);frameDoc.defaultView?.addEventListener('pagehide',stopFrame);frameHost?.addEventListener('load',stopFrame);}
    const own=list.map(b=>choice.matching(japanese(b)?'ja':b.lang,!japanese(b))).find(Boolean);
    if(own){const empty=new SpeechSynthesisUtterance('');empty.voice=own;empty.lang=own.lang;try{synth.speak(empty)}catch{}}
    on=true;held=false;floatControls(true);read(first())};
@@ -621,9 +636,11 @@ export function bindReadAloud(root=document){return[...root.querySelectorAll('[d
  act('back').addEventListener('click',()=>read(Math.max(0,at-1),true));act('next').addEventListener('click',()=>read(at+1,true));act('stop').addEventListener('click',()=>stop());
  // A closed disclosure paints nothing. Release its old range immediately;
  // if it opens again while this same sentence is active, restore only that mark.
- document.addEventListener('toggle',event=>{if(!on||failed||!marked||event.target.localName!=='details'||!event.target.contains(marked))return;
+ const stopFrame=()=>{if(frameDoc)stop()};
+ const readToggle=event=>{if(!on||failed||!marked||event.target.localName!=='details'||!event.target.contains(marked))return;
   clearHighlight();marked.removeAttribute('data-ui-reading');
-  if(visibleSentence(marked)&&list[at]?.el===marked){marked.setAttribute('data-ui-reading','');markSentence(list[at])}},true);
+  if(visibleSentence(marked)&&list[at]?.el===marked){marked.setAttribute('data-ui-reading','');markSentence(list[at])}};
+ document.addEventListener('toggle',readToggle,true);
  document.addEventListener('ui-view-loading',()=>{if(on||said.textContent)stop()});
  document.addEventListener('ui-chrome-view',event=>{if((on||said.textContent)&&event.detail?.root!==readingPage)stop()});
  addEventListener('pagehide',()=>{if(on||said.textContent)stop()});

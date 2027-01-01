@@ -4712,6 +4712,104 @@ export async function speak([runs], {skip}) {
             finally:
                 browser.close()
 
+    def test_read_aloud_only_explicit_visible_framed_manuscript(self):
+        """A framed view can explicitly offer its public source, never arbitrary app or editor data."""
+        head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs'}}})
+        head['js'] += '\nwindow.readFixtureRows=root=>readAloudBlocks(root).map(row=>row.text);'
+        source = ('<article data-ui-read-source><p id="frame-public">公開原稿。</p>'
+                  '<p data-chrome-private>PRIVATE。</p><div contenteditable>EDITOR。</div>'
+                  '<div data-chat-log>HISTORY。</div><p hidden>HIDDEN。</p></article><p>OUTSIDE。</p>')
+        framed = ('<!doctype html><html lang="ja"><head><title>Frame</title>'
+                  '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\'; script-src \'self\'">'
+                  '</head><body>' + source + '</body></html>')
+        plain = '<!doctype html><html><head><title>Plain</title></head><body><p>通常原稿。</p></body></html>'
+        views = [{'source': 'app/index.html', 'document': framed}, {'source': 'plain.html', 'document': plain}]
+        page_html = pagelib.render_document(title='Read framed', trusted_html='', css=sourceslib.bundled_css())
+        page_html = pagelib.add_part(page_html, head, at='top', scope='.ui-chrome')
+        page_html = pagelib.add_part(page_html, componentslib.component_parts('views', views, at='index.html'))
+        fixture = r"""
+        const state=window.voiceFixture={spoken:[],paused:false},synth=new EventTarget();
+        const voice={voiceURI:'frame-ja',name:'Device Japanese',lang:'ja-JP',localService:true};
+        synth.getVoices=()=>[voice];
+        Object.defineProperty(synth,'paused',{get:()=>state.paused});
+        synth.speak=u=>{if(!u.text)return;if(!u.voice?.localService)throw Error('not local');
+          state.spoken.push(u.text);queueMicrotask(()=>u.onstart?.())};
+        synth.cancel=()=>{};synth.pause=()=>state.paused=true;synth.resume=()=>state.paused=false;
+        Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
+        Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text}},configurable:true});
+        if(window===window.top)localStorage.setItem('pswb-read-voice','frame-ja');
+        """
+        negative = r"""async source=>{
+          const ask=async(cfg,host='')=>{
+            const root=document.createElement('section');root.dataset.uiView='';root.innerHTML=host;document.body.append(root);
+            if(cfg.inert)root.inert=true;
+            const f=document.createElement('iframe');f.className='ui-view-frame';f.dataset.ready='';
+            if(cfg.hidden)f.hidden=true;
+            if(cfg.sandbox)f.setAttribute('sandbox','');
+            const loaded=new Promise(resolve=>f.addEventListener('load',resolve,{once:true}));
+            if(cfg.src)f.src=cfg.src;else f.srcdoc=cfg.html;
+            (cfg.nested?root.appendChild(document.createElement('div')):root).append(f);
+            await loaded;
+            const rows=readFixtureRows(root);root.remove();return rows;
+          };
+          return {positive:await ask({html:source}),hidden:await ask({html:source,hidden:true}),
+            inert:await ask({html:source,inert:true}),unmarked:await ask({html:'<p>UNMARKED。</p>'}),
+            privateRoot:await ask({html:'<div data-chrome-private>'+source+'</div>'}),
+            nestedFrame:await ask({html:source,nested:true}),opaqueFrame:await ask({html:source,sandbox:true}),
+            otherDoc:await ask({src:'about:blank'}),hostFirst:await ask({html:source},'<p>HOST。</p>')};
+        }"""
+        with serve_pages({'index.html': page_html, 'voice.mjs': self.READ_VOICE}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 390, 1280):
+                    for theme in ('modern', 'github-like'):
+                        with self.subTest(width=width, theme=theme):
+                            context = browser.new_context(viewport={'width':width,'height':844})
+                            page=context.new_page();page.add_init_script(fixture)
+                            errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                            page.goto(origin+'/index.html#app')
+                            page.wait_for_function("()=>uiViews.current==='app'&&!!document.querySelector('#app iframe[data-ready]')?.contentDocument?.querySelector('#frame-public')")
+                            gear=page.locator('[data-ui-chrome] [data-menu="settings"] > summary')
+                            gear.click();page.locator('[data-ui-theme-switch]').select_option(theme);gear.click()
+                            if width==390 and theme=='github-like':
+                                self.assertEqual(page.evaluate(negative,source),{
+                                    'positive':['公開原稿。'],'hidden':[],'inert':[],'unmarked':[],
+                                    'privateRoot':[],'nestedFrame':[],'opaqueFrame':[],'otherDoc':[],'hostFirst':['HOST。']})
+                            self.assertEqual(page.evaluate("()=>readFixtureRows(document.querySelector('#app'))"),['公開原稿。'])
+                            frame=page.frame_locator('#app iframe.ui-view-frame')
+                            paragraph=frame.locator('#frame-public')
+                            supports=paragraph.evaluate("e=>typeof e.ownerDocument.defaultView.Highlight==='function'&&!!e.ownerDocument.defaultView.CSS?.highlights")
+                            page.locator('[data-ui-read-start]').click()
+                            page.wait_for_function("()=>voiceFixture.spoken.length===1")
+                            self.assertEqual(page.evaluate('voiceFixture.spoken'),['公開原稿。'])
+                            expect(paragraph).to_have_attribute('data-ui-reading','')
+                            self.assertNotEqual(paragraph.evaluate('e=>e.ownerDocument.defaultView.getComputedStyle(e).outlineStyle'),'none')
+                            if supports:
+                                self.assertTrue(paragraph.evaluate("e=>e.ownerDocument.defaultView.CSS.highlights.has('pswb-read-sentence')"))
+                            self.assertFalse(page.evaluate("()=>CSS.highlights?.has('pswb-read-sentence')??false"))
+                            page.locator('[data-read=stop]').click()
+                            expect(paragraph).not_to_have_attribute('data-ui-reading','')
+                            if supports:
+                                self.assertFalse(paragraph.evaluate("e=>e.ownerDocument.defaultView.CSS.highlights.has('pswb-read-sentence')"))
+                            # An explicit reload must stop the old sentence even though the outer view is unchanged.
+                            page.locator('[data-ui-read-start]').click()
+                            expect(paragraph).to_have_attribute('data-ui-reading','')
+                            page.evaluate("""()=>{const f=document.querySelector('#app iframe');window.oldReaderDoc=f.contentDocument;
+                                window.oldReaderRanges=f.contentWindow.CSS?.highlights;f.srcdoc=f.srcdoc}""")
+                            page.wait_for_function("()=>document.querySelector('[data-ui-read]').dataset.state==='off'&&document.querySelector('#app iframe').contentDocument!==oldReaderDoc")
+                            self.assertFalse(page.evaluate("()=>!!oldReaderDoc.querySelector('[data-ui-reading]')||!!oldReaderRanges?.has('pswb-read-sentence')"))
+                            expect(paragraph).to_be_visible()
+                            page.locator('[data-ui-read-start]').click()
+                            expect(paragraph).to_have_attribute('data-ui-reading','')
+                            page.evaluate("""()=>{const f=document.querySelector('#app iframe');window.oldReaderDoc=f.contentDocument;
+                                window.oldReaderRanges=f.contentWindow.CSS?.highlights;location.hash='plain'}""")
+                            page.wait_for_function("()=>uiViews.current==='plain'&&document.querySelector('[data-ui-read]').dataset.state==='off'")
+                            self.assertFalse(page.evaluate("()=>!!oldReaderDoc.querySelector('[data-ui-reading]')||!!oldReaderRanges?.has('pswb-read-sentence')"))
+                            self.assertEqual(errors,[])
+                            context.close()
+            finally:
+                browser.close()
+
     def test_generated_read_aloud_caches_only_beneficial_session_phrases(self):
         """The existing reader restores exact generated audio on demand; ahead, stop and native-device paths remain separate."""
         head = componentslib.component_parts('chrome', {'tools': {'🔊': {'label': '読み上げ', 'read': './voice.mjs', 'read_cache': './cache.mjs'}}})
