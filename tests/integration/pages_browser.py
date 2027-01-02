@@ -4081,7 +4081,7 @@ class PartsBrowserTests(unittest.TestCase):
         deferred = {name: f'views/{name}.html' for name in ('document', 'other', 'missing')}
         door = '<select data-door-select>' + ''.join(f'<option value="#{name}">{name}</option>' for name in ('home','search','document','doc-deep','other','missing')) + '</select>'
         page_html = pagelib.add_part(pagelib.render_document(title='Host', trusted_html=door, css=sourceslib.bundled_css()),
-                                componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')
+                                componentslib.component_parts('chrome', {'lang': 'en'}), at='top', scope='.ui-chrome')
         page_html = pagelib.add_part(page_html, componentslib.component_parts('views', views, at='index.html', deferred=deferred))
         files = viewslib.view_files(views, at='index.html', deferred=deferred)
         with serve_pages({'index.html': page_html, **files}) as origin, sync_playwright() as playwright:
@@ -4101,6 +4101,7 @@ class PartsBrowserTests(unittest.TestCase):
                         page.goto(base + '#molecule-viewer')
                         page.wait_for_function("globalThis.uiViews?.current === 'home'")
                         notice = page.locator('[data-ui-view-not-found]')
+                        expect(page.locator('.ui-chrome')).to_have_attribute('lang', 'en')
                         expect(notice).to_be_visible()
                         expect(notice).to_contain_text('not found')
                         expect(notice.get_by_role('link', name='View list')).to_have_attribute('href', '#home')
@@ -4140,6 +4141,10 @@ class PartsBrowserTests(unittest.TestCase):
                         pending.pop('other.html').fulfill(status=200, content_type='text/html', body=files['views/other.html'])
                         page.wait_for_function("!document.querySelector('#other template').hasAttribute('data-src')")
                         self.assertEqual(page.input_value('#draft'), 'unsaved')
+                        settings.locator('> summary').click()
+                        settings.locator('[data-lang]').select_option('ja')
+                        settings.locator('> summary').click()
+                        expect(page.locator('.ui-chrome')).to_have_attribute('lang', 'ja')
                         page.evaluate("document.documentElement.lang = 'ja'; location.hash = '%invalid'")
                         expect(notice).to_be_visible()
                         expect(notice).to_contain_text('見つかりません')
