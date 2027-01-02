@@ -1485,3 +1485,16 @@ def test_ui_hint_is_interest_first_with_a_click_path():
     assert ".ui-hint-open{interest-delay-start:.3s;interest-delay-end:.1s}" in css
     assert "@supports(position-area:block-end){.ui-hint{inset:auto;" in css  # anchor placement only where known
     assert css.count("interest-delay") == 2 and css.count(".ui-hint") == 3
+
+
+def test_project_artwork_provenance_lives_once_in_readme():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert not (ROOT / "docs/brand/README.md").exists()
+    assert readme.count("## Project artwork") == 1
+    assert "docs/brand/manifest.toon" in readme
+    for claim in ("cropped directly from the user-supplied project artwork sheet (2026-10-23)",
+                  "not a redrawn or AI-generated replacement",
+                  "Generic library-generated consumer documents remain unbranded",
+                  "preserved without cropping or modification",
+                  "Project names and descriptions inside the sheet are illustrative artwork"):
+        assert claim in readme
