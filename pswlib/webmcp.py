@@ -14,17 +14,51 @@
 
 限界: 改訂版は仕様草案であり、実ブラウザでの登録は未確認である。
 登録の成否は戻り値と ``onerror`` で観測できる形にしてある。
+
+道具定義の作法は艦隊のMCP実装（MAKIMONO）に寄せる。説明には
+何を返すかと制約（キー不要、読み取り専用など）を書き、入力
+スキーマは ``type: object``・``properties``・``required`` を明示し、
+広告にない引数は受け付けない（``additionalProperties: False`` を
+既定で補う）。秘密（token等）は引数として受け取らない。
 """
 from __future__ import annotations
 
 import json
 
 __all__ = ["webmcp_script", "new_tool_shape", "legacy_tool_shape",
-           "validate_tool"]
+           "validate_tool", "validate_tools"]
 
 # 🧰 道具定義として受け付けるキー。実行関数はJS側でのみ意味を持つ。
 _KEYS = frozenset(("name", "title", "description", "inputSchema",
                    "outputSchema", "readOnly", "exposedToOrigins"))
+
+# 🔐 秘密は道具の引数にしない（MAKIMONOの作法: token引数を置かず、
+# スキーマに現れないことをテストで守る）。部分一致で拾う。
+_SECRET_WORDS = ("token", "password", "secret", "api_key", "apikey",
+                 "authorization")
+
+
+def _check_schema(key: str, schema: dict) -> dict:
+    """スキーマの骨格を検査し、入力側は広告外引数を閉じて返す。"""
+    if schema.get("type", "object") != "object":
+        raise ValueError(f"{key} type must be object")
+    props = schema.get("properties", {})
+    if not isinstance(props, dict):
+        raise ValueError(f"{key} properties must be a dict")
+    required = schema.get("required", [])
+    if not isinstance(required, list) or not all(
+            isinstance(item, str) for item in required):
+        raise ValueError(f"{key} required must be a list of strings")
+    missing = [item for item in required if item not in props]
+    if missing:
+        raise ValueError(f"{key} required not in properties: {missing}")
+    if key == "inputSchema":
+        secret = [name for name in props if any(
+            word in name.lower() for word in _SECRET_WORDS)]
+        if secret:
+            raise ValueError(f"secret-like input properties: {secret}")
+        schema = {"additionalProperties": False, **schema}
+    return schema
 
 
 def validate_tool(tool: dict) -> dict:
@@ -44,12 +78,36 @@ def validate_tool(tool: dict) -> dict:
     description = tool.get("description")
     if not isinstance(description, str) or not description.strip():
         raise ValueError("tool description must be a non-empty string")
+    tool = dict(tool)
+    if "title" in tool and (not isinstance(tool["title"], str)
+                            or not tool["title"].strip()):
+        raise ValueError("title must be a non-empty string")
     for key in ("inputSchema", "outputSchema"):
-        if key in tool and not isinstance(tool[key], dict):
-            raise ValueError(f"{key} must be a dict")
+        if key in tool:
+            if not isinstance(tool[key], dict):
+                raise ValueError(f"{key} must be a dict")
+            tool[key] = _check_schema(key, tool[key])
     if "readOnly" in tool and not isinstance(tool["readOnly"], bool):
         raise ValueError("readOnly must be a bool")
-    return dict(tool)
+    if "exposedToOrigins" in tool:
+        origins = tool["exposedToOrigins"]
+        if not isinstance(origins, list) or not all(
+                isinstance(item, str) and item.startswith("https://")
+                and "/" not in item[len("https://"):]
+                for item in origins):
+            raise ValueError(
+                "exposedToOrigins must be https origins without a path")
+    return tool
+
+
+def validate_tools(tools: list) -> list:
+    """道具の束を検査する。同名の重複は登録前に拒否する。"""
+    checked = [validate_tool(tool) for tool in tools]
+    names = [tool["name"] for tool in checked]
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate tool names: {duplicates}")
+    return checked
 
 
 def new_tool_shape(tool: dict) -> dict:
@@ -92,10 +150,13 @@ export function webmcpHost() {
   if (typeof document !== "undefined" && document.modelContext) return "modelContext";
   return null;
 }
+function closedSchema(schema) {
+  return schema ? {additionalProperties: false, ...schema} : schema;
+}
 function newShape(tool) {
   const nl = {description: tool.description};
   for (const k of ["title", "inputSchema", "outputSchema"]) {
-    if (tool[k] !== undefined) nl[k] = tool[k];
+    if (tool[k] !== undefined) nl[k] = k === "inputSchema" ? closedSchema(tool[k]) : tool[k];
   }
   if (tool.readOnly !== undefined) nl.annotations = {readOnlyHint: tool.readOnly};
   const shape = {name: tool.name, naturalLanguageProperties: nl, execute: tool.execute};
@@ -106,12 +167,30 @@ function newShape(tool) {
 function legacyShape(tool) {
   const shape = {name: tool.name, description: tool.description, execute: tool.execute};
   for (const k of ["title", "inputSchema", "outputSchema"]) {
-    if (tool[k] !== undefined) shape[k] = tool[k];
+    if (tool[k] !== undefined) shape[k] = k === "inputSchema" ? closedSchema(tool[k]) : tool[k];
   }
   if (tool.readOnly !== undefined) shape.annotations = {readOnlyHint: tool.readOnly};
   return shape;
 }
+const SECRET_WORDS = ["token", "password", "secret", "api_key", "apikey", "authorization"];
+export function webmcpToolProblem(tool) {
+  if (!tool || !String(tool.name ?? "").trim()) return "tool name must be non-empty";
+  if (!String(tool.description ?? "").trim()) return "tool description must be non-empty";
+  const props = tool.inputSchema?.properties ?? {};
+  for (const name of Object.keys(props)) {
+    if (SECRET_WORDS.some((word) => name.toLowerCase().includes(word))) {
+      return `secret-like input property: ${name}`;
+    }
+  }
+  return null;
+}
 export async function registerWebMcpTool(tool, options = {}) {
+  const problem = webmcpToolProblem(tool);
+  if (problem) {
+    const error = new Error(problem);
+    if (options.onerror) options.onerror(error);
+    return {registered: false, host: webmcpHost(), error};
+  }
   const host = webmcpHost();
   if (!host) return {registered: false, host: null};
   try {
@@ -132,7 +211,17 @@ export async function registerWebMcpTool(tool, options = {}) {
 }
 export async function registerWebMcpTools(tools, options = {}) {
   const results = [];
-  for (const tool of tools) results.push(await registerWebMcpTool(tool, options));
+  const seen = new Set();
+  for (const tool of tools) {
+    if (seen.has(tool?.name)) {
+      const error = new Error(`duplicate tool name: ${tool.name}`);
+      if (options.onerror) options.onerror(error);
+      results.push({registered: false, host: webmcpHost(), error});
+      continue;
+    }
+    seen.add(tool?.name);
+    results.push(await registerWebMcpTool(tool, options));
+  }
   return results;
 }
 """
