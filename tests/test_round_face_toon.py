@@ -24,6 +24,9 @@ def test_toon_omits_defaults_and_refuses_unknown_lines():
 
 def test_editor_keeps_controls_and_toon_together():
     html = round_face_editor_html()
+    for key in ("expression", "eyes", "mouth", "cheeks"):
+        assert f'data-face-edit="{key}"><option value="" selected>(default)</option>' in html
+    assert round_face_toon() == "blocks[1]{type}:\n  face\n"
     for marker in ("data-face-preview", "data-face-toon", "data-face-copy", "data-face-wear=\"glasses\"",
                    "data-face-color=\"head\"", "blocks[1]{type}:"):
         assert marker in html

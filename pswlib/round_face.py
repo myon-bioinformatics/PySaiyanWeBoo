@@ -636,7 +636,7 @@ def round_face_editor_html(*, label: str = "🙂 丸顔編集", show_title: bool
 
     def select(key: str, names: Sequence[str], chosen: str = "") -> str:
         options = "".join(f'<option value="{escape(name, quote=True)}"{" selected" if name == chosen else ""}>'
-                          f"{escape(name)}</option>" for name in names)
+                          f"{escape(name) if name else '(default)'}</option>" for name in names)
         return f'<label>{key} <select class="ui-input" data-face-edit="{key}">{options}</select></label>'
 
     controls = "".join([select("expression", ["", *round_face_expressions()]), select("eyes", ["", *looks["eyes"]]),
