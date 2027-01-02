@@ -867,6 +867,10 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
         spec = aa.make_figure("grid", title="観測履歴", matrix=[[0] * len(labels)],
                               column_labels=labels)
         source = aa.figure_markdown(spec)
+        group_labels = [("観測データABC0123456789" * 2)[:31] + str(i) for i in range(2)]
+        grouped_source = aa.figure_markdown(aa.make_figure(
+            "grid", title="折り返し観測", matrix=[[0, 0]],
+            cell_style="blocks", column_labels=group_labels))
         selectors = [f"main svg text[data-grid-column-label='{i}']"
                      for i in range(len(labels))]
         thresholds = {"minimum_css_px": 12, "minimum_contrast": 4.5}
@@ -1054,7 +1058,34 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         restored_layout, restored_scroll, restored_verdict, _ = observe_layout()
                         self.assertTrue(restored_verdict["ok"], restored_verdict)
                         self.assertEqual(restored_scroll["offset"], state["offset"])
+                        # A distinct native block-grid fixture exercises wrapped tspan
+                        # groups without losing the existing rotated-label coverage.
+                        # Its one real observation is shared by both fault predicates.
+                        page.set_content(market.render_document(grouped_source, markdown=md,
+                                                                 ascii_artist=aa, theme=theme))
+                        page.evaluate("document.fonts.ready")
+                        groups = page.locator("main svg text[data-grid-column-label]")
+                        group_receipt = observe_svg_text(groups, background_selector="body", **thresholds)
+                        self.assertEqual(group_receipt["status"], "pass", group_receipt)
+                        self.assertEqual([row["label"] for row in group_receipt["items"]], group_labels)
+                        self.assertTrue(all(len(row["lines"]) > 1 for row in group_receipt["items"]),
+                                        group_receipt)
+                        group = group_receipt["items"][0]
+                        original_group = json.dumps(group_receipt, sort_keys=True)
+                        missing = dict(group)
+                        del missing["background"]
+                        group_faults = {}
+                        for name, altered in (("missing", missing),
+                                              ("translucent", dict(group, background="rgba(0, 0, 0, 0.5)"))):
+                            verdict = evaluate_svg_text(altered, **thresholds)
+                            group_faults[name] = verdict
+                            self.assertEqual(verdict["status"], "unsupported", verdict)
+                            self.assertIn("opaque_srgb_background_required", verdict["unsupported"], verdict)
+                            self.assertEqual(len(verdict["lines"]), len(group["lines"]))
+                            self.assertTrue(all(line["status"] == "pass" for line in verdict["lines"]), verdict)
+                        self.assertEqual(json.dumps(group_receipt, sort_keys=True), original_group)
                         cases.append({"theme": theme, "width": width, "scroll": state,
+                                      "group_receipt": group_receipt, "group_background_faults": group_faults,
                                       "baseline": baseline, "tiny": tiny, "layout": layout,
                                       "layout_verdict": layout_verdict,
                                       "invalid_scroll_bounds": {"bounds": bounds, "rejected_policies": [False, True]},
