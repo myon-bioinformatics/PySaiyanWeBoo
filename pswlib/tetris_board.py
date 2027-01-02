@@ -2,7 +2,7 @@
 
 Responsibility (RFP): no piece, gravity or line-clear rule lives here.
 The caller passes one FluidFullSpeedSimulation ``tetris-board/v1`` record
-(``tetris_board_ffss.record_playback``). The Canvas draws those frames in
+(``fluidlib.tetris_board_sim.record_tetris_playback``). The Canvas draws those frames in
 order and, at the end, starts the same record again.
 """
 
