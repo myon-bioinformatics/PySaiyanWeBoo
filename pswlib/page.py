@@ -121,13 +121,13 @@ PAGE_SCHEMA = "pswb-page/1"
 
 PAGE_BLOCKS = ("heading", "text", "output", "table", "card", "links", "image", "kv", "badges", "section", "tabs", "runbook", "journal", "stats", "progress", "study", "quiz", "mode-panels", "media-timeline", "revision", "file-capacity", "params", "tool-screen", "notice", "stepper", "list", "face",
                "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
-               "nav", "menu", "pager", "search", "tally")
+               "nav", "menu", "pager", "search", "tally", "chart", "formula", "flow", "compare", "code", "box", "dashboard")
 
 
 _STATIC_PAGE_BLOCKS = frozenset({"heading", "text", "output", "table", "card", "links", "image", "kv",
                                  "badges", "section", "tabs", "mode-panels", "stats", "progress", "media-timeline", "revision", "params", "tool-screen", "notice", "stepper", "list", "face",
                                  "accordion", "bubbles", "breadcrumb", "checklist", "dialog", "divider", "filter", "gallery", "rating", "screen", "switch",
-                                 "nav", "menu", "pager", "search", "tally"})
+                                 "nav", "menu", "pager", "search", "tally", "chart", "formula", "flow", "compare", "code", "box", "dashboard"})
 
 
 # 🗂️ tabs: CSS-only radio tabs (no script), up to this many per block; page_document adds the rules below.
@@ -802,6 +802,11 @@ _PAGE_BLOCK_FIELDS: dict[str, frozenset[str]] = {
         "quiz": {"id", "title", "questions"},
         "mode-panels": {"id", "panels", "labels"},
         "params": {"controls", "choices", "buttons", "metrics", "fields", "note", "note_id", "title", "id"},
+        "chart": {"title", "x_label", "y_label", "series", "cursor_x", "threshold_y", "diagonal", "markers"},
+        "formula": {"title", "expression", "symbols", "note"}, "flow": {"title", "nodes", "edges"},
+        "compare": {"title", "panels", "headers", "rows"},
+        "code": {"title", "language", "text", "lines", "tone", "note"},
+        "box": {"title", "text", "items", "note"}, "dashboard": {"title", "stats", "note"},
         "tool-screen": {"pattern", "id", "label", "columns", "rows", "start", "end", "ticks", "year", "month",
                         "events", "weekdays", "entries", "items", "selected", "list_label", "empty", "headers",
                         "caption", "approve_label", "reject_label", "steps", "current", "next_label", "stats",
@@ -902,6 +907,10 @@ def _page_block(block: Any, *, depth: int, static_only: bool = False) -> str:
                              old_label=_spec_text(block.get("old_label", "旧"), "revision old label", limit=100, required=True),
                              new_label=_spec_text(block.get("new_label", "新"), "revision new label", limit=100, required=True),
                              id=block.get("id"))
+    if kind in ("chart", "formula", "flow", "compare", "code", "box", "dashboard"):
+        from pswlib.diagram import DIAGRAM_BLOCKS   # 📈 diagram blocks live in pswlib/diagram.py
+
+        return DIAGRAM_BLOCKS[kind][0]({k: v for k, v in block.items() if k != "type"})
     if kind == "tool-screen":
         pattern = block.get("pattern")
         if pattern not in TOOL_SCREEN_PATTERNS:
@@ -1199,6 +1208,10 @@ def _terminal_draw_block(block: dict[str, Any], room: int) -> list[str]:
         return [f"{block['label']} ▕{'█' * filled}{'░' * (20 - filled)}▏ {_terminal_show(value)} / {_terminal_show(maximum)}"]
     if kind == "revision":
         return [f"✏️ {block.get('old_label', '旧')}: {block['old']} → {block.get('new_label', '新')}: {block['new']}"]
+    if kind in ("chart", "formula", "flow", "compare", "code", "box", "dashboard"):
+        from pswlib.diagram import DIAGRAM_BLOCKS
+
+        return DIAGRAM_BLOCKS[kind][1]({k: v for k, v in block.items() if k != "type"})
     if kind == "tool-screen":
         return [f"🖥 tool-screen:{block.get('pattern', '?')}"]
     if kind == "notice":
@@ -1248,7 +1261,7 @@ def _terminal_nested(items: list, room: int) -> list[str]:
 def _drawn_sentences(value: Any, inline: Any, key: str = "") -> Any:
     """The same blocks with the marks of their sentences read by ``inline``, for the terminal's boxes."""
     if isinstance(value, dict):
-        if value.get("type") in ("output", "revision"):
+        if value.get("type") in ("output", "revision", "code", "formula", "chart", "flow", "compare", "box", "dashboard"):
             return value
         return {name: _drawn_sentences(item, inline, name) for name, item in value.items()}
     if isinstance(value, list):
@@ -1311,6 +1324,10 @@ def page_fragment_css(fragment: str) -> str:
     if at:
         css += ",".join(f'.ui-nav-sections:has(>[data-ui-nav-at="{n}"][open])>.ui-navbar li:nth-child({n})>a' for n in range(1, at + 1)) + (
             "{padding-block-end:4px;border-block-end:4px solid var(--ui-accent);font-weight:700}")
+    if any(name in fragment for name in ("ui-chart", "ui-formula", "ui-flow", "ui-compare", "ui-code", "ui-workshop")):
+        from pswlib.diagram import DIAGRAM_CSS
+
+        css += DIAGRAM_CSS
     if "data-ui-ground" in fragment:
         css += css_source("output.css")
     if "ui-toggle-row" in fragment:
@@ -1522,7 +1539,7 @@ def page_document(spec: Any, *, layouts: Any = None, module_base: str | None = N
     ``text`` (paragraphs; ``muted``), ``output`` (preformatted), ``table`` (headers, rows, caption), ``card`` /
     ``section`` (title, text, nested blocks), ``links``, ``image``, ``kv`` (key–value rows), ``badges``
     (``{text, status: pass|fail}``), ``revision`` (old, new, optional old_label, new_label and id),
-    ``stats`` (items [label, value, optional hint]), ``notice`` (text, optional title and tone info|warn|block: a callout), ``face`` (the round face: optional wear from
+    ``stats`` (items [label, value, optional hint]), ``chart`` (series of [x, y] points, line or scatter, with legend, cursor_x, threshold_y, diagonal, markers), ``formula`` (expression and symbol definitions), ``flow`` (nodes and edges), ``compare`` (normal/mutated panels and check/cross/arrow table cells), ``code`` (language and text, or ui-mock lines and tone), ``box`` (true-size items with tones), ``dashboard`` (stat cards), ``notice`` (text, optional title and tone info|warn|block: a callout), ``face`` (the round face: optional wear from
     ``round_face_wear``, colors by part or worn item, an expression from ``round_face_expressions`` or eyes and mouth from
     ``round_face_looks`` (eyes, mouth, and cheeks ``round`` or ``none``), size 32..256 and label; or an emoji, drawn when ``round_face_emoji`` has it and shown as text otherwise),
     ``stepper`` (2..8 steps, each text or ``{label, note?}``, and the current step number from 1; earlier steps show ✓, one past the last

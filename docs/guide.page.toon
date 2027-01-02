@@ -4,7 +4,7 @@ theme: auto
 description: HTML・CSS・JS を Python から組む共通の部品とテーマ。表紙（UI の見本）とは別に、機能をコードから全部並べる。
 icon: ./icon.png
 favicon: ./favicon.png
-blocks[3]:
+blocks[4]:
   - type: badges
     items[3]: 🧰 標準ライブラリのみ,🐍 Python 3.12+,🟩 Node は py_launch.cjs 経由
   - type: tabs
@@ -281,3 +281,26 @@ blocks[3]:
         items[2]{label,href}:
           🎛️ 表紙,./ui.html
           📄 pysaiyanweboo.py,"https://github.com/myon-bioinformatics/PySaiyanWeBoo/blob/main/pysaiyanweboo.py"
+  - type: section
+    title: 📈 図の部品（作例）
+    blocks[3]:
+      - type: flow
+        title: 入力から出力まで（作例）
+        nodes[3]{id,label,state}:
+          input,入力,pass
+          check,確認,changed
+          output,出力,pass
+        edges[2]{from,to,label}:
+          input,check,渡す
+          check,output,描く
+      - type: dashboard
+        title: 件数（作例）
+        stats[3]{label,value,hint}:
+          入力,12,件
+          確認済み,9,件
+          残り,3,件
+      - type: box
+        title: 実寸比（作例）
+        items[2]{label,width,height,note,tone}:
+          通常,160,80,,success
+          空,160,0,高さ0,danger
