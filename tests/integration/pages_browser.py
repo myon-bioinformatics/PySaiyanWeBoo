@@ -4068,6 +4068,85 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_site_chrome_neutral_startup_preserves_paint_focus_and_fallback(self):
+        """The real shared header waits for gear without delaying content. Deferred failure and no JS expose authored controls."""
+        links = [{"label": "🏠 Home", "href": "./index.html"}]
+        site = {"face_preference": "startup-fixture", "favicon": "./favicon.svg"}
+        def document(title):
+            return chromelib.add_site_chrome(pagelib.render_document(title=title, theme="modern",
+                trusted_html='<main id="content" class="ui-page"><h1>Guide content</h1><a href="index.html">Home</a></main>'),
+                links, site=site, svg_icons=True)
+        home, target = document("Home"), document("Guide")
+        modules = [m for m in re.finditer(r'<script type="module">(.*?)</script>', target, re.S)
+                   if 'export function bindChrome(' in m[1]]
+        self.assertEqual(len(modules), 1)
+        module = modules[0]
+        target = target[:module.start()] + '<script type="module" src="startup-chrome.js"></script>' + target[module.end():]
+        with serve_pages({"index.html": home, "target.html": target, "startup-chrome.js": module[1],
+                          "favicon.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>'}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width, failed in ((320, False), (1280, False), (320, True)):
+                    with self.subTest(width=width, failed=failed):
+                        context = browser.new_context(viewport={"width": width, "height": 800})
+                        pending, errors = [], []
+                        context.add_init_script("""window.firstRealHeader=null;
+                          const first=()=>{const chrome=document.querySelector('[data-ui-chrome]'),home=chrome?.querySelector('.ui-world-home');
+                            if(home?.getClientRects().length&&getComputedStyle(home).visibility==='visible'){
+                              firstRealHeader={lang:chrome.lang,theme:document.body.dataset.uiTheme};return}
+                            requestAnimationFrame(first)};requestAnimationFrame(first);""")
+                        page = context.new_page()
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.route("**/startup-chrome.js", lambda route: pending.append(route))
+                        try:
+                            page.goto(origin + "/index.html")
+                            chrome = page.locator("[data-ui-chrome]")
+                            expect(chrome).to_have_attribute("data-js", "")
+                            settings = chrome.locator('[data-menu="settings"]')
+                            summary = settings.locator(":scope > summary")
+                            summary.click()
+                            settings.locator("[data-ui-theme-switch]").select_option("github-like")
+                            settings.locator("[data-lang]").select_option("ar")
+                            summary.click()
+                            with page.expect_request("**/startup-chrome.js"):
+                                page.goto(origin + "/target.html", wait_until="commit")
+                            placeholder = chrome.locator("[data-ui-chrome-placeholder]")
+                            expect(placeholder).to_be_visible()
+                            expect(placeholder.locator("progress")).to_be_visible()
+                            expect(page.locator("#content")).to_be_visible()
+                            actual = chrome.locator(".ui-world-home")
+                            expect(actual).to_be_hidden()
+                            neutral_home = placeholder.locator("a")
+                            expect(neutral_home).to_have_attribute("href", "./index.html")
+                            neutral_home.focus()
+                            expect(neutral_home).to_be_focused()
+                            self.assertIsNone(page.evaluate("firstRealHeader"))
+                            self.assertEqual(len(pending), 1)
+                            route = pending.pop()
+                            route.abort() if failed else route.continue_()
+                            page.wait_for_load_state("domcontentloaded")
+                            expect(placeholder).to_be_hidden()
+                            expect(actual).to_be_visible()
+                            expect(actual).to_be_focused()
+                            expect(page.locator("#content")).to_be_visible()
+                            page.wait_for_function("firstRealHeader !== null")
+                            self.assertEqual(page.evaluate("firstRealHeader"),
+                                             {"lang": "en", "theme": "modern"} if failed else {"lang": "ar", "theme": "github-like"})
+                            self.assertFalse(page.locator("html").evaluate("e=>e.hasAttribute('data-ui-chrome-startup')"))
+                            self.assertEqual(errors, [])
+                        finally:
+                            for route in pending:
+                                route.abort()
+                            context.close()
+                with browser.new_context(java_script_enabled=False, viewport={"width": 320, "height": 800}) as context:
+                    page = context.new_page()
+                    page.goto(origin + "/target.html")
+                    expect(page.locator("[data-ui-chrome-placeholder]")).to_be_hidden()
+                    expect(page.locator("[data-ui-chrome] .ui-world-home")).to_be_visible()
+                    expect(page.locator("#content")).to_be_visible()
+            finally:
+                browser.close()
+
     def test_long_prose_tokens_wrap_inside_panels_without_changing_pre_or_tables(self):
         """Ordinary guide prose must wrap before the page edge, including technical identifiers."""
         token = "size/sha256/compressed_size/restore/spell" * 4

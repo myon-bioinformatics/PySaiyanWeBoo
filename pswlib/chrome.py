@@ -57,6 +57,25 @@ def _site_chrome_doors(site: dict[str, Any], page: str, home: Any, places: list[
     return doors
 
 
+# The common header waits for its own real binding, not the page's paint. No preference is read here.
+# A browser with no script still sees the authored header; deferred module failure is released at DOMContentLoaded.
+CHROME_STARTUP_JS = r"""(()=>{
+ const doc=document,d=doc.documentElement,selector='[data-ui-chrome][data-ui-chrome-startup]';
+ if(doc.readyState!=='loading')return;
+ d.dataset.uiChromeStartup='';
+ const reveal=root=>{if(!root?.matches(selector)||root.hasAttribute('data-ui-chrome-startup-ready'))return;
+  const keep=root.contains(doc.activeElement)&&doc.activeElement?.matches('[data-ui-chrome-placeholder] a');
+  root.dataset.uiChromeRevealing='';root.dataset.uiChromeStartupReady='';
+  requestAnimationFrame(()=>{if(keep&&(doc.activeElement===doc.body||doc.activeElement?.matches('[data-ui-chrome-placeholder] a')))
+   root.querySelector('.ui-world-home,[data-menu="home"]>summary')?.focus({preventScroll:true});
+   delete root.dataset.uiChromeRevealing})};
+ const ready=event=>reveal(doc.getElementById(event.detail?.id||''));
+ doc.addEventListener('ui-chrome-ready',ready);
+ doc.addEventListener('DOMContentLoaded',()=>{for(const root of doc.querySelectorAll(selector))reveal(root);
+  delete d.dataset.uiChromeStartup;doc.removeEventListener('ui-chrome-ready',ready)},{once:true});
+})();"""
+
+
 @_from_entry
 def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = None, views: dict[str, str] | None = None,
                     svg_icons: bool = False, _back_nav: bool = False, _test_id: str | None = None) -> str:
@@ -74,7 +93,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     🌐 Every word these parts put on the page follows ⚙️'s language: the chrome's own, 🫧's, the foot's, a link named by a catalogue
     word (the way back's ポートフォリオ and GitHub リポジトリ, found by its words) and the stand-in line of a page that says nothing of
     itself; the page's own words stay as they are. The page's ``<html lang>`` says the language of its own words (``page_language``),
-    and the chrome starts in it. Colors a page does not carry yet (the token-only themes, github-like) come with the chrome.
+    and the chrome starts in it. A neutral, nonblocking header placeholder lasts until the common settings and header bind; a
+    failure or scriptless page falls back to the authored header. Colors a page does not carry yet (the token-only themes, github-like) come with the chrome.
 
     What the page declares for the header (``chrome_rows_script``) is placed (``chrome_hosting``), and ``views``, a screen's panels
     (name → document), bring theirs while they show. ``site`` is what a site of its own says instead (all optional, data only):
@@ -110,7 +130,8 @@ def add_site_chrome(page: str, links: Any, *, title: str = "GUIDE", site: Any = 
     spec = {"lang": lang, **({"home": home} if home else {}), **({"doors": doors} if doors else {}),
             "tools": {**{mark: {"label": words, "href": href} for mark, words, href in places[1:]}, **site.get("tools", {})},
             "words": site.get("words", {}), "spell": site.get("spell"), **{k: site[k] for k in ("settings", "page_formats", "artifact_spell", "favicon", "face_preference", "table_spacing") if k in site}, "board": {"title": title, "items": (lines + list(items))[:12]}}
-    head = component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons)
+    head = component_parts("chrome", chrome_hosting(spec, page, views), svg_icons=svg_icons, startup=True)
+    head["head_js"] = CHROME_STARTUP_JS
     # A scoped round-face editor owns the home identity; it needs no second blinking face or independent controls.
     face = None if spec.get("face_preference") else component_parts("gaze-avatar", label=_CHROME_WORDS["blink"][0])
     if face:
@@ -1067,6 +1088,14 @@ def _chrome_home_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str
 
 
 @_from_entry
+def _chrome_startup_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str:
+    """One neutral progress surface, no translated words or second preference store."""
+    homes = chrome["home"] if isinstance(chrome["home"], list) else [{"href": chrome["home"]}] if chrome["home"] else []
+    home = (f'<a href="{escape(homes[0]["href"], quote=True)}" aria-label="🏠">{_chrome_icon("🏠", svg_icons)}</a>' if homes else "")
+    return f'<div data-ui-chrome-placeholder translate="no">{home}<progress aria-label="⏳"></progress></div>'
+
+
+@_from_entry
 def _chrome_board_html(board: dict[str, Any] | None) -> str:
     if not board:
         return ""
@@ -1085,7 +1114,7 @@ def _chrome_board_html(board: dict[str, Any] | None) -> str:
 
 
 @_from_entry
-def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
+def chrome_html(spec: Any = None, *, svg_icons: bool = False, startup: bool = False) -> str:
     """🧰 The chrome as one ``<div>`` (the page's own ``<header>`` stays the page's): the board, then 🔗 (where the site leads: a link
     emoji of the page, such as 🐙, is a row of it), the page's other header emoji, ⭐, ⚙️ and 🏠 (a menu when ``home`` lists more than
     the top); the side holds 🗒️ (the places, then the view's contents: its h2 to h4), the page's side emoji, 📂, 💾, 📋, 🚪 (``doors``:
@@ -1097,6 +1126,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
     chrome.js (``bindChrome()``); ``add_part(page, parts, at="top", scope=".ui-chrome")`` puts it on a built page.
 
     ``svg_icons=True`` opts into the bundled Omakase System Icons for common controls; the default is the original emoji HTML.
+    ``startup=True`` is used by add_site_chrome together with its early nonblocking script on full documents.
 
     Without JavaScript the board scrolls (one lap in 24 s; the script sets the lap by its length), 🔗 🏠 and 🚪 lead, and a 🗒️
     that has rows of its own opens (a ``<details>``); ⭐ ⚙️ ⋯, the ☆ and the listed sections wait for the script."""
@@ -1185,8 +1215,10 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False) -> str:
                     f'<div data-chrome-slot="more">{_chrome_rows_html(view["screen"])}</div>'
                     f'<div data-chrome-slot="save">{_chrome_rows_html(view["save"])}{_chrome_artifact_spell(view, "write")}</div>'
                     f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
-    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{face_preference}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
-            f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}{_chrome_icon_notice(svg_icons)}</div>')
+    pending_attr = ' data-ui-chrome-startup' if startup else ""
+    pending = _chrome_startup_html(chrome, svg_icons=svg_icons) if startup else ""
+    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{face_preference}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}{pending_attr}>{shown}'
+            f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}{_chrome_icon_notice(svg_icons)}{pending}</div>')
 
 
 @_from_entry
