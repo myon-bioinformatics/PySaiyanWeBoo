@@ -4068,6 +4068,144 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_deferred_hash_route_shows_pending_target_and_keeps_latest_fragment(self):
+        """A slow deferred navigation must never leave the previous tool interactive under the new URL."""
+        doc = lambda title, body: f'<html><head><title>{title}</title></head><body>{body}</body></html>'
+        views = [
+            {'source': 'index.html#search', 'document': doc('Search', '<main><input id="draft" aria-label="Draft">'
+              '<input type="file" data-chrome-io="Search file"><dialog id="old-dialog">Old</dialog></main>')},
+            {'source': 'index.html#document', 'document': doc('Document', '<main><p>Document</p><h2 id="doc-deep" style="margin-top:1800px">Deep</h2></main>')},
+            {'source': 'index.html#other', 'document': doc('Other', '<main><p id="other-content">Other</p></main>')},
+            {'source': 'index.html#missing', 'document': doc('Missing', '<main><p>Not fetched</p></main>')},
+        ]
+        deferred = {name: f'views/{name}.html' for name in ('document', 'other', 'missing')}
+        door = '<select data-door-select>' + ''.join(f'<option value="#{name}">{name}</option>' for name in ('home','search','document','doc-deep','other','missing')) + '</select>'
+        page_html = pagelib.add_part(pagelib.render_document(title='Host', trusted_html=door, css=sourceslib.bundled_css()),
+                                componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')
+        page_html = pagelib.add_part(page_html, componentslib.component_parts('views', views, at='index.html', deferred=deferred))
+        files = viewslib.view_files(views, at='index.html', deferred=deferred)
+        with serve_pages({'index.html': page_html, **files}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ('terminal', 'github-like'):
+                        page = browser.new_page(viewport={'width': width, 'height': 800})
+                        errors, pending, requests = [], {}, []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        def hold(route):
+                            name = route.request.url.rsplit('/', 1)[-1]
+                            requests.append(name)
+                            pending.setdefault(name, route)
+                        page.route('**/views/*.html', hold)
+                        base = origin + '/index.html'
+                        page.goto(base + '#molecule-viewer')
+                        page.wait_for_function("globalThis.uiViews?.current === 'home'")
+                        notice = page.locator('[data-ui-view-not-found]')
+                        expect(notice).to_be_visible()
+                        expect(notice).to_contain_text('not found')
+                        expect(notice.get_by_role('link', name='View list')).to_have_attribute('href', '#home')
+                        notice.get_by_role('link').click()
+                        expect(notice).to_have_count(0)
+                        page.goto(base + '#search')
+                        page.wait_for_function("globalThis.uiViews?.current === 'search'")
+                        expect(notice).to_have_count(0)
+                        settings = page.locator('.ui-chrome [data-menu="settings"]')
+                        settings.locator('> summary').click()
+                        settings.locator('[data-ui-theme-switch]').select_option(theme)
+                        settings.locator('> summary').click()
+                        page.fill('#draft', 'unsaved')
+                        page.evaluate("document.getElementById('old-dialog').show()")
+                        page.locator('.ui-chrome [data-menu="open"] > summary').click()
+                        page.goto(base + '#document?edit=search')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'document'")
+                        expect(page.locator('#document [role=status]')).to_be_visible()
+                        self.assertEqual(page.evaluate("""() => [document.querySelector('[data-ui-view]:not([hidden])').id,
+                          document.getElementById('search').inert, uiViews.current, document.title]"""), ['document', True, 'search', 'Document'])
+                        self.assertEqual(page.input_value('[data-door-select]'), '#document')
+                        self.assertFalse(page.locator('.ui-chrome [data-menu="open"]').evaluate('el=>el.open'))
+                        expect(page.locator('.ui-chrome [data-menu="open"]')).to_be_hidden()
+                        page.goto(base + '#doc-deep')  # same deferred view, but the newest request includes a fragment
+                        page.wait_for_function("document.querySelector('[data-door-select]').value === '#doc-deep'")
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
+                        pending.pop('document.html').fulfill(status=200, content_type='text/html', body=files['views/document.html'])
+                        page.wait_for_function("uiViews.current === 'document' && !document.documentElement.dataset.uiViewLoading && scrollY>500")
+                        expect(page.locator('#doc-deep')).to_be_visible()
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
+                        self.assertIsNone(page.locator('#document').get_attribute('aria-busy'))
+                        # A stale completion cannot steal active view, its DOM or its unsent draft.
+                        page.goto(base + '#other')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'other'")
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        pending.pop('other.html').fulfill(status=200, content_type='text/html', body=files['views/other.html'])
+                        page.wait_for_function("!document.querySelector('#other template').hasAttribute('data-src')")
+                        self.assertEqual(page.input_value('#draft'), 'unsaved')
+                        page.evaluate("document.documentElement.lang = 'ja'; location.hash = '%invalid'")
+                        expect(notice).to_be_visible()
+                        expect(notice).to_contain_text('見つかりません')
+                        expect(notice.get_by_role('link', name='一覧へ')).to_be_visible()
+                        self.assertEqual(page.evaluate('uiViews.current'), 'search')
+                        self.assertEqual(page.input_value('#draft'), 'unsaved')
+                        page.evaluate("location.hash = 'search'")
+                        expect(notice).to_have_count(0)
+                        page.evaluate("new Promise(done => { document.querySelector('[data-door-select]').id = 'host-anchor'; addEventListener('hashchange', () => done(), {once:true}); location.hash = 'host-anchor' })")
+                        expect(notice).to_have_count(0)
+                        page.evaluate("location.hash = 'search'")
+                        self.assertFalse(page.locator('#old-dialog').evaluate('el=>el.open'))
+                        self.assertEqual(page.input_value('[data-door-select]'), '#search')
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        pending.pop('missing.html').fulfill(status=404, content_type='text/plain', body='not found')
+                        page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
+                        error = page.locator('#missing [data-ui-view-error]')
+                        expect(error).to_be_visible()
+                        expect(error).to_contain_text('読み込めませんでした')
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
+                        self.assertIsNone(page.locator('#missing').get_attribute('aria-busy'))
+                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
+                        self.assertEqual(requests.count('missing.html'), 1)
+                        # One explicit re-entry retries; another fragment for that same view shares the pending request.
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        page.goto(base + '#missing?retry=1')
+                        page.wait_for_function("location.hash === '#missing?retry=1'")
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
+                        self.assertEqual(requests.count('missing.html'), 2)
+                        pending.pop('missing.html').abort()
+                        expect(error).to_be_visible()
+                        self.assertEqual(requests.count('missing.html'), 2)  # no automatic retry
+                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
+                        # A failure after leaving cannot steal the active draft or render an error into the other view.
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        with page.expect_response(lambda response: response.url.endswith('/views/missing.html') and response.status == 503):
+                            pending.pop('missing.html').fulfill(status=503, body='unavailable')
+                        # Let the rejected fetch and its promise callbacks settle before the next explicit user action.
+                        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                        self.assertEqual(page.input_value('#draft'), 'unsaved')
+                        expect(error).to_have_count(0)
+                        # After the stale failure settles, the next explicit visit fetches again and mounts the real view.
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        pending.pop('missing.html').fulfill(status=200, content_type='text/html', body=files['views/missing.html'])
+                        page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
+                        expect(page.locator('#missing main')).to_have_text('Not fetched')
+                        expect(error).to_have_count(0)
+                        self.assertEqual(requests.count('missing.html'), 4)
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
+                        self.assertEqual(errors, [])
+                        page.close()
+            finally:
+                browser.close()
+
+
     def test_site_chrome_neutral_startup_preserves_paint_focus_and_fallback(self):
         """The real shared header waits for gear without delaying content. Deferred failure and no JS expose authored controls."""
         links = [{"label": "🏠 Home", "href": "./index.html"}]
@@ -10369,143 +10507,6 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                     self.assertEqual(errors, [])
                 finally:
                     browser.close()
-
-    def test_deferred_hash_route_shows_pending_target_and_keeps_latest_fragment(self):
-        """A slow deferred navigation must never leave the previous tool interactive under the new URL."""
-        doc = lambda title, body: f'<html><head><title>{title}</title></head><body>{body}</body></html>'
-        views = [
-            {'source': 'index.html#search', 'document': doc('Search', '<main><input id="draft" aria-label="Draft">'
-              '<input type="file" data-chrome-io="Search file"><dialog id="old-dialog">Old</dialog></main>')},
-            {'source': 'index.html#document', 'document': doc('Document', '<main><p>Document</p><h2 id="doc-deep" style="margin-top:1800px">Deep</h2></main>')},
-            {'source': 'index.html#other', 'document': doc('Other', '<main><p id="other-content">Other</p></main>')},
-            {'source': 'index.html#missing', 'document': doc('Missing', '<main><p>Not fetched</p></main>')},
-        ]
-        deferred = {name: f'views/{name}.html' for name in ('document', 'other', 'missing')}
-        door = '<select data-door-select>' + ''.join(f'<option value="#{name}">{name}</option>' for name in ('home','search','document','doc-deep','other','missing')) + '</select>'
-        page_html = pagelib.add_part(pagelib.render_document(title='Host', trusted_html=door, css=sourceslib.bundled_css()),
-                                componentslib.component_parts('chrome', {}), at='top', scope='.ui-chrome')
-        page_html = pagelib.add_part(page_html, componentslib.component_parts('views', views, at='index.html', deferred=deferred))
-        files = viewslib.view_files(views, at='index.html', deferred=deferred)
-        with serve_pages({'index.html': page_html, **files}) as origin, sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            try:
-                for width in (320, 1280):
-                    for theme in ('terminal', 'github-like'):
-                        page = browser.new_page(viewport={'width': width, 'height': 800})
-                        errors, pending, requests = [], {}, []
-                        page.on('pageerror', lambda error: errors.append(str(error)))
-                        def hold(route):
-                            name = route.request.url.rsplit('/', 1)[-1]
-                            requests.append(name)
-                            pending.setdefault(name, route)
-                        page.route('**/views/*.html', hold)
-                        base = origin + '/index.html'
-                        page.goto(base + '#molecule-viewer')
-                        page.wait_for_function("globalThis.uiViews?.current === 'home'")
-                        notice = page.locator('[data-ui-view-not-found]')
-                        expect(notice).to_be_visible()
-                        expect(notice).to_contain_text('not found')
-                        expect(notice.get_by_role('link', name='View list')).to_have_attribute('href', '#home')
-                        notice.get_by_role('link').click()
-                        expect(notice).to_have_count(0)
-                        page.goto(base + '#search')
-                        page.wait_for_function("globalThis.uiViews?.current === 'search'")
-                        expect(notice).to_have_count(0)
-                        settings = page.locator('.ui-chrome [data-menu="settings"]')
-                        settings.locator('> summary').click()
-                        settings.locator('[data-ui-theme-switch]').select_option(theme)
-                        settings.locator('> summary').click()
-                        page.fill('#draft', 'unsaved')
-                        page.evaluate("document.getElementById('old-dialog').show()")
-                        page.locator('.ui-chrome [data-menu="open"] > summary').click()
-                        page.goto(base + '#document?edit=search')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'document'")
-                        expect(page.locator('#document [role=status]')).to_be_visible()
-                        self.assertEqual(page.evaluate("""() => [document.querySelector('[data-ui-view]:not([hidden])').id,
-                          document.getElementById('search').inert, uiViews.current, document.title]"""), ['document', True, 'search', 'Document'])
-                        self.assertEqual(page.input_value('[data-door-select]'), '#document')
-                        self.assertFalse(page.locator('.ui-chrome [data-menu="open"]').evaluate('el=>el.open'))
-                        expect(page.locator('.ui-chrome [data-menu="open"]')).to_be_hidden()
-                        page.goto(base + '#doc-deep')  # same deferred view, but the newest request includes a fragment
-                        page.wait_for_function("document.querySelector('[data-door-select]').value === '#doc-deep'")
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
-                        pending.pop('document.html').fulfill(status=200, content_type='text/html', body=files['views/document.html'])
-                        page.wait_for_function("uiViews.current === 'document' && !document.documentElement.dataset.uiViewLoading && scrollY>500")
-                        expect(page.locator('#doc-deep')).to_be_visible()
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
-                        self.assertIsNone(page.locator('#document').get_attribute('aria-busy'))
-                        # A stale completion cannot steal active view, its DOM or its unsent draft.
-                        page.goto(base + '#other')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'other'")
-                        page.goto(base + '#search')
-                        page.wait_for_function("uiViews.current === 'search'")
-                        pending.pop('other.html').fulfill(status=200, content_type='text/html', body=files['views/other.html'])
-                        page.wait_for_function("!document.querySelector('#other template').hasAttribute('data-src')")
-                        self.assertEqual(page.input_value('#draft'), 'unsaved')
-                        page.evaluate("document.documentElement.lang = 'ja'; location.hash = '%invalid'")
-                        expect(notice).to_be_visible()
-                        expect(notice).to_contain_text('見つかりません')
-                        expect(notice.get_by_role('link', name='一覧へ')).to_be_visible()
-                        self.assertEqual(page.evaluate('uiViews.current'), 'search')
-                        self.assertEqual(page.input_value('#draft'), 'unsaved')
-                        page.evaluate("location.hash = 'search'")
-                        expect(notice).to_have_count(0)
-                        page.evaluate("new Promise(done => { document.querySelector('[data-door-select]').id = 'host-anchor'; addEventListener('hashchange', () => done(), {once:true}); location.hash = 'host-anchor' })")
-                        expect(notice).to_have_count(0)
-                        page.evaluate("location.hash = 'search'")
-                        self.assertFalse(page.locator('#old-dialog').evaluate('el=>el.open'))
-                        self.assertEqual(page.input_value('[data-door-select]'), '#search')
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
-                        page.goto(base + '#missing')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        pending.pop('missing.html').fulfill(status=404, content_type='text/plain', body='not found')
-                        page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
-                        error = page.locator('#missing [data-ui-view-error]')
-                        expect(error).to_be_visible()
-                        expect(error).to_contain_text('読み込めませんでした')
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
-                        self.assertIsNone(page.locator('#missing').get_attribute('aria-busy'))
-                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
-                        self.assertEqual(requests.count('missing.html'), 1)
-                        # One explicit re-entry retries; another fragment for that same view shares the pending request.
-                        page.goto(base + '#search')
-                        page.wait_for_function("uiViews.current === 'search'")
-                        page.goto(base + '#missing')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        page.goto(base + '#missing?retry=1')
-                        page.wait_for_function("location.hash === '#missing?retry=1'")
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
-                        self.assertEqual(requests.count('missing.html'), 2)
-                        pending.pop('missing.html').abort()
-                        expect(error).to_be_visible()
-                        self.assertEqual(requests.count('missing.html'), 2)  # no automatic retry
-                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
-                        # A failure after leaving cannot steal the active draft or render an error into the other view.
-                        page.goto(base + '#search')
-                        page.wait_for_function("uiViews.current === 'search'")
-                        page.goto(base + '#missing')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        page.goto(base + '#search')
-                        page.wait_for_function("uiViews.current === 'search'")
-                        with page.expect_response(lambda response: response.url.endswith('/views/missing.html') and response.status == 503):
-                            pending.pop('missing.html').fulfill(status=503, body='unavailable')
-                        # Let the rejected fetch and its promise callbacks settle before the next explicit user action.
-                        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-                        self.assertEqual(page.input_value('#draft'), 'unsaved')
-                        expect(error).to_have_count(0)
-                        # After the stale failure settles, the next explicit visit fetches again and mounts the real view.
-                        page.goto(base + '#missing')
-                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        pending.pop('missing.html').fulfill(status=200, content_type='text/html', body=files['views/missing.html'])
-                        page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
-                        expect(page.locator('#missing main')).to_have_text('Not fetched')
-                        expect(error).to_have_count(0)
-                        self.assertEqual(requests.count('missing.html'), 4)
-                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
-                        self.assertEqual(errors, [])
-                        page.close()
-            finally:
-                browser.close()
 
     def test_switching_views_back_and_forth_adds_no_style_script_canvas_image_id_or_listener(self):
         """♻️ #689: a joined view leaves the document when another shows (its <style>, <script>, canvas, image and ids with it) and comes
