@@ -4070,6 +4070,8 @@ class PartsBrowserTests(unittest.TestCase):
 
     def test_deferred_hash_route_shows_pending_target_and_keeps_latest_fragment(self):
         """A slow deferred navigation must never leave the previous tool interactive under the new URL."""
+        from time import monotonic
+
         doc = lambda title, body: f'<html><head><title>{title}</title></head><body>{body}</body></html>'
         views = [
             {'source': 'index.html#search', 'document': doc('Search', '<main><input id="draft" aria-label="Draft">'
@@ -4092,11 +4094,31 @@ class PartsBrowserTests(unittest.TestCase):
                         page = browser.new_page(viewport={'width': width, 'height': 800})
                         errors, pending, requests = [], {}, []
                         page.on('pageerror', lambda error: errors.append(str(error)))
+                        # Observe the actual stale HTTP failure settling in the page's fetch promise, not merely
+                        # Playwright receiving response headers. The router gets the original Promise unchanged.
+                        page.add_init_script("""window.routeTestStaleFailures = 0;
+                            const nativeFetch = window.fetch;
+                            window.fetch = function (...args) {
+                                const request = Reflect.apply(nativeFetch, this, args);
+                                request.then(response => {
+                                    if (response.status === 503 && response.url.endsWith('/views/missing.html'))
+                                        setTimeout(() => window.routeTestStaleFailures++, 0);
+                                }, () => {});
+                                return request;
+                            };""")
                         def hold(route):
                             name = route.request.url.rsplit('/', 1)[-1]
                             requests.append(name)
                             pending.setdefault(name, route)
                         page.route('**/views/*.html', hold)
+                        def held(name):
+                            # Loading UI is set synchronously, before Playwright may deliver its route callback.
+                            # Pump the browser until the exact intercepted request is observed (not a product delay).
+                            deadline = monotonic() + 5
+                            while name not in pending and monotonic() < deadline:
+                                page.wait_for_timeout(10)
+                            self.assertIn(name, pending, (requests, page.evaluate("uiViews.current")))
+                            return pending.pop(name)
                         base = origin + '/index.html'
                         page.goto(base + '#molecule-viewer')
                         page.wait_for_function("globalThis.uiViews?.current === 'home'")
@@ -4128,7 +4150,7 @@ class PartsBrowserTests(unittest.TestCase):
                         page.goto(base + '#doc-deep')  # same deferred view, but the newest request includes a fragment
                         page.wait_for_function("document.querySelector('[data-door-select]').value === '#doc-deep'")
                         self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
-                        pending.pop('document.html').fulfill(status=200, content_type='text/html', body=files['views/document.html'])
+                        held('document.html').fulfill(status=200, content_type='text/html', body=files['views/document.html'])
                         page.wait_for_function("uiViews.current === 'document' && !document.documentElement.dataset.uiViewLoading && scrollY>500")
                         expect(page.locator('#doc-deep')).to_be_visible()
                         self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
@@ -4138,7 +4160,7 @@ class PartsBrowserTests(unittest.TestCase):
                         page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'other'")
                         page.goto(base + '#search')
                         page.wait_for_function("uiViews.current === 'search'")
-                        pending.pop('other.html').fulfill(status=200, content_type='text/html', body=files['views/other.html'])
+                        held('other.html').fulfill(status=200, content_type='text/html', body=files['views/other.html'])
                         page.wait_for_function("!document.querySelector('#other template').hasAttribute('data-src')")
                         self.assertEqual(page.input_value('#draft'), 'unsaved')
                         settings.locator('> summary').click()
@@ -4161,7 +4183,7 @@ class PartsBrowserTests(unittest.TestCase):
                         self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
                         page.goto(base + '#missing')
                         page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        pending.pop('missing.html').fulfill(status=404, content_type='text/plain', body='not found')
+                        held('missing.html').fulfill(status=404, content_type='text/plain', body='not found')
                         page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
                         error = page.locator('#missing [data-ui-view-error]')
                         expect(error).to_be_visible()
@@ -4178,8 +4200,9 @@ class PartsBrowserTests(unittest.TestCase):
                         page.goto(base + '#missing?retry=1')
                         page.wait_for_function("location.hash === '#missing?retry=1'")
                         self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
+                        retry = held('missing.html')
                         self.assertEqual(requests.count('missing.html'), 2)
-                        pending.pop('missing.html').abort()
+                        retry.abort()
                         expect(error).to_be_visible()
                         self.assertEqual(requests.count('missing.html'), 2)  # no automatic retry
                         expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
@@ -4191,15 +4214,15 @@ class PartsBrowserTests(unittest.TestCase):
                         page.goto(base + '#search')
                         page.wait_for_function("uiViews.current === 'search'")
                         with page.expect_response(lambda response: response.url.endswith('/views/missing.html') and response.status == 503):
-                            pending.pop('missing.html').fulfill(status=503, body='unavailable')
-                        # Let the rejected fetch and its promise callbacks settle before the next explicit user action.
-                        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                            held('missing.html').fulfill(status=503, body='unavailable')
+                        # The probe's next task follows the rejected fetch and router promise callbacks.
+                        page.wait_for_function("window.routeTestStaleFailures === 1")
                         self.assertEqual(page.input_value('#draft'), 'unsaved')
                         expect(error).to_have_count(0)
                         # After the stale failure settles, the next explicit visit fetches again and mounts the real view.
                         page.goto(base + '#missing')
                         page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
-                        pending.pop('missing.html').fulfill(status=200, content_type='text/html', body=files['views/missing.html'])
+                        held('missing.html').fulfill(status=200, content_type='text/html', body=files['views/missing.html'])
                         page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
                         expect(page.locator('#missing main')).to_have_text('Not fetched')
                         expect(error).to_have_count(0)
