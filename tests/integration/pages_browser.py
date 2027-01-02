@@ -815,6 +815,42 @@ class ThemeWallBrowserTests(unittest.TestCase):
                     browser.close()
 
 
+    def test_long_prose_tokens_wrap_inside_panels_without_changing_pre_or_tables(self):
+        """Ordinary guide prose must wrap before the page edge, including technical identifiers."""
+        token = "size/sha256/compressed_size/restore/spell" * 4
+        prose = "復元時の検査: " + token
+        body = ('<main class="ui-page"><section class="ui-panel"><p id="prose">' + prose + '</p>'
+                '<pre class="ui-output" id="example">' + token + '</pre>'
+                '<table class="ui-table"><tbody><tr><td id="cell">' + token + '</td></tr></tbody></table>'
+                '</section><section class="ui-card"><p id="card">' + prose + '</p></section></main>')
+        with serve_pages({'prose.html': pagelib.render_document(trusted_html=body, title='Guide prose', css=bundled_css())}) as origin:
+            with sync_playwright() as playwright:
+                browser = browser_engine(playwright).launch()
+                try:
+                    for width in (320, 1280):
+                        for theme in ('modern', 'github-like'):
+                            with self.subTest(width=width, theme=theme):
+                                page = browser.new_page(viewport={'width': width, 'height': 937})
+                                try:
+                                    page.goto(origin + '/prose.html')
+                                    page.evaluate('t => document.body.dataset.uiTheme = t', theme)
+                                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                                    for target in ('#prose', '#card'):
+                                        block = page.locator(target)
+                                        self.assertEqual(block.text_content(), prose)
+                                        self.assertTrue(block.evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
+                                    pre, cell = page.locator('#example'), page.locator('#cell')
+                                    self.assertEqual(pre.text_content(), token)
+                                    self.assertEqual(cell.text_content(), token)
+                                    self.assertEqual(pre.evaluate('e => getComputedStyle(e).whiteSpace'), 'pre-wrap')
+                                    self.assertEqual(pre.evaluate('e => getComputedStyle(e).overflowX'), 'auto')
+                                    self.assertEqual(cell.evaluate('e => getComputedStyle(e).overflowWrap'), 'anywhere')
+                                finally:
+                                    page.close()
+                finally:
+                    browser.close()
+
+
 class DangerTokenBrowserTests(unittest.TestCase):
     """modern's --ui-danger is text (error messages, count badges), so it reads at 4.5:1 on the page and panel in every theme."""
 
