@@ -1,7 +1,7 @@
 """Source-level tests of the Tetris-style board replay.
 
 The page draws FluidFullSpeedSimulation ``tetris-board/v1`` frames
-(``tetris_board_ffss.record_playback``). The trace below is a tiny stand-in.
+(``fluidlib.tetris_board_sim.record_tetris_playback``). The trace below is a tiny stand-in.
 """
 
 import copy
