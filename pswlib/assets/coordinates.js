@@ -71,7 +71,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
   if(p.radius_m>0){const a=areaTexts(toleranceArea(p.lat,p.lon,p.radius_m));t.push(w("radius",p.radius_m),w("g_area")+": "+a.google_area_url,w("a_area")+": "+a.apple_area_url)}
   t.push(w("link")+": "+pointLink(p,location.href));return t.join("\n")};
  const preview=$("[data-point-preview]");
- const extras=()=>{if(preview)preview.textContent=current?[current.label,coordinateText(current.lat,current.lon),current.radius_m>0?w("radius",current.radius_m):w("point_only")].filter(Boolean).join("\n"):"";for(const a of box.querySelectorAll("[data-open]")){a.removeAttribute("href");if(a.dataset.open==="place")a.hidden=true}
+ const extras=()=>{if(preview)preview.textContent=current?[current.label,coordinateText(current.lat,current.lon),current.radius_m>0?w("radius",current.radius_m):w("point_only")].filter(Boolean).join("\n"):"";for(const a of box.querySelectorAll("[data-open]")){a.removeAttribute("href");a.hidden=true}
   if(near){near.hidden=true;$("[data-nearby-list]").replaceChildren()}if(shareText)shareText.value="";
   for(const b of box.querySelectorAll("[data-pin],[data-copy],[data-share]"))b.disabled=!current;
   if(!current){if(place)place.value="";return}
@@ -99,7 +99,7 @@ export function bindCoordinates(root=document){return[...root.querySelectorAll("
  // Copy: the clipboard, else the old way (a selected field and execCommand); when neither works the text is left selected for the reader to copy.
  const copy=async t=>{try{await copyText(t)}catch{if(shareText){const d=shareText.closest("details");if(d)d.open=true;shareText.value=t;shareText.focus();shareText.select()}note.textContent=w("uncopied");return}note.textContent=w("copied")};   // the share text sits in the closed details: open them to select it
  for(const el of[lat,lon,radius,zoom,...(name?[name]:[])])el.addEventListener("input",show);for(const r of radios)r.addEventListener("change",show);
- $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
+ $("[data-use-url]").addEventListener("click",()=>{const p=tryParseMapsUrl(url.value);if(!p){out.replaceChildren();current=null;if(note)note.textContent="";extras();status.textContent=w("bad_url");return}setPoint({lat:p[0],lon:p[1],label:""})});
  if(place)place.addEventListener("change",()=>{const p=places.find(p=>p.id===place.value);if(p)setPoint({lat:p.lat,lon:p.lon,label:p.label})});
  if(key&&list){try{const saved=JSON.parse(read()||"[]");if(!Array.isArray(saved))throw new Error("pins");for(const item of saved.slice(0,100)){try{const p=checkedPin(item);if(!pins.some(v=>same(v,p)))pins.push(p)}catch{}}}catch{store.textContent=w("unreadable")}
   $("[data-pin]").addEventListener("click",()=>{if(!current)return;const i=pins.findIndex(p=>same(p,current));if(i<0){if(pins.length>=100){note.textContent=w("full");return}pins.push({...current})}else pins[i]={...current};save();drawPins();show();note.textContent=w("pinned")})}

@@ -4068,6 +4068,138 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_etch_sketch_keyboard_coordinates_and_interrupted_dials(self):
+        """The real shared dials expose bounded stylus coordinates and never draw after cancellation."""
+        from pswlib.etch_sketch_ui import etch_sketch_html
+        with sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 390, 768, 1280):
+                    for theme in ("terminal", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 700}, reduced_motion="reduce",
+                                                    color_scheme="dark" if theme == "terminal" else "light")
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.set_content(pagelib.render_document(css=sourceslib.bundled_css(), theme=theme,
+                                trusted_html='<div style="height:800px"></div>'
+                                  + etch_sketch_html(title="描画", width=480, height=320)
+                                  + '<div style="height:900px"></div>'))
+                            root = page.locator("#etch-sketch")
+                            dx, dy = root.locator('[data-axis=x]'), root.locator('[data-axis=y]')
+                            canvas = root.get_by_role("img", name="描画")
+                            expect(canvas).to_have_attribute("width", "480")
+                            expect(canvas).to_have_attribute("height", "320")
+                            for dial, maximum, middle in ((dx, "480", "240"), (dy, "320", "160")):
+                                expect(dial).to_have_attribute("role", "slider")
+                                expect(dial).to_have_attribute("aria-valuemin", "0")
+                                expect(dial).to_have_attribute("aria-valuemax", maximum)
+                                expect(dial).to_have_attribute("aria-valuenow", middle)
+                            expect(dy).to_have_attribute("aria-orientation", "vertical")
+                            now = lambda dial: int(dial.get_attribute("aria-valuenow"))
+                            angle = lambda dial: dial.evaluate('e=>e.style.getPropertyValue("--angle")')
+                            ink = ("c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;"
+                                   " let n=0; for(let i=0;i<d.length;i+=4)n+=Math.max(0,170-d[i]);return n; }")
+                            self.assertEqual(canvas.evaluate(ink), 0)
+                            root.focus()
+                            page.evaluate("scrollTo(0,650)")
+                            before = page.evaluate("scrollY")
+                            page.keyboard.press("ArrowDown")
+                            self.assertGreater(now(dy), 160)
+                            page.wait_for_timeout(180)
+                            self.assertEqual(page.evaluate("scrollY"), before)
+                            old = now(dx)
+                            page.keyboard.press("D")
+                            self.assertGreater(now(dx), old)
+                            old = now(dx)
+                            page.keyboard.press("d")
+                            self.assertGreater(now(dx), old)
+                            old = now(dx)
+                            page.keyboard.press("Control+d")
+                            self.assertEqual(now(dx), old)
+                            dx.focus()
+                            expect(dx).to_be_focused()
+                            old = now(dy)
+                            page.keyboard.press("ArrowRight")
+                            self.assertEqual(now(dy), old)
+                            page.keyboard.press("End")
+                            self.assertEqual(now(dx), 480)
+                            page.keyboard.press("Home")
+                            self.assertEqual(now(dx), 0)
+                            dy.focus()
+                            expect(dy).to_be_focused()
+                            old = now(dx)
+                            page.keyboard.press("ArrowDown")
+                            self.assertEqual(now(dx), old)
+                            page.keyboard.press("Home")
+                            self.assertEqual(now(dy), 0)
+                            page.keyboard.press("End")
+                            self.assertEqual(now(dy), 320)
+                            # Return the stylus to the middle before checking pointer interruptions.
+                            for _ in range(30): page.keyboard.press("ArrowUp")
+                            dx.focus()
+                            for _ in range(45): page.keyboard.press("ArrowRight")
+                            for dial, cancel in ((dx, "pointercancel"), (dy, "lostpointercapture")):
+                                dial.scroll_into_view_if_needed()
+                                dial.evaluate('e=>e.addEventListener("pointerdown",ev=>e.dataset.testPointer=ev.pointerId)')
+                                r = dial.bounding_box()
+                                x,y = r["x"]+r["width"]/2,r["y"]+r["height"]/2
+                                page.mouse.move(x,y)
+                                page.mouse.down()
+                                initial = angle(dial)
+                                page.mouse.move(x+6,y)
+                                self.assertNotEqual(initial, angle(dial))
+                                held = angle(dial)
+                                pointer = int(dial.get_attribute("data-test-pointer"))
+                                dial.dispatch_event("pointermove", {"pointerId":pointer+17,"clientX":x+30})
+                                dial.dispatch_event("pointercancel", {"pointerId":pointer+17})
+                                self.assertEqual(angle(dial), held)
+                                page.mouse.move(x+9,y)
+                                self.assertNotEqual(angle(dial), held)
+                                if cancel == "pointercancel":
+                                    dial.dispatch_event(cancel, {"pointerId":pointer})
+                                else:
+                                    dial.evaluate("(e,id)=>e.releasePointerCapture(id)",pointer)
+                                held = angle(dial)
+                                page.mouse.move(x+15,y)
+                                self.assertEqual(angle(dial), held)
+                                page.mouse.up()
+                                # A fresh normal drag is still accepted.
+                                page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+5,y);page.mouse.up()
+                                self.assertNotEqual(angle(dial), held)
+                            dy.hover()
+                            old = angle(dy)
+                            page.mouse.wheel(0, 100)
+                            page.wait_for_function("old=>document.querySelector('[data-axis=y]').style.getPropertyValue('--angle')!==old", arg=old)
+                            motion = root.locator(".es-motion")
+                            expect(motion).to_have_attribute("aria-pressed", "false")
+                            page.evaluate("""() => { window.motionRequests=0; window.motionAnswer="denied";
+                              Object.defineProperty(window, "DeviceMotionEvent", {configurable:true, value: {
+                                requestPermission: async()=>{window.motionRequests++; return window.motionAnswer;}
+                              }}); }""")
+                            motion.click()
+                            expect(motion).to_have_attribute("aria-pressed", "false")
+                            self.assertEqual(page.evaluate("motionRequests"), 1)
+                            page.evaluate('motionAnswer="granted"')
+                            motion.click()
+                            expect(motion).to_have_attribute("aria-pressed", "true")
+                            expect(motion).to_have_attribute("aria-disabled", "true")
+                            motion.evaluate("e=>e.click()")
+                            self.assertEqual(page.evaluate("motionRequests"), 2)
+                            before = canvas.evaluate(ink)
+                            self.assertGreater(before, 0)
+                            for _ in range(12):
+                                root.locator(".es-shake").click()
+                                after = canvas.evaluate(ink)
+                                self.assertTrue(after < before or after == 0)
+                                before = after
+                            self.assertEqual(before, 0)
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"),width+1)
+                            self.assertEqual(errors, [])
+                            page.close()
+            finally:
+                browser.close()
+
     def test_deferred_hash_route_shows_pending_target_and_keeps_latest_fragment(self):
         """A slow deferred navigation must never leave the previous tool interactive under the new URL."""
         from time import monotonic
@@ -7823,6 +7955,84 @@ class ChromeChatKeepBrowserTests(unittest.TestCase):
 
 
 class SiteChromeBrowserTests(unittest.TestCase):
+
+    def test_coordinate_invalid_url_clears_current_actions_but_keeps_pins(self):
+        """Failed URL imports leave no stale current location to open/share/copy, including the common chrome menu."""
+        spec = {'id': 'map', 'point': {'lat': 10.5, 'lon': 11.5, 'label': 'Test point'},
+                'pins': 'test-coordinates/1', 'share': True,
+                'places': [{'id': 'point', 'label': 'Test point', 'lat': 10.5, 'lon': 11.5, 'href': '#point'},
+                           {'id': 'other', 'label': 'Other point', 'lat': 10.6, 'lon': 11.5}],
+                'words': {'bad_url': 'Invalid coordinate URL.'}}
+        document = componentslib.component_document("coordinates", spec)
+        document = pagelib.add_part(document, componentslib.component_parts("chrome", {'board': {'title': 'TOOLS', 'items': [{'text': 'Maps'}]}}), at='top', scope='.ui-chrome')
+        with serve_pages({'map.html': document}) as origin, sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (320, 1280):
+                    with self.subTest(width=width):
+                        context = browser.new_context(viewport={'width': width, 'height': 937})
+                        page = context.new_page()
+                        errors, outbound = [], []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        def local_only(route):
+                            if route.request.url.startswith(origin + '/'):
+                                route.continue_()
+                            else:
+                                outbound.append(route.request.url)
+                                route.abort()
+                        page.route('**/*', local_only)
+                        page.goto(origin + '/map.html')
+                        box = page.locator('#map[data-ui-coord][data-js]')
+                        box.wait_for()
+                        menu = page.locator('.ui-chrome [data-menu="more"]')
+                        more = menu.locator('summary')
+                        open_row = menu.get_by_role('button', name='🔗 Open Google Maps', exact=True)
+                        box.locator('[data-pin]').click()
+                        pins = box.locator('[data-pins-list]').inner_text()
+                        held = [box.locator(f'[data-{key}]').input_value() for key in ('lat', 'lon', 'name')]
+                        self.assertEqual(box.locator('[data-out] dt').count(), 16)
+                        self.assertIn('10.500000', box.locator('[data-open="google"]').get_attribute('href'))
+                        self.assertIn('#point', box.locator('[data-open="place"]').get_attribute('href'))
+                        more.click()
+                        expect(open_row).to_be_visible()
+                        more.click()
+                        box.locator('[data-url]').fill('https://maps.apple.com/?q=Tokyo')
+                        box.locator('[data-use-url]').click()
+                        expect(box.locator('[data-status]')).to_have_text('Invalid coordinate URL.')
+                        self.assertEqual(box.locator('[data-out] dt').count(), 0)
+                        self.assertEqual(box.locator('[data-point-preview]').inner_text(), '')
+                        self.assertEqual(box.locator('[data-share-text]').input_value(), '')
+                        self.assertTrue(box.locator('[data-nearby]').is_hidden())
+                        for action in ('[data-pin]', '[data-share]', *('[data-copy="'+key+'"]' for key in ('google', 'apple', 'link'))):
+                            self.assertTrue(box.locator(action).is_disabled())
+                        for kind in ('google', 'apple', 'place'):
+                            link = box.locator(f'[data-open="{kind}"]')
+                            self.assertIsNone(link.get_attribute('href'))
+                            self.assertTrue(link.is_hidden())
+                        self.assertEqual([box.locator(f'[data-{key}]').input_value() for key in ('lat', 'lon', 'name')], held)
+                        self.assertEqual(box.locator('[data-pins-list]').inner_text(), pins)
+                        more.click()
+                        expect(open_row).to_have_count(0)
+                        more.click()
+                        box.locator('[data-url]').fill('https://maps.apple.com/?ll=10.6,11.5')
+                        box.locator('[data-use-url]').click()
+                        expect(box.locator('[data-lat]')).to_have_value('10.600000')
+                        self.assertTrue(box.locator('[data-pin]').is_enabled())
+                        self.assertTrue(box.locator('[data-open="place"]').is_hidden())  # optional destination: no dead row
+                        more.click()
+                        expect(open_row).to_be_visible()
+                        more.click()
+                        box.locator('[data-url]').fill('not a URL')
+                        box.locator('[data-use-url]').click()
+                        expect(box.locator('[data-status]')).to_have_text('Invalid coordinate URL.')
+                        self.assertEqual(box.locator('[data-out] dt').count(), 0)
+                        box.locator('[data-lat]').fill('10.7')
+                        self.assertIn('10.700000', box.locator('[data-point-preview]').inner_text())
+                        self.assertEqual(box.locator('[data-pins-list]').inner_text(), pins)
+                        self.assertEqual((errors, outbound), ([], []))
+                        context.close()
+            finally:
+                browser.close()
 
     def test_explicit_decimal_v2_spell_qr_is_opt_in_and_legacy_still_reads(self):
         """Explicit v2 entry, mixed QR segments, exact restore and no silent fallback.

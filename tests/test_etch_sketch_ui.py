@@ -47,8 +47,17 @@ class EtchSketchTests(unittest.TestCase):
         self.assertEqual(section["id"], "dial-fixture")
         self.assertEqual((settings["width"], settings["height"]), (320, 180))
         self.assertEqual((canvas["width"], canvas["height"]), ("320", "180"))
-        self.assertEqual([attrs["data-axis"] for _, attrs in fragment.elements
-                          if "data-axis" in attrs], ["x", "y"])
+        dials = [attrs for _, attrs in fragment.elements if "data-axis" in attrs]
+        self.assertEqual([attrs["data-axis"] for attrs in dials], ["x", "y"])
+        self.assertEqual([attrs["tabindex"] for attrs in dials], ["0", "0"])
+        self.assertEqual([attrs["aria-valuemin"] for attrs in dials], ["0", "0"])
+        self.assertEqual([attrs["aria-valuemax"] for attrs in dials], ["320", "180"])
+        self.assertEqual([attrs["aria-valuenow"] for attrs in dials], ["160", "90"])
+        self.assertEqual(dials[1]["aria-orientation"], "vertical")
+        self.assertEqual(canvas["role"], "img")
+        self.assertEqual(canvas["aria-label"], "Virtual Etch A Sketch")
+        motion, = (attrs for tag, attrs in fragment.elements if tag == "button" and "es-motion" in attrs.get("class", ""))
+        self.assertEqual(motion["aria-pressed"], "false")
 
     def test_title_remains_text(self):
         self.assertIn("<strong>&lt;fixture&gt;</strong>",
@@ -57,7 +66,7 @@ class EtchSketchTests(unittest.TestCase):
     def test_defaults_keep_the_english_words_and_the_shared_font(self):
         page = etch_sketch_html()
         self.assertIn(f"font-family:{UI_FONT};", page)
-        self.assertIn('<canvas class="es-canvas" width="400" height="300">', page)
+        self.assertIn('<canvas class="es-canvas" width="400" height="300" role="img" aria-label="Virtual Etch A Sketch">', page)
         for said in (">Shake<", ">Sensor<", ">X<", ">Y<", '"Horizontal dial"', '"Vertical dial"'):
             self.assertEqual(page.count(said), 1, said)
         self.assertEqual(page, etch_sketch_html(font=UI_FONT, words={"shake": "Shake"}))
@@ -136,7 +145,8 @@ function events(target = {}) {
 let paints = 0;
 const canvas = {getContext: () => ({save(){}, restore(){}, drawImage(){ paints++; }})};
 const powder = {getContext: () => ({createImageData: () => ({data: new Uint8Array(4)}), putImageData(){}})};
-const motion = events(), dial = events(), shake = events();
+const motionAttrs = {'aria-pressed':'false'};
+const motion = events({setAttribute(name,value){ motionAttrs[name] = value; }}), dial = events(), shake = events();
 let offRoute = false;
 const root = events({dataset:{etchConfig: CONFIG}, isConnected:true,
   closest: () => offRoute ? {} : null,
@@ -160,6 +170,7 @@ const sample = x => window.emit('devicemotion', {accelerationIncludingGravity:{x
   settle('denied');
   await Promise.all([denied, pendingClick]);
   assert.equal(window.listeners('devicemotion'), 0);
+  assert.equal(motionAttrs['aria-pressed'], 'false');
   const [granted] = motion.emit('click');
   settle('granted');
   await granted;
@@ -167,6 +178,8 @@ const sample = x => window.emit('devicemotion', {accelerationIncludingGravity:{x
   assert.equal(requests, 2);
   await repeat;
   assert.equal(window.listeners('devicemotion'), 1);
+  assert.equal(motionAttrs['aria-pressed'], 'true');
+  assert.equal(motionAttrs['aria-disabled'], 'true');
   const baseline = paints;
   sample(0); sample(30);
   assert.equal(paints, baseline + 1);
