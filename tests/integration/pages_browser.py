@@ -10392,9 +10392,13 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                 for width in (320, 1280):
                     for theme in ('terminal', 'github-like'):
                         page = browser.new_page(viewport={'width': width, 'height': 800})
-                        errors, pending = [], {}
+                        errors, pending, requests = [], {}, []
                         page.on('pageerror', lambda error: errors.append(str(error)))
-                        page.route('**/views/*.html', lambda route: pending.setdefault(route.request.url.rsplit('/', 1)[-1], route))
+                        def hold(route):
+                            name = route.request.url.rsplit('/', 1)[-1]
+                            requests.append(name)
+                            pending.setdefault(name, route)
+                        page.route('**/views/*.html', hold)
                         base = origin + '/index.html'
                         page.goto(base + '#molecule-viewer')
                         page.wait_for_function("globalThis.uiViews?.current === 'home'")
@@ -10456,7 +10460,47 @@ function show(name){for(const section of document.querySelectorAll('section'))se
                         page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
                         pending.pop('missing.html').fulfill(status=404, content_type='text/plain', body='not found')
                         page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
-                        expect(page.locator('#missing p')).to_have_text('⏸')
+                        error = page.locator('#missing [data-ui-view-error]')
+                        expect(error).to_be_visible()
+                        expect(error).to_contain_text('読み込めませんでした')
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
+                        self.assertIsNone(page.locator('#missing').get_attribute('aria-busy'))
+                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
+                        self.assertEqual(requests.count('missing.html'), 1)
+                        # One explicit re-entry retries; another fragment for that same view shares the pending request.
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        page.goto(base + '#missing?retry=1')
+                        page.wait_for_function("location.hash === '#missing?retry=1'")
+                        self.assertEqual(page.locator('[data-ui-view-wait]').count(), 1)
+                        self.assertEqual(requests.count('missing.html'), 2)
+                        pending.pop('missing.html').abort()
+                        expect(error).to_be_visible()
+                        self.assertEqual(requests.count('missing.html'), 2)  # no automatic retry
+                        expect(page.locator('#missing template')).to_have_attribute('data-src', 'views/missing.html')
+                        # A failure after leaving cannot steal the active draft or render an error into the other view.
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        page.goto(base + '#search')
+                        page.wait_for_function("uiViews.current === 'search'")
+                        with page.expect_response(lambda response: response.url.endswith('/views/missing.html') and response.status == 503):
+                            pending.pop('missing.html').fulfill(status=503, body='unavailable')
+                        # Let the rejected fetch and its promise callbacks settle before the next explicit user action.
+                        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                        self.assertEqual(page.input_value('#draft'), 'unsaved')
+                        expect(error).to_have_count(0)
+                        # After the stale failure settles, the next explicit visit fetches again and mounts the real view.
+                        page.goto(base + '#missing')
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'missing'")
+                        pending.pop('missing.html').fulfill(status=200, content_type='text/html', body=files['views/missing.html'])
+                        page.wait_for_function("uiViews.current === 'missing' && !document.documentElement.dataset.uiViewLoading")
+                        expect(page.locator('#missing main')).to_have_text('Not fetched')
+                        expect(error).to_have_count(0)
+                        self.assertEqual(requests.count('missing.html'), 4)
                         self.assertEqual(page.locator('[data-ui-view-wait]').count(), 0)
                         self.assertEqual(errors, [])
                         page.close()

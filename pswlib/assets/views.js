@@ -1,7 +1,7 @@
 /* PSWB views: one page of many #views (views_html). 🏠 #home lists them; #name shows one, #section opens the view that holds it.
 A view is an inert <template> until first opened, then its scripts run in the page's order; 🪶 a <template data-src> is empty until then:
 its markup is fetched from that address first (the previous view rests, a loading status names the requested view, the root element's data-ui-view-loading names the one on its way,
-⏸ stands in if it cannot be had). A view not shown is hidden and inert, its
+⏸ stands in if it cannot be had, and opening the view again retries the same address). A view not shown is hidden and inert, its
 styles off, its dialogs and popovers closed and its audio and video paused; a framed view goes back to its <template> (its frame unloads, and loads again when shown);
 ♻️ a joined view leaves the document once its scripts have run (its styles, scripts, canvases, images and ids with it; its data-ui-view-ran marks
 that they have) and comes back as it was left, its scripts not run again, so switching back and forth adds no <style>, <script> or listener (#689);
@@ -67,6 +67,7 @@ export function bindViews(){
   notice.append(back);view.before(notice);missingRoute=notice;document.dispatchEvent(new CustomEvent('ui-view-notice',{detail:{root:notice}}));notice.scrollIntoView({block:'start'})};
  const show=(view,target,fragment)=>{clearMissingRoute();const far=view.querySelector(':scope>template[data-src]');
   if(asked){asked.view.querySelector(':scope>[data-ui-view-wait]')?.remove();asked.view.removeAttribute('aria-busy');asked=null}
+  view.querySelector(':scope>[data-ui-view-error]')?.remove();
   if(far){const request={view};asked=request;document.documentElement.dataset.uiViewLoading=view.id;
    const wait=document.createElement('p');wait.dataset.uiViewWait='';wait.className='ui-page';wait.setAttribute('role','status');
    // Keep the status word and the title separate so the chrome's catalogue can translate each.
@@ -74,8 +75,15 @@ export function bindViews(){
    view.append(wait);view.setAttribute('aria-busy','true');activate(view);scrollTo(0,0);mark();
    document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:view.id,root:view}}));
    if(!fetched.has(view))fetched.set(view,fetch(new URL(far.dataset.src,document.baseURI)).then(r=>{if(!r.ok)throw Error(r.status);return r.text()})
-    .catch(()=>'<main class="ui-page"><p>⏸</p></main>').then(text=>{far.innerHTML=text;far.removeAttribute('data-src')}));
-   return fetched.get(view).then(()=>{if(asked===request)show(view,target,fragment)})}
+    .then(text=>{far.innerHTML=text;far.removeAttribute('data-src');return true}).catch(()=>{fetched.delete(view);return false}));
+   return fetched.get(view).then(ready=>{
+    if(asked!==request)return;
+    if(ready)return show(view,target,fragment);
+    // A failed fetch isn't a mounted view. Keep its original template so the next explicit visit can retry.
+    asked=null;delete document.documentElement.dataset.uiViewLoading;wait.remove();view.removeAttribute('aria-busy');
+    const error=document.createElement('p');error.dataset.uiViewError='';error.className='ui-page';error.setAttribute('role','status');
+    error.textContent=document.documentElement.lang==='ja'?'⏸ 読み込めませんでした。もう一度開いてください。':'⏸ Could not load. Open this view again.';
+    view.append(error);activate(view);current=view.id;mark();host(view)})}
   delete document.documentElement.dataset.uiViewLoading;mount(view);activate(view);
   if(target)inside(view,target,fragment);else if(current&&current!==view.id)scrollTo(0,0);current=view.id;mark();host(view)};
  const route=()=>{clearMissingRoute();const fragment=location.hash,raw=fragment.slice(1).split('?',1)[0];let name='';
