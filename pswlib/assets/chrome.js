@@ -772,7 +772,9 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
   save({fav});show()});
  activateHistory(view||document,el.hasAttribute('data-ui-view-loading'));
  show();setLang(CHROME_LANGS.includes(kept.lang)?kept.lang:CHROME_LANGS.includes(lang)?lang:'ja');part();
- document.addEventListener('ui-chrome-view',e=>{place(e.detail?.name,e.detail?.root);show();part(e.detail?.name)});
+ // A lazy or framed view may arrive after setLang translated the document. Apply that same
+ // validated language to the mounted root only, before reading its headings into the chrome.
+ document.addEventListener('ui-chrome-view',e=>{const root=e.detail?.root;if(root!==document&&root?.querySelectorAll)say(root);place(e.detail?.name,root);show();part(e.detail?.name)});
  document.addEventListener('ui-view-loading',e=>{place(e.detail?.name,e.detail?.root);show()});
  document.dispatchEvent(new CustomEvent('ui-chrome-ready',{detail:{id:el.id}}));   // a screen that showed its view before this ran says it again
  const pause=el.querySelector('.ui-world-pause');pause?.addEventListener('click',()=>{const on=el.toggleAttribute('data-motion-paused');pause.setAttribute('aria-pressed',String(on));pause.textContent=on?pause.dataset.resume:pause.dataset.pause});

@@ -8413,6 +8413,165 @@ class SiteChromeBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_a_late_view_reads_in_the_current_language_on_its_first_frame(self):
+        """A cold joined view and its same-origin framed neighbour inherit the current locale,
+        while authored content and the document language stay the owner's."""
+        words = {"3D工房": ["3D studio", "Atelier 3D", "Taller 3D", "Estúdio 3D",
+                          "استوديو ثلاثي الأبعاد", "3D 工坊", "3D-студия", "Studio 3D",
+                          "3D-Werkstatt", "Studio ya 3D"]}
+        def doc(title, body):
+            return f'<!doctype html><html lang="ja"><head><title>{title}</title></head><body>{body}</body></html>'
+        joined = doc("3D工房", '<main><h1>🧊 3D工房</h1><button id="close" aria-label="閉じる" title="閉じる">×</button>'
+                     '<textarea id="draft">3D工房</textarea><pre><code id="code">閉じる</code></pre>'
+                     '<p id="own" translate="no">3D工房</p><p id="unknown">未知の原稿</p></main>')
+        child = doc("Frame", '<main><h2>使い方</h2><button id="close-child" aria-label="閉じる">×</button></main>')
+        views = [{'source': 'model.html', 'document': joined, 'title': '3D工房'},
+                 {'source': 'child/index.html', 'document': child, 'framed': True, 'title': 'Frame'}]
+        deferred = {'model': 'views/model.html'}
+        built = pagelib.render_document(title='Host', trusted_html='', css=sourceslib.bundled_css())
+        built = pagelib.add_part(built, componentslib.component_parts('chrome', {'id': 'locale-chrome', 'words': words}),
+                                 at='top', scope='.ui-chrome')
+        built = pagelib.add_part(built, componentslib.component_parts('views', views, at='index.html', deferred=deferred,
+                                 home={'title': 'Home', 'heading': 'Home', 'about': 'Home'}))
+        files = viewslib.view_files(views, at='index.html', deferred=deferred)
+        with serve_pages({'index.html': built, **files}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width, denied in ((320, False), (1280, False), (320, True)):
+                    with self.subTest(width=width, denied=denied):
+                        context = browser.new_context(viewport={'width': width, 'height': 800})
+                        if denied:
+                            context.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}})")
+                        context.add_init_script("""window.mounts=[];
+                          document.addEventListener('ui-chrome-view',e=>{const {name,root}=e.detail||{};
+                          requestAnimationFrame(()=>{const head=root?.querySelector?.('h1,h2');
+                            const close=root?.querySelector?.('#close,#close-child');
+                            if(head&&close)mounts.push([name,head.textContent,close.getAttribute('aria-label')])})});""")
+                        page = context.new_page()
+                        pending, errors = [], []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.route('**/views/model.html', lambda route: pending.append(route))
+                        page.goto(origin + '/index.html')
+                        page.wait_for_function("uiViews.current === 'home'")
+                        authored_lang = page.locator('html').get_attribute('lang')
+                        settings = page.locator('.ui-chrome [data-menu=settings]')
+                        selector = settings.locator('[data-lang]')
+                        def language(code):
+                            if not settings.evaluate('e=>e.open'):
+                                settings.locator(':scope > summary').click()
+                            selector.select_option(code)
+                            settings.locator(':scope > summary').click()
+                        language('ar')
+                        page.evaluate("location.hash='model'")
+                        page.wait_for_function("document.documentElement.dataset.uiViewLoading === 'model'")
+                        self.assertEqual(len(pending), 1)
+                        pending.pop().continue_()
+                        page.wait_for_function("mounts.some(row=>row[0]==='model')")
+                        self.assertEqual(page.evaluate("mounts.find(row=>row[0]==='model')"),
+                                         ['model', '🧊 استوديو ثلاثي الأبعاد', 'إغلاق'])
+                        self.assertEqual(page.locator('html').get_attribute('lang'), authored_lang)
+                        self.assertEqual(selector.input_value(), 'ar')
+                        expect(page.locator('#draft')).to_have_value('3D工房')
+                        expect(page.locator('#code')).to_have_text('閉じる')
+                        expect(page.locator('#own')).to_have_text('3D工房')
+                        expect(page.locator('#unknown')).to_have_text('未知の原稿')
+                        page.locator('#draft').fill('閉じる 3D工房')
+                        language('en')
+                        expect(page.locator('#model h1')).to_have_text('🧊 3D studio')
+                        expect(page.locator('#close')).to_have_attribute('aria-label', 'Close')
+                        expect(page.locator('#draft')).to_have_value('閉じる 3D工房')
+                        language('ar')
+                        page.evaluate("location.hash='child'")
+                        page.wait_for_function("mounts.some(row=>row[0]==='child')")
+                        self.assertEqual(page.evaluate("mounts.find(row=>row[0]==='child')"),
+                                         ['child', 'طريقة الاستخدام', 'إغلاق'])
+                        frame = page.frame_locator('#child iframe.ui-view-frame')
+                        expect(frame.locator('html')).to_have_attribute('lang', 'ja')
+                        # A cached root can return after the visitor changes locale somewhere else.
+                        language('ja')
+                        page.go_back()
+                        page.wait_for_function("uiViews.current === 'model'")
+                        expect(page.locator('#model h1')).to_have_text('🧊 3D工房')
+                        expect(page.locator('#close')).to_have_attribute('aria-label', '閉じる')
+                        expect(page.locator('#draft')).to_have_value('閉じる 3D工房')
+                        page.go_forward()
+                        page.wait_for_function("uiViews.current === 'child'")
+                        expect(frame.locator('#close-child')).to_have_attribute('aria-label', '閉じる')
+                        if not denied:
+                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('ui-chrome:'+document.querySelector('.ui-chrome').id)).lang"), 'ja')
+                        self.assertEqual(errors, [])
+                        context.close()
+            finally:
+                browser.close()
+
+    def test_small_global_toolbar_keeps_all_six_controls_on_one_row(self):
+        """The narrow toolbar retains its full set of native hit targets beside the scoped home."""
+        head = componentslib.component_parts('chrome', {
+            'board': {'title': 'TOOLS', 'items': [{'text': 'Toolbar'}]},
+            'home': './compact.html', 'favicon': './favicon.svg', 'face_preference': 'compact-test',
+            'tools': {
+                '🔊': {'label': '読み上げ', 'label_en': 'Read aloud', 'read': './unrequested-voice.mjs'},
+                '🔔': {'label': '通知', 'label_en': 'Visitor notifications', 'body': 'Notification'},
+                '🧾': {'label': '資料', 'label_en': 'Long reference label', 'body': 'Reference'},
+            },
+            'settings': [{'label': 'Toggle', 'key': 'demo', 'on': True}],
+        }, svg_icons=True)
+        built = pagelib.add_part(pagelib.render_document(trusted_html='<main class="ui-page"><h1>Compact toolbar</h1></main>',
+                                 title='Compact toolbar', css=sourceslib.bundled_css()), head, at='top', scope='.ui-chrome')
+        favicon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="blue"/></svg>'
+        with serve_pages({'compact.html': built, 'favicon.svg': favicon}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 360, 390, 1280):
+                    for theme in ('modern', 'github-like'):
+                        with self.subTest(width=width, theme=theme):
+                            context = browser.new_context(viewport={'width': width, 'height': 800})
+                            page = context.new_page()
+                            errors, requests = [], []
+                            page.on('pageerror', lambda error: errors.append(str(error)))
+                            page.on('request', lambda request: requests.append(request.url))
+                            page.goto(origin + '/compact.html')
+                            page.wait_for_selector('.ui-chrome[data-js]')
+                            page.evaluate("t => document.body.dataset.uiTheme = t", theme)
+                            toolbar = page.locator('.ui-chrome .ui-world-tools')
+                            buttons = toolbar.locator(':scope > button, :scope > details > summary')
+                            expect(buttons).to_have_count(6)
+                            home = page.locator('.ui-chrome .ui-world-home')
+                            expect(home).to_be_visible()
+                            boxes = [buttons.nth(i).bounding_box() for i in range(6)]
+                            self.assertTrue(all(box and box['width'] >= 40 and box['height'] >= 40 for box in boxes), (width, boxes))
+                            self.assertLessEqual(max(box['y'] for box in boxes) - min(box['y'] for box in boxes), 1, (width, boxes))
+                            self.assertLessEqual(home.bounding_box()['x'] + home.bounding_box()['width'], boxes[0]['x'])
+                            self.assertTrue(all(left['x'] + left['width'] <= right['x'] for left, right in zip(boxes, boxes[1:])))
+                            self.assertLessEqual(boxes[-1]['x'] + boxes[-1]['width'], width)
+                            self.assertEqual(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+                            speaker = toolbar.locator('[data-ui-read-start]')
+                            expect(speaker).to_have_attribute('aria-pressed', 'false')
+                            expect(page.locator('[data-ui-read]')).to_be_hidden()
+                            settings = toolbar.locator('[data-menu="settings"]')
+                            settings.locator('summary').click()
+                            settings.locator('[data-lang]').select_option('en')
+                            expect(settings.locator('summary')).to_have_attribute('aria-label', 'Settings')
+                            expect(speaker).to_have_attribute('aria-label', 'Read aloud')
+                            settings.locator('summary').press('Enter')
+                            self.assertFalse(settings.evaluate('e=>e.open'))
+                            for menu in toolbar.locator(':scope > details').all():
+                                summary = menu.locator('summary')
+                                summary.focus()
+                                expect(summary).to_be_focused()
+                                summary.press('Enter')
+                                expect(menu).to_have_attribute('open', '')
+                                panel = menu.locator('.ui-world-panel')
+                                box = panel.bounding_box()
+                                self.assertTrue(box and box['x'] >= -1 and box['x'] + box['width'] <= width + 1, (width, box))
+                                summary.press('Enter')
+                                self.assertFalse(menu.evaluate('e=>e.open'))
+                            self.assertFalse(any('unrequested-voice.mjs' in url for url in requests))
+                            self.assertEqual(errors, [])
+                            context.close()
+            finally:
+                browser.close()
+
     def test_settings_colors_follow_from_page_to_page(self):
         """🎨 ⚙️'s colors: a theme recolours the page (its tokens on <body>), the next page of the origin opens in it, and "this page's
         own" gives the page back its theme (a guide's is auto). 🫧 ⚙️'s round-face parts: 🎨 recolours 目 (only that part is kept),
