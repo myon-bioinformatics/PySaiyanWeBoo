@@ -52,7 +52,10 @@ def test_document_toon_round_trips_and_renders():
 
 def test_document_validate_defaults_and_rejects():
     doc = document_validate({"title": "題", "blocks": [{"type": "text", "text": "本文"}]})
-    assert doc["page"] == {"size": "A4", "margin_mm": 18}
+    assert doc["page"] == {"size": "A4", "margin_mm": 18,
+                           "number_position": "bottom-center",
+                           "number_format": "fraction",
+                           "first_page_number": True, "running_title": ""}
     assert doc["lang"] == "ja"
     for bad in ({"blocks": [{"type": "text", "text": "x"}]},
                 {"title": "題", "blocks": []},
@@ -79,3 +82,31 @@ def test_document_escapes_title_and_sources():
     html = document_html({"title": "<script>alert(1)</script>",
                           "blocks": [{"type": "text", "text": "本文"}]})
     assert "<script>alert(1)</script>" not in html
+
+
+def test_document_page_number_margin_boxes():
+    # 既定は下辺中央に「現在のページ / 総ページ数」
+    css = document_css()
+    assert '@bottom-center{content:counter(page) " / " counter(pages)' in css
+    # 配置と書式を選べる
+    css = document_css(number_position="bottom-right", number_format="page")
+    assert "@bottom-right{content:counter(page);" in css
+    assert "counter(pages)" not in css
+    css = document_css(number_format="of")
+    assert 'counter(pages) "ページ"' in css
+    # 番号なし・表紙抑制・両面外側・見出し
+    assert "counter(page)" not in document_css(number_position="none")
+    css = document_css(first_page_number=False)
+    assert "@page:first{@bottom-center{content:none}}" in css
+    css = document_css(number_position="bottom-outer")
+    assert "@page:left{@bottom-left{content:" in css
+    assert "@page:right{@bottom-right{content:" in css
+    css = document_css(running_title='題 "x"')
+    assert '@top-right{content:"題 \\"x\\""' in css
+    for bad in ({"number_position": "middle"}, {"number_format": "roman"},
+                {"first_page_number": "no"}):
+        with pytest.raises(ValueError):
+            document_css(**bad)
+        with pytest.raises(ValueError):
+            document_validate({"title": "題", "page": bad,
+                               "blocks": [{"type": "text", "text": "x"}]})

@@ -30,7 +30,7 @@ body:where([data-page~="studio"]){font-size:13px;line-height:1.5;margin:0}
 :where([data-page~="studio"]) .canvas-heading{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:5px 0 24px}
 :where([data-page~="studio"]) .canvas-heading h2{font-size:22px;font-weight:500;letter-spacing:-.5px}
 :where([data-page~="studio"]) .canvas-heading span{font-size:11px;white-space:nowrap;color:var(--ui-muted)}
-:where([data-page~="studio"]) .board{position:relative;aspect-ratio:16/9;background:repeating-conic-gradient(#e4e9e2 0 25%,#f7f9f4 0 50%) 0/20px 20px;box-shadow:0 12px 45px color-mix(in srgb,var(--ui-fg) 8%,transparent);outline:none;touch-action:none}
+:where([data-page~="studio"]) .board{position:relative;aspect-ratio:16/9;background:repeating-conic-gradient(#e4e9e2 0 25%,#f7f9f4 0 50%) 0/20px 20px;box-shadow:0 12px 45px var(--ui-fg-8,color-mix(in srgb,var(--ui-fg) 8%,transparent));outline:none;touch-action:none}
 :where([data-page~="studio"]) .board svg{width:100%;height:100%;display:block;user-select:none}
 :where([data-page~="studio"]) .board g[data-layer]{cursor:move}
 :where([data-page~="studio"]) .board .selection{pointer-events:none}
@@ -47,7 +47,7 @@ body:where([data-page~="studio"]){font-size:13px;line-height:1.5;margin:0}
 :where([data-page~="studio"]) output{float:right;color:var(--ui-accent)}
 :where([data-page~="studio"]) .inspector h2{font-size:14px;margin-bottom:20px}
 :where([data-page~="studio"]) dialog{border:1px solid var(--ui-border);border-radius:14px;max-width:480px;padding:30px;color:var(--ui-fg)}
-:where([data-page~="studio"]) dialog::backdrop{background:color-mix(in srgb,var(--ui-bg) 60%,transparent)}
+:where([data-page~="studio"]) dialog::backdrop{background:var(--ui-bg-60,color-mix(in srgb,var(--ui-bg) 60%,transparent))}
 :where([data-page~="studio"]) dialog textarea{max-width:100%;word-break:break-all}
 :where([data-page~="studio"]) #error-text{white-space:pre-wrap;line-height:1.8}
 :where([data-page~="studio"]) #shelf-dialog,:where([data-page~="studio"]) #base64-dialog{width:min(600px,92vw);max-width:600px}
