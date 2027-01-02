@@ -732,7 +732,8 @@ def test_core_css_is_the_small_bundle():
     # 6950: plus the 336-byte opt-in .ui-stagger rule in components.css (same spare, rounded).
     # 7150: plus the 172-byte opt-in .ui-clamp rule in components.css (same spare, rounded).
     # 7550: plus the 385-byte opt-in .ui-hint rule in components.css (same spare, rounded).
-    assert len(core) < 7550 < len(sourceslib.bundled_css())
+    # 7850: plus the 257-byte opt-in .ui-ident-name rule in components.css (same spare, rounded).
+    assert len(core) < 7850 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
@@ -780,7 +781,7 @@ def test_ui_stagger_is_opt_in_and_reduced_motion_safe():
     assert "animation-delay:calc(var(--ui-stagger-i,0)*40ms)" in css
     assert "@supports(top:calc(sibling-index()*1px))" in css
     assert "animation-delay:min(calc((sibling-index() - 1)*40ms),400ms)" in css
-    assert css.count("sibling-index") == 2  # the @supports probe and the delay
+    assert css.count("sibling-index") == 4  # stagger probe/delay plus the .ui-ident-name pair
     # Focus changes keyframe values, not animation identity or delay: keyboard links
     # stay visible during the backwards-fill delay and the timeline never restarts.
     assert ".ui-stagger>*:focus-within{--ui-stagger-o:1;--ui-stagger-y:0px}" in css
@@ -796,6 +797,19 @@ def test_ui_stagger_first_consumer_is_the_examples_index_only():
     assert index.count('class="ui-grid ui-stagger"') == 1
     assert [int(n) for n in re.findall(r"--ui-stagger-i:(\d+)", index)] == list(range(10))
     assert "ui-stagger" not in sitelib._example_cards("./examples/")
+
+
+def test_ui_ident_name_is_opt_in_and_fallback_first():
+    css = sourceslib.css_source("components.css")
+    # Opt-in only (.ui-ident-name > *): no existing component gains a name.
+    # Fallback first: the explicit --ui-ident-name (or none) is the plain
+    # declaration; ident() + sibling-index() generate ui-item-1, ui-item-2, ...
+    # and the dashed anchor form only inside @supports.
+    assert ".ui-ident-name>*{view-transition-name:var(--ui-ident-name,none)}" in css
+    assert '@supports(view-transition-name:ident("ui-item-" 1))' in css
+    assert 'view-transition-name:ident("ui-item-" sibling-index())' in css
+    assert 'anchor-name:ident("--ui-item-" sibling-index())' in css
+    assert css.count("ui-ident-name") == 3  # two selectors and the fallback variable
 
 
 def test_ui_clamp_is_opt_in_with_prefixed_fallback_first():
