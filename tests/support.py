@@ -9,7 +9,7 @@ from __future__ import annotations
 #    🎞️ PSWB_GIFS     by hand: "DIR [--prefix P] [--suffix S] [--timestamp] [--git-commit] [--force]" keeps the demo GIFs → integration/pages_browser.py
 #    📸 PSWB_SHOTS    by hand: DIR keeps a screenshot of every cities check                     → integration/worlds_browser.py (its page: city_gallery below)
 
-import json, math, subprocess, sys, tempfile, unittest
+import json, math, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 try:
@@ -28,6 +28,15 @@ except ImportError:  # `python -S -m unittest discover -p test_pages.py -k Class
     pytest = _Pytest()
 
 ROOT = Path(__file__).resolve().parents[1]
+
+def copy_runtime_sources(destination, source=ROOT):
+    """A checkout's complete offline runtime, using the existing wheel layout."""
+    shutil.copyfile(source / "pysaiyanweboo.py", destination / "pysaiyanweboo.py")
+    for name, origin in (("pswlib", source / "pswlib"),
+                         ("ironlib", source / "vendor/ironlib"),
+                         ("toon_format", source / "vendor/toon_format")):
+        shutil.copytree(origin, destination / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
 
 # Shared by Node and the actual engine lanes; no simulated deflate or speech.
 NATIVE_OPAQUE_PROBE = r"""async m=>{

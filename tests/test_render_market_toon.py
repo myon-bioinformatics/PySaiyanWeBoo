@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from support import cli_args
 
@@ -23,6 +23,34 @@ SOURCES = os.environ.get("RENDER_MARKET_SOURCE_ROOT")
 
 
 class ToonBoundaryTests(unittest.TestCase):
+    def test_native_word_catalog_checks_groups_types_and_copy_boundary(self):
+        from ironlib.json_structure import dump_toon, parse_toon
+        from pswlib import assets
+        native = parse_toon(assets.asset_text("words.toon"))
+        self.assertEqual(set(native), {"chrome", "page"})
+        for group in ("chrome", "page"):
+            expected = {key: tuple(words) for key, words in native[group].items()}
+            copy = assets.asset_words(group)
+            self.assertEqual(copy, expected)
+            copy.clear()
+            self.assertEqual(assets.asset_words(group), expected)
+        valid = {"chrome": {"one": ["入力", "Input"]}, "page": {"two": ["出力", "Output"]}}
+        with patch.object(assets, "asset_text", return_value=dump_toon(valid)):
+            self.assertEqual(assets._word_catalog.__wrapped__(), {
+                "chrome": {"one": ("入力", "Input")}, "page": {"two": ("出力", "Output")}
+            })
+        for invalid in (
+            {}, {"chrome": {}}, {**valid, "obsolete": {}},
+            {"chrome": ["not a mapping"], "page": {}},
+            {"chrome": {"one": "not an array"}, "page": {}},
+            {"chrome": {"one": ["Input", 1]}, "page": {}},
+        ):
+            with self.subTest(invalid=invalid), patch.object(assets, "asset_text", return_value=dump_toon(invalid)):
+                with self.assertRaises(ValueError):
+                    assets._word_catalog.__wrapped__()
+        with self.assertRaises(KeyError):
+            assets.asset_words("obsolete")
+
     def test_locked_text_art_uses_provider_data_and_fixed_box_rows(self):
         from html import unescape
         import re
@@ -315,7 +343,7 @@ assert not (Path(sys.argv[1]) / "pysaiyanweboo.py").exists()
             for name in ("render_market.py", "interactive_preview.py", "shared.py", "assets.py"):
                 (target / name).write_bytes((ROOT / "pswlib" / name).read_bytes())
             (target / "assets").mkdir()
-            shutil.copyfile(ROOT / "pswlib/assets/page-words.json", target / "assets/page-words.json")
+            shutil.copyfile(ROOT / "pswlib/assets/words.toon", target / "assets/words.toon")
             held = Path(directory) / "ironlib"                    # 🏷 Ironmate's modules, under their own names beside pswlib
             held.mkdir()
             # 📖 mathml.py reads TaxOntOy's table of written forms (math-notation.toon) with Ironmate's TOON reader

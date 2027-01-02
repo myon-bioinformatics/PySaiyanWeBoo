@@ -27,7 +27,7 @@ from pswlib import parts as partslib  # #710: split out of pysaiyanweboo.py
 from pswlib import sources as sourceslib  # #710: split out of pysaiyanweboo.py
 from pswlib import shared as sharedlib  # #710: split out of pysaiyanweboo.py
 from pswlib import theme as themelib  # 🎨 #710: themes and presets live in pswlib/theme.py
-from support import cli_args, node_js, pswb_cli
+from support import cli_args, copy_runtime_sources, node_js, pswb_cli
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1010,12 +1010,15 @@ def test_parts_document_shows_every_theme_in_its_own_frame():
 
 # ═══ 📄 single file ═══════════════════════════════════════════════════════════════════════════════════════
 # Exercise copied artifacts in isolated stdlib-only interpreters.
-# 📦 #710: pysaiyanweboo reads browser JS/CSS data from pswlib/assets at import, so a copy travels with pswlib/.
+# 📦 The offline copy uses the same held runtime and assets as an installed wheel, with no vendor directory.
 
 def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
-    shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
-    shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
-    code = ("import shutil\nshutil.which = lambda *a: None\nfrom pswlib import page as pagelib\nassert 'hello' in pagelib.render_document('hello')\n"
+    copy_runtime_sources(tmp_path)
+    code = ("import shutil,sys\nfrom pathlib import Path\nshutil.which = lambda *a: None\nfrom pswlib import page as pagelib\n"
+            "base=Path.cwd(); assert not (base/'vendor').exists() and 'markdown' not in sys.modules\n"
+            "assert Path(sys.modules['ironlib.json_structure'].__file__).resolve() == base/'ironlib/json_structure.py'\n"
+            "assert Path(sys.modules['toon_format'].__file__).resolve() == base/'toon_format/__init__.py'\n"
+            "assert 'hello' in pagelib.render_document('hello')\n"
             "assert 'hello' in pagelib.page_fragment([{'type': 'text', 'text': 'hello'}])\n")
     done = subprocess.run([sys.executable, '-I', '-S', '-c',
                            'import sys; sys.path.insert(0, ' + repr(str(tmp_path)) + ');' + code],
@@ -1024,9 +1027,8 @@ def test_copied_artifact_renders_without_node_or_vendor(tmp_path):
 
 
 def test_copied_artifact_chrome_with_pswlib(tmp_path):
-    """🙂 #711 Phase 3: chrome_html() of a copied pysaiyanweboo.py (with pswlib/) still draws ⚙️'s 🫧 row, byte for byte as in the checkout."""
-    shutil.copyfile(ROOT / 'pysaiyanweboo.py', tmp_path / 'pysaiyanweboo.py')
-    shutil.copytree(ROOT / 'pswlib', tmp_path / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))
+    """🙂 #711 Phase 3: chrome_html() of the copied complete runtime still draws ⚙️'s 🫧 row, byte for byte as in the checkout."""
+    copy_runtime_sources(tmp_path)
     code = ('import pysaiyanweboo as u, sys\n'
             'from pswlib import chrome as chromelib\n'
             'sys.stdout.write(chromelib.chrome_html() + chromelib.chrome_html({"lang": "en"}))')

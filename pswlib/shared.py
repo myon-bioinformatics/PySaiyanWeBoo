@@ -17,7 +17,7 @@ from html import escape
 from typing import Any, Sequence
 from urllib.parse import urlsplit
 
-from pswlib.assets import asset_text
+from pswlib.assets import asset_text, asset_words
 
 # Same stack as the --ui-font token in css/tokens.css and every literal copy in the browser modules (tests/test_pages.py keeps them equal).
 UI_FONT = "Meiryo, メイリオ, sans-serif"
@@ -309,7 +309,7 @@ def _spec_href(value: Any) -> str:
 # 🌐 The words this module writes into a page's own body (a runbook's labels and states, the 🧩 full list's titles and headers, the
 # tabs and headings every guide shares), in the chrome's eleven languages (ja en fr es pt ar zh ru id de sw). The chrome's 🌐 finds them
 # in the page by their words (a {0} {1} format by its shape) and writes them in the visitor's language; the page's own words stay.
-_PAGE_WORDS = {key: tuple(words) for key, words in json.loads(asset_text("page-words.json")).items()}   # 📦 #710: pswlib/assets/page-words.json
+_PAGE_WORDS = asset_words("page")   # 📦 #710: pswlib/assets/words.toon
 
 # --- Shared field checks (ids, tokens, text, emoji, bounded ints), WCAG contrast, the rotary dial and the theme wall --------------------
 # (the world that first used them now lives in the portfolio's scripts/world.py)

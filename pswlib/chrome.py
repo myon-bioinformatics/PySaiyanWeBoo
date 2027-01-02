@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 from urllib.parse import urlsplit
 
-from pswlib.assets import asset_text
+from pswlib.assets import asset_text, asset_words
 from pswlib.shared import entry_binder
 
 _ENTRY_NAMES = (
@@ -169,7 +169,7 @@ def _chrome_icon_notice(svg_icons: bool = False) -> str:
 CHROME_LANGS = (('ja', '日本語'), ('en', 'English'), ('fr', 'Français'), ('es', 'Español'), ('pt', 'Português'), ('ar', 'العربية'), ('zh', '中文'), ('ru', 'Русский'), ('id', 'Bahasa Indonesia'), ('de', 'Deutsch'), ('sw', 'Kiswahili'))
 
 
-_CHROME_WORDS = {key: tuple(words) for key, words in json.loads(asset_text("chrome-words.json")).items()}
+_CHROME_WORDS = asset_words("chrome")
 
 
 @_from_entry

@@ -50,7 +50,7 @@ from pswlib.sources import EMBEDDED_UI_JS, bundled_css, module_asset
 from pswlib.shared import module_csp_hash, module_script
 import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib) through pswlib
 from ironlib.json_structure import parse_toon
-from support import blueprobe, cli_args, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
+from support import blueprobe, cli_args, copy_runtime_sources, makimono_curl, node26, node_js, node_value, pswb_cli, pytest, studio_canon  # pytest: the real one, or a stand-in under python -S
 from pswlib import studio   # 🖌️ #717: the studio lives in pswlib/studio.py
 from pswlib import pixel_grid   # 🟦 #711 Phase 3: the pixel grid lives in pswlib/pixel_grid.py
 from pswlib import round_face   # 🙂 #711 Phase 3: the round face lives in pswlib/round_face.py
@@ -6489,8 +6489,7 @@ class CatalogTests(unittest.TestCase):
     def test_isolated_single_file_and_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'pysaiyanweboo.py').write_bytes(Path(ui.__file__).read_bytes())
-            shutil.copytree(Path(ui.__file__).resolve().parent / 'pswlib', root / 'pswlib', ignore=shutil.ignore_patterns('__pycache__'))   # 📦 #710
+            copy_runtime_sources(root, Path(ui.__file__).resolve().parent)
             (root / 'input.json').write_text(json.dumps(self.spec(), ensure_ascii=False), encoding='utf-8')
             done = cli_args.run_cli(root / 'pysaiyanweboo.py', '--catalog', root / 'input.json', python_options=('-I', '-S'), timeout=10)
             self.assertEqual(done.returncode, 0, done.stderr)
@@ -9098,10 +9097,9 @@ assert all(sourceslib.js_source(name) == value for name, value in sourceslib.js_
     result = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
 
-    shutil.copyfile(root / "pysaiyanweboo.py", tmp_path / "pysaiyanweboo.py")
-    shutil.copytree(root / "pswlib", tmp_path / "pswlib", ignore=shutil.ignore_patterns("__pycache__"))   # 📦 #710
-    standalone = subprocess.run([sys.executable, "-c",
-                                 "import pysaiyanweboo as p; from pswlib import page as pagelib; from pswlib import sources as sourceslib; assert sourceslib.js_source('ui.js'); "
+    copy_runtime_sources(tmp_path, root)
+    standalone = subprocess.run([sys.executable, "-I", "-S", "-c",
+                                 "import sys;from pathlib import Path;sys.path.insert(0,str(Path.cwd()));import pysaiyanweboo as p; from pswlib import page as pagelib; from pswlib import sources as sourceslib; assert sourceslib.js_source('ui.js'); "
                                  "assert 'hello' in pagelib.render_document('hello', title='test', embedded_modules=('ui.js',))"],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert standalone.returncode == 0, standalone.stderr
