@@ -213,6 +213,47 @@ const assertStopped=f=>{assert(f.tracks.every(t=>t.stops===1));assert.equal(f.vi
 })().catch(e=>{console.error(e);process.exitCode=1});
 """)
 
+    @unittest.skipUnless(node26(), "Node 26 for explicit masked hand preview")
+    def test_optional_hand_preview_is_masked_and_never_reuses_detector_video(self):
+        script=re.sub(r"^import .*$", "", js_source("marker-camera.js"), flags=re.M).replace("export ", "")
+        node_js(r"""
+const assert=require("node:assert/strict");
+let watcher;
+global.MutationObserver=class{constructor(cb){watcher=cb}observe(){}disconnect(){}};
+const setTimeout=()=>1,clearTimeout=()=>{};
+let live=false,tell,starts=0,source={isConnected:false,hidden:true,videoWidth:320,videoHeight:240,srcObject:{}};
+const cameraSession=options=>{tell=options.changed;return {async start(){starts++;live=true;tell("live");return true},
+ stop(){if(live){live=false;tell("idle")}},dispose(){this.stop()},get state(){return live?"live":"idle"},
+ get source(){return live?source:null}}};
+""" + script + r"""
+const root={isConnected:true,closest:()=>null};
+let release,delay=false,listener,reads=0,controls=[];
+const mount={hidden:false,isConnected:true,children:[],contains:()=>false,append(v){this.children.push(v);v.parentElement=this;}};
+const button={tagName:"BUTTON",type:"button",isConnected:true,attrs:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(_,fn){listener=fn}};
+const doc={hidden:false,createElement(tag){assert.equal(tag,"video");return {style:{},hidden:false,srcObject:null,parentElement:null,
+ setAttribute(){},pause(){},load(){},remove(){mount.children=mount.children.filter(v=>v!==this);this.parentElement=null},
+ play(){return delay?new Promise(resolve=>{release=resolve}):Promise.resolve()}}}};
+root.ownerDocument=mount.ownerDocument=button.ownerDocument=doc;root.contains=e=>e===button||e===mount;
+const tracker={start(){controls.push("start")},stop(){controls.push("stop")},tick(){return true},sample(){return true}};
+const eye=handCamera({root,tracker,preview:{button,mount},detect(input){assert.equal(input,source);assert(input.hidden&&!input.isConnected);reads++;return null}});
+const masked=on=>{assert.equal(button.attrs["aria-pressed"],"true");assert.equal(button.disabled,!on);assert(mount.hidden);assert.equal(mount.children.length,0)};
+const click=(trusted=true)=>listener({isTrusted:trusted});
+(async()=>{
+ masked(false);assert.equal(starts,0);await click();masked(false);
+ assert(await eye.start());masked(true);assert.equal(starts,1);assert.equal(reads,1);
+ await click(false);masked(true);
+ await click();assert.equal(button.attrs["aria-pressed"],"false");assert.equal(mount.hidden,false);assert.equal(mount.children.length,1);
+ const shown=mount.children[0];assert.notEqual(shown,source);assert.equal(shown.srcObject,source.srcObject);
+ await click();masked(true);assert.equal(shown.srcObject,null);assert.equal(shown.parentElement,null);assert.equal(eye.state,"live");assert.equal(starts,1);
+ delay=true;const pending=click();assert(mount.hidden);const stale=mount.children[0];eye.stop();masked(false);assert.equal(stale.srcObject,null);release();await pending;masked(false);
+ delay=false;assert(await eye.start());masked(true);await click();const removed=mount.children[0];mount.isConnected=false;watcher();masked(false);assert.equal(removed.srcObject,null);assert.equal(eye.state,"live");
+ mount.isConnected=true;eye.stop();masked(false);assert(await eye.start());masked(true);await click();const final=mount.children[0];eye.dispose();masked(false);assert.equal(final.srcObject,null);assert.equal(eye.state,"idle");
+ assert.throws(()=>handCamera({root,tracker,detect(){},preview:{button,mount,unexpected:true}}),TypeError);
+ console.log("explicit masked preview, separate source, stale play, removed mount, stop/dispose and invalid options passed");
+})().catch(e=>{console.error(e);process.exitCode=1});
+""")
+
+
     def test_marker_sampler_reuses_camera_owner_and_qr_frame_extraction(self):
         source=js_source("marker-camera.js")
         chrome=js_source("chrome.js")
