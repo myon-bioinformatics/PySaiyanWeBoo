@@ -945,6 +945,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_dis
     if fit_figures:
         css += (
             '@media screen{figure.dragowing-figure[data-figure-display=fit]{min-width:0;overscroll-behavior-x:contain}'
+            'figure.dragowing-figure[data-figure-display=fit]>.dw-plot{max-width:100%;min-width:0}'
             'figure.dragowing-figure[data-figure-display=fit]>:is(svg,img),'
             'figure.dragowing-figure[data-figure-display=fit]>.dw-plot>svg{max-width:100%!important;height:auto}'
             'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>:is(svg,img),'
