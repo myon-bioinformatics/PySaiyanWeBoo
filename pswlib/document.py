@@ -248,7 +248,7 @@ def document_css(size: str = "A4", margin_mm: float = 18, *,
         ".ui-document h2,.ui-document h3{break-after:avoid}"
         ".ui-document thead th{background:var(--ui-panel,#f2f2f2)}"
         ".ui-document tbody tr:nth-child(even){background:color-mix(in srgb,var(--ui-panel,#f2f2f2) 55%,transparent)}"
-        "@supports(color:alpha(from red / 50%)){.ui-document tbody tr:nth-child(even){background:alpha(from var(--ui-panel,#f2f2f2) / 55%)}}"
+        "@supports (color:alpha(from red / 50%)){.ui-document tbody tr:nth-child(even){background:alpha(from var(--ui-panel,#f2f2f2) / 55%)}}"
         ".ui-document .ui-checklist,.ui-document table,.ui-document pre{break-inside:avoid}"
         ".ui-document-break{break-after:page;border:0;margin:0}"
         ".ui-document-toc{border:1px solid #999;padding:.75rem 1rem;margin:1rem 0}"

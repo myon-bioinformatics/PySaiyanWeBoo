@@ -52,7 +52,7 @@ _STYLE = (
     ".ui-workshop-boxes{display:flex;flex-direction:column;gap:.45rem;list-style:none;margin:0;padding:0}"
     ".ui-workshop-boxes i{display:block;min-width:2px;border:2px solid var(--ui-workshop-tone,#617083);"
     "border-radius:.25rem;background:color-mix(in srgb,var(--ui-workshop-tone,#617083) 18%,transparent)}"
-    "@supports(color:alpha(from red / 50%)){.ui-workshop-boxes i{background:alpha(from var(--ui-workshop-tone,#617083) / 18%)}}"
+    "@supports (color:alpha(from red / 50%)){.ui-workshop-boxes i{background:alpha(from var(--ui-workshop-tone,#617083) / 18%)}}"
     ".ui-workshop-boxes i[data-empty]{border-style:dashed;background:transparent}"
     "</style>"
 )

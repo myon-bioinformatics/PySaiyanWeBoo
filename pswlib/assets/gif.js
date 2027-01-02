@@ -576,6 +576,7 @@
     return [...doc.querySelectorAll("[data-ui-gif-maker]")].map(box => {
       const $ = role => box.querySelector(`[data-ui-gif="${role}"]`), files = $("files"), status = $("status"), say = text => { status.textContent = text; };
       let url = null;
+      if (typeof window === "object") window.addEventListener("pagehide", () => { if (url) { URL.revokeObjectURL(url); url = null; } });
       files.addEventListener("change", () => say(`🖼 ${files.files.length}${box.dataset.uiGifUnit || ""}`));
       $("make").addEventListener("click", async () => {
         const picked = [...files.files], unit = box.dataset.uiGifUnit || "";
