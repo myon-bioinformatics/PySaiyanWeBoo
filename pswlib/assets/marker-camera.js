@@ -86,11 +86,11 @@ function sameHand(candidates,last,aspect,side){
   // are both followed may come closer, side by side, to make something small.
   return candidates.some(p=>p!==chosen&&distance(p,chosen)<=Math.max(.04,(p.radius+chosen.radius)/(side?4:2)))?null:chosen;
 }
-export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,strictFacing=false,gestures=false,active=()=>true,changed=()=>{}}){
+export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,strictFacing=false,gestures=false,preview,active=()=>true,changed=()=>{}}){
   const hands=[tracker].flat().map((one,n,all)=>({tracker:one,side:all.length>1?["left","right"][n]:null,holding:false,last:null}));
   if(!root?.ownerDocument||hands.length>2||typeof gestures!=="boolean"||gestures&&hands.length!==1||![detect,seen,active,changed,...hands.flatMap(({tracker:t})=>[t?.start,t?.stop,t?.sample,t?.tick])].every(fn=>typeof fn==="function"))throw TypeError("hand camera options");
   const reset=one=>{one.holding=false;one.last=null;};
-  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",strictFacing,active,every:33,forget(){for(const one of hands){reset(one);one.tracker.stop();}},
+  const camera=sampledCamera({root,view,facing:mirror?"user":"environment",strictFacing,active,preview,every:33,forget(){for(const one of hands){reset(one);one.tracker.stop();}},
     changed(state){if(state==="live")for(const one of hands)one.tracker.start();changed(state);},
     read(source,timestamp,current){
       const got=detect(source,timestamp);
@@ -108,12 +108,58 @@ export function handCamera({root,view,detect,tracker,seen=()=>{},mirror=true,str
   return camera;
 }
 
+// Optional live preview for a hand-tracking tool, not the detector's video. The
+// mask is a whole-frame visibility switch (not face/scene segmentation). It is
+// on for every activation and can be lifted only by its own trusted button.
+function handPreview(root,{button,mount,...extra},source,mirror){
+  const doc=root.ownerDocument;
+  if(Object.keys(extra).length||button?.ownerDocument!==doc||mount?.ownerDocument!==doc||
+     button.tagName!=="BUTTON"||button.type!=="button"||mount===button||mount===root||
+     !root.contains(button)||!root.contains(mount)||mount.contains(button))throw TypeError("hand preview options");
+  const events=new AbortController();
+  let picture=null,live=false;
+  const valid=()=>root.isConnected&&button.isConnected&&mount.isConnected&&root.contains(button)&&root.contains(mount)&&!root.closest("[hidden]")&&!doc.hidden;
+  function mask(){
+    mount.hidden=true;button.setAttribute("aria-pressed","true");
+    const old=picture;picture=null;
+    if(old){old.hidden=true;old.style.display="none";old.srcObject=null;old.pause();old.remove();old.load();}
+  }
+  function sync(on){
+    live=on;mask();button.disabled=!on||!valid();
+  }
+  const watched=new MutationObserver(()=>{
+    if(!valid()||(picture&&picture.parentElement!==mount)){mask();button.disabled=!live||!valid();}
+  });
+  watched.observe(root,{subtree:true,childList:true});
+  button.addEventListener("click",async event=>{
+    if(!event.isTrusted||!live||!valid())return;
+    if(picture){mask();return;}
+    const input=source();if(!input?.srcObject)return;
+    const video=doc.createElement("video");
+    video.muted=true;video.playsInline=true;video.autoplay=true;video.hidden=true;
+    video.setAttribute("aria-hidden","true");
+    video.style.cssText="display:none;width:min(100%,320px);height:auto;"+(mirror?"transform:scaleX(-1);":"");
+    picture=video;button.setAttribute("aria-pressed","false");
+    try{
+      mount.append(video);video.srcObject=input.srcObject;
+      await video.play();
+      if(picture!==video)return;
+      if(!live||!valid()||source()!==input||video.srcObject!==input.srcObject){mask();return;}
+      video.hidden=false;video.style.display="block";mount.hidden=false;
+    }catch{if(picture===video)mask();}
+  },{signal:events.signal});
+  sync(false);
+  return {sync,dispose(){sync(false);events.abort();watched.disconnect();}};
+}
+
 // One loop over an explicit camera's detached source: read(source,timestamp,current) is synchronous, and current() is false once the camera stopped meanwhile.
-function sampledCamera({root,view,facing,strictFacing=false,read,active,changed,every,forget}){
-  let timer,epoch=0,disposed=false;
-  const clear=()=>{epoch++;clearTimeout(timer);timer=undefined;forget();};
+function sampledCamera({root,view,facing,strictFacing=false,read,active,changed,every,forget,preview}){
+  let timer,epoch=0,disposed=false,mask;
+  const clear=()=>{epoch++;clearTimeout(timer);timer=undefined;mask?.sync(false);forget();};
   const camera=cameraSession({root,view,facing,strictFacing,width:640,height:480,active,
-    changed:state=>{if(state==="idle"||state==="unavailable")clear();changed(state);}});
+    changed:state=>{if(state==="idle"||state==="unavailable")clear();else mask?.sync(state==="live");changed(state);}});
+  try{mask=preview===undefined?null:handPreview(root,preview,()=>camera.source,facing==="user");}
+  catch(error){camera.dispose();throw error;}
   function scan(mine){
     if(mine!==epoch||camera.state!=="live")return;
     const source=camera.source;if(!source)return;
@@ -129,6 +175,6 @@ function sampledCamera({root,view,facing,strictFacing=false,read,active,changed,
     scan(mine);return mine===epoch&&camera.state==="live";
   }
   function stop(){clear();camera.stop();}
-  function dispose(){if(!disposed){disposed=true;clear();camera.dispose();}}
+  function dispose(){if(!disposed){disposed=true;clear();camera.dispose();mask?.dispose();}}
   return {start,stop,dispose,get state(){return camera.state;}};
 }
