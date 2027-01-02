@@ -1498,3 +1498,23 @@ def test_project_artwork_provenance_lives_once_in_readme():
                   "preserved without cropping or modification",
                   "Project names and descriptions inside the sheet are illustrative artwork"):
         assert claim in readme
+
+
+def test_lightweight_js_evaluation_notes_share_one_document():
+    doc = ROOT / "docs/lightweight-js.md"
+    text = doc.read_text(encoding="utf-8")
+    for retired in ("lightweight-js-candidates.md", "deno-tooling-candidate.md"):
+        assert not doc.with_name(retired).exists()
+        assert f"]({retired})" not in text
+    for heading in ("Lightweight JS candidates and documentation tips",
+                    "Deno: optional tooling and documentation evidence"):
+        assert text.count(f"## {heading}\n") == 1
+        anchor = re.sub(r"[^\w\s-]", "", heading.lower()).replace(" ", "-")
+        assert f"](#{anchor})" in text
+    for receipt in ("### Alpine reader follow-up (2026-10-09)",
+                    "### Deno reader follow-up (2026-10-09)"):
+        assert text.count(receipt) == 1
+    assert text.count("2d4da483c30907bd7a392b009b73366421ee0c8d") == 2
+    # Keep both historical source-DOM fixtures with their independent identities.
+    for source in ("alpine-code-dom.json", "deno-doc-dom.json"):
+        assert (doc.parent / "evidence" / source).is_file()
