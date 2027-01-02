@@ -675,20 +675,32 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
     )
 
 
-_FIGURE_DIRECT_SVG = re.compile(r'(<figure class="dragowing-figure"(?: [^<>]*)?>)(?=<svg\b)')
+_FIGURE_DRAWING = re.compile(
+    r'(<figure class="dragowing-figure"(?: [^<>]*)?>)'
+    r'(?=<svg\b|<img\b|<div class="dw-plot"(?: [^<>]*)?>\s*<svg\b|<div class="dw-scrub"(?: [^<>]*)?>)')
+_SCRUB_PLOT_SVG = re.compile(r'<div class="dw-plot"(?: [^<>]*)?>\s*<svg\b')
 _FIGURE_SIZE_CONTROL = ('<label class="ui-figure-size"><input type="checkbox" autocomplete="off">'
                         ' 原寸 / Full size</label>')
 
 
-def _fit_static_figure(markup):
-    """Opt in only DRAW's direct, static SVG, without changing the drawing bytes.
+def _fit_figure(markup):
+    """Opt one provider figure into fit/native display, without changing its bytes.
 
-    The provider's scrub/animation and other interactive renderers keep their
-    existing geometry. A wrapping label avoids ids across separately rendered
+    A direct static SVG, a GIF image and an interactive scrub figure (its SVG
+    inside ``.dw-plot``, wrapped in ``.dw-scrub`` with the read strip below it)
+    all share the same host choice: fit the drawing to the screen by default,
+    or check 原寸 / Full size for the native width in the figure's own
+    scrollport. Only the opening tag gains the display marker and the control;
+    the drawing, its geometry and its interaction markup stay exactly as the
+    provider made them. A wrapping label avoids ids across separately rendered
     fragments and a native checkbox works with mouse, touch or the keyboard.
+    Markup that is not a provider figure, or already carries the choice, is
+    returned unchanged.
     """
-    found = _FIGURE_DIRECT_SVG.match(markup)
-    if not found:
+    found = _FIGURE_DRAWING.match(markup)
+    if not found or 'data-figure-display=' in found[1]:
+        return markup
+    if markup.startswith('<div class="dw-scrub"', found.end()) and not _SCRUB_PLOT_SVG.search(markup, found.end()):
         return markup
     return (found[1][:-1] + ' data-figure-display="fit">' + _FIGURE_SIZE_CONTROL
             + markup[found.end():])
@@ -709,9 +721,10 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     owns its rendering and module selection; otherwise use the provider's SVG.
     The figure_spacing default is passed to DRAgoWing; its authored spacing
     overrides the host default and it owns all drawing geometry.
-    figure_display="fit" opts the host's static SVG into screen-only full-view
-    scaling, with an accessible native-width choice. Scrubs, GIFs and custom
-    figure renderers retain their original display and print is unchanged.
+    figure_display="fit" opts the host's figures into screen-only full-view
+    scaling, with an accessible native-width choice: static SVG, GIF images
+    and interactive scrub figures alike, including a custom figure_renderer's
+    provider-shaped output. Print is unchanged.
     Markdown owns the optional named TOON fence and dispatch. The host supplies
     the explicit codec and selected HTML/value callbacks. blocks=False omits
     page blocks without importing the full PSWB host in lightweight editors.
@@ -728,7 +741,7 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
     """
     if figure_renderer is not None and (dragowing is None or not callable(figure_renderer)):
         raise ValueError("figure_renderer requires a callable and a DRAgoWing provider")
-    fit_static = _figure_fit_requested(figure_display)
+    fit_figures = _figure_fit_requested(figure_display)
     kinds = _validate_fence_options(kinds, toon, markdown)
     if blocks == "prose":
         if toon is None or "blocks" in kinds:
@@ -756,14 +769,15 @@ def fence_renderers(*, markdown=None, ascii_artist=None, dragowing=None, toon=No
             sequence = count(1)
 
             def charts(body):
-                return figure_renderer(
+                markup = figure_renderer(
                     dragowing.figure_fence_spec(body, **spacing),
                     div_id=f"market-figure-{next(sequence)}",
                 )
+                return _fit_figure(markup) if fit_figures else markup
         else:
-            if fit_static:
+            if fit_figures:
                 def charts(body):
-                    return _fit_static_figure(dragowing.figure_fence_html(body, **spacing))
+                    return _fit_figure(dragowing.figure_fence_html(body, **spacing))
             else:
                 charts = functools.partial(dragowing.figure_fence_html, **spacing) if spacing else dragowing.figure_fence_html
         renderers["dragowing-figure"] = charts
@@ -906,14 +920,14 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_dis
     """Return host styles for rendered rich blocks, without re-rendering them.
 
     Add external-provider styles only when their generated markup is present.
-    DRAgoWing keeps ownership of figure geometry; the host keeps the drawing (an inline SVG, or a GIF image) at
-    native width in a locally scrolling figure instead of shrinking labels, unless
-    the host opts static SVG into a screen-only fit view with a native-size control.
+    DRAgoWing keeps ownership of figure geometry; the host keeps the drawing (an inline SVG, a GIF image, or an
+    interactive scrub figure) at native width in a locally scrolling figure instead of shrinking labels, unless
+    the host opts figures into a screen-only fit view with a native-size control.
     Live hosts can declare figure_display="fit" before their first drawing is
     inserted, even when the initial fragment contains no figures. The same
     provider styles are included once, just as for a pre-rendered fit figure.
     """
-    fit_static = _figure_fit_requested(figure_display) or 'data-figure-display="fit"' in fragment
+    fit_figures = _figure_fit_requested(figure_display) or 'data-figure-display="fit"' in fragment
     import pysaiyanweboo as ui
     from pswlib import page as pagelib
     css = pagelib.page_fragment_css(fragment)
@@ -923,7 +937,7 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_dis
         css += caption_css()
     if ascii_artist is not None and 'class="ui-flow' in fragment:
         css += ascii_artist.flow_fragment_css(theme=theme)
-    if 'class="dragowing-figure"' in fragment or fit_static:
+    if 'class="dragowing-figure"' in fragment or fit_figures:
         css += (
             "figure.dragowing-figure{box-sizing:border-box;max-width:100%;margin:16px 0;"
             "overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}"
@@ -931,11 +945,16 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_dis
             "figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}"
             "figure.dragowing-figure :is(img,svg){display:block;max-width:none!important}"
         )
-    if fit_static:
+    if fit_figures:
         css += (
             '@media screen{figure.dragowing-figure[data-figure-display=fit]{min-width:0;overscroll-behavior-x:contain}'
-            'figure.dragowing-figure[data-figure-display=fit]>svg{max-width:100%!important;height:auto}'
-            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>svg{max-width:none!important}'
+            'figure.dragowing-figure[data-figure-display=fit] .dw-plot{max-width:100%;min-width:0}'
+            'figure.dragowing-figure[data-figure-display=fit]>:is(svg,img),'
+            'figure.dragowing-figure[data-figure-display=fit] .dw-plot>svg{max-width:100%!important;height:auto}'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked) .dw-plot{max-width:none}'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>:is(svg,img),'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked) .dw-plot>svg'
+            '{max-width:none!important}'
             '.ui-figure-size{display:flex;align-items:center;gap:8px;position:sticky;left:0;'
             'box-sizing:border-box;min-height:44px;width:max-content;max-width:100%;padding:0 8px;cursor:pointer}'
             '.ui-figure-size>input{flex:none;inline-size:20px;block-size:20px;accent-color:var(--ui-accent)}'
@@ -1003,7 +1022,7 @@ def render_document(source, *, markdown, ascii_artist=None, dragowing=None, toon
     Optional moods(word) answers the emoji of a face block's mood word.
     Optional units(text) says whether a text is a unit (see fence_renderers).
     Optional figure_spacing is the host default for drawings, not an authored override.
-    Optional figure_display="fit" enables the static SVG screen-size choice.
+    Optional figure_display="fit" enables the figure screen-size choice.
     """
     from pswlib import parts as partslib  # 🧱 #710: page parts live in pswlib/parts.py
     import pysaiyanweboo as ui
