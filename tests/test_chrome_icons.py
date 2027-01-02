@@ -380,3 +380,16 @@ def test_declared_rows_carry_disabled_into_the_more_menu_and_sync_live():
             pass
         else:
             raise AssertionError(bad)
+
+def test_view_status_words_share_one_canonical_shell():
+    from pswlib.assets import asset_text, asset_words
+    from pswlib.sources import js_source
+    raw = asset_text("chrome.js")
+    js = js_source("chrome.js")
+    assert raw.startswith("/* __PSWB_ROUND_FACE_MODEL__ */")
+    assert "const CHROME_LANGS=" not in raw
+    assert js.startswith(chromelib.shell_js()) and js.count("const CHROME_LANGS=") == 1
+    words = asset_words("chrome")
+    for key, french in (("view-loading", "Chargement"), ("view-not-found", "La vue demandée est introuvable."),
+                        ("view-list", "Liste des vues"), ("view-first", "Première vue")):
+        assert len(words[key]) == len(chromelib.CHROME_LANGS) == 11 and words[key][2] == french
