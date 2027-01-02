@@ -406,7 +406,11 @@ export function bindChrome(root=document){bindFieldHints(root.ownerDocument||roo
     try{if(!await Promise.race([camera.start(),stopped])){if(cameraActive()&&camera.state==='unavailable')tell('📷 ⚠️ '+chromeWord(lang,'spell-camera-off'));return}
      const kit=await Promise.race([spellKit(config),stopped]);if(!scanLive())return;
      while(scanLive()){const video=camera.source;if(!video)break;
-      if(video.videoWidth){const text=kit.readQR(framePixels(video,video.videoWidth,video.videoHeight,canvas));
+      if(video.videoWidth){let text;
+       // Only the decoded text may survive this synchronous scan, including
+       // a failed read, before any validation or the next camera interval.
+       try{text=kit.readQR(framePixels(video,video.videoWidth,video.videoHeight,canvas));}
+       finally{canvas.width=0;canvas.height=0;}
        // A decoded candidate is valid only while this very camera is still live.
        if(text!==null){if(await Promise.race([spellOffer(spell,text,scanLive),stopped]))break;if(scanLive())box.querySelector('[data-spell-note]').textContent='⚠️ '+chromeWord(lang,'spell-wrong')}}
       await Promise.race([new Promise(resolve=>setTimeout(resolve,80)),stopped])}
