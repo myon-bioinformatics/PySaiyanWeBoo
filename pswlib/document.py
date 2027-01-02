@@ -115,6 +115,8 @@ def document_css(size: str = "A4", margin_mm: float = 18) -> str:
         ".ui-document-subtitle{margin:0;opacity:.8}"
         ".ui-document-date{margin:.4rem 0 0;font-size:.9em;opacity:.7}"
         ".ui-document h2,.ui-document h3{break-after:avoid}"
+        ".ui-document thead th{background:var(--ui-panel,#f2f2f2)}"
+        ".ui-document tbody tr{background:transparent}"
         ".ui-document .ui-checklist,.ui-document table,.ui-document pre{break-inside:avoid}"
         ".ui-document-break{break-after:page;border:0;margin:0}"
         ".ui-document-sources{font-size:.9em;border-top:1px solid #999;margin-top:2rem;padding-top:.75rem}"
