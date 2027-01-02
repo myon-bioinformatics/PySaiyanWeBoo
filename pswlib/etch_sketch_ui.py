@@ -120,6 +120,7 @@ def etch_sketch_html(
         f"#{eid} .es-dial{{width:64px;height:64px;border-radius:50%;border:2px solid #cbd5e1;"
         "background:#f8fafc;color:#0f172a;position:relative;cursor:grab;touch-action:none;"
         "display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700}"
+        f"#{eid} .es-dial:focus-visible{{outline:3px solid currentColor;outline-offset:2px}}"
         f"#{eid} .es-dial::after{{content:'';position:absolute;top:6px;left:50%;width:4px;height:14px;"
         "margin-left:-2px;border-radius:2px;background:#0f172a;transform-origin:2px 26px;"
         "transform:rotate(var(--angle,0rad))}"
@@ -198,6 +199,8 @@ def etch_sketch_html(
     }}
     ctx.stroke(); ctx.restore();
     x = tx; y = ty;
+    dialX.setAttribute('aria-valuenow', String(Math.round(x)));
+    dialY.setAttribute('aria-valuenow', String(Math.round(y)));
   }}
 
   function recoat(amount) {{
@@ -207,14 +210,20 @@ def etch_sketch_html(
   }}
 
   function bindDial(el, axis) {{
-    let dragging = false, prevX = 0;
-    el.addEventListener('pointerdown', (e) => {{ dragging = true; prevX = e.clientX; el.setPointerCapture(e.pointerId); }});
+    let pointer = null, prevX = 0;
+    el.addEventListener('pointerdown', (e) => {{
+      if (pointer !== null || e.button !== 0) return;
+      el.setPointerCapture(e.pointerId);
+      pointer = e.pointerId; prevX = e.clientX;
+      el.focus({{preventScroll: true}});
+    }});
     el.addEventListener('pointermove', (e) => {{
-      if (!dragging) return;
+      if (e.pointerId !== pointer) return;
       const d = (e.clientX - prevX) * 0.03; prevX = e.clientX;
       move(axis === 'x' ? d : 0, axis === 'y' ? d : 0);
     }});
-    el.addEventListener('pointerup', () => {{ dragging = false; }});
+    const stop = (e) => {{ if (e.pointerId === pointer) pointer = null; }};
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, stop);
     el.addEventListener('wheel', (e) => {{
       e.preventDefault();
       const d = Math.sign(e.deltaY) * 0.12;
@@ -225,11 +234,26 @@ def etch_sketch_html(
   bindDial(dialX, 'x');
   bindDial(dialY, 'y');
   root.addEventListener('keydown', (e) => {{
-    const s = 0.12;
-    if (e.key === 'ArrowLeft' || e.key === 'a') move(-s, 0);
-    else if (e.key === 'ArrowRight' || e.key === 'd') move(s, 0);
-    else if (e.key === 'ArrowUp' || e.key === 'w') move(0, -s);
-    else if (e.key === 'ArrowDown' || e.key === 's') move(0, s);
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target !== root && e.target !== dialX && e.target !== dialY)) return;
+    const key = e.key.toLowerCase(), step = 0.12;
+    const axis = e.target === dialX ? 'x' : e.target === dialY ? 'y' : null;
+    let dx = 0, dy = 0;
+    if (axis && (key === 'home' || key === 'end')) {{
+      const position = axis === 'x' ? x : y, limit = axis === 'x' ? cfg.width : cfg.height;
+      const distance = (key === 'home' ? 0 : limit) - position;
+      const delta = distance / cfg.pxPerRad + Math.sign(distance) * cfg.backlashRad;
+      if (axis === 'x') dx = delta; else dy = delta;
+    }} else if (axis && ['arrowleft','arrowright','arrowup','arrowdown'].includes(key)) {{
+      // A focused slider moves its own axis; the drawing surface keeps spatial keys.
+      if (axis === 'x') dx = key === 'arrowleft' || key === 'arrowdown' ? -step : step;
+      else dy = key === 'arrowleft' || key === 'arrowup' ? -step : step;
+    }} else if (key === 'arrowleft' || key === 'a') dx = -step;
+    else if (key === 'arrowright' || key === 'd') dx = step;
+    else if (key === 'arrowup' || key === 'w') dy = -step;
+    else if (key === 'arrowdown' || key === 's') dy = step;
+    else return;
+    e.preventDefault();
+    move(dx, dy);
   }});
   shakeBtn.addEventListener('click', () => recoat(0.28));
   let motionEnabled = false, requestingMotion = false;
@@ -250,16 +274,18 @@ def etch_sketch_html(
     lastAcc = cur;
   }}
   motionBtn.addEventListener('click', async () => {{
-    if (motionEnabled || requestingMotion) return;
+    if (motionEnabled || requestingMotion || typeof DeviceMotionEvent === 'undefined') return;
     requestingMotion = true;
     try {{
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {{
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {{
         if (await DeviceMotionEvent.requestPermission() !== 'granted') return;
       }}
       window.addEventListener('devicemotion', onDeviceMotion);
       window.addEventListener('hashchange', resetMotionSample);
       document.addEventListener('visibilitychange', resetMotionSample);
       motionEnabled = true;
+      motionBtn.setAttribute('aria-pressed', 'true');
+      motionBtn.setAttribute('aria-disabled', 'true');
     }} catch {{
       // Denied or unavailable sensor access leaves the manual Shake usable.
     }} finally {{
@@ -273,11 +299,11 @@ def etch_sketch_html(
         f'<section id="{eid}" class="etch-sketch" tabindex="0" data-etch-config="{config_json}"{section_label}>'
         + workspace + f'<div class="es-head"{head_design}>{visible_title}'
         f'<div><button type="button" class="es-btn es-shake"{shake_design}>{say["shake"]}</button> '
-        f'<button type="button" class="es-btn es-motion"{sensor_title}{sensor_design}>{say["sensor"]}</button></div></div>'
-        f'<canvas class="es-canvas" width="{w}" height="{h}"{stage_design}></canvas>'
+        f'<button type="button" class="es-btn es-motion" aria-pressed="false"{sensor_title}{sensor_design}>{say["sensor"]}</button></div></div>'
+        f'<canvas class="es-canvas" width="{w}" height="{h}" role="img" aria-label="{safe_title}"{stage_design}></canvas>'
         f'<div class="es-controls"{control_design}>'
-        f'<div class="es-dial" data-axis="x" role="slider" aria-label="{say["horizontal"]}">{say["dial_x"]}</div>'
-        f'<div class="es-dial" data-axis="y" role="slider" aria-label="{say["vertical"]}">{say["dial_y"]}</div>'
+        f'<div class="es-dial" data-axis="x" role="slider" tabindex="0" aria-label="{say["horizontal"]}" aria-valuemin="0" aria-valuemax="{w}" aria-valuenow="{(w + 1) // 2}">{say["dial_x"]}</div>'
+        f'<div class="es-dial" data-axis="y" role="slider" tabindex="0" aria-label="{say["vertical"]}" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="{h}" aria-valuenow="{(h + 1) // 2}">{say["dial_y"]}</div>'
         "</div>" + workspace_end + "</section>"
         f"<script>{script}</script>"
     )
