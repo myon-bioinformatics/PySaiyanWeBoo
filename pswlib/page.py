@@ -20,7 +20,7 @@ from urllib.parse import urlencode, urlsplit
 
 from pswlib import chrome as chromelib
 from pswlib.assets import asset_text
-from pswlib.shared import PROSE_BLOCK_FIELDS, _blocks, entry_binder, prose_block_html
+from pswlib.shared import PROSE_BLOCK_FIELDS, _blocks, classic_script, entry_binder, prose_block_html
 
 _ENTRY_NAMES = (
     "AUTO_THEME", "CANDIDATE_THEMES", "COMPONENTS", "EMBEDDED_UI_JS", "HOME_MANIFEST", "MODE_PANELS", "THEMES",
@@ -1470,6 +1470,7 @@ def _js_once(js: str, page: str) -> str:
 def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str | None = None) -> str:
     """🧩 A built page with one more component (``component_parts(...)``, or any ``{"html", "css", "js"}``): its HTML right after
     ``<body>`` (``at="top"``) or at the end of ``<body>`` (``at="bottom"``), its CSS in ``<head>``, its module last in ``<body>``.
+    A part may supply a small trusted synchronous ``head_js`` bootstrap, once in ``<head>``, before its body is painted.
     A page that already holds the part (its HTML's first tag) keeps it, so running it twice adds the part once.
 
     🎨 A page that does not carry this module's tokens (no tokens.css, no ``:root{--ui-bg…}``: another repository's own sheet) gets
@@ -1485,6 +1486,7 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     if at not in ("top", "bottom"):
         raise ValueError("at is top or bottom")
     html, css, js = part.get("html", ""), part.get("css", ""), part.get("js", "")
+    head_js = part.get("head_js", "")
     if "CHROME_TEXT=" in js:                                           # 🌐 the chrome's module: only the body's words this page holds
         js = js.replace(chromelib._chrome_catalogue(), chromelib._chrome_catalogue(page), 1)
     opening = re.match(r"<[^>]+>", html)
@@ -1514,7 +1516,13 @@ def add_part(page: str, part: dict[str, str], *, at: str = "bottom", scope: str 
     page = page[:end] + (html if at == "bottom" else "") + (module_script(js) if js else "") + page[end:]
     if css:
         page = page.replace("</head>", f"<style>{css}</style></head>", 1)
-    for directive, block in (("script-src", js), ("style-src", css)):
+    if head_js:
+        tag = classic_script(head_js)
+        if tag in page.partition("</head>")[0]:
+            head_js = ""  # an existing identical bootstrap and its hash already belong to the page
+        else:
+            page = page.replace("</head>", tag + "</head>", 1)
+    for directive, block in (("script-src", js), ("script-src", head_js), ("style-src", css)):
         listed = re.search(r'Content-Security-Policy"\s+content="[^"]*?\b' + directive + r'([^;"]*)', page.partition("</head>")[0])
         if block and listed and "'unsafe-inline'" not in listed[1]:
             page = page[:listed.end()] + " " + module_csp_hash(block) + page[listed.end():]

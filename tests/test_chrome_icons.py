@@ -393,3 +393,20 @@ def test_view_status_words_share_one_canonical_shell():
     for key, french in (("view-loading", "Chargement"), ("view-not-found", "La vue demandée est introuvable."),
                         ("view-list", "Liste des vues"), ("view-first", "Première vue")):
         assert len(words[key]) == len(chromelib.CHROME_LANGS) == 11 and words[key][2] == french
+
+def test_site_chrome_startup_is_once_scoped_and_csp_safe():
+    from pswlib.shared import classic_script, module_csp_hash
+    page = pagelib.render_document(title="Guide", trusted_html='<main><h1>Guide</h1></main>')
+    page = page.replace("</head>", '<meta http-equiv="Content-Security-Policy" content="script-src \'self\'; style-src \'self\'"></head>', 1)
+    links = [{"label": "🏠 Home", "href": "/index.html"}]
+    built = chromelib.add_site_chrome(page, links, site={"face_preference": "startup-test", "favicon": "./favicon.svg"}, svg_icons=True)
+    tag = classic_script(chromelib.CHROME_STARTUP_JS)
+    assert built.count(tag) == 1 and built.index(tag) < built.index("</head>") < built.index("<body")
+    assert module_csp_hash(chromelib.CHROME_STARTUP_JS) in built.partition("</head>")[0]
+    assert 'data-ui-chrome-startup' in built and '<div data-ui-chrome-placeholder translate="no"><a aria-label="🏠">' in built
+    assert '<progress aria-label="⏳"></progress>' in built
+    assert "localStorage" not in chromelib.CHROME_STARTUP_JS and "sessionStorage" not in chromelib.CHROME_STARTUP_JS
+    assert built.count('href="/index.html"') == 1
+    assert chromelib.add_site_chrome(built, links, site={"face_preference": "startup-test", "favicon": "./favicon.svg"}, svg_icons=True) == built
+    assert 'data-ui-chrome-placeholder' not in chromelib.chrome_html({"home": "/index.html"})
+    assert '<div data-ui-chrome-placeholder translate="no"><progress' in chromelib.chrome_html(startup=True)
