@@ -118,6 +118,28 @@ const left=p=>det(["Left",p]),neutral=()=>left(pose()),pinch=(f)=>left(pose([f],
             self.assertNotIn(forbidden,source)
         self.assertNotIn("video.hidden=false",source)
 
+    @unittest.skipUnless(node26(), "Node 26 for raw QR frame lifetime")
+    def test_camera_scan_clears_raw_frame_before_async_validation(self):
+        import json
+        chrome=js_source("chrome.js")
+        sample=chrome.split("if(video.videoWidth){",1)[1].split("// A decoded candidate",1)[0]
+        node_js("const SOURCE="+json.dumps(sample)+";\n"+r"""
+const assert=require('node:assert/strict');
+const scan=new Function('kit','video','canvas','framePixels',SOURCE+'\nreturn text;');
+for(const mode of ['code','blank','read error','frame error']){
+ const canvas={width:0,height:0},video={videoWidth:640,videoHeight:480};
+ let reads=0,frames=0;
+ const pixels=(source,w,h,out)=>{assert.equal(source,video);assert.equal(out,canvas);frames++;out.width=w;out.height=h;
+  if(mode==='frame error')throw Error('frame error');return {width:w,height:h};};
+ const kit={readQR(frame){reads++;assert.deepEqual(frame,{width:640,height:480});assert.equal(canvas.width,640);
+  if(mode==='read error')throw Error('read error');return mode==='code'?'decoded':null;}};
+ if(mode.endsWith('error'))assert.throws(()=>scan(kit,video,canvas,pixels),new RegExp(mode));
+ else assert.equal(scan(kit,video,canvas,pixels),mode==='code'?'decoded':null);
+ assert.deepEqual([canvas.width,canvas.height],[0,0]);
+ assert.equal(frames,1);assert.equal(reads,mode==='frame error'?0:1);
+}
+""")
+
     @unittest.skipUnless(node26(),"Node 26 for syntax and invalid options")
     def test_refuses_visible_camera_and_invalid_options(self):
         script=js_source("camera-session.js").replace("export function","function",1)
