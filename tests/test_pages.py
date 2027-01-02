@@ -375,7 +375,8 @@ class PageHeadingCompatibilityTests(unittest.TestCase):
         self.assertIn('</div><button type="button" class="ui-gaze"', body[:body.index('<nav class="ui-world-tools" aria-label="関連リンク" data-t="links" data-ui-back>')])        # 🫧 after the board
         self.assertIn('data-menu="home"><summary aria-label="ホーム" title="ホーム" data-t="home">🏠</summary><div class="ui-world-panel"><ul class="ui-world-rows">'
                       '<li><a href="https://myon-bioinformatics.github.io/" data-home-top>🏠 ポートフォリオ</a></li>', body)
-        self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#tools" data-texts="[^"]+">🧰 ツール</a>')
+        self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/tools/#home" data-texts="[^"]+">🧰 ツール</a>')
+        self.assertRegex(pagelib.add_back_nav(plain, "example/repo", chrome=True), r'<a href="https://example.github.io/#tools" data-texts="[^"]+">🧰 ツール</a>')
         self.assertRegex(body, r'<a href="https://myon-bioinformatics.github.io/#projects" data-texts="[^"]+">🗂️ プロジェクト</a>')   # 🏠 the top, then what else helps
         tools = body[body.index('<nav class="ui-world-tools"'):body.index('<div class="ui-world-side">')]
         self.assertEqual(re.findall(r'<summary[^>]*>([^<]+)</summary>', tools), ["🔗", "⭐", "🔘", "⚙️", "🏠"])    # 🔗 ⭐ 🔘 ⚙️ 🏠 on every guide (🔘 shows while it has a switch)

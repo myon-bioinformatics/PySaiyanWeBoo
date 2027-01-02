@@ -8147,6 +8147,7 @@ class SiteChromeBrowserTests(unittest.TestCase):
                     page.locator('.ui-chrome [data-menu="home"] > summary').click()
                     expect(page.locator('.ui-chrome [data-menu="home"] a')).to_have_text(['🏠 ポートフォリオ', '🧰 ツール', '🗂️ プロジェクト'])   # 🏠 the top, then what helps
                     expect(page.locator('.ui-chrome [data-menu="home"] a[data-home-top]')).to_have_attribute('href', 'https://myon-bioinformatics.github.io/')
+                    expect(page.locator('.ui-chrome [data-menu="home"] a').nth(1)).to_have_attribute('href', 'https://myon-bioinformatics.github.io/tools/#home')
                     page.keyboard.press('Escape')
                     page.locator('.ui-chrome [data-menu="settings"] > summary').click()
                     page.locator('.ui-chrome [data-lang]').select_option('en')
