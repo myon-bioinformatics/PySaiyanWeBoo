@@ -1001,12 +1001,26 @@ def parameter_controls_html(
     return f'<section class="ui-params"{identity}>{"".join(parts)}</section>'
 
 DEFAULT_KEYBOARD_ROWS = (
-    ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-    ("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-    ("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-    ("Shift", "z", "x", "c", "v", "b", "n", "m", "Backspace"),
-    ("Space", "Enter"),
+    ("`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"),
+    ("Tab", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", "\\"),
+    ("CapsLock", "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'", "Enter"),
+    ("Shift", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", "Shift"),
+    ("Lang", "Space"),
 )
+
+# Visible label and accessible name per special key; single characters show
+# and announce themselves. Lang shows the current mode (EN/あ) once bound.
+_KEY_LABELS = {
+    "Backspace": ("⌫", "Backspace"),
+    "Tab": ("⇥", "Tab"),
+    "CapsLock": ("⇪", "Caps Lock"),
+    "Enter": ("⏎", "Enter"),
+    "Shift": ("⇧", "Shift"),
+    "Lang": ("EN", "Japanese / English"),
+    "Space": ("␣", "Space"),
+}
+_WIDE_KEYS = frozenset(_KEY_LABELS)
+_TOGGLE_KEYS = frozenset({"Shift", "CapsLock", "Lang"})
 
 def keyboard_css() -> str:
     """CSS for ``keyboard_html``."""
@@ -1020,7 +1034,17 @@ def keyboard_html(
     label: str = "Keyboard",
     id: str | None = None,
 ) -> str:
-    """⌨️ On-screen keyboard component with optional custom row layout and target input binding."""
+    """⌨️ Virtual PC keyboard: QWERTY rows with Shift/CapsLock/Tab/Enter/
+    Backspace/Space and an EN/あ toggle, bound to a target input/textarea.
+
+    ``keyboard.js`` (``bindKeyboard``/``pressKey``) edits the target at its
+    caret, keeps Shift one-shot and CapsLock persistent, paints the modifier
+    state on the keys, mirrors physical key presses, and dispatches
+    ``ui-key`` with ``{key, text, value, shift, caps, lang}``. The Lang key
+    only toggles the visible en/ja state in v1; romaji still goes in as
+    letters for a host-side conversion. Custom ``rows`` keep the old shape:
+    strings, or ``{key, label?, wide?}`` dicts.
+    """
     if not isinstance(label, str) or not label.strip():
         raise ValueError("keyboard_html requires a non-empty label")
     layout = DEFAULT_KEYBOARD_ROWS if rows is None else rows
@@ -1033,28 +1057,33 @@ def keyboard_html(
         keys_html = []
         for item in row:
             if isinstance(item, str):
-                key, text, wide = item, item, item in ("Space", "Shift", "Backspace", "Enter")
+                key = item
+                text, aria = _KEY_LABELS.get(key, (key, None))
+                wide = key in _WIDE_KEYS
             elif isinstance(item, dict) and isinstance(item.get("key"), str) and item["key"]:
                 key = item["key"]
-                text = item.get("label", key)
+                text = item.get("label", _KEY_LABELS.get(key, (key, None))[0])
                 if not isinstance(text, str) or not text:
                     raise ValueError("keyboard key label must be non-empty text")
-                wide = bool(item.get("wide", key in ("Space", "Shift", "Backspace", "Enter")))
+                aria = _KEY_LABELS.get(key, (None, None))[1] if text != key else None
+                wide = bool(item.get("wide", key in _WIDE_KEYS))
             else:
                 raise ValueError("each keyboard key must be a string or {key, label?}")
-            ekey = escape(key, quote=True)
-            etext = escape(text)
+            if not key:
+                raise ValueError("each keyboard key must be a string or {key, label?}")
             w_attr = ' data-ui-wide="true"' if wide else ""
-            p_attr = ' aria-pressed="false"' if key == "Shift" else ""
+            p_attr = ' aria-pressed="false"' if key in _TOGGLE_KEYS else ""
+            a_attr = f' aria-label="{escape(aria, quote=True)}"' if aria else ""
             keys_html.append(
-                f'<button type="button" class="ui-keyboard-key" data-ui-key="{ekey}"{w_attr}{p_attr}>{etext}</button>'
+                f'<button type="button" class="ui-keyboard-key" data-ui-key="{escape(key, quote=True)}"'
+                f"{w_attr}{p_attr}{a_attr}>{escape(text)}</button>"
             )
         row_html.append(f'<div class="ui-keyboard-row">{"".join(keys_html)}</div>')
     t_attr = f' data-ui-keyboard-target="{sharedlib._element_id(target_id)}"' if target_id is not None else ""
     id_attr = f' id="{sharedlib._element_id(id)}"' if id is not None else ""
     return (
         f'<section class="ui-keyboard" role="group" aria-label="{escape(label, quote=True)}"'
-        f' data-ui-keyboard{t_attr}{id_attr}>{"".join(row_html)}</section>'
+        f' data-ui-keyboard data-ui-lang="en"{t_attr}{id_attr}>{"".join(row_html)}</section>'
     )
 
 def trackpad_css() -> str:
