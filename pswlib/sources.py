@@ -827,6 +827,7 @@ _CSS["door.css"] = asset_text("door.css")
 # (the portfolio's worlds, in a layer) must not be outranked by these plain copies.
 _CSS["chrome.css"] = asset_text("chrome.css")
 
+# The chrome body follows the canonical shell at build time; the raw asset carries no duplicate catalogue.
 # The chrome and records use exactly one authored codec; the standalone chrome receives it at build time.
 _spell_codec = _JS["records.js"]
 _spell_codec = _spell_codec[_spell_codec.index("const KANA="):_spell_codec.index("function layoutBits")].replace("export function ", "function ")
@@ -901,7 +902,7 @@ for (_from, _name), _into in {("ui.js", "copyText"): ("chat.js", "coordinates.js
 # 📋 the chrome keeps its copies by the temporary clipboard's rules (session_clip_save): the same function, its limits from Python
 _JS["chrome.js"] = (chromelib.shell_js() + f"const SESSION_CLIP_MAX_ENTRIES={SESSION_CLIP_MAX_ENTRIES},SESSION_CLIP_MAX_CHARS={SESSION_CLIP_MAX_CHARS};\n"
                     + r"""function sessionClipSave(entries,text){if(!text)return[[...entries],"noText"];if(text.length>SESSION_CLIP_MAX_CHARS)return[[...entries],"tooLarge"];return[[text,...entries.filter(e=>e!==text)].slice(0,SESSION_CLIP_MAX_ENTRIES),"saved"]}
-""" + _JS["chrome.js"].removeprefix(chromelib.shell_js()))   # after the shell it shares with a world
+""" + _JS["chrome.js"])   # after the shell it shares with a world
 
 _JS["play.js"] = "const CARDS=" + json.dumps(IRONY_CARDS, ensure_ascii=False) + ";\n" + asset_text("play.js")
 

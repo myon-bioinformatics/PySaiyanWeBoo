@@ -64,12 +64,13 @@ export function bindViews(){
   notice.className='ui-page';notice.dataset.uiViewNotFound='';notice.setAttribute('role','status');
   notice.append(document.createTextNode(ja?'指定された画面が見つかりません。 ':'The requested view was not found. '));
   back.href='#'+encodeURIComponent(home.id);back.textContent=home.id==='home'?(ja?'一覧へ':'View list'):(ja?'最初の画面へ':'First view');
-  notice.append(back);view.before(notice);missingRoute=notice;notice.scrollIntoView({block:'start'})};
+  notice.append(back);view.before(notice);missingRoute=notice;document.dispatchEvent(new CustomEvent('ui-view-notice',{detail:{root:notice}}));notice.scrollIntoView({block:'start'})};
  const show=(view,target,fragment)=>{clearMissingRoute();const far=view.querySelector(':scope>template[data-src]');
   if(asked){asked.view.querySelector(':scope>[data-ui-view-wait]')?.remove();asked.view.removeAttribute('aria-busy');asked=null}
   if(far){const request={view};asked=request;document.documentElement.dataset.uiViewLoading=view.id;
    const wait=document.createElement('p');wait.dataset.uiViewWait='';wait.className='ui-page';wait.setAttribute('role','status');
-   wait.textContent=(document.documentElement.lang==='ja'?'⏳ 読み込み中: ':'⏳ Loading: ')+(view.dataset.title||view.id);
+   // Keep the status word and the title separate so the chrome's catalogue can translate each.
+   wait.append(document.createTextNode(document.documentElement.lang==='ja'?'⏳ 読み込み中: ':'⏳ Loading: '),Object.assign(document.createElement('span'),{textContent:view.dataset.title||view.id}));
    view.append(wait);view.setAttribute('aria-busy','true');activate(view);scrollTo(0,0);mark();
    document.dispatchEvent(new CustomEvent('ui-view-loading',{detail:{name:view.id,root:view}}));
    if(!fetched.has(view))fetched.set(view,fetch(new URL(far.dataset.src,document.baseURI)).then(r=>{if(!r.ok)throw Error(r.status);return r.text()})
