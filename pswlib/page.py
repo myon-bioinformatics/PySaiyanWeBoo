@@ -1367,6 +1367,10 @@ def back_nav_html(back: Any, *, test_id: str | None = None) -> str:
     return f'<nav class="ui-back" aria-label="関連リンク" data-ui-back{test}>{_page_block({"type": "links", "items": back}, depth=0)}</nav>'
 
 
+# This published portfolio has an independent workshop list; other portfolio roots retain their anchor.
+_PORTFOLIO_TOOLBOX_ROUTES = {"https://myon-bioinformatics.github.io/": "tools/#home"}
+
+
 _PORTFOLIO_HOME_LINKS = (
     ("#tools", "🧰", ("ツール", "Toolbox", "Boîte à outils", "Caja de herramientas", "Caixa de ferramentas", "صندوق الأدوات", "工具箱", "Набор инструментов", "Kotak alat", "Werkzeugkasten", "Sanduku la zana")),
     ("#projects", "🗂️", ("プロジェクト", "Projects", "Projets", "Proyectos", "Projetos", "المشاريع", "项目", "Проекты", "Proyek", "Projekte", "Miradi")),
@@ -1388,7 +1392,7 @@ def add_back_nav(page: str, back: Any, *, test_id: str | None = None, chrome: bo
         if top:
             home = [{"label": "🏠 ポートフォリオ", "href": top}]
             for fragment, mark, words in _PORTFOLIO_HOME_LINKS:
-                home.append({"label": f"{mark} {words[0]}", "href": top + fragment,
+                home.append({"label": f"{mark} {words[0]}", "href": top + (_PORTFOLIO_TOOLBOX_ROUTES.get(top, fragment) if fragment == "#tools" else fragment),
                              "labels": {code: f"{mark} {word}" for (code, _), word in zip(chromelib.CHROME_LANGS[1:], words[1:])}})
             site = {"home": home}
         if doors:
