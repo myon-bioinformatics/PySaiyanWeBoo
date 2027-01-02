@@ -4068,6 +4068,100 @@ class PartsBrowserTests(unittest.TestCase):
     What differs by engine is printed, never skipped: which key reached a control, and what closed a popover. ``swipe`` is not portable in Playwright,
     so the phone reaches the last card by focusing it and the PC by the arrow keys."""
 
+    def test_piano_generic_key_release_capture_pedal_and_focus(self):
+        """Actual shared keyboard: one isolated key on/off pair; no song or sample."""
+        from pswlib.piano import piano_html
+
+        fixture = '<button type="button" id="outside">outside</button>' + piano_html(id="keyboard", module_base="./pswb")
+        pages = {theme+".html": pagelib.render_document(title="Piano", theme=theme,
+                    trusted_html=fixture, css=sourceslib.bundled_css()) for theme in ("terminal","github-like")}
+        with serve_pages({**pages, "pswb/js/sfx.js": sourceslib.js_source("sfx.js")}) as origin, sync_playwright() as playwright:
+            browser = browser_engine(playwright).launch()
+            try:
+                for width in (320, 1280):
+                    for theme in ("terminal", "github-like"):
+                        with self.subTest(width=width, theme=theme):
+                            page = browser.new_page(viewport={"width": width, "height": 800},
+                                                    color_scheme="dark" if theme == "terminal" else "light")
+                            errors = []
+                            page.on("pageerror", lambda error: errors.append(str(error)))
+                            page.add_init_script("""window.notes=[];
+                              document.addEventListener('ui-piano',e=>notes.push([e.detail.action,e.detail.midi,e.detail.shift]));
+                              document.addEventListener('pointerdown',e=>window.pointer=e.pointerId,true);""")
+                            page.goto(origin + "/" + theme + ".html")
+                            root=page.locator("#keyboard")
+                            keys=root.locator("[data-piano-keys]")
+                            key=root.locator('[data-midi="60"]')
+                            page.wait_for_function("document.querySelector('#keyboard').hasAttribute('data-piano-bound')")
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            expect(root.locator('[data-midi="60"] .piano-label')).to_be_visible()
+                            root.locator("[data-piano-labels]").uncheck()
+                            expect(root.locator('[data-midi="60"] .piano-label')).to_be_hidden()
+                            root.locator("[data-piano-labels]").check()
+                            def events():
+                                return page.evaluate("notes.splice(0)")
+                            pair=lambda shift=0:[["note-on",60,shift],["note-off",60,shift]]
+                            def press():
+                                bounds=key.bounding_box()
+                                page.mouse.move(bounds["x"]+bounds["width"]/2,bounds["y"]+bounds["height"]-5)
+                                page.mouse.down()
+                                expect(key).to_have_attribute("aria-pressed","true")
+                            root.focus();page.keyboard.down("a");page.keyboard.up("a")
+                            self.assertEqual(events(),pair())
+                            root.focus();page.keyboard.down("a");press();page.mouse.up()
+                            expect(key).to_have_attribute("aria-pressed","true")
+                            self.assertEqual(events(),[["note-on",60,0]])
+                            page.keyboard.up("a")
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            self.assertEqual(events(),[["note-off",60,0]])
+                            press()
+                            outside=page.locator("#outside").bounding_box()
+                            page.mouse.move(outside["x"]+outside["width"]/2,outside["y"]+outside["height"]/2)
+                            page.mouse.up()
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            self.assertEqual(events(),pair())
+
+                            # Losing capture while a pointer is still physically down is cancellation, not a sustained voice.
+                            pedal=root.locator("[data-piano-sustain]")
+                            pedal.check();press()
+                            pointer=page.evaluate("pointer")
+                            self.assertTrue(keys.evaluate("(e,id)=>e.hasPointerCapture(id)",pointer))
+                            keys.evaluate("(e,id)=>e.releasePointerCapture(id)",pointer)
+                            page.mouse.move(outside["x"]+outside["width"]/2,outside["y"]+outside["height"]/2)
+                            page.mouse.up()
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            self.assertEqual(events(),pair())
+                            pedal.uncheck()
+                            self.assertEqual(events(),[])
+
+                            pedal.check();press();page.mouse.up()
+                            expect(key).to_have_attribute("aria-pressed","true")
+                            self.assertEqual(events(),[["note-on",60,0]])
+                            press();page.mouse.up()  # same sustained tone, no second on/off pair
+                            self.assertEqual(events(),[])
+                            pedal.uncheck()
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            self.assertEqual(events(),[["note-off",60,0]])
+                            root.focus();page.keyboard.down("a");root.locator("[data-piano-up]").click();page.keyboard.up("a")
+                            self.assertEqual(events(),pair())
+                            root.focus();page.keyboard.down("a");page.locator("#outside").focus();page.keyboard.up("a")
+                            expect(key).to_have_attribute("aria-pressed","false")
+                            self.assertEqual(events(),pair(1))
+                            root.focus();page.keyboard.down("a")
+                            page.evaluate("document.dispatchEvent(new Event('ui-view-loading'))")
+                            page.keyboard.up("a")
+                            self.assertEqual(events(),pair(1))
+                            root.focus();page.keyboard.down("a")
+                            # Exercise the real visibility listener with the browser state simulated.
+                            page.evaluate("""Object.defineProperty(document,'hidden',{value:true,configurable:true});
+                              document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;""")
+                            page.keyboard.up("a")
+                            self.assertEqual(events(),pair(1))
+                            self.assertFalse(errors,errors)
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"),width)
+                            page.close()
+            finally:browser.close()
+
     def test_shared_input_history_revalidates_required_and_disabled_targets(self):
         """Current native constraints govern every target, without invalid replay or clearing retained history."""
         acts = ("undo", "undo-2", "redo", "redo-2", "hold", "restore")

@@ -56,8 +56,10 @@ _CSS = """
 [data-piano] .piano-controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.4rem 0}
 [data-piano] .piano-keys{position:relative;display:flex;height:11rem;touch-action:none;user-select:none;-webkit-user-select:none}
 [data-piano] .piano-key{box-sizing:border-box;margin:0;padding:0 0 .35rem;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;font:inherit}
-[data-piano] .piano-white{flex:1 1 0;background:#fff;color:#111;border:1px solid #888;border-radius:0 0 6px 6px;z-index:1}
+[data-piano] .piano-white{flex:1 1 0;min-inline-size:0;background:#fff;color:#111;border:1px solid #888;border-radius:0 0 6px 6px;z-index:1}
 [data-piano] .piano-black{position:absolute;top:0;height:58%;background:#111;color:#fff;border:1px solid #000;border-radius:0 0 5px 5px;z-index:2;font-size:.72rem}
+[data-piano] .piano-label{font-size:clamp(.55rem,2.6vw,.9rem);white-space:nowrap}
+[data-piano] .piano-black .piano-label{font-size:clamp(.5rem,2.3vw,.72rem)}
 [data-piano] .piano-white.is-active{background:#bfdbfe}
 [data-piano] .piano-black.is-active{background:#2563eb}
 [data-piano] .piano-key:focus-visible{outline:3px solid #2563eb;outline-offset:-3px;z-index:3}
@@ -103,7 +105,9 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
   let sfx = null, shift = 0, volume = cfg.volume;
   const held = new Map();       // midi -> {voice, sources:Set} 押されている音
   const sustained = new Map();  // midi -> voice ペダルで残っている音
-  const pointers = new Map();   // pointerId -> midi
+  const pointers = new Map();   // pointerId -> midi (null while outside the keys)
+  const captured = new Set();  // a capture unexpectedly lost is a cancellation even before its event arrives
+  const buttonKeys = new Map(); // physical Enter/Space -> midi, even when focus moves
   const freq = (midi) => 440 * Math.pow(2, (midi + shift * 12 - 69) / 12);
   const paint = (midi, on) => {
     const b = buttons.get(midi);
@@ -112,7 +116,8 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
   const noteOn = (midi, source) => {
     const existing = held.get(midi);
     if (existing) { existing.sources.add(source); return; }
-    if (sustained.has(midi)) {  // ペダルで残っていた音は押し直しで引き継ぐ
+    const sounding = sustained.has(midi);
+    if (sounding) {  // ペダルで残っていた音は押し直しで引き継ぐ
       held.set(midi, {voice: sustained.get(midi), sources: new Set([source])});
       sustained.delete(midi);
     } else {
@@ -124,23 +129,31 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
     }
     paint(midi, true);
     status.textContent = "🎹 " + (buttons.get(midi)?.dataset.note || midi);
-    root.dispatchEvent(new CustomEvent("ui-piano", {bubbles: true, detail: {action: "note-on", midi, shift}}));
+    if (!sounding) root.dispatchEvent(new CustomEvent("ui-piano", {bubbles: true, detail: {action: "note-on", midi, shift}}));
   };
-  const releaseVoice = (midi, voice) => { if (voice) voice.release(0.3); paint(midi, false); };
-  const noteOff = (midi, source) => {
+  const releaseVoice = (midi, voice) => {
+    if (voice) voice.release(0.3);
+    paint(midi, false);
+    root.dispatchEvent(new CustomEvent("ui-piano", {bubbles: true, detail: {action: "note-off", midi, shift}}));
+  };
+  const noteOff = (midi, source, cancelled = false) => {
     const entry = held.get(midi);
     if (!entry) return;
     entry.sources.delete(source);
     if (entry.sources.size) return;
     held.delete(midi);
-    if (sustainBox.checked) { sustained.set(midi, entry.voice); return; }  // ペダル中は残す
+    if (sustainBox.checked && !cancelled) { sustained.set(midi, entry.voice); return; }  // a normal release may sustain
     releaseVoice(midi, entry.voice);
-    root.dispatchEvent(new CustomEvent("ui-piano", {bubbles: true, detail: {action: "note-off", midi, shift}}));
+  };
+  const releaseCapture = id => {
+    try { if (keysBox.hasPointerCapture?.(id)) keysBox.releasePointerCapture(id); } catch { /* capture already gone */ }
   };
   const allOff = () => {
-    for (const [midi, entry] of held) releaseVoice(midi, entry.voice);
-    for (const [midi, voice] of sustained) releaseVoice(midi, voice);
-    held.clear(); sustained.clear(); pointers.clear();
+    const notes = [...held].map(([midi, entry]) => [midi, entry.voice]).concat([...sustained]);
+    const captures = [...pointers.keys()];
+    held.clear(); sustained.clear(); pointers.clear(); captured.clear(); buttonKeys.clear();
+    for (const id of captures) releaseCapture(id);
+    for (const [midi, voice] of notes) releaseVoice(midi, voice);
   };
   const keyAt = (event) => event.target.closest?.("[data-midi]");
   keysBox.addEventListener("pointerdown", (event) => {
@@ -149,6 +162,9 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
     event.preventDefault();
     const midi = Number(button.dataset.midi);
     pointers.set(event.pointerId, midi);
+    try {
+      if (keysBox.setPointerCapture) { keysBox.setPointerCapture(event.pointerId); captured.add(event.pointerId); }
+    } catch { /* document-level release remains available */ }
     noteOn(midi, "pointer:" + event.pointerId);
   });
   keysBox.addEventListener("pointermove", (event) => {
@@ -157,17 +173,26 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
     const midi = el && keysBox.contains(el) ? Number(el.dataset.midi) : null;
     const before = pointers.get(event.pointerId);
     if (midi === before) return;
-    noteOff(before, "pointer:" + event.pointerId);  // グリッサンド: 滑った先へ移る
-    if (midi === null) pointers.delete(event.pointerId);
-    else { pointers.set(event.pointerId, midi); noteOn(midi, "pointer:" + event.pointerId); }
+    if (before !== null) noteOff(before, "pointer:" + event.pointerId);  // glissando
+    pointers.set(event.pointerId, midi);
+    if (midi !== null) noteOn(midi, "pointer:" + event.pointerId);
   });
-  const pointerEnd = (event) => {
-    if (!pointers.has(event.pointerId)) return;
-    noteOff(pointers.get(event.pointerId), "pointer:" + event.pointerId);
-    pointers.delete(event.pointerId);
+  const pointerEnd = (event, cancelled = false) => {
+    const id = event.pointerId;
+    if (!pointers.has(id)) return;
+    const midi = pointers.get(id);
+    const lost = captured.delete(id) && !keysBox.hasPointerCapture?.(id);
+    pointers.delete(id); // implicit lostpointercapture must not release a second time
+    releaseCapture(id);
+    if (midi !== null) noteOff(midi, "pointer:" + id, cancelled || lost);
   };
+  const pointerCancel = event => pointerEnd(event, true);
   keysBox.addEventListener("pointerup", pointerEnd);
-  keysBox.addEventListener("pointercancel", pointerEnd);
+  keysBox.addEventListener("pointercancel", pointerCancel);
+  keysBox.addEventListener("lostpointercapture", pointerCancel);
+  // A browser that refused capture still delivers a release outside the keys.
+  document.addEventListener("pointerup", pointerEnd, true);
+  document.addEventListener("pointercancel", pointerCancel, true);
   keysBox.addEventListener("contextmenu", (event) => event.preventDefault());
   const setShift = (next) => {
     const clamped = Math.max(cfg.shiftMin, Math.min(cfg.shiftMax, next));
@@ -181,8 +206,8 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
   root.querySelector("[data-piano-up]").addEventListener("click", () => setShift(shift + 1));
   sustainBox.addEventListener("change", () => {
     if (sustainBox.checked) return;
-    for (const [midi, voice] of sustained) releaseVoice(midi, voice);  // ペダルを離すと残った音が消える
-    sustained.clear();
+    const notes = [...sustained]; sustained.clear();
+    for (const [midi, voice] of notes) releaseVoice(midi, voice);  // ペダルを離すと残った音が消える
   });
   labelsBox.addEventListener("change", () => root.classList.toggle("piano-labels-off", !labelsBox.checked));
   volumeInput.addEventListener("input", () => {
@@ -198,7 +223,9 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
     if (key === "x") { setShift(shift + 1); return; }
     if ((event.key === "Enter" || event.key === " ") && target.matches?.("[data-midi]")) {
       event.preventDefault();
-      noteOn(Number(target.dataset.midi), "button");
+      const buttonKey=event.code||event.key, midi=Number(target.dataset.midi);
+      buttonKeys.set(buttonKey,midi);
+      noteOn(midi, "button:" + buttonKey);
       return;
     }
     if (key in cfg.keyMap) {
@@ -207,9 +234,10 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
     }
   });
   root.addEventListener("keyup", (event) => {
-    const target = event.target;
-    if ((event.key === "Enter" || event.key === " ") && target.matches?.("[data-midi]")) {
-      noteOff(Number(target.dataset.midi), "button");
+    const buttonKey=event.code||event.key;
+    if (buttonKeys.has(buttonKey)) {
+      const midi=buttonKeys.get(buttonKey);buttonKeys.delete(buttonKey);
+      noteOff(midi,"button:"+buttonKey);
       return;
     }
     const key = event.key.toLowerCase();
@@ -217,6 +245,9 @@ for (const root of document.querySelectorAll("[data-piano]:not([data-piano-bound
   });
   root.addEventListener("focusout", (event) => { if (!root.contains(event.relatedTarget)) allOff(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) allOff(); });
+  document.addEventListener("ui-view-loading", allOff);
+  globalThis.addEventListener?.("blur", allOff);
+  globalThis.addEventListener?.("pagehide", allOff);
 }
 """.strip()
 
@@ -227,10 +258,11 @@ def piano_html(*, id: str = "piano", module_base: str, title: str = "🎹 仮想
     """🎹 弾ける仮想ピアノの断片。``module_base`` は共有 ``sfx.js`` を配る親。
 
     既定は C4 から 2 オクターブ＋末尾の C6（白鍵 15・黒鍵 10）であり、
-    オクターブ移動ボタン／``z``・``x`` で ±2 オクターブまでずらせる。
+    オクターブ移動ボタン／``z``・``x`` で MIDI 0–127 の範囲内、最大 ±2 オクターブまでずらせる。
     音名ラベルはチェックで消せ、音量はスライダー、サステインはチェックで
     ペダルになる。状態変化は ``ui-piano`` イベント
     （``detail.action``: note-on／note-off、``detail.midi``、``detail.shift``）で知らせる。
+    同じ音の複数入力は一つに束ね、ペダルで残る音の note-off は実際の解放時に通知する。
     同じページの複数のピアノは同じモジュール文を共有し、各々が一度だけ結ばれる。
     """
     key = _element_id(id)
@@ -247,7 +279,8 @@ def piano_html(*, id: str = "piano", module_base: str, title: str = "🎹 仮想
         raise ValueError("module paths must be text")
     base_midi = (base_octave + 1) * 12
     config = {"baseMidi": base_midi, "baseOctave": base_octave, "volume": volume,
-              "shiftMin": _SHIFT_MIN, "shiftMax": _SHIFT_MAX, "keyMap": KEY_MAP}
+              "shiftMin": max(_SHIFT_MIN, -base_midi // 12),
+              "shiftMax": min(_SHIFT_MAX, (127 - base_midi - octaves * 12) // 12), "keyMap": KEY_MAP}
     source = _shared_module_import(module_base, "sfx.js", ("Sfx",)) + _SCRIPT + "\n"
     labels_class = "" if labels else " piano-labels-off"
     labels_checked = " checked" if labels else ""

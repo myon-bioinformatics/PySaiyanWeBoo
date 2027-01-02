@@ -1,4 +1,8 @@
 """🎹 仮想ピアノ: 鍵盤マークアップ、音名／周波数、操作と持続音の結線。"""
+import html
+import json
+import re
+
 import pytest
 
 from pswlib import piano
@@ -29,10 +33,13 @@ def test_piano_markup_two_octaves_and_controls():
                  "data-piano-status", 'role="group"', 'role="status"'):
         assert hook in markup
     # 音名ラベルは既定で表示、labels=False で最初から隠れる
-    assert "piano-labels-off" not in markup.split("<script", 1)[0].split('data-piano="')[0]
+    assert '<section id="piano-one" class="ui-piano" data-piano="' in markup
     hidden = piano.piano_html(id="piano-two", module_base="./pswb", labels=False, volume=0.25)
     assert 'class="ui-piano piano-labels-off"' in hidden
     assert 'value="25"' in hidden
+    high = piano.piano_html(id="piano-high", module_base="./pswb", octaves=3, base_octave=6)
+    config = json.loads(html.unescape(re.search(r'data-piano="([^"]+)"', high)[1]))
+    assert config["shiftMax"] == 0 and config["baseMidi"] + 36 <= 127
     # 同じページの複数は同じモジュール文を共有する（#689）
     scripts = [piano.piano_html(id=f"piano-{n}", module_base="./pswb").split("<script", 1)[1]
                for n in ("a", "b")]
@@ -46,7 +53,7 @@ def test_piano_validation():
                    {"volume": float("nan")}, {"labels": "yes"},
                    {"module_base": 1}, {"title": ""}):
         with pytest.raises(ValueError):
-            piano.piano_html(id="piano-x", module_base="./pswb", **{"module_base": "./pswb", **kwargs})
+            piano.piano_html(id="piano-x", **{"module_base": "./pswb", **kwargs})
 
 
 def test_piano_pointer_keyboard_sustain_and_octave_in_node():
