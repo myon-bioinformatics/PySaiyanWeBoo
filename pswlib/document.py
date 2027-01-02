@@ -117,6 +117,7 @@ def document_css(size: str = "A4", margin_mm: float = 18) -> str:
         ".ui-document h2,.ui-document h3{break-after:avoid}"
         ".ui-document thead th{background:var(--ui-panel,#f2f2f2)}"
         ".ui-document tbody tr:nth-child(even){background:color-mix(in srgb,var(--ui-panel,#f2f2f2) 55%,transparent)}"
+        "@supports (color:alpha(from red / 50%)){.ui-document tbody tr:nth-child(even){background:alpha(from var(--ui-panel,#f2f2f2) / 55%)}}"
         ".ui-document .ui-checklist,.ui-document table,.ui-document pre{break-inside:avoid}"
         ".ui-document-break{break-after:page;border:0;margin:0}"
         ".ui-document-sources{font-size:.9em;border-top:1px solid #999;margin-top:2rem;padding-top:.75rem}"

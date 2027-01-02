@@ -733,7 +733,8 @@ def test_core_css_is_the_small_bundle():
     # 7150: plus the 172-byte opt-in .ui-clamp rule in components.css (same spare, rounded).
     # 7550: plus the 385-byte opt-in .ui-hint rule in components.css (same spare, rounded).
     # 7850: plus the 257-byte opt-in .ui-ident-name rule in components.css (same spare, rounded).
-    assert len(core) < 7850 < len(sourceslib.bundled_css())
+    # 8530: plus the derived alpha tokens and @supports(alpha()) block in tokens.css/components.css (#971, same spare, rounded).
+    assert len(core) < 8530 < len(sourceslib.bundled_css())
     assert 'body[data-ui-theme="terminal"]' in themelib.core_css("terminal") and 'body[data-ui-theme="green"]' in themelib.core_css("green")
     with pytest.raises(ValueError):
         themelib.core_css("nope")
