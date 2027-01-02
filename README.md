@@ -463,10 +463,14 @@ for the JSON and CSS generator (Python; Node reaches it through `vendor/py_launc
 
 ## Python static wrapper
 
-`pysaiyanweboo.py` is a portable, stdlib-only HTML emitter. Standalone users copy the
-file from GitHub and run that copy with Python 3.12+. The copy accepts text or
-explicitly authored HTML and CSS, and it needs no npm, Deno, browser, or
-installed package. `chrome_html()` works in that copy too. Drawing a face block (`page_fragment` or `page_document` with a `face` block) and listing the browser modules (`js_modules()`) need `pswlib` beside the copy. The repository root is also an installable project for
+`pysaiyanweboo.py` is a portable, stdlib-only HTML emitter. Standalone users run the
+complete runtime with Python 3.12+: `pysaiyanweboo.py`, `pswlib/`, and the
+existing pinned `vendor/ironlib/` and `vendor/toon_format/` copied beside it as
+`ironlib/` and `toon_format/` (the same layout as the wheel). The native TOON
+word catalog uses that codec; no npm, Deno, browser, separate installed package,
+or vendor directory is needed. The copy accepts text or explicitly authored
+HTML and CSS, including `chrome_html()`, face blocks and browser modules.
+The repository root is also an installable project for
 Python 3.12 or newer, with no third-party runtime dependencies, so
 `uv pip install` of the git URL installs the same module. Layout output is
 meant for Python/`pytest` one-liners. JavaScript is omitted by default; shared
@@ -571,7 +575,7 @@ body = browser.mount_html(
 page = pswlib.page.render_document(trusted_html=body)
 ```
 
-Image operations load two fixed-SHA sources on demand. CaChereCyCle supplies PNG I/O and opaque nearest-neighbour home icons. The studio sets a 4 MP decode budget and translates input errors. BrowserTestKit’s [RGBA operations](https://github.com/myon-bioinformatics/BrowserTestKit/blob/main/btklib/rgba.py) are held as `pswlib/rgba.py` (thumbnail sampling, RGB/alpha comparison) for callers that compare images. Both modules ship in the wheel and sdist. When copying a checkout by hand, include `pswlib` for these features.
+Image operations load two fixed-SHA sources on demand. CaChereCyCle supplies PNG I/O and opaque nearest-neighbour home icons. The studio sets a 4 MP decode budget and translates input errors. BrowserTestKit’s [RGBA operations](https://github.com/myon-bioinformatics/BrowserTestKit/blob/main/btklib/rgba.py) are held as `pswlib/rgba.py` (thumbnail sampling, RGB/alpha comparison) for callers that compare images. Both modules ship in the wheel and sdist. When copying a checkout by hand, use the complete standalone runtime layout above.
 
 🏷 `ironlib.html_structure` (`tag`, `trusted_html`) is a fixed-SHA vendor copy of [Ironmate](https://github.com/myon-bioinformatics/Ironmate)'s
 `ironlib/html_structure.py`, the owner of HTML structure; change it there. PSWB owns the page and browser side.

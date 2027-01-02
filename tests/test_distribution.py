@@ -25,12 +25,12 @@ LIBRARY_PATHS = ("pysaiyanweboo.py", "pswlib/__init__.py", "pswlib/render_market
                  "pswlib/chrome.py", "pswlib/page.py", "pswlib/guide.py", "pswlib/views.py", "pswlib/tool_screens.py", "pswlib/runbook.py", "pswlib/controls.py", "pswlib/study_media.py", "pswlib/overlays.py", "pswlib/theme.py", "pswlib/forms.py", "pswlib/shared.py", "pswlib/sources.py", "pswlib/parts.py", "pswlib/bundles.py", "pswlib/gif.py", "pswlib/diagnostics.py", "pswlib/btk_adapters.py", "pswlib/components.py", "pswlib/counter_orbs.py", "pswlib/site.py", "pswlib/slide_deck.py", "pswlib/assets.py", "pswlib/assets/round-face-model.js", "pswlib/assets/play.js", "pswlib/assets/timeline.js", "pswlib/assets/studio-audio.js", "pswlib/assets/sfx.js",
                  "pswlib/assets/quiz.js", "pswlib/assets/chat.js", "pswlib/assets/chat.css", "pswlib/assets/journal.js", "pswlib/assets/journal.css", "pswlib/assets/pixel-editor.js",
                  "pswlib/assets/coordinates.js", "pswlib/assets/coordinates.css", "pswlib/assets/door.js", "pswlib/assets/door.css",
-                 "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/page-words.json",
+                 "pswlib/assets/source.js", "pswlib/assets/source.css", "pswlib/assets/studio-pages.css", "pswlib/assets/words.toon",
                  "pswlib/assets/html-import.mjs", "pswlib/assets/html-import-body.txt", "pswlib/assets/html-import.css", "pswlib/assets/pylab.js", "pswlib/assets/pylab.css", "pswlib/assets/views.js", "pswlib/assets/chrome.css", "pswlib/assets/parts.css", "pswlib/assets/chrome.js",
                  "pswlib/assets/ui.js", "pswlib/assets/records.js", "pswlib/assets/controls.js", "pswlib/assets/camera-session.js", "pswlib/assets/collection.js", "pswlib/assets/navigation.js", "pswlib/assets/repository-diagnostics.js", "pswlib/assets/gif.js",
                  "pswlib/assets/shell.css", "pswlib/assets/tokens.css", "pswlib/assets/base.css", "pswlib/assets/components.css", "pswlib/assets/shared.css", "pswlib/assets/matrix.css", "pswlib/assets/repository-diagnostics.css", "pswlib/assets/stub.css", "pswlib/assets/themes__github-like.css", "pswlib/assets/themes__terminal.css", "pswlib/assets/themes__modern.css", "pswlib/assets/records.css", "pswlib/assets/highlight.css", "pswlib/assets/annotate.css", "pswlib/assets/count-badge.css", "pswlib/assets/revision.css", "pswlib/assets/tool-screens.css", "pswlib/assets/states.css", "pswlib/assets/file-capacity.css", "pswlib/assets/input.css", "pswlib/assets/bubble.css", "pswlib/assets/switch.css", "pswlib/assets/conclusion.css", "pswlib/assets/skeleton.css", "pswlib/assets/output.css", "pswlib/assets/dial.css", "pswlib/assets/scroll.css", "pswlib/assets/toast.css", "pswlib/assets/rows.css", "pswlib/assets/busy.css", "pswlib/assets/notice.css", "pswlib/assets/stage.css", "pswlib/assets/status.css", "pswlib/assets/pager.css", "pswlib/assets/carousel.css", "pswlib/assets/compare.css", "pswlib/assets/params.css", "pswlib/assets/keyboard.css", "pswlib/assets/trackpad.css", "pswlib/assets/toolbar.css", "pswlib/assets/current-item.css", "pswlib/assets/capture.css", "pswlib/assets/sheet.css", "pswlib/assets/confirm.css", "pswlib/assets/coachmark.css", "pswlib/assets/studio.css", "pswlib/assets/imagestudio.css",
                  "pswlib/assets/study.js", "pswlib/assets/file-capacity.js", "pswlib/assets/input.js", "pswlib/assets/switch.js", "pswlib/assets/theme.js", "pswlib/assets/scroll.js", "pswlib/assets/toast.js", "pswlib/assets/rows.js", "pswlib/assets/busy.js", "pswlib/assets/carousel.js", "pswlib/assets/compare.js", "pswlib/assets/keyboard.js", "pswlib/assets/trackpad.js", "pswlib/assets/async-task.js", "pswlib/assets/current-item.js", "pswlib/assets/capture.js", "pswlib/assets/sheet.js", "pswlib/assets/confirm.js", "pswlib/assets/coachmark.js", "pswlib/assets/local-model.js", "pswlib/assets/nli-judge.js", "pswlib/assets/curl.js", "pswlib/assets/heatmap-color.js", "pswlib/assets/pixel-grid.js", "pswlib/assets/image-effects.js", "pswlib/assets/imagestudio.js", "pswlib/assets/media-timeline.js", "pswlib/assets/element-appearance.js",
-                 "pswlib/assets/media-timeline-css.css", "pswlib/assets/tabs-css.css", "pswlib/assets/runbook-page-css.css", "pswlib/assets/features-shim.js", "pswlib/assets/overlay-read.js", "pswlib/assets/dial-css.css", "pswlib/assets/dial-js.js", "pswlib/assets/pager-js.js", "pswlib/assets/object-part-colors-js.js", "pswlib/assets/front-css.css", "pswlib/assets/components.json", "pswlib/assets/btk-adapters.json", "pswlib/assets/chrome-words.json", "pswlib/assets/cli-icons.json", "pswlib/assets/examples.json", "pswlib/assets/media-timeline.css")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
+                 "pswlib/assets/media-timeline-css.css", "pswlib/assets/tabs-css.css", "pswlib/assets/runbook-page-css.css", "pswlib/assets/features-shim.js", "pswlib/assets/overlay-read.js", "pswlib/assets/dial-css.css", "pswlib/assets/dial-js.js", "pswlib/assets/pager-js.js", "pswlib/assets/object-part-colors-js.js", "pswlib/assets/front-css.css", "pswlib/assets/components.json", "pswlib/assets/btk-adapters.json", "pswlib/assets/cli-icons.json", "pswlib/assets/examples.json", "pswlib/assets/media-timeline.css")   # 🐍 MAKIMONO's Pyodide room, vendored: async-task.js's pythonRoom
 # 🏷 Ironmate's modules are held in vendor/ironlib (vendor.lock.json) under Ironmate's own names, not in pswlib:
 # they install as ironlib beside pswlib, and the sdist keeps them at their vendored place.
 HELD = tuple(sorted(p.name for p in (ROOT / "vendor/ironlib").iterdir() if p.suffix in (".py", ".toon")))   # 📖 .toon: the written forms ironlib.mathml reads
@@ -45,6 +45,7 @@ FORBIDDEN = (
     ".github/*", "ci/*", "render_market.py", "rich_markdown.py",
     "*/__pycache__/*", "*.pyc",
     "pswlib/assets/stage-css.css", "pswlib/assets/status-css.css", "pswlib/assets/pager-css.css",
+    "pswlib/assets/chrome-words.json", "pswlib/assets/page-words.json",
 )
 
 
@@ -171,9 +172,11 @@ import pswlib   # 🏷 a source checkout finds the held ironlib (vendor/ironlib)
 from ironlib import html_structure as html_authoring, mathml
 from pswlib import browser, etch_sketch_ui, pyramid_sort_wave, sensory_face, studio_data, tetris_board
 import pswlib
-assert "markdown" not in sys.modules and "toon_format" not in sys.modules
+assert "markdown" not in sys.modules and "toon_format" in sys.modules  # the native word catalog already uses the held codec
 assert "ssislib" not in sys.modules and "dragowing" not in sys.modules
-held = "vendor/ironlib" if (base / "vendor/ironlib").is_dir() else "ironlib"   # 🏷 the checkout holds them in vendor/, an install beside pswlib
+held = "vendor/ironlib" if (base / "vendor/ironlib").is_dir() else "ironlib"
+codec = base / ("vendor/toon_format" if (base / "vendor/toon_format").is_dir() else "toon_format") / "__init__.py"
+assert Path(sys.modules["toon_format"].__file__).resolve() == codec.resolve()   # 🏷 the checkout holds them in vendor/, an install beside pswlib
 for module, relative in (
     (ui, "pysaiyanweboo.py"),
     (pswlib, "pswlib/__init__.py"),
@@ -209,9 +212,10 @@ assert 'provider["setCurrentItem"]' in browser.mount_html("ol", id="items",
 import markdown as md
 assert Path(md.__file__).resolve() == provider / "markdown.py"
 assert market.fence_renderers() == {"pswb-blocks": pagelib.page_fence_html, "mathml": market.mathml_block_html}
-sys.path.insert(0, str(provider.parent / "toon-format/toon-python/src"))
 import toon_format
-assert Path(toon_format.__file__).resolve() == provider.parent / "toon-format/toon-python/src/toon_format/__init__.py"
+from ironlib import json_structure as canonical_toon
+# The independent staged pin and already-loaded held codec must be wholly identical, including loaded submodule origins.
+assert canonical_toon._same_toon_source(toon_format, provider.parent / "toon-format/toon-python/src/toon_format/__init__.py")
 fields_toon = toon_format.dumps({"blocks": [{"type": "params", "fields": [
     {"id": "receipt-bpm", "label": "BPM", "type": "number", "value": 120},
     {"id": "receipt-order", "label": "Order", "type": "text", "value": "A B"},

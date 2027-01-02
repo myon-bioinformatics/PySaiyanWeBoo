@@ -53,12 +53,13 @@ def _dragowing():
 
 
 def _toon():
-    """The pinned toon-format/toon-python codec staged beside the other providers (checked, not an installed copy)."""
+    """Match the native word catalog's held codec against the independently staged pin."""
     staged = Path(os.environ["RENDER_MARKET_SOURCE_ROOT"]).resolve() / "toon-format/toon-python/src"
-    if str(staged) not in sys.path:
-        sys.path.insert(0, str(staged))
+    from ironlib import json_structure as canonical_toon
     import toon_format
-    assert Path(toon_format.__file__).resolve() == staged / "toon_format/__init__.py", toon_format.__file__
+    held = Path(__file__).resolve().parents[2] / "vendor/toon_format/__init__.py"
+    assert Path(toon_format.__file__).resolve() == held, toon_format.__file__
+    assert canonical_toon._same_toon_source(toon_format, staged / "toon_format/__init__.py")
     return toon_format
 
 
