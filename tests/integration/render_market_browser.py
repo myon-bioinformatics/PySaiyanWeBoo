@@ -562,7 +562,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                     finally:
                         page.close()
 
-    def test_static_figure_fit_and_native_size_share_one_drawing(self):
+    def test_figure_fit_and_native_size_share_one_drawing(self):
         md, dw, toon = _markdown(), _dragowing(), _toon()
         graph = dict(nodes=["始点", "終点"], edges=[["始点", "終点"]],
                      positions={"始点": [0, 0], "終点": [2, 0]}, directed=True,
@@ -624,7 +624,7 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                         page.evaluate("document.fonts.ready")
                         figures = page.locator("main figure.dragowing-figure")
                         self.assertEqual(figures.count(), 3)
-                        self.assertEqual(page.locator('figure[data-figure-display=fit]').count(), 2)
+                        self.assertEqual(page.locator('figure[data-figure-display=fit]').count(), 3)
                         self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
                         for n, expected_labels in enumerate(({"基準", "変更後"}, {"始点", "終点"})):
                             figure = figures.nth(n)
@@ -662,12 +662,26 @@ class RenderMarketMathBrowserTests(unittest.TestCase):
                             self.assertFalse(control.is_visible())
                             self.assertEqual(svg.evaluate("e=>getComputedStyle(e).maxWidth"), "none")
                             page.emulate_media(media="screen")
+                        # The interactive scrub figure shares the choice: fit
+                        # by default with its read strip kept, native width
+                        # (and its local scroll) when 原寸 is checked.
                         scrub = figures.nth(2)
-                        self.assertEqual(scrub.locator(".ui-figure-size").count(), 0)
+                        scrub.scroll_into_view_if_needed()
                         self.assertEqual(scrub.locator(".dw-read").count(), 1)
                         svg = scrub.locator(".dw-plot svg")
-                        self.assertAlmostEqual(*svg.evaluate("e=>[e.getBoundingClientRect().width,e.viewBox.baseVal.width]"), delta=1)
-                        self.assertTrue(horizontal_scroll_checkpoint(scrub, require_scroll=width < 400)["ok"])
+                        control = scrub.get_by_role("checkbox", name="原寸 / Full size")
+                        self.assertFalse(control.is_checked())
+                        fit_width, intrinsic = svg.evaluate(
+                            "e=>[e.getBoundingClientRect().width,e.viewBox.baseVal.width]")
+                        self.assertAlmostEqual(fit_width, min(intrinsic, scrub.evaluate("e=>e.clientWidth")), delta=1)
+                        self.assertTrue(scrub.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                        control.check()
+                        self.assertAlmostEqual(*svg.evaluate(
+                            "e=>[e.getBoundingClientRect().width,e.viewBox.baseVal.width]"), delta=1)
+                        self.assertTrue(horizontal_scroll_checkpoint(
+                            scrub, require_scroll=intrinsic > scrub.evaluate("e=>e.clientWidth") + 1)["ok"])
+                        control.uncheck()
+                        self.assertAlmostEqual(svg.evaluate("e=>e.getBoundingClientRect().width"), fit_width, delta=1)
                     finally:
                         page.close()
 

@@ -349,13 +349,13 @@ class RenderMarketTests(unittest.TestCase):
         self.assertIn('figure.dragowing-figure[data-figure-spacing=narrow]{margin:4px 0}', page)
         self.assertIn('figure.dragowing-figure[data-figure-spacing=wide]{margin:24px 0}', page)
 
-    def test_static_figure_fit_is_host_display_only(self):
+    def test_figure_fit_is_host_display_only(self):
         svg = '<svg width="700" height="500" viewBox="0 0 700 500"><text>測定値</text></svg>'
         opening = '<figure class="dragowing-figure" data-figure-spacing="wide" data-figure-spacing-explicit="true">'
         static = opening + svg + '</figure>'
-        nonstatic = (opening + '<div class="dw-plot">' + svg + '</div><ol class="dw-read"></ol></figure>',
-                     opening + '<img width="700" height="500" alt="GIF"></figure>',
-                     '<div class="plotly">' + svg + '</div>')
+        scrub = opening + '<div class="dw-plot">' + svg + '</div><ol class="dw-read"></ol></figure>'
+        gif = opening + '<img width="700" height="500" alt="GIF"></figure>'
+        foreign = '<div class="plotly">' + svg + '</div>'
         source = '{"kind":"bar","args":{"spacing":"wide"}}'
         provider = SimpleNamespace(figure_fence_html=Mock(return_value=static), figure_fence_spec=Mock(return_value={}))
         native = market.fence_renderers(dragowing=provider, figure_spacing="narrow")
@@ -368,8 +368,12 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(fitted.count('type="checkbox"'), 1)
         self.assertIn("原寸 / Full size", fitted)
         css = market.fragment_css(fitted)
-        self.assertIn('figure.dragowing-figure[data-figure-display=fit]>svg{max-width:100%!important;height:auto}', css)
-        self.assertIn(':has(>.ui-figure-size>input:checked)>svg{max-width:none!important}', css)
+        self.assertIn('figure.dragowing-figure[data-figure-display=fit]>:is(svg,img),'
+                      'figure.dragowing-figure[data-figure-display=fit]>.dw-plot>svg'
+                      '{max-width:100%!important;height:auto}', css)
+        self.assertIn(':has(>.ui-figure-size>input:checked)>:is(svg,img),'
+                      'figure.dragowing-figure[data-figure-display=fit]'
+                      ':has(>.ui-figure-size>input:checked)>.dw-plot>svg{max-width:none!important}', css)
         self.assertIn('@media print{.ui-figure-size{display:none}}', css)
         self.assertNotIn('ui-figure-size', market.fragment_css(static))
         # A live host can prepare the very same styles before any chart exists.
@@ -379,15 +383,29 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(market.fragment_css("<p>plain</p>", figure_display="fit"), css)
         self.assertNotIn("dragowing-figure", market.fragment_css(""))
         self.assertEqual(market.fragment_css(static, figure_display="native"), market.fragment_css(static))
-        for content in nonstatic:
+        # Interactive scrub figures and GIFs share the same choice; only the
+        # opening tag and control are added, the drawing bytes stay put.
+        for content in (scrub, gif):
             with self.subTest(content=content):
                 provider.figure_fence_html.return_value = content
-                self.assertEqual(fit["dragowing-figure"](source), content)
-                self.assertNotIn('ui-figure-size', market.fragment_css(content))
-        custom = Mock(return_value=static)
+                fitted_content = fit["dragowing-figure"](source)
+                self.assertIn(opening[:-1] + ' data-figure-display="fit">', fitted_content)
+                self.assertEqual(fitted_content.count('type="checkbox"'), 1)
+                self.assertIn(content[len(opening):], fitted_content)
+                # Fitting an already fitted figure never stacks a second control.
+                provider.figure_fence_html.return_value = fitted_content
+                self.assertEqual(fit["dragowing-figure"](source), fitted_content)
+        provider.figure_fence_html.return_value = foreign
+        self.assertEqual(fit["dragowing-figure"](source), foreign)
+        self.assertNotIn('ui-figure-size', market.fragment_css(foreign))
+        # A custom renderer's provider-shaped output gets the same choice,
+        # so a live host is not left at native size; foreign markup is not.
+        custom = Mock(return_value=scrub)
         renderer = market.fence_renderers(dragowing=provider, figure_display="fit", figure_renderer=custom)
-        self.assertEqual(renderer["dragowing-figure"](source), static)
+        self.assertIn('data-figure-display="fit"', renderer["dragowing-figure"](source))
         custom.assert_called_once_with({}, div_id="market-figure-1")
+        custom.return_value = foreign
+        self.assertEqual(renderer["dragowing-figure"](source), foreign)
         for invalid in (None, True, "stretch", []):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
