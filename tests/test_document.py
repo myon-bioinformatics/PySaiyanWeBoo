@@ -37,9 +37,9 @@ def test_document_html_has_cover_body_break_and_sources():
     assert "https://example.com/docs" in html
     assert "@page{size:A4;margin:18mm" in html
     assert "counter(page)" in html
-    # 表はヘッダだけ色付けし、行の交互色付けは入れない
+    # 表はヘッダと交互行に薄く色付けする
     assert ".ui-document thead th{background:" in html
-    assert "nth-child" not in html.split(".ui-document thead")[1].split("</style>")[0]
+    assert ".ui-document tbody tr:nth-child(even)" in html
 
 
 def test_document_toon_round_trips_and_renders():
