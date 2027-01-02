@@ -677,7 +677,8 @@ def _toon_fence_renderer(*, markdown, toon, kinds, blocks, blocks_renderer, asci
 
 _FIGURE_DRAWING = re.compile(
     r'(<figure class="dragowing-figure"(?: [^<>]*)?>)'
-    r'(?=<svg\b|<img\b|<div class="dw-plot"(?: [^<>]*)?>\s*<svg\b)')
+    r'(?=<svg\b|<img\b|<div class="dw-plot"(?: [^<>]*)?>\s*<svg\b|<div class="dw-scrub"(?: [^<>]*)?>)')
+_SCRUB_PLOT_SVG = re.compile(r'<div class="dw-plot"(?: [^<>]*)?>\s*<svg\b')
 _FIGURE_SIZE_CONTROL = ('<label class="ui-figure-size"><input type="checkbox" autocomplete="off">'
                         ' 原寸 / Full size</label>')
 
@@ -686,18 +687,20 @@ def _fit_figure(markup):
     """Opt one provider figure into fit/native display, without changing its bytes.
 
     A direct static SVG, a GIF image and an interactive scrub figure (its SVG
-    inside ``.dw-plot``, the read strip below it) all share the same host
-    choice: fit the drawing to the screen by default, or check 原寸 / Full
-    size for the native width in the figure's own scrollport. Only the
-    opening tag gains the display marker and the control; the drawing, its
-    geometry and its interaction markup stay exactly as the provider made
-    them. A wrapping label avoids ids across separately rendered fragments
-    and a native checkbox works with mouse, touch or the keyboard. Markup
-    that is not a provider figure, or already carries the choice, is
+    inside ``.dw-plot``, wrapped in ``.dw-scrub`` with the read strip below it)
+    all share the same host choice: fit the drawing to the screen by default,
+    or check 原寸 / Full size for the native width in the figure's own
+    scrollport. Only the opening tag gains the display marker and the control;
+    the drawing, its geometry and its interaction markup stay exactly as the
+    provider made them. A wrapping label avoids ids across separately rendered
+    fragments and a native checkbox works with mouse, touch or the keyboard.
+    Markup that is not a provider figure, or already carries the choice, is
     returned unchanged.
     """
     found = _FIGURE_DRAWING.match(markup)
     if not found or 'data-figure-display=' in found[1]:
+        return markup
+    if markup.startswith('<div class="dw-scrub"', found.end()) and not _SCRUB_PLOT_SVG.search(markup, found.end()):
         return markup
     return (found[1][:-1] + ' data-figure-display="fit">' + _FIGURE_SIZE_CONTROL
             + markup[found.end():])
@@ -945,11 +948,12 @@ def fragment_css(fragment, *, ascii_artist=None, theme="github-like", figure_dis
     if fit_figures:
         css += (
             '@media screen{figure.dragowing-figure[data-figure-display=fit]{min-width:0;overscroll-behavior-x:contain}'
-            'figure.dragowing-figure[data-figure-display=fit]>.dw-plot{max-width:100%;min-width:0}'
+            'figure.dragowing-figure[data-figure-display=fit] .dw-plot{max-width:100%;min-width:0}'
             'figure.dragowing-figure[data-figure-display=fit]>:is(svg,img),'
-            'figure.dragowing-figure[data-figure-display=fit]>.dw-plot>svg{max-width:100%!important;height:auto}'
+            'figure.dragowing-figure[data-figure-display=fit] .dw-plot>svg{max-width:100%!important;height:auto}'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked) .dw-plot{max-width:none}'
             'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>:is(svg,img),'
-            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked)>.dw-plot>svg'
+            'figure.dragowing-figure[data-figure-display=fit]:has(>.ui-figure-size>input:checked) .dw-plot>svg'
             '{max-width:none!important}'
             '.ui-figure-size{display:flex;align-items:center;gap:8px;position:sticky;left:0;'
             'box-sizing:border-box;min-height:44px;width:max-content;max-width:100%;padding:0 8px;cursor:pointer}'

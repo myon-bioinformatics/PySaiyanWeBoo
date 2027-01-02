@@ -354,6 +354,9 @@ class RenderMarketTests(unittest.TestCase):
         opening = '<figure class="dragowing-figure" data-figure-spacing="wide" data-figure-spacing-explicit="true">'
         static = opening + svg + '</figure>'
         scrub = opening + '<div class="dw-plot">' + svg + '</div><ol class="dw-read"></ol></figure>'
+        scrub_wrapped = (opening + '<div class="dw-scrub"><style>.dw-scrub{width:100%}</style>'
+                         '<div class="dw-plot">' + svg + '</div><ol class="dw-read"></ol></div></figure>')
+        empty_scrub = opening + '<div class="dw-scrub"></div></figure>'
         gif = opening + '<img width="700" height="500" alt="GIF"></figure>'
         foreign = '<div class="plotly">' + svg + '</div>'
         source = '{"kind":"bar","args":{"spacing":"wide"}}'
@@ -368,12 +371,15 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(fitted.count('type="checkbox"'), 1)
         self.assertIn("原寸 / Full size", fitted)
         css = market.fragment_css(fitted)
+        self.assertIn('figure.dragowing-figure[data-figure-display=fit] .dw-plot{max-width:100%;min-width:0}', css)
         self.assertIn('figure.dragowing-figure[data-figure-display=fit]>:is(svg,img),'
-                      'figure.dragowing-figure[data-figure-display=fit]>.dw-plot>svg'
+                      'figure.dragowing-figure[data-figure-display=fit] .dw-plot>svg'
                       '{max-width:100%!important;height:auto}', css)
+        self.assertIn('figure.dragowing-figure[data-figure-display=fit]'
+                      ':has(>.ui-figure-size>input:checked) .dw-plot{max-width:none}', css)
         self.assertIn(':has(>.ui-figure-size>input:checked)>:is(svg,img),'
                       'figure.dragowing-figure[data-figure-display=fit]'
-                      ':has(>.ui-figure-size>input:checked)>.dw-plot>svg{max-width:none!important}', css)
+                      ':has(>.ui-figure-size>input:checked) .dw-plot>svg{max-width:none!important}', css)
         self.assertIn('@media print{.ui-figure-size{display:none}}', css)
         self.assertNotIn('ui-figure-size', market.fragment_css(static))
         # A live host can prepare the very same styles before any chart exists.
@@ -385,7 +391,7 @@ class RenderMarketTests(unittest.TestCase):
         self.assertEqual(market.fragment_css(static, figure_display="native"), market.fragment_css(static))
         # Interactive scrub figures and GIFs share the same choice; only the
         # opening tag and control are added, the drawing bytes stay put.
-        for content in (scrub, gif):
+        for content in (scrub, scrub_wrapped, gif):
             with self.subTest(content=content):
                 provider.figure_fence_html.return_value = content
                 fitted_content = fit["dragowing-figure"](source)
@@ -395,12 +401,14 @@ class RenderMarketTests(unittest.TestCase):
                 # Fitting an already fitted figure never stacks a second control.
                 provider.figure_fence_html.return_value = fitted_content
                 self.assertEqual(fit["dragowing-figure"](source), fitted_content)
-        provider.figure_fence_html.return_value = foreign
-        self.assertEqual(fit["dragowing-figure"](source), foreign)
-        self.assertNotIn('ui-figure-size', market.fragment_css(foreign))
+        for skipped in (foreign, empty_scrub):
+            with self.subTest(skipped=skipped):
+                provider.figure_fence_html.return_value = skipped
+                self.assertEqual(fit["dragowing-figure"](source), skipped)
+                self.assertNotIn('ui-figure-size', market.fragment_css(skipped))
         # A custom renderer's provider-shaped output gets the same choice,
         # so a live host is not left at native size; foreign markup is not.
-        custom = Mock(return_value=scrub)
+        custom = Mock(return_value=scrub_wrapped)
         renderer = market.fence_renderers(dragowing=provider, figure_display="fit", figure_renderer=custom)
         self.assertIn('data-figure-display="fit"', renderer["dragowing-figure"](source))
         custom.assert_called_once_with({}, div_id="market-figure-1")
