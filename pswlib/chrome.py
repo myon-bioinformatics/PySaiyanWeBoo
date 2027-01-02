@@ -63,16 +63,23 @@ CHROME_STARTUP_JS = r"""(()=>{
  const doc=document,d=doc.documentElement,selector='[data-ui-chrome][data-ui-chrome-startup]';
  if(doc.readyState!=='loading')return;
  d.dataset.uiChromeStartup='';
+ const prepare=root=>{if(root.hasAttribute('data-ui-chrome-startup-ready'))return;
+  const pending=root.querySelector('[data-ui-chrome-placeholder] a:not([href])');
+  const home=root.querySelector('a.ui-world-home,[data-menu="home"] a[data-home-top]');
+  if(pending&&home?.hasAttribute('href'))pending.setAttribute('href',home.getAttribute('href'))};
+ const observer=new MutationObserver(()=>{for(const root of doc.querySelectorAll(selector))prepare(root)});
+ observer.observe(d,{childList:true,subtree:true});
  const reveal=root=>{if(!root?.matches(selector)||root.hasAttribute('data-ui-chrome-startup-ready'))return;
   const keep=root.contains(doc.activeElement)&&doc.activeElement?.matches('[data-ui-chrome-placeholder] a');
   root.dataset.uiChromeRevealing='';root.dataset.uiChromeStartupReady='';
+  root.querySelector('[data-ui-chrome-placeholder] a')?.removeAttribute('href');
   requestAnimationFrame(()=>{if(keep&&(doc.activeElement===doc.body||doc.activeElement?.matches('[data-ui-chrome-placeholder] a')))
    root.querySelector('.ui-world-home,[data-menu="home"]>summary')?.focus({preventScroll:true});
    delete root.dataset.uiChromeRevealing})};
  const ready=event=>reveal(doc.getElementById(event.detail?.id||''));
  doc.addEventListener('ui-chrome-ready',ready);
  doc.addEventListener('DOMContentLoaded',()=>{for(const root of doc.querySelectorAll(selector))reveal(root);
-  delete d.dataset.uiChromeStartup;doc.removeEventListener('ui-chrome-ready',ready)},{once:true});
+  observer.disconnect();delete d.dataset.uiChromeStartup;doc.removeEventListener('ui-chrome-ready',ready)},{once:true});
 })();"""
 
 
@@ -1091,7 +1098,7 @@ def _chrome_home_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str
 def _chrome_startup_html(chrome: dict[str, Any], *, svg_icons: bool = False) -> str:
     """One neutral progress surface, no translated words or second preference store."""
     homes = chrome["home"] if isinstance(chrome["home"], list) else [{"href": chrome["home"]}] if chrome["home"] else []
-    home = (f'<a href="{escape(homes[0]["href"], quote=True)}" aria-label="🏠">{_chrome_icon("🏠", svg_icons)}</a>' if homes else "")
+    home = (f'<a aria-label="🏠">{_chrome_icon("🏠", svg_icons)}</a>' if homes else "")
     return f'<div data-ui-chrome-placeholder translate="no">{home}<progress aria-label="⏳"></progress></div>'
 
 
@@ -1217,7 +1224,7 @@ def chrome_html(spec: Any = None, *, svg_icons: bool = False, startup: bool = Fa
                     f'<div data-chrome-slot="open">{_chrome_rows_html(view["open"])}{_chrome_artifact_spell(view, "cast")}</div></template>' for name, view in chrome["views"].items())
     pending_attr = ' data-ui-chrome-startup' if startup else ""
     pending = _chrome_startup_html(chrome, svg_icons=svg_icons) if startup else ""
-    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome" data-ui-chrome lang="{chrome["lang"]}"{words}{face_preference}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}{pending_attr}>{shown}'
+    return (f'<div class="ui-chrome ui-world-head" id="{chrome["id"]}-chrome"{pending_attr} data-ui-chrome lang="{chrome["lang"]}"{words}{face_preference}{_chrome_replaces_attr(chrome["replaces"])}{format_attr(chrome["page_formats"]) if "page_formats" in (spec or {}) else ""}>{shown}'
             f'<nav class="ui-world-tools">{head}</nav><div class="ui-world-side">{side}</div>{views}{auto}{_chrome_icon_notice(svg_icons)}{pending}</div>')
 
 

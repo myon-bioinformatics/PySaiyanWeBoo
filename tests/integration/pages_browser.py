@@ -4126,6 +4126,8 @@ class PartsBrowserTests(unittest.TestCase):
                             route.abort() if failed else route.continue_()
                             page.wait_for_load_state("domcontentloaded")
                             expect(placeholder).to_be_hidden()
+                            self.assertIsNone(neutral_home.get_attribute("href"))
+                            expect(actual).to_have_attribute("href", "./index.html")
                             expect(actual).to_be_visible()
                             expect(actual).to_be_focused()
                             expect(page.locator("#content")).to_be_visible()
@@ -4138,6 +4140,24 @@ class PartsBrowserTests(unittest.TestCase):
                             for route in pending:
                                 route.abort()
                             context.close()
+                with browser.new_context(has_touch=True, viewport={"width": 320, "height": 800}) as context:
+                    page = context.new_page()
+                    pending = []
+                    page.route("**/startup-chrome.js", lambda route: pending.append(route))
+                    try:
+                        with page.expect_request("**/startup-chrome.js"):
+                            page.goto(origin + "/target.html", wait_until="commit")
+                        neutral_home = page.locator("[data-ui-chrome-placeholder] a")
+                        expect(neutral_home).to_have_attribute("href", "./index.html")
+                        neutral_home.tap(no_wait_after=True)
+                        page.wait_for_url(origin + "/index.html", wait_until="commit")
+                        expect(page.locator("#content")).to_be_visible()
+                    finally:
+                        for route in pending:
+                            try:
+                                route.abort()
+                            except _sync_api.Error:
+                                pass
                 with browser.new_context(java_script_enabled=False, viewport={"width": 320, "height": 800}) as context:
                     page = context.new_page()
                     page.goto(origin + "/target.html")
