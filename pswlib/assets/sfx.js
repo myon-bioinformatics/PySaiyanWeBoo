@@ -322,6 +322,53 @@ export class Sfx {
     this.track(o);
   }
 
+  // a held note (the virtual piano): attack, decay to a sustain level, and
+  // silence only when the returned voice's release() is called (its envelope
+  // then falls over `seconds`). Fundamental plus a quiet octave partial, no
+  // samples. Returns null when nothing can sound now (not live / over budget).
+  // Held voices keep the context awake (napCheck reads this.held).
+  noteOn({ f = 440, type = 'triangle', vol = 0.2, wet = 0.15, pan = 0 } = {}) {
+    if (!this.live || this.overBudget(vol)) return null;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.005);
+    g.gain.setTargetAtTime(Math.max(0.0002, vol * 0.55), t0 + 0.005, 0.35);
+    const oscillators = [1, 2].map((partial) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f * partial, t0);
+      if (partial === 1) o.connect(g);
+      else {
+        const quiet = ctx.createGain();
+        quiet.gain.value = 0.3;
+        o.connect(quiet).connect(g);
+      }
+      o.start(t0);
+      this.track(o);
+      return o;
+    });
+    this._route(g, wet, pan);
+    this.held = (this.held || 0) + 1;
+    let released = false;
+    return {
+      release: (seconds = 0.3) => {
+        if (released) return;
+        released = true;
+        this.held = Math.max(0, (this.held || 1) - 1);
+        const t = ctx.currentTime;
+        try {
+          g.gain.cancelScheduledValues(t);
+          g.gain.setTargetAtTime(0.0001, t, Math.max(0.01, seconds / 3));
+          for (const o of oscillators) o.stop(t + seconds + 0.1);
+        } catch {
+          /* the context is already gone */
+        }
+      },
+    };
+  }
+
   noise({ t = 0, dur = 0.05, vol = 0.2, type = 'bandpass', f = 2000, f2 = 0, q = 1, a = 0.002, wet = 0.1, pan = 0 }) {
     if (!this.live || this.overBudget(vol)) return;
     const ctx = this.ctx;
@@ -363,6 +410,7 @@ export class Sfx {
     this.ctx = null;
     this.nap = 'awake';
     this.active = 0;
+    this.held = 0;
     if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function')
       return Promise.resolve(ctx.close()).catch(() => {});
     return Promise.resolve();
